@@ -128,8 +128,9 @@ namespace GeZi
                 var op = app.Dispatcher.InvokeAsync(() => FetchOnUiThreadAsync(clientId));
                 return await op.Task.Unwrap().ConfigureAwait(false);
             }
-            catch
+            catch (Exception ex)
             {
+                FileLog.Write(LogLevel.Detail, "[迅雷] 网页路线取 captcha 抛异常：" + ex.GetType().Name + " " + ex.Message);
                 return (null, null, null);
             }
         }
@@ -248,13 +249,22 @@ namespace GeZi
                         // 回写设备号失败只影响下次启动的初始设备号；本次仍把 primary 返回给调用方
                     }
 
+                    FileLog.Write(LogLevel.Detail,
+                        "[迅雷] 网页路线取到 captcha：key=" + capKey
+                        + " token=" + MaskDiag(token) + " deviceId=" + MaskDiag(primary)
+                        + " 备用设备号=" + MaskDiag(alt));
                     return (token, primary, alt);
                 }
 
+                FileLog.Write(LogLevel.Detail,
+                    "[迅雷] 网页路线超时：没读到未过期的 captcha，clientId=" + MaskDiag(clientId)
+                    + "；试过 " + captchaKeys.Length + " 个键，过期重载=" + (askedReload ? "是" : "否"));
                 return (null, null, null);
             }
-            catch
+            catch (Exception ex)
             {
+                FileLog.Write(LogLevel.Detail,
+                    "[迅雷] 网页路线异常：" + ex.GetType().Name + " " + ex.Message);
                 return (null, null, null);
             }
             finally
@@ -282,6 +292,13 @@ namespace GeZi
                     // 收尾：屏幕外的隐藏窗口，关不掉也不可见，进程退出会回收
                 }
             }
+        }
+
+        /// <summary>诊断用掩码：保留前 4 位，其余打星（日志会进诊断包，不能留完整凭证）。</summary>
+        private static string MaskDiag(string v)
+        {
+            if (string.IsNullOrEmpty(v)) return "(空)";
+            return v.Length <= 8 ? "***" : v.Substring(0, 4) + "***";
         }
 
         private static async Task<string> ReadStorageAsync(WebView2 web, string key)

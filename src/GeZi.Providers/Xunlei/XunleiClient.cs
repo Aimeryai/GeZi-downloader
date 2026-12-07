@@ -105,6 +105,38 @@ namespace GeZi.Providers.Xunlei
         /// <summary>最近一次申请 captcha 失败的原因（空 = 成功或还没试过）。</summary>
         private string _lastCaptchaError = "";
 
+        /// <summary>
+        /// 诊断日志钩子，由主程序挂到落盘日志（Detail 级）。
+        ///
+        /// <para>
+        /// 🚨 2026-12-07：验证码这条路以前**一行日志都不写**。用户报「验证码无效」时，
+        /// 诊断包里只有最后那句「刷新后仍失败」，看不到是 client_id 体系不一致、
+        /// device_id 不是网页那份，还是服务端直接拒发 token —— 只能靠猜。
+        /// 现在把每次换盾的关键事实打出来（全部掩码，只留前 4 位）。
+        /// </para>
+        /// </summary>
+        public static Action<string> Log;
+
+        private static void Diag(string msg)
+        {
+            try
+            {
+                var h = Log;
+                if (h != null) h(msg);
+            }
+            catch
+            {
+                // 诊断日志失败绝不能影响取链本身
+            }
+        }
+
+        /// <summary>诊断用掩码：保留前 4 位（够区分是哪个，不足以冒用）。</summary>
+        internal static string Mask(string v)
+        {
+            if (string.IsNullOrEmpty(v)) return "(空)";
+            return v.Length <= 8 ? "***" : v.Substring(0, 4) + "***";
+        }
+
         private string _accountName = "";
         /// <summary>账号头像 URL（<c>/drive/v1/about</c> 里的头像字段），取不到为空串。</summary>
         private string _avatarUrl = "";
@@ -1348,6 +1380,11 @@ namespace GeZi.Providers.Xunlei
             if (!first.NeedsCaptcha)
                 return first.Payload;
 
+            Diag("[迅雷] 接口要求验证码：" + method.Method + " " + UrlPathOf(url)
+                + "；当前 captcha=" + Mask(_captchaToken)
+                + " clientId=" + Mask(ResolveClientId())
+                + " deviceId=" + Mask(_deviceId));
+
             // 首选网页路线：只有网页签发的 captcha 才认网页来的 pan_token。
             // 网页顺手给出它自己的 deviceid（wdi10.<64hex>），必须一起换，
             // 否则服务端判 "device not match"。
@@ -1395,11 +1432,14 @@ namespace GeZi.Providers.Xunlei
                 // 把「为什么申请不到」带出来：以前只报一句「自动申请失败」，
                 // 用户根本看不出是没登录、被风控还是网络问题。
                 string why = string.IsNullOrEmpty(_lastCaptchaError) ? "" : "（" + _lastCaptchaError + "）";
+                Diag("[迅雷] captcha 刷新失败：" + (_lastCaptchaError ?? "") + "；clientId=" + Mask(ResolveClientId()));
                 throw new QuarkApiException("迅雷云盘要求验证码，但自动申请 captcha_token 失败"
                     + why + "：" + Truncate(first.ErrorText, 200));
             }
 
             _captchaToken = fresh;
+            Diag("[迅雷] captcha 已刷新：token=" + Mask(fresh) + "；deviceId=" + Mask(_deviceId)
+                + "；备用设备号=" + Mask(altDeviceId));
             SendOutcome second = await SendOnceAsync(full, method, jsonBody, cancel).ConfigureAwait(false);
             if (!second.NeedsCaptcha)
                 return second.Payload;
@@ -1418,6 +1458,7 @@ namespace GeZi.Providers.Xunlei
                 second = third;
             }
 
+            Diag("[迅雷] 换盾后仍被拒：" + DescribeCaptchaFailure(second.ErrorText));
             throw new QuarkApiException("迅雷云盘验证码刷新后仍失败："
                 + DescribeCaptchaFailure(second.ErrorText));
         }
