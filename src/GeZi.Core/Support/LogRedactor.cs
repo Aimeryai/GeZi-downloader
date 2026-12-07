@@ -1,4 +1,4 @@
-// GeZi —— 多网盘下载器 (Multi-cloud downloader)
+﻿// GeZi —— 多网盘下载器 (Multi-cloud downloader)
 // Copyright (C) 2026  Yi Yuan
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published by
@@ -56,7 +56,14 @@ namespace GeZi.Core.Support
         private static readonly Regex QuerySecret = new Regex(
             @"(?<![A-Za-z0-9])" +
             @"(?<name>Signature|sign|st|auth_key|authkey|token|access_token|refresh_token|" +
-            @"pan_token|__puus|__pus|ckey|expires_key)[=:](?<value>[^&\s""'<>]{4,})",
+            @"pan_token|__puus|__pus|ckey|expires_key|" +
+            // 2026-12-07：设备号与验证码 token 也按凭证处理（保留前 4 位）。
+            //   诊断包现在带落盘详细日志，里面会有 deviceid=、captcha_token= ——
+            //   设备号能跨会话关联到同一台机器，captcha 在有效期内可直接冒用，
+            //   两者都不该原样进包。前 4 位足够判断「两份设备号是否同一个」。
+            @"deviceid|device_id|x-captcha-token|captcha_token|captcha-token" +
+            // 冒号后允许一个空格：日志里的请求头写法是 `x-captcha-token: xxxx`
+            @")[=:]\s*(?<value>[^&\s""'<>]{4,})",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         // ---- 单字母参数 e：只在查询串语境里算参数（前面必须是 ? 或 &） ----

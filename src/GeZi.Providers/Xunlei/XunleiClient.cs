@@ -1419,7 +1419,7 @@ namespace GeZi.Providers.Xunlei
             }
 
             throw new QuarkApiException("迅雷云盘验证码刷新后仍失败："
-                + Truncate(second.ErrorText, 200));
+                + DescribeCaptchaFailure(second.ErrorText));
         }
 
         /// <summary>一次 GET 的结果：成功则带 <see cref="Payload"/>，否则带错误信息。</summary>
@@ -1839,6 +1839,54 @@ namespace GeZi.Providers.Xunlei
                 DirectUrl = PanJson.AsString(PanJson.Get(d, "web_content_link"))
                             ?? PanJson.AsString(PanJson.GetPath(d, "link", "url")),
             };
+        }
+
+        /// <summary>
+        /// 把验证码失败的响应体压成一句能定位问题的话。
+        ///
+        /// <para>
+        /// 🚨 2026-12-07：以前这里是 <c>Truncate(err, 200)</c>，而迅雷的响应体把
+        /// <c>error</c> / <c>error_description</c> 放在前面、真正有用的 <c>detail</c>
+        /// （<c>client_id not match</c> / <c>device not match</c> / <c>no client info found</c>）
+        /// 放在最后 —— 200 字符一刀切正好把 detail 截掉。用户报「验证码无效」时，
+        /// 日志里看到的永远是同一句「验证码刷新后仍失败」，分不清是滑块过期还是 token 体系不匹配。
+        /// 现在按字段取值；一个都取不到时才退回截断。
+        /// </para>
+        /// </summary>
+        private static string DescribeCaptchaFailure(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return "(服务端无返回)";
+
+            var parts = new List<string>();
+            string err = PickJsonField(raw, "error");
+            string desc = PickJsonField(raw, "error_description");
+            string detail = PickJsonField(raw, "detail");
+            // 迅雷有时把真正的判据塞在 error_details[].message 里，外层 detail 为空
+            if (string.IsNullOrEmpty(detail)) detail = PickJsonField(raw, "message");
+
+            if (!string.IsNullOrEmpty(err)) parts.Add("error=" + err);
+            if (!string.IsNullOrEmpty(desc)) parts.Add("说明=" + desc);
+            if (!string.IsNullOrEmpty(detail)) parts.Add("detail=" + detail);
+
+            if (parts.Count == 0) return Truncate(raw, 200);
+            return Truncate(string.Join("；", parts.ToArray()), 300);
+        }
+
+        /// <summary>从 JSON 文本里取一个字符串字段（不引入反序列化：这里只需要几个短字段）。</summary>
+        private static string PickJsonField(string json, string name)
+        {
+            if (string.IsNullOrEmpty(json) || string.IsNullOrEmpty(name)) return null;
+            var m = System.Text.RegularExpressions.Regex.Match(json,
+                @"""" + System.Text.RegularExpressions.Regex.Escape(name) + @"""\s*:\s*""([^""]*)""");
+            return m.Success ? UnescapeJson(m.Groups[1].Value) : null;
+        }
+
+        /// <summary>把 JSON 的 \uXXXX 转义还原成字符（服务端有时整段转义，直接显示会是一串 \u9a8c）。</summary>
+        private static string UnescapeJson(string s)
+        {
+            if (string.IsNullOrEmpty(s) || s.IndexOf("\\u", StringComparison.Ordinal) < 0) return s;
+            return System.Text.RegularExpressions.Regex.Replace(s, @"\\u([0-9a-fA-F]{4})",
+                m => ((char)Convert.ToInt32(m.Groups[1].Value, 16)).ToString());
         }
 
         private static string Truncate(string s, int max)

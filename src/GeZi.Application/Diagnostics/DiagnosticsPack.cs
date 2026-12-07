@@ -46,7 +46,8 @@ namespace GeZi.Services
         /// <param name="runtimeLog">运行日志文本（UI 的日志框内容即可）。</param>
         /// <param name="extraInfo">额外的键值信息（设置摘要等），调用方负责脱敏。</param>
         public static string Create(string outZipPath, string appName, string appVersion,
-            string runtimeLog = null, IEnumerable<KeyValuePair<string, string>> extraInfo = null)
+            string runtimeLog = null, IEnumerable<KeyValuePair<string, string>> extraInfo = null,
+            string detailLog = null)
         {
             if (string.IsNullOrWhiteSpace(outZipPath))
                 throw new ArgumentException("诊断包输出路径为空。", nameof(outZipPath));
@@ -72,6 +73,17 @@ namespace GeZi.Services
                         new KeyValuePair<string, string>("runtime.log",
                             string.IsNullOrEmpty(runtimeLog) ? "(无运行日志)" : runtimeLog),
                     };
+                    // 🚨 2026-12-07：**详细日志（GeZi.log）必须进包**。
+                    //   之前只带界面日志 runtime.log，而真正定位问题的那几行（验证码刷新失败原因、
+                    //   换链决策、落盘细节）只写在落盘日志里 —— 用户把包发过来，我们还得回头再去要日志，
+                    //   而报告问题的人往往联系不上第二次。
+                    //   两条硬约束同时成立：① 诊断包必须自足；② 隐私不能因此外泄 ——
+                    //   这里同样过 PackRedactor 深度脱敏（路径中间层、邮箱、手机号、IP、签名 token 全抹）。
+                    if (!string.IsNullOrEmpty(detailLog))
+                    {
+                        entries.Add(new KeyValuePair<string, string>("detail.log", detailLog));
+                    }
+
                     entries.Add(new KeyValuePair<string, string>("summary.txt",
                         BuildSummary(appName, appVersion, extraInfo, entries)));
 
@@ -98,7 +110,8 @@ namespace GeZi.Services
                     WriteText(zip, "manifest.json", manifest.ToString());
                     WriteText(zip, "README.txt",
                         "GeZi 诊断包" + Environment.NewLine +
-                        "本包包含：summary.txt（一屏摘要）、info.txt（环境与设置）、runtime.log（运行日志）、" +
+                        "本包包含：summary.txt（一屏摘要）、info.txt（环境与设置）、runtime.log（界面日志）、" +
+                        "detail.log（落盘详细日志，定位失败原因用）、" +
                         "manifest.json（每个文件的 SHA-256，用于校验是否被改过）。" + Environment.NewLine +
                         "本包不包含：账号 Cookie、登录票据、下载直链、分享口令；" +
                         "路径中间层、邮箱、手机号、IP 已脱敏。" + Environment.NewLine);

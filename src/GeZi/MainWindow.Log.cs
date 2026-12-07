@@ -910,7 +910,23 @@ namespace GeZi
                     // 任务现场是尽力采集：某一项取值抛了就少几条现场信息，同方法末尾的 catch 会把整次导出失败记进日志。
                 }
 
-                string path = DiagnosticsPack.Create(dlg.FileName, "鸽子下载 GeZi", version, logText, info);
+                // 🚨 2026-12-07：落盘的详细日志（GeZi.log）一起进包。
+                //   runtime.log 是界面框里的内容，专业级以外的细节（验证码刷新失败原因、
+                //   换链决策、落盘判据）只在落盘日志里；不带它，别人发来的诊断包没法定位问题，
+                //   而对方通常联系不上第二次。脱敏仍由 DiagnosticsPack 统一做。
+                string detailLog = null;
+                try
+                {
+                    var tail = LogStore.LoadTail(5000);
+                    if (tail != null && tail.Count > 0)
+                        detailLog = string.Join(System.Environment.NewLine, tail);
+                }
+                catch
+                {
+                    // 读不到落盘日志就只少 detail.log 这一份；诊断包其余内容照常导出
+                }
+
+                string path = DiagnosticsPack.Create(dlg.FileName, "鸽子下载 GeZi", version, logText, info, detailLog);
                 LogDetail("诊断包已导出: " + path);
             }
             catch (Exception ex)

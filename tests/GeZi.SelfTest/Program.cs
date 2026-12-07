@@ -371,7 +371,9 @@ namespace GeZi.SelfTest
             {
                 new KeyValuePair<string, string>("线程", "256"),
             };
-            string path = DiagnosticsPack.Create(zip, "GeZi", "test", "log line 1\nlog line 2", info);
+            // 2026-12-07：落盘详细日志（GeZi.log）必须一起进包，且照旧脱敏。
+            string path = DiagnosticsPack.Create(zip, "GeZi", "test", "log line 1\nlog line 2", info,
+                "[详] 取链失败 detail=captcha_invalid deviceid=wdi10.abcdef0123456789 captcha_token=abcd0123456");
             Check("diag.created", File.Exists(path), path);
 
             using (var z = ZipFile.OpenRead(path))
@@ -388,6 +390,19 @@ namespace GeZi.SelfTest
                     hasSetting = infoText.IndexOf("线程: 256", StringComparison.Ordinal) >= 0;
                 }
                 Check("diag.includes_settings", hasSetting);
+
+                var detailEntry = z.GetEntry("detail.log");
+                Check("diag.detail_entry", detailEntry != null, "诊断包缺少落盘详细日志 detail.log");
+                string detailText = "";
+                if (detailEntry != null)
+                    using (var r = new StreamReader(detailEntry.Open())) detailText = r.ReadToEnd();
+                Check("diag.detail_has_reason",
+                    detailText.IndexOf("captcha_invalid", StringComparison.Ordinal) >= 0,
+                    "detail.log 没带上真正的原因行");
+                Check("diag.detail_redacted",
+                    detailText.IndexOf("abcdef0123456789", StringComparison.Ordinal) < 0
+                    && detailText.IndexOf("abcd0123456", StringComparison.Ordinal) < 0,
+                    "detail.log 里的设备号 / captcha token 必须脱敏");
 
                 // 2026-11-19：内存分项必须真的进诊断包。
                 // 用户报「内存占用太大」时，没有这几项就分不清是写队列堆着、LOH 碎片没归还、
@@ -3997,6 +4012,19 @@ namespace GeZi.SelfTest
                 rExpiry.IndexOf("abcd12345678", StringComparison.Ordinal) < 0
                 && rExpiry.IndexOf("e=abcd***", StringComparison.Ordinal) > 0,
                 "查询串里的 e= 过期参数必须打码并保留前 4 位");
+
+            // ④-d 设备号与 captcha token 也必须打码（诊断包带详细日志后新增的隐私面）
+            string dev = "GET /drive?deviceid=wdi10.abcdef0123456789&x=1";
+            string rDev = LogRedactor.Redact(dev);
+            Check("redact.device_id",
+                rDev.IndexOf("abcdef0123456789", StringComparison.Ordinal) < 0
+                && rDev.IndexOf("wdi1***", StringComparison.Ordinal) > 0,
+                "设备号必须打码并保留前 4 位");
+
+            string cap = "x-captcha-token: captchaABCDEFGH12345";
+            Check("redact.captcha_token",
+                LogRedactor.Redact(cap).IndexOf("captchaABCDEFGH12345", StringComparison.Ordinal) < 0,
+                "captcha token 必须打码");
 
             // ⑤ 幂等：连续两次结果一致
             Check("redact.idempotent",
