@@ -287,6 +287,16 @@ public class DownloadService : AbstractDownloadService
     /// 64 路足以让 TryRefillTail 把大片尾巴切碎后多路并行冲完。
     /// </summary>
     private const int EndgameMinCap = 64;
+    /// <summary>
+    /// 收尾守卫最多重开几轮下载（2026-12-10）。
+    /// <para>
+    /// 「全局没被取消」不等于「已经下完」：换链把全部未完成分片断流、掉队连接换连接
+    /// 用尽额度之后，worker 循环会退出，而收尾只检查了取消。实测 90 GB 任务因此
+    /// 把只差 262 KB 的分片送进校验，判失败并清掉续传（40.87 GB 作废）。
+    /// 正常情况下一轮就补齐；给 3 轮是为了一次性事件（换链全断）留余量。
+    /// </para>
+    /// </summary>
+    private const int VerifyGuardRounds = 3;
 
     /// <summary>
     /// 降并发时给「补片探针」留的余量：始终允许少量空闲 worker 越过上限去调
@@ -410,6 +420,30 @@ public class DownloadService : AbstractDownloadService
             // 走到下面的「内容校验 + ClearResumeAsync」，把用户的续传状态当成下载成功删掉
             // （实测现象：取消后既没有 .geziresume，又报「未校验」）。
             _globalCancellationTokenSource.Token.ThrowIfCancellationRequested();
+
+            // 🚨🚨 2026-12-10 收尾守卫（诊断包实测）：全局没被取消 **不等于** 已经下完。
+            //
+            //   现场（90 GB 夸克任务，IP 限速 100~200 KB/s）：掉队连接换连接用尽额度、
+            //   换链把全部未完成分片断流之后，worker 循环退出，而这里唯一检查的是
+            //   「是否被取消」—— 只剩 262 KB 没下满的分片被当成「下完了」送进校验，
+            //   报「内容校验失败：分片 [...] 还差 268721 字节」。
+            //   现在：没下完就再开一轮下载（最多 VerifyGuardRounds 轮）；仍不完整就抛
+            //   LinkStalledException（属于「可续」的失败，续传记录保留，上层换链接着下）。
+            //   四家网盘共用这条路径。
+            for (int guardRound = 0; guardRound < VerifyGuardRounds && !AllChunksDone(); guardRound++)
+            {
+                _logger?.LogWarning("收尾守卫：仍有分片没有下满，继续下载（第 "
+                    + (guardRound + 1) + "/" + VerifyGuardRounds + " 轮）");
+                await ParallelDownload(_pauseTokenSource.Token).ConfigureAwait(false);
+                _globalCancellationTokenSource.Token.ThrowIfCancellationRequested();
+            }
+            if (!AllChunksDone())
+            {
+                var incomplete = new LinkStalledException(
+                    "还有分片没有下满（网络阶段提前结束），已保留续传记录，将重新取链接着下。");
+                _logger?.LogError(incomplete, "收尾守卫：分片仍未下满，拒绝进入内容校验。");
+                throw incomplete;
+            }
 
             // 收尾：停保存器 → 最终保存 → 校验内容 → 清续传
             await StopResumeSaverAsync().ConfigureAwait(false);
@@ -540,6 +574,18 @@ public class DownloadService : AbstractDownloadService
 
             if (!verify.Ok)
             {
+                // 🚨 2026-12-10：区分「没下完」与「下错了」。
+                //   覆盖不全（还差几个分片字节 / 不连续 / 长度不到）说明数据本身没问题，
+                //   只是还有分片没写满 —— 这时**绝不能清续传**，否则 90 GB 下到 40 GB
+                //   的进度会因为差 262 KB 被整份作废，用户点重试只能从头下。
+                //   真损坏（哈希或抽样逐字节不一致）仍然作废。
+                if (verify.Resumable)
+                {
+                    var incomplete = new LinkStalledException(verify.Message
+                        + "（续传记录已保留，重新取链后会接着下）");
+                    _logger?.LogError(incomplete, "内容校验未通过但可以续传，保留续传记录。");
+                    throw incomplete;
+                }
                 // 内容不对：续传状态已无意义，必须清掉，否则下次接着往坏文件里续
                 await ClearResumeAsync().ConfigureAwait(false);
                 throw new InvalidDataException(verify.Message);
@@ -2490,7 +2536,7 @@ public class DownloadService : AbstractDownloadService
             if (!c.IsDownloadCompleted())
             {
                 long left = c.Length - Interlocked.Read(ref c.PositionRaw);
-                return VerifyOutcome.Fail("",
+                return VerifyOutcome.FailResumable("",
                     string.Format("文件没有下载完整：分片 [{0}, {1}] 还差 {2} 字节。请重新下载或续传。",
                         c.Start, c.End, left));
             }
@@ -2505,7 +2551,7 @@ public class DownloadService : AbstractDownloadService
         {
             if (c.Start != cursor)
             {
-                return VerifyOutcome.Fail("",
+                return VerifyOutcome.FailResumable("",
                     string.Format("文件内容不连续：期望从偏移 {0} 开始，实际分片从 {1} 开始。请重新下载。",
                         cursor, c.Start));
             }
@@ -2515,7 +2561,7 @@ public class DownloadService : AbstractDownloadService
         long expectEnd = Options.RangeLow + Package.TotalFileSize;
         if (cursor != expectEnd)
         {
-            return VerifyOutcome.Fail("",
+            return VerifyOutcome.FailResumable("",
                 string.Format("文件长度不符：分片只覆盖到 {0}，应为 {1}。请重新下载。", cursor, expectEnd));
         }
 

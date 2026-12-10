@@ -92,6 +92,20 @@ public sealed class VerifyOutcome
     /// </para>
     /// </summary>
     public bool HashMismatch { get; set; }
+    /// <summary>
+    /// 失败但<b>可以续传</b>：数据本身没问题，只是还有分片没写满（覆盖不全）。
+    /// <para>
+    /// 🚨 2026-12-10 新增。实测（90 GB 夸克任务，IP 限速期）：网络阶段提前结束，
+    /// 只剩 262 KB 的分片被当成「下完了」送进校验；原来这一步无条件
+    /// <c>ClearResumeAsync()</c> + 抛 <c>InvalidDataException</c>，
+    /// 于是 40.87 GB 的进度因为差 262 KB 被整份作废，用户点重试只能从头下。
+    /// </para>
+    /// <para>
+    /// 判据：<c>VerifyChunkCoverage</c> 报「还差 N 字节 / 不连续 / 长度不到」= 可续；
+    /// 哈希或抽样逐字节不一致 = 真损坏，仍然作废。
+    /// </para>
+    /// </summary>
+    public bool Resumable { get; set; }
 
     /// <summary>
     /// 有<b>正面证据</b>：真的算过哈希且相符（长度若提供也必须相符）。
@@ -116,6 +130,13 @@ public sealed class VerifyOutcome
     public static VerifyOutcome Fail(string algorithm, string message)
     {
         return new VerifyOutcome { Ok = false, Algorithm = algorithm, Message = message };
+    }
+    /// <summary>
+    /// 判失败但保留续传：见 <see cref="VerifyOutcome.Resumable"/>。
+    /// </summary>
+    public static VerifyOutcome FailResumable(string algorithm, string message)
+    {
+        return new VerifyOutcome { Ok = false, Resumable = true, Algorithm = algorithm, Message = message };
     }
 
     public static VerifyOutcome Skip(string message)

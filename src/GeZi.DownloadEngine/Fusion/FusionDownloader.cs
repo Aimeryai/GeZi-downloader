@@ -630,7 +630,25 @@ namespace GeZi.DownloadEngine
                                             //     512 条连接同时用新直链重建，速度一次到位。
                                             //     那几秒的真实低谷由界面层平滑掉（TaskItem 的速度/车道保持），
                                             //     引擎不为「好看」牺牲重建速度。
-                                            int reconnect = healService.RequestReconnectUnfinished();
+                                            // 🚨🚨 2026-12-10：确认限速期 + 新链同一主机时，**不再让全部分片断流**。
+                                            //   现场（90 GB 夸克任务）：每 5 分钟一次换链，每次都
+                                            //   「3636 个分片同时断流、用新链重连」，而日志同一行下面
+                                            //   就写着「新链与当前链同一主机，服务端按 IP 限的总量换签名绕不过去」。
+                                            //   结果是 3 小时 20 分里 36 次全断，512 条连接反复重建，
+                                            //   在飞分片长期只有 1 个 —— 断流的代价远大于同主机换签名的那点收益。
+                                            //   现在：只 HotSwitchLink（后续请求用新地址），手里正在传的分片
+                                            //   用旧链自然下完。第一次遇到同主机（healFutileStreak==0）仍保留
+                                            //   全断逻辑，保证「换链到底有没有用」能用一轮数据判出来。
+                                            int reconnect;
+                                            if (sameHost && healFutileStreak > 0)
+                                            {
+                                                reconnect = 0;
+                                                log?.Invoke("降速自愈：新链与当前链同一主机且已确认限速期，只切换后续请求地址，不再让未完成分片断流重连。");
+                                            }
+                                            else
+                                            {
+                                                reconnect = healService.RequestReconnectUnfinished();
+                                            }
 
                                             roundStartTicks = Environment.TickCount;
                                             // 本轮峰值清零：新链从 0 开始算，这样「换链到底有没有用」
