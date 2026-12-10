@@ -220,6 +220,11 @@ public class DownloadService : AbstractDownloadService
     /// </para>
     /// </summary>
     private int _climbCap;
+    /// <summary>
+    /// 「未下满被回队」观测日志的上一次输出时刻（<see cref="Environment.TickCount"/>）。
+    /// 只用于 15 秒节流，不参与任何判定。
+    /// </summary>
+    private long _lastPartialRequeueLogTicks;
 
     /// <summary>
     /// 收尾期**主动降并发**（2026-11-08 新增，取代已关闭的连接数爬山）。
@@ -2539,15 +2544,29 @@ public class DownloadService : AbstractDownloadService
 
         // 先逐片看有没有没写满的 —— 这条能直接指出「哪一片还差多少字节」，
         // 比只报「覆盖不连续」更容易定位。
+        // 🚨 2026-12-10（R-5 观测）：不只看第一片。实测一次失败只报「分片 [x, y] 还差 262KB」，
+        //   无法判断是「只有这一片断了」还是「换链把一大批片都打断了」。
+        //   这里扫全表，把「未下满片数 + 合计缺口 + 首片详情」一起写进结论 ——
+        //   下一轮限速任务就能直接读出是「零星断路」还是「成片丢失」。
+        int unfinishedChunks = 0;
+        long missingBytes = 0;
+        Chunk firstUnfinished = null;
         foreach (Chunk c in all)
         {
-            if (!c.IsDownloadCompleted())
-            {
-                long left = c.Length - Interlocked.Read(ref c.PositionRaw);
-                return VerifyOutcome.FailResumable("",
-                    string.Format("文件没有下载完整：分片 [{0}, {1}] 还差 {2} 字节。请重新下载或续传。",
-                        c.Start, c.End, left));
-            }
+            if (c == null || c.IsDownloadCompleted()) continue;
+            unfinishedChunks++;
+            long left = c.Length - Interlocked.Read(ref c.PositionRaw);
+            if (left > 0) missingBytes += left;
+            if (firstUnfinished == null) firstUnfinished = c;
+        }
+        if (firstUnfinished != null)
+        {
+            long firstLeft = firstUnfinished.Length - Interlocked.Read(ref firstUnfinished.PositionRaw);
+            return VerifyOutcome.FailResumable("",
+                string.Format(
+                    "文件没有下载完整：{0} 个分片未下满，合计还差 {1} 字节；首个分片 [{2}, {3}] 还差 {4} 字节（已收 {5}/{6}）。请重新下载或续传。",
+                    unfinishedChunks, missingBytes, firstUnfinished.Start, firstUnfinished.End,
+                    firstLeft, Interlocked.Read(ref firstUnfinished.PositionRaw), firstUnfinished.Length));
         }
 
         // 再验「首尾相接 + 总长吻合」：分片全写满但互相重叠/有空洞时，拼出来的文件是错的。
@@ -3040,6 +3059,27 @@ public class DownloadService : AbstractDownloadService
                         //   冷却结束自己回来，续传点还在，一个字节都不重下。
                         if (!chunk.IsDownloadCompleted())
                         {
+                            // 🚨 2026-12-10（R-5 观测）：分片被打断后「已收但没下满」的情况必须留痕 ——
+                            //   它是「过程出错」的最小证据单位：换链断流、掉队换连接、h2 流被 RST，
+                            //   最终都长成这样一行。只记「已经收到了字节」的（Position>0）且 15 秒最多一条，
+                            //   避免预热阶段的分片把日志淹掉。
+                            try
+                            {
+                                long receivedNow = Interlocked.Read(ref chunk.PositionRaw);
+                                long nowTicks = Environment.TickCount;
+                                long lastTicks = Interlocked.Read(ref _lastPartialRequeueLogTicks);
+                                if (receivedNow > 0
+                                    && unchecked(nowTicks - lastTicks) > 15000
+                                    && Interlocked.CompareExchange(ref _lastPartialRequeueLogTicks, nowTicks, lastTicks) == lastTicks)
+                                {
+                                    _logger?.LogWarning("分片 " + chunk.Id + " 未下满被回队：已收 "
+                                        + receivedNow + "/" + chunk.Length + "，剩余 " + (chunk.Length - receivedNow));
+                                }
+                            }
+                            catch
+                            {
+                                // 纯观测：统计本身失败不能影响回队，否则分片会永久脱离队列。
+                            }
                             long cooldownMs = chunk.CooldownRemainingMs;
                             if (cooldownMs > 0)
                             {
