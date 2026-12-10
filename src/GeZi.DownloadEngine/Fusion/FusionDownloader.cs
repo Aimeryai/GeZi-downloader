@@ -651,7 +651,13 @@ namespace GeZi.DownloadEngine
                                             {
                                                 healFutileStreak++;
                                                 // 确认处于限速期：5 分钟后再试一次，没提速就再等 5 分钟。
-                                                nextHealAllowedUtc = DateTime.UtcNow.AddSeconds(LimitCooldownSeconds);
+                                                // 2026-12-10：无效换链按次数指数退避（300 → 600 → 1200，封顶 1800）。
+                                                int backoff = LimitCooldownSeconds;
+                                                int steps = healFutileStreak - 1;
+                                                if (steps > 2) steps = 2;
+                                                for (int i = 0; i < steps; i++) backoff *= 2;
+                                                if (backoff > MaxLimitCooldownSeconds) backoff = MaxLimitCooldownSeconds;
+                                                nextHealAllowedUtc = DateTime.UtcNow.AddSeconds(backoff);
                                                 log?.Invoke("[诊断] 确认限速期：上一条均速 "
                                                     + (linkAvgBps / 1048576.0).ToString("0.0")
                                                     + " MB/s 没回到 " + (AbsoluteFloorBps / 1048576.0).ToString("0.0")
@@ -1638,6 +1644,18 @@ namespace GeZi.DownloadEngine
         /// 速度从没回升 —— 5 分钟一次既保留「配额回来了能抓住」的机会，又不再自伤。
         /// </remarks>
         private const int LimitCooldownSeconds = 300;
+
+        /// <summary>
+        /// 限速期冷却的封顶（秒）。
+        /// <para>
+        /// 2026-12-10：原来每次无效换链都固定等 300 秒，日志里就是 5:00、5:03、5:00 一秒不差 ——
+        /// 已经确认「换签名绕不过 IP 限速」之后还按同一个节奏自伤（每次断掉全部在飞分片、
+        /// 重建几百条连接）。现在改成指数退避：300 → 600 → 1200，封顶 1800。
+        /// 一次换链只要真提速就立刻回到 300；始终不提速就越来越不打扰。
+        /// 换链机制本身一行没动，只改「无效时等多久」。
+        /// </para>
+        /// </summary>
+        private const int MaxLimitCooldownSeconds = 1800;
 
         /// <summary>换链有效之后，距离下一次允许换链的最小间隔（秒）。</summary>
         private const int MinHealIntervalSeconds = 60;
