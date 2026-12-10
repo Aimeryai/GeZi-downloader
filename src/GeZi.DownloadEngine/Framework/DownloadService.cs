@@ -1491,7 +1491,7 @@ public class DownloadService : AbstractDownloadService
             _logger?.LogWarning(string.Format(
                 "续传状态的长度（{0}）与本次探测（{1}）不一致 → 这不是同一个文件，丢弃旧续传状态",
                 state.TotalBytes, totalBytes));
-            await ClearResumeAsync().ConfigureAwait(false);
+            await ArchiveResumeAsync("续传表与目标文件对不上").ConfigureAwait(false);
             return null;
         }
 
@@ -1532,7 +1532,7 @@ public class DownloadService : AbstractDownloadService
             _logger?.LogWarning(string.Format(
                 "资源标识与本地指纹都对不上（标识 {0} → {1}，指纹 {2} → {3}）→ 这不是同一个文件，丢弃旧续传状态重下",
                 state.Validator, validatorValue, state.SourceKey, _sourceKeyValue));
-            await ClearResumeAsync().ConfigureAwait(false);
+            await ArchiveResumeAsync("续传表与目标文件对不上").ConfigureAwait(false);
             return null;
         }
         if (!string.IsNullOrEmpty(state.Validator) && !string.IsNullOrEmpty(validatorValue)
@@ -1560,7 +1560,7 @@ public class DownloadService : AbstractDownloadService
             _logger?.LogWarning(string.Format(
                 "源文件指纹不一致（旧 {0} / 新 {1}）→ 这不是同一个源文件，丢弃旧续传状态重下",
                 state.SourceKey, _sourceKeyValue));
-            await ClearResumeAsync().ConfigureAwait(false);
+            await ArchiveResumeAsync("续传表与目标文件对不上").ConfigureAwait(false);
             return null;
         }
 
@@ -1574,7 +1574,7 @@ public class DownloadService : AbstractDownloadService
             _logger?.LogWarning(string.Format(
                 "续传位图还在，但本地数据文件不存在或不完整（位图需要 {0} 字节，磁盘上 {1} 字节）→ 作废位图，整份重下",
                 needed, actual < 0 ? -1 : actual));
-            await ClearResumeAsync().ConfigureAwait(false);
+            await ArchiveResumeAsync("续传表与目标文件对不上").ConfigureAwait(false);
             return null;
         }
 
@@ -2334,6 +2334,24 @@ public class DownloadService : AbstractDownloadService
         {
             // 无论成功/失败/异常，都必须恢复切分，否则引擎会永久不再切分。
             _chunkSplitPaused = false;
+        }
+    }
+
+    /// <summary>
+    /// 判据不匹配时的「归档」：把续传文件改名保留，绝不删除（用户硬性条件）。
+    /// </summary>
+    private async Task ArchiveResumeAsync(string reason)
+    {
+        _lastResumeSignature = 0;
+        if (string.IsNullOrEmpty(_resumeKey)) return;
+        try
+        {
+            await Options.ResumeStore.ArchiveAsync(_resumeKey, reason, CancellationToken.None).ConfigureAwait(false);
+            _logger?.LogWarning("续传表已归档保留（不删除）：" + reason);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning("续传表归档失败（文件仍在原处）：" + ex.GetType().Name + " " + ex.Message);
         }
     }
 

@@ -43,4 +43,9 @@ public sealed class NullResumeStore : IResumeStore
     {
         return Task.FromResult(0);
     }
+
+    public Task ArchiveAsync(string key, string reason, CancellationToken cancel)
+    {
+        return Task.FromResult(0);
+    }
 }

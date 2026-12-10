@@ -415,4 +415,15 @@ public interface IResumeStore
 
     /// <summary>删除续传状态（下载成功或用户取消时调用）。</summary>
     Task ClearAsync(string key, CancellationToken cancel);
+
+    /// <summary>
+    /// 把续传状态**改名归档**（不删除）。
+    /// <para>
+    /// 2026-12-10（用户硬性条件）：续传文件只能由「任务完成」或「用户手动删除任务」来清。
+    /// 续传表与目标文件对不上（长度、标识、指纹、位图）时，原来直接 ClearAsync() 物理删除，
+    /// 一次同名不同文件就会让用户几十 GB 的进度凭空消失。现在改成改名成
+    /// .geziresume.stale-时间戳 留在盘上，不再被加载，但用户随时能找回。
+    /// </para>
+    /// </summary>
+    Task ArchiveAsync(string key, string reason, CancellationToken cancel);
 }
