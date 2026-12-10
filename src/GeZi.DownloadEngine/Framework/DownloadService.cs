@@ -653,11 +653,19 @@ public class DownloadService : AbstractDownloadService
         {
             await StopResumeSaverAsync().ConfigureAwait(false);
 
-            // 资源变更 / 区间不符 / 内容校验失败 → 分片表与目标文件都已不可信，清续传。
-            // 其它失败（网络抖动、CDN 503 超限）→ 保留续传，下次接着下。
+            // 🚨🚨 2026-12-10（用户硬性条件）：**续传文件永不主动删除**。
+            //   只有两种情况允许清：① 任务完成（见上面校验通过分支）；
+            //   ② 用户在界面上手动「删除并移除」这个任务。
+            //   原来这里对「资源变更 / 区间不符 / 内容校验失败」直接 ClearResumeAsync()，
+            //   一次区间不符或抽样不一致就把几十 GB 的进度一起作废（实测 90 GB 任务差
+            //   262 KB 时，40.87 GB 被整份删掉）。现在一律**写一次最终快照再保留**：
+            //   下次续传由 LoadResumeAsync 自己的位图/长度/指纹判据决定要不要采信，
+            //   采信不了也只是从头重下，不会丢用户盘上的进度记录。
             if (exp is FatalChunkException || exp is InvalidDataException)
             {
-                await ClearResumeAsync().ConfigureAwait(false);
+                _logger?.LogWarning("本次失败不清续传（续传文件只能由任务完成或手动删除来清）："
+                    + exp.GetType().Name);
+                await SaveResumeSnapshotAsync(CancellationToken.None, finalSave: true).ConfigureAwait(false);
             }
             else
             {
