@@ -304,3 +304,15 @@ UC 单 IP 总带宽 7~8 MB/s、阿里单 IP 2.5 MB/s 硬限，换链换不掉 IP
 需要描边场合（菜单图标、旋转 spinner）一律用 `IconRefreshStroke`（Lucide `refresh-cw`）。
 新增图标时先看有没有 `F1` 前缀，有就说明它是填充几何。
 位置：`src/GeZi/Resources/Icons.xaml`、`MainWindow.xaml` 的 `TaskRetryItem` / `PanStateBusySpin`。
+
+
+---
+
+**37. 软件永不主动删除续传文件与分片（2026-12-10 用户硬性条件）。**
+
+只有两种情况允许清：① 任务完成；② 用户在界面上手动「删除并移除」这个任务。
+校验失败、资源变更、区间不符、样例指纹不一致、位图与数据文件对不上 —— **一律保留**；
+判据对不上时用「改名归档」（.geziresume.stale-时间戳），不物理删除。
+背景：90 GB 夸克任务下到 40.87 GB，只因一片差 262 KB 判「内容校验失败」，
+ClearResumeAsync() 把整份续传记录删掉，用户点重试只能从 0 开始。
+位置：DownloadService.ClearResumeAsync 的全部调用点、FileResumeStore.ClearAsync。

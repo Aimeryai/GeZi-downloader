@@ -1159,3 +1159,23 @@ FlushWrite → WriteCore` 抛 IOException —— **终结器里抛异常无法�
 **什么没验证**：真机杀进程后续传（P3-11 只做纯函数断言）；同路径双任务删除的实际界面表现；
 停滞换链的真机断网复现；链龄预换在真实排队下的取链次数。
 
+
+## 2026-12-10 90 GB 任务差 262 KB 被判「内容校验失败」，续传记录被清
+
+**现象**：夸克分享 ANSYS 2026 R1.rar（90.13 GB），IP 限速 100~200 KB/s，界面 1/512 连接。
+失败文案「内容校验失败：文件没有下载完整：分片 [33246876020, 33263650421] 还差 268721 字节」。
+右键「重试下载」从头下 —— 因为 if (!verify.Ok) { ClearResumeAsync(); throw InvalidDataException }
+在校验失败那一刻就把 .geziresume 删了。
+
+**改法**
+- DownloadService.RunAsync：ParallelDownload 返回后先查 AllChunksDone()，没下完再开一轮（≤3），
+  仍不完整抛 LinkStalledException（可续），不进校验。
+- VerifyChunkCoverage 三处失败改 FailResumable；RunAsync 对 Resumable 保留续传。
+- catch 分支：FatalChunkException / InvalidDataException 不再清续传，改写一次最终快照。
+- R-5 观测：未下满回队留痕（15 秒节流）、覆盖校验汇总「未下满片数 + 合计缺口 + 首片详情」。
+- 曾提交「限速期同主机只热切换不全断」，用户指出会削弱换链收益 → e66e4af 已回滚。
+
+**验收结果**：验收：自检绿（编译 0 错误、SELFTEST_OK、部署 md5 bbc7c477 一致）。
+提交 216fceb、a73621d、7bc2ea2，未推送。
+
+**什么没验证**：真机限速任务一轮；四家只夸克有证据；「未下满回队」日志是否刷屏未测。
