@@ -24,7 +24,8 @@ using System.Windows.Shapes;
 namespace GeZi
 {
     /// <summary>
-    /// 点画面切换播放/暂停时「淡一下」的图标，以及长按倍速/快退时的一段文字。
+    /// 画面上的反馈层：点画面切换播放/暂停时的一次性图标、长按倍速时**常驻**的「2x」、
+    /// 长按快退时一次性的「««」。
     ///
     /// <para>
     /// 为什么必须是独立窗口：画面宿主是 <c>WindowsFormsHost</c>，它用的是 airspace
@@ -37,9 +38,10 @@ namespace GeZi
     /// （不然空格/方向键这些快捷键就断了）。
     /// </para>
     /// <para>
-    /// 🚨 两种形态：<see cref="Flash"/> 是画面中央的播放/暂停图标（带一层半透明黑圆底，
-    /// 否则浅色画面里白图标看不清）；<see cref="FlashText"/> 是画面**顶部**的纯文字
-    /// （「2x」「««」），**不要圆底** —— 用户明确说那个圆太大、太抢眼。
+    /// 🚨 两种形态：<see cref="Flash"/> 是画面中央的播放/暂停图标（**没有圆底**，
+    /// 靠投影在浅色画面上立住）；<see cref="FlashText"/> / <see cref="HoldText"/>
+    /// 是画面顶部的纯文字（「2x」「««」）。几何一律取仓库的 <c>Icons.xaml</c>
+    /// （Lucide 官方形状），**不要在这里手搓路径**。
     /// </para>
     /// </summary>
     internal sealed class PlayerOverlay : Window
@@ -49,12 +51,14 @@ namespace GeZi
         private const int WS_EX_TOOLWINDOW = 0x00000080;
         private const int WS_EX_NOACTIVATE = 0x08000000;
 
-        private const string PlayGeometry = "M6,4 L19,12 L6,20 Z";
-        private const string PauseGeometry = "M7,4.5 H10.5 V19.5 H7 Z M14,4.5 H17.5 V19.5 H14 Z";
+        // 资源里找不到时的兜底：同样是 Lucide 官方几何（play / pause），不是随手画的。
+        private const string FallbackPlay = "M5,3 L19,12 L5,21 Z";
+        private const string FallbackPause = "M6,4 H10 V20 H6 Z M14,4 H18 V20 H14 Z";
 
         private const double IconSize = 126;
+        private const double IconGlyph = 52;
 
-        /// <summary>文字形态的窗口尺寸（DIP）。调用方要按它算居中位置。</summary>
+        /// <summary>文字形态的窗口尺寸（DIP）。调用方按它算居中位置。</summary>
         private const double TextWidth = 240;
         private const double TextHeight = 56;
 
@@ -63,7 +67,6 @@ namespace GeZi
         public static double TextModeWidth { get { return TextWidth; } }
         public static double TextModeHeight { get { return TextHeight; } }
 
-        private readonly Ellipse _backdrop;
         private readonly Path _icon;
         private readonly TextBlock _label;
         private int _token;
@@ -83,20 +86,23 @@ namespace GeZi
             Width = IconSize;
             Height = IconSize;
 
-            _backdrop = new Ellipse
-            {
-                Fill = new SolidColorBrush(Color.FromArgb(0x7A, 0, 0, 0))
-            };
-
             _icon = new Path
             {
                 Fill = Brushes.White,
                 Stretch = Stretch.Uniform,
-                Width = IconSize * 0.40,
-                Height = IconSize * 0.40,
+                Width = IconGlyph,
+                Height = IconGlyph,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
-                Data = Geometry.Parse(PlayGeometry)
+                Data = Resolve("IconPlay", FallbackPlay),
+                // 没有圆底之后，浅色画面上白色图标会糊掉：一圈柔和投影把它托起来。
+                Effect = new DropShadowEffect
+                {
+                    Color = Colors.Black,
+                    BlurRadius = 12,
+                    ShadowDepth = 0,
+                    Opacity = 0.85
+                }
             };
 
             _label = new TextBlock
@@ -107,7 +113,6 @@ namespace GeZi
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 Visibility = Visibility.Collapsed,
-                // 没有圆底之后，浅色画面里白字会糊掉，加一层柔和阴影把它「托」起来。
                 Effect = new DropShadowEffect
                 {
                     Color = Colors.Black,
@@ -120,7 +125,7 @@ namespace GeZi
             Content = new Grid
             {
                 Background = Brushes.Transparent,
-                Children = { _backdrop, _icon, _label }
+                Children = { _icon, _label }
             };
         }
 
@@ -145,43 +150,91 @@ namespace GeZi
         }
 
         /// <summary>
-        /// 在指定位置淡入淡出一次播放/暂停图标。坐标是**屏幕 DIP**（调用方已按 DPI 换算好），
-        /// 指的是窗口左上角。
+        /// 在画面中央淡入淡出一次播放/暂停图标。坐标是**屏幕 DIP 的中心点**
+        /// （调用方已按 DPI 换算好）—— 传中心而不是左上角，切换形态时不会算错位置。
         /// </summary>
-        public void Flash(bool playing, double left, double top)
+        public void Flash(bool playing, double centerX, double centerY)
         {
             UseIconMode();
+
             _label.Visibility = Visibility.Collapsed;
             _icon.Visibility = Visibility.Visible;
-            _icon.Data = Geometry.Parse(playing ? PauseGeometry : PlayGeometry);
-            Play(left, top);
+            _icon.Data = Resolve(playing ? "IconPauseFilled" : "IconPlay",
+                                 playing ? FallbackPause : FallbackPlay);
+
+            FadeInOut(centerX - IconSize / 2, centerY - IconSize / 2);
+        }
+
+        /// <summary>画面顶部淡入淡出一次文字（长按快退的「««」）。坐标是中心点。</summary>
+        public void FlashText(string label, double centerX, double centerY)
+        {
+            PrepareText(label);
+            FadeInOut(centerX - TextWidth / 2, centerY - TextHeight / 2);
         }
 
         /// <summary>
-        /// 淡入淡出一段纯文字（长按倍速的「2x」、长按快退的「««」）：没有圆底，
-        /// 字号也小得多。坐标同样是**屏幕 DIP**、窗口左上角。
+        /// 画面顶部**常驻**显示一段文字（按住右键的 2 倍速）。
+        /// 淡入后一直停在那儿，直到 <see cref="HideText"/>。
         /// </summary>
-        public void FlashText(string label, double left, double top)
+        public void HoldText(string label, double centerX, double centerY)
+        {
+            PrepareText(label);
+
+            _token++;
+            Left = centerX - TextWidth / 2;
+            Top = centerY - TextHeight / 2;
+
+            if (!IsVisible)
+                Show();
+
+            try
+            {
+                BeginAnimation(OpacityProperty, null);
+                Opacity = 0;
+                BeginAnimation(OpacityProperty,
+                    new DoubleAnimation(0, 0.92, TimeSpan.FromMilliseconds(150)));
+            }
+            catch
+            {
+                // 动画起不来就直接显示：宁可没有淡入，也不能没有反馈。
+                Opacity = 0.92;
+            }
+        }
+
+        /// <summary>把常驻文字收掉（松开方向键、失焦、或开始新的提示）。</summary>
+        public void HideText()
+        {
+            _token++;
+
+            try
+            {
+                BeginAnimation(OpacityProperty, null);
+                Opacity = 0;
+                Hide();
+            }
+            catch
+            {
+                // 关窗过程中 Hide 会抛，忽略。
+            }
+        }
+
+        private void PrepareText(string label)
         {
             Width = TextWidth;
             Height = TextHeight;
 
-            _backdrop.Visibility = Visibility.Collapsed;
             _icon.Visibility = Visibility.Collapsed;
             _label.Text = label ?? string.Empty;
             _label.Visibility = Visibility.Visible;
-
-            Play(left, top);
         }
 
         private void UseIconMode()
         {
             Width = IconSize;
             Height = IconSize;
-            _backdrop.Visibility = Visibility.Visible;
         }
 
-        private void Play(double left, double top)
+        private void FadeInOut(double left, double top)
         {
             _token++;
             int token = _token;
@@ -228,6 +281,27 @@ namespace GeZi
             {
                 // 动画起不来时图标仍是透明的，等于没有 —— 不能让它把播放搞挂。
             }
+        }
+
+        /// <summary>图标几何一律取 Icons.xaml（Lucide 官方形状）；取不到才用同源的兜底常量。</summary>
+        private static Geometry Resolve(string key, string fallback)
+        {
+            try
+            {
+                Application app = Application.Current;
+                if (app != null)
+                {
+                    Geometry g = app.TryFindResource(key) as Geometry;
+                    if (g != null)
+                        return g;
+                }
+            }
+            catch
+            {
+                // 资源字典没加载完：走兜底。
+            }
+
+            return Geometry.Parse(fallback);
         }
 
         /// <summary>窗口要关的时候把它一起收掉，否则会在桌面上留一个孤儿小窗。</summary>

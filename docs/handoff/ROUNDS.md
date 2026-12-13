@@ -1690,3 +1690,22 @@ play=0 | t=2s st=3 len=2836
 - 「上下全白」在深色主题下的观感（深色主题 `SurfaceBrush` = #22262E，标题栏与控制条同色，分隔线是否够清楚）。
 
 **下一步**：等用户真机看这四项；`check_libvlc_exports.py` 已把 `libvlc_media_player_set_aspect` 加入白名单（老名字只作回退），现在输出「全部存在」。
+
+## 2026-12-13（二十四）倍速常驻 / 图标改图标库 / 图标不在正中的真因
+
+| # | 用户原话 | 根因 | 改法 |
+|---|---|---|---|
+| 1 | 「按住键盘右键倍速的时候会**一直**显示倍速图标」 | `StartBoost` 用的是 `FlashText`（一次性淡入淡出，760ms 后自己 `Hide()`） | `PlayerOverlay` 加常驻形态：`HoldText` 淡入到 0.92 后**保持可见**，`HideText` 才收；`StartBoost` 改用它，`CompleteHold` / `EndHoldSilently` 里停倍速时收掉 |
+| 2 | 「点击视频暂停/打开时图标是否在视频中间」 | 🚨 **真 bug**：`FlashOverlay` 传的是左上角、尺寸取 `_overlay.Width` —— 上一次用过文字形态（240 宽）后窗口没缩回 126，位置就偏了。用户看到的「不在中间」是这个 | 两种形态都改成传**中心点**，窗口自己减半宽高；同时确认 VLC 等比居中显示，画面区几何中心就是视频画面中心 |
+| 3 | 「我不要你自己画图标，不能找图标库的吗」 | `PlayerOverlay` 里的 play/pause 是手搓路径（`M6,4 L19,12 L6,20 Z` / 两个手写矩形） | 一律取仓库 `Icons.xaml`（Lucide 官方几何，ISC）：新增 `IconPauseFilled`（Lucide pause 的实心两矩形），图标用 `Application.TryFindResource` 取 `IconPlay` / `IconPauseFilled`，取不到才用同源兜底常量；`PlayerWindow.xaml` 删掉自绘的 `PlayerPauseGeometry`，控制条按钮也用 `IconPauseFilled` |
+| 4 | 「这个图标不要有圆圈黑色背景」 | 中央图标底下垫了一层 `Ellipse`（0x7A 黑） | 删掉 Ellipse，白色图标改用 `DropShadowEffect`（Blur 12 / Opacity 0.85）在浅色画面上立住 |
+
+**验收结果**：编译 `0 错误 / 1 警告（既有 MSB3836）`、自检末行 `SELFTEST_OK`、部署后两处 md5 均为 `77094b93`。**未真机**。
+
+**什么没验证**
+- 常驻 2x 的真机表现：按住 30 秒以上时 `DispatcherTimer` 与 `Topmost` 透明窗口是否会被别的窗口盖住，未试。
+- 图标居中的修复没有真机截图，只有代码层面把「传中心点」写对了。
+- 无圆底图标在浅色/白色画面上的可读性（投影够不够）没看过实际效果。
+- `Application.TryFindResource` 在播放窗口（独立顶层窗）里取 App 资源字典是否稳定 —— 取不到会落到兜底常量，功能不受影响但形状可能与仓库图标不一致。
+
+**下一步**：等用户真机看这四项；若「图标还是偏」或「2x 太小」，只需调 `PlayerOverlay.IconGlyph`（52）与 `TextFontSize`（22）两个常量。

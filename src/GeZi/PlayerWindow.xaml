@@ -31,10 +31,6 @@
     </shell:WindowChrome.WindowChrome>
 
     <Window.Resources>
-        <!-- 暂停图标自己画成闭合几何：Icons.xaml 里的 IconPause 是两笔直线（M9,5 V19 M15,5 V19），
-             用 Fill 填充面积为零 → 按钮上什么都不显示。 -->
-        <Geometry x:Key="PlayerPauseGeometry">M8,4.5 H11 V19.5 H8 Z M14,4.5 H17 V19.5 H14 Z</Geometry>
-
         <Style x:Key="PlayerButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
             <Setter Property="Focusable" Value="False"/>
             <Setter Property="FontSize" Value="11"/>

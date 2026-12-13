@@ -455,7 +455,7 @@ namespace GeZi
 
         private void SetPlayingIcon(bool playing)
         {
-            PlayPauseIcon.Data = (Geometry)FindResource(playing ? "PlayerPauseGeometry" : "IconPlay");
+            PlayPauseIcon.Data = (Geometry)FindResource(playing ? "IconPauseFilled" : "IconPlay");
         }
 
         private void TogglePlayPause()
@@ -516,18 +516,20 @@ namespace GeZi
         }
 
         /// <summary>
-        /// 画面**顶部**淡一段文字（长按倍速的「2x」、长按快退的「««」）。
+        /// 画面顶部的那段文字在屏幕上的中心点（屏幕 DIP）。
         ///
         /// <para>
-        /// 文字同样在独立透明窗口里（airspace：WPF 元素压不到画面上面），
-        /// 但没有圆底、字号小，位置贴在画面顶端居中 —— 用户原话：
-        /// 「二倍速标签为什么这么大，应该是在视频上方显示二倍速并且没有圆形背景」。
+        /// 位置贴在画面顶端居中 —— 用户原话：「应该是在视频上方显示二倍速并且没有圆形背景」。
+        /// 注意 <c>PointToScreen</c> 返回的是**物理像素**，除 DPI 缩放才是窗口坐标。
         /// </para>
         /// </summary>
-        private void FlashOverlayText(string label)
+        private bool TryGetOverlayTextAnchor(out double centerX, out double centerY)
         {
-            if (_overlay == null)
-                return;
+            centerX = 0;
+            centerY = 0;
+
+            if (_overlay == null || VideoArea == null)
+                return false;
 
             try
             {
@@ -538,15 +540,59 @@ namespace GeZi
                 double sx = dpi.DpiScaleX <= 0 ? 1 : dpi.DpiScaleX;
                 double sy = dpi.DpiScaleY <= 0 ? 1 : dpi.DpiScaleY;
 
-                _overlay.FlashText(label,
-                    anchor.X / sx - PlayerOverlay.TextModeWidth / 2,
-                    anchor.Y / sy - PlayerOverlay.TextModeHeight / 2);
+                centerX = anchor.X / sx;
+                centerY = anchor.Y / sy;
+                return true;
             }
             catch
             {
+                return false;
             }
         }
 
+        /// <summary>画面顶部淡一次文字（长按快退的「««」）。</summary>
+        private void FlashOverlayText(string label)
+        {
+            double x, y;
+            if (!TryGetOverlayTextAnchor(out x, out y))
+                return;
+
+            try { _overlay.FlashText(label, x, y); } catch { }
+        }
+
+        /// <summary>
+        /// 画面顶部**常驻**显示「2x」（按住右键倍速期间一直挂着，松开才消失）。
+        /// 用户原话：「当我按住键盘右键倍速的时候会一直显示倍速图标」。
+        /// </summary>
+        private void HoldOverlayText(string label)
+        {
+            double x, y;
+            if (!TryGetOverlayTextAnchor(out x, out y))
+                return;
+
+            try { _overlay.HoldText(label, x, y); } catch { }
+        }
+
+        private void HideOverlayText()
+        {
+            if (_overlay == null)
+                return;
+
+            try { _overlay.HideText(); } catch { }
+        }
+
+        /// <summary>
+        /// 画面正中淡一个播放/暂停图标。
+        ///
+        /// <para>
+        /// 🔒 传的是**中心点**：原来这里传左上角，而尺寸取的是 <c>_overlay.Width</c> ——
+        /// 上一次用过文字形态（240 宽）之后窗口还没缩回来，算出来的位置就偏了
+        /// （用户看到的「图标没在视频中间」就是它）。
+        /// </para>
+        /// <para>
+        /// VLC 等比缩放并居中显示，所以画面区的几何中心就是视频画面的中心。
+        /// </para>
+        /// </summary>
         private void FlashOverlay(bool playing)
         {
             if (_overlay == null)
@@ -560,9 +606,8 @@ namespace GeZi
                 DpiScale dpi = VisualTreeHelper.GetDpi(this);
                 double sx = dpi.DpiScaleX <= 0 ? 1 : dpi.DpiScaleX;
                 double sy = dpi.DpiScaleY <= 0 ? 1 : dpi.DpiScaleY;
-                double size = _overlay.Width;
 
-                _overlay.Flash(playing, center.X / sx - size / 2, center.Y / sy - size / 2);
+                _overlay.Flash(playing, center.X / sx, center.Y / sy);
             }
             catch
             {
@@ -874,6 +919,7 @@ namespace GeZi
                 _boosting = false;
                 if (_vlc != null)
                     _vlc.Rate = (float)_rate;
+                HideOverlayText();
                 return;
             }
 
@@ -900,6 +946,7 @@ namespace GeZi
                 _boosting = false;
                 if (_vlc != null)
                     _vlc.Rate = (float)_rate;
+                HideOverlayText();
             }
 
             StopRewind();
@@ -912,7 +959,9 @@ namespace GeZi
 
             _boosting = true;
             _vlc.Rate = (float)(_rate * 2.0);
-            FlashOverlayText("2x");
+
+            // 常驻：按住期间一直挂着，松手（CompleteHold / EndHoldSilently）才收掉。
+            HoldOverlayText("2x");
         }
 
         /// <summary>
