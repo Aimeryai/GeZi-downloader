@@ -131,6 +131,45 @@ namespace GeZi.DownloadEngine.Transport
         /// </summary>
         public const int MaxStreamsPerConnection = 96;
 
+        /// <summary>
+        /// 给定「总路数」和「连接数」，每条连接最多分到几条流（纯函数，自检钉住）。
+        ///
+        /// <para>
+        /// 🚨 2026-12-13：这是分流的关键量。<see cref="StreamsPerConnectionFor"/> 只决定
+        /// 「要开几条连接」，而 <see cref="AcquireAsync"/> 判断「这条连接还能不能塞」用的是
+        /// 固定的 <c>_limitPerConn</c>（96）—— 于是「填满优先」把前一条压到 96 路才往后走，
+        /// 几十条连接一条流都分不到。实测 `连接数=48 在途分布 96/96/…96/64/0/0…`：
+        /// 48 条 TCP 只有 11 条有流量，总速 7.2 MB/s，开头那一片 7 MB 下了 64 秒。
+        /// 现在按「路数 ÷ 连接数」向上取整，48 条 × 22 路 = 1056 ≥ 1024，每条 TCP 都用上。
+        /// </para>
+        /// </summary>
+        internal static int StreamsPerConnectionCeiling(int streams, int connections)
+        {
+            if (streams < 1)
+                streams = 1;
+            if (connections < 1)
+                connections = 1;
+
+            int perConn = (streams + connections - 1) / connections;
+            if (perConn > MaxStreamsPerConnection)
+                perConn = MaxStreamsPerConnection;
+            if (perConn < 1)
+                perConn = 1;
+            return perConn;
+        }
+
+        /// <summary>
+        /// 当前这次分派实际允许的「每连接在途流数」= 均摊配额，再与 AIMD 的刹车上限取小。
+        /// </summary>
+        private static int StreamsPerConnectionNow()
+        {
+            int perConn = StreamsPerConnectionCeiling(
+                Volatile.Read(ref _targetStreams), DesiredConnections());
+
+            int brake = Volatile.Read(ref _limitPerConn);
+            return perConn < brake ? perConn : brake;
+        }
+
         /// <summary>连续失败几次就判定这条连接坏了、换一条新建的。</summary>
         private const int FailuresBeforeRetire = 3;
 
@@ -664,7 +703,9 @@ namespace GeZi.DownloadEngine.Transport
                 MaybeReviveAll();
                 AimdTick();
                 MaybeReportPool(host, pool);
-                int limit = Volatile.Read(ref _limitPerConn);
+                // 均摊配额（路数 ÷ 连接数），而不是固定 96 —— 否则前几条连接被压满、
+                // 后面的连接一条流都分不到，等于白建 TCP。
+                int limit = StreamsPerConnectionNow();
                 // 枚举副本：ReviveAll 会在 _gate 内替换池元素，直接枚举原 List
                 // 会抛「集合已修改」。
                 List<Conn> scan;

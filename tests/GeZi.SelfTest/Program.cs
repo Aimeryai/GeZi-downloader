@@ -6671,6 +6671,30 @@ namespace GeZi.SelfTest
                 // 512 路按 24 流/连接算需要 22 条（512/24+1）。
                 Check("h2.conn_cap_default", H2ChunkTransport.ConnectionsFor(4096) == H2ChunkTransport.MaxConnections);
                 Check("h2.conn_cap_streams", H2ChunkTransport.ConnectionsFor(512) == 23);
+                // 2026-12-13：分派上限必须是「路数 ÷ 连接数」的向上取整，否则前几条 TCP 吃满、
+                // 其余连接空转（实测 48 条只有 11 条有流量）。
+                Func<int, int, int> quotaOf = GeZi.DownloadEngine.Transport.H2ChunkTransport.StreamsPerConnectionCeiling;
+                Check("h2share.ceil", quotaOf(1024, 48) == 22 && quotaOf(1024, 64) == 16 && quotaOf(8, 2) == 4,
+                    "均摊配额算错：" + quotaOf(1024, 48) + "/" + quotaOf(1024, 64) + "/" + quotaOf(8, 2));
+                Check("h2share.capped", quotaOf(100000, 2) == 96 && quotaOf(1, 1) == 1,
+                    "配额必须夹在 [1,96]：" + quotaOf(100000, 2) + "/" + quotaOf(1, 1));
+                {
+                    // 所有档位都必须「连接数 × 配额 ≥ 路数」，否则会有一批分片永远分不到流。
+                    int[] tiers = new int[] { 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 3072, 4096 };
+                    string bad = null;
+                    for (int t = 0; t < tiers.Length; t++)
+                    {
+                        int streams = tiers[t];
+                        int conns = H2ChunkTransport.ConnectionsFor(streams);
+                        int quota = quotaOf(streams, conns);
+                        if ((long)conns * quota < streams)
+                        {
+                            bad = streams + " 路 → " + conns + " 条 × " + quota + " 流";
+                            break;
+                        }
+                    }
+                    Check("h2share.fits_all_tiers", bad == null, "有档位装不下：" + bad);
+                }
             }
             finally
             {

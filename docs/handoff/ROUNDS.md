@@ -1477,3 +1477,29 @@ FlushWrite → WriteCore` 抛 IOException —— **终结器里抛异常无法�
   开播前有 `FlushForPlayback`（1.5 秒），播放中未处理。
 - `IsRangeDownloaded` 假定 `Package.Chunks` 按 Start 升序（遇空洞 `break`）。规划器确实升序生成，
   但**没有断言**；若哪天变成无序，症状是「误判不可读」→ 多等，不会读错数据。
+
+## 2026-12-13（十五）h2 分流均摊：让每条 TCP 都吃上流
+
+**实测对比**：`[h2] 连接数=48 在途分布 96/96/…96/96/64/0/0…` —— 48 条 TCP 只有 11 条有流量，
+总速 7.2 MB/s；开头的分片 0 从 22:04:50 连上到 22:05:54 才读完，7 MB 用了 64 秒（110 KB/s），
+VLC 因此等满一个 60 秒超时才重连出画面。
+
+**根因**：上一轮把「每连接流数」改成按档位（`StreamsPerConnectionFor`），但那个函数只参与
+**算需要几条连接**；`AcquireAsync` 判断「这条连接还能不能塞」用的是固定 96 的 `_limitPerConn`。
+于是「填满优先」照样把前一条压到 96 路才往后走，后面的连接一条流都分不到。
+
+**改动**
+- `H2ChunkTransport.StreamsPerConnectionCeiling(streams, connections)`：纯函数，
+  配额 = `ceil(路数 ÷ 连接数)`，夹在 [1, 96]。
+- `StreamsPerConnectionNow()`：均摊配额与 AIMD 的 `_limitPerConn` 取小（限速刹车照旧生效）。
+- `AcquireAsync` 的 `limit` 改用它。1024 路 / 48 条 = 22 路/条，48×22 = 1056 ≥ 1024，全部铺开。
+- 自检加 3 条：`h2share.ceil` / `h2share.capped` / `h2share.fits_all_tiers`
+  （1、2、4……4096 共 14 个档位都验证「连接数 × 配额 ≥ 路数」，任何一个档位装不下就红）。
+
+**验收结果**：`验收：自检绿`（0 错误、`SELFTEST_OK`、md5 `ce598eab` 一致，3 条新断言 PASS）。**未真机**。
+
+**什么没验证**
+- 未真机：48 条是否都被 D 端拉满、总速回升多少、服务端会不会因为「每条 22 路」而踢连接。
+- 「连接数」仍受用户配置 `H2MaxConnections=48` 限制（`MaxConnections` 上限已放到 64，但配置优先）。
+  想试 64 条需要改配置，本轮未改用户配置。
+- 开播等待只做了间接改善（开头片不再和 96 路抢同一条 TCP）；「播放器要的片切成多块并行」未做。
