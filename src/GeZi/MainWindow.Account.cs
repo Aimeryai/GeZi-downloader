@@ -1372,6 +1372,11 @@ namespace GeZi
                         owner.Close();
                         return;
                     }
+                    // 🚨 2026-12-13：删掉的是同家的**其它**账号时，登录页的四张网盘卡和
+                    //   「当前状态」列表也要立刻重画 —— 原来只 rebuild() 了这个弹窗内部的列表，
+                    //   关掉弹窗后外面还挂着旧内容，用户只能重启才看到「删掉了」。
+                    try { RefreshPanCards(); } catch { /* 派生显示，刷新失败不影响删除结果 */ }
+                    try { RefreshPanStateList(force: true); } catch { /* 同上 */ }
                     rebuild();
                 }
                 else
