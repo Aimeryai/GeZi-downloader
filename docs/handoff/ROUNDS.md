@@ -1309,3 +1309,27 @@ FlushWrite → WriteCore` 抛 IOException —— **终结器里抛异常无法�
 **什么没验证**
 - 未真机复现迅雷风控场景；窗口是否彻底不可见、冷却时长是否合适都没实测。
 - 缓存 120 秒是保守取值，若服务端 captcha 一次性有效则会多走一次 `InitCaptchaAsync` 兜底，未验证代价。
+
+## 2026-12-13（八）边下边看「中」档：跟随第一个空洞
+
+**用户拍板**：只做「中」档 —— 点播放时才启用，不影响平时下载速度。
+
+**根因**：点播放设的是 `[已下载字节数, +64MB)` 的优先窗口。那个起点是**总进度**，落在文件中间；
+而播放器是**从头往后顺序读**的，它卡在开头第一个没下的区间上，那里永远排不上优先级 —— 所以只能播几秒。
+
+**改法**
+- `DownloadService.SetPlaybackFollow(anchor)` / `ClearPlaybackFollow()`：打开/关闭跟随模式。
+- `FirstIncompleteOffset(anchor)`：扫 `Package.Chunks` + `_splitChunks`，取播放点之后第一个没下完的分片偏移。
+- `ApplyPriorityWindowToQueue` 共写分支：跟随模式下每轮把 `[第一个空洞, +64MB)` 提到高优先级队列，
+  空洞补齐后窗口自动推进到下一个洞（监控每 `PreemptIntervalMs` 重排一次）。
+- `DownloadScheduler.SetPlaybackFollow`：按目标路径查服务实例再转发；`ClearPlaybackPriority` 一并关闭。
+- UI 点播放：先试 `SetPlaybackFollow(dest, 0)`，引擎不支持时退回原来的窗口写法。
+
+**不改的**：并发数、换链、抢占、落盘方式，一个都没动。
+
+**验收结果**：`验收：自检绿`（Rebuild 0 错误、`SELFTEST_OK`、部署 md5 `70db8ac1` 与 bin 一致）。**未真机**。
+
+**什么没验证**
+- 未真机看播放效果；`Reorder` 只搬「还没开始下」的分片，若第一个洞正好被一条慢连接占着，要等它补完才会推进，实测是否够快未知。
+- 跟随模式期间取片顺序偏向低偏移，对总速度的影响没测（用户要求保留换链，这里没削弱）。
+- 四家共用同一份引擎代码，但只有夸克有过历史播放证据。

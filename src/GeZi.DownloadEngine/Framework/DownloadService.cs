@@ -3197,6 +3197,73 @@ public class DownloadService : AbstractDownloadService
     /// 线程安全：任意线程可调用；设置后下一次 worker 取任务 / 监控轮询即生效。
     /// 传 <paramref name="length"/> = 0 表示取消优先级（恢复纯 FIFO）。
     /// </summary>
+    /// <summary>边下边看「跟随空洞」是否开启（点播放时打开）。</summary>
+    private volatile bool _playbackFollow;
+
+    /// <summary>跟随起点（播放位置；0 = 从头播）。</summary>
+    private long _playbackFollowAnchor;
+
+    /// <summary>
+    /// 打开「边下边看跟随」：下载期间持续把**播放位置之后的第一个空洞**提到队列最前，
+    /// 空洞补齐后窗口自动往后推进。
+    /// <para>
+    /// 🚨 2026-12-13：原来点播放只设一次「[已下载字节数, +64MB)」的窗口 ——
+    /// 那个起点是总进度，落在文件中间；而播放器是**从头往后顺序读**的，
+    /// 它卡在开头第一个没下的区间上，那里永远排不上优先级，于是「只能播几秒」。
+    /// 现在改成跟随空洞：补掉第一个洞，播放位置自然往前走，窗口跟着走。
+    /// 只影响这一个任务的取片顺序，不动并发、不动换链。
+    /// </para>
+    /// </summary>
+    public void SetPlaybackFollow(long anchor)
+    {
+        _playbackFollowAnchor = anchor < 0 ? 0 : anchor;
+        _playbackFollow = true;
+        _logger?.LogDebug("边下边看：开始跟随第一个空洞（起点 " + _playbackFollowAnchor + "）");
+    }
+
+    /// <summary>关闭「边下边看跟随」（恢复纯 FIFO / 普通优先级窗口）。</summary>
+    public void ClearPlaybackFollow()
+    {
+        if (!_playbackFollow)
+            return;
+        _playbackFollow = false;
+        _logger?.LogDebug("边下边看：停止跟随空洞");
+    }
+
+    /// <summary>
+    /// 播放起点之后「第一个没下完的分片」的偏移；播放点之后全下完返回 -1。
+    /// 只看 <see cref="Package.Chunks"/> 与抢占切出来的 <see cref="_splitChunks"/>。
+    /// </summary>
+    private long FirstIncompleteOffset(long anchor)
+    {
+        long best = -1;
+        var chunks = Package?.Chunks;
+        if (chunks != null)
+        {
+            for (int i = 0; i < chunks.Length; i++)
+            {
+                Chunk c = chunks[i];
+                if (c == null || c.IsDownloadCompleted())
+                    continue;
+                if (c.End < anchor)
+                    continue;
+                if (best < 0 || c.Start < best)
+                    best = c.Start;
+            }
+        }
+        foreach (var kv in _splitChunks)
+        {
+            Chunk c = kv.Value;
+            if (c == null || c.IsDownloadCompleted())
+                continue;
+            if (c.End < anchor)
+                continue;
+            if (best < 0 || c.Start < best)
+                best = c.Start;
+        }
+        return best;
+    }
+
     public void SetPriorityWindow(long start, long length)
     {
         if (start < 0 || length <= 0)
@@ -3319,6 +3386,26 @@ public class DownloadService : AbstractDownloadService
             int moved = queue.Reorder(start, end);
             if (moved > 0)
                 _logger?.LogDebug($"顺序写头部优先 [{start}, {end}]：提前 {moved} 片");
+            return;
+        }
+
+        // 🚨 2026-12-13：边下边看「跟随空洞」（只在共写/预分配这条路径生效）。
+        //   播放器从头往后顺序读，卡在第一个没下的区间上；这里每轮把它提到最前，
+        //   补上之后窗口自然推进到下一个洞，播放就能一直往前。
+        //   它优先于普通播放窗口 —— 普通窗口的起点是「已下载字节数」，对从头播没有意义。
+        if (_playbackFollow)
+        {
+            long gap = FirstIncompleteOffset(_playbackFollowAnchor);
+            if (gap < 0)
+                return;                       // 播放点之后已经全下完了，不用重排
+
+            long followEnd = gap + 64L * 1024 * 1024 - 1;
+            if (Package != null && Package.TotalFileSize > 0 && followEnd > Package.TotalFileSize - 1)
+                followEnd = Package.TotalFileSize - 1;
+
+            int movedFollow = queue.Reorder(gap, followEnd);
+            if (movedFollow > 0)
+                _logger?.LogDebug("边下边看跟随：补齐 [" + gap + ", " + followEnd + "]，提前 " + movedFollow + " 片");
             return;
         }
 

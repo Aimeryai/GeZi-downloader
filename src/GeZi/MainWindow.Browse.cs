@@ -1904,9 +1904,18 @@ namespace GeZi
                 {
                     // 起点用「已下载字节数」：预分配后 curSize 恒等于总长，
                     // 拿它当起点会让优先级窗口落到文件最末尾（那里还没下），等于没设。
-                    bool ok = _scheduler != null
-                              && _scheduler.SetPlaybackPriority(dest, doneBytes, 64L * 1024 * 1024);
-                    if (ok)
+                    // 🚨 2026-12-13（用户拍板「中」档）：改为「跟随第一个空洞」。
+                    //   原来的 [已下载字节数, +64MB) 窗口起点是总进度、落在文件中间，
+                    //   而播放器从头往后顺序读，开头那个空洞永远排不上优先级 → 只能播几秒。
+                    //   现在让引擎持续补齐「播放位置之后的第一个洞」，补上就自动推进，
+                    //   播放器能顺着数据一直往前；不动并发、不动换链。
+                    bool follow = _scheduler != null && _scheduler.SetPlaybackFollow(dest, 0);
+                    bool ok = follow
+                              || (_scheduler != null
+                                  && _scheduler.SetPlaybackPriority(dest, doneBytes, 64L * 1024 * 1024));
+                    if (follow)
+                        Log("边下边看：已开始从文件头补齐第一个空洞（播放会顺着数据往前走）。");
+                    else if (ok)
                         Log("已把播放位置往后的 64MB 设为最优先下载（边下边看）。");
                 }
                 catch (Exception ex) { Log("设置播放优先级失败: " + ex.Message); }

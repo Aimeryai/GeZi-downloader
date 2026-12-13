@@ -443,12 +443,30 @@ namespace GeZi.DownloadEngine
             return svc.FlushForPlayback(timeoutMs);
         }
 
+        /// <summary>
+        /// 边下边看：打开「跟随第一个空洞」模式（点播放时调用）。
+        /// 返回 false 表示这个文件当前没在下载（或走的是老引擎），调用方忽略即可。
+        /// </summary>
+        public bool SetPlaybackFollow(string destPath, long anchor)
+        {
+            if (string.IsNullOrEmpty(destPath))
+                return false;
+            DownloadService svc;
+            if (!_activeServices.TryGetValue(destPath, out svc) || svc == null)
+                return false;
+            svc.SetPlaybackFollow(anchor);
+            return true;
+        }
+
         /// <summary>取消某个文件的播放优先级（恢复纯 FIFO）。</summary>
         public void ClearPlaybackPriority(string destPath)
         {
             DownloadService svc;
             if (!string.IsNullOrEmpty(destPath) && _activeServices.TryGetValue(destPath, out svc) && svc != null)
+            {
                 svc.SetPriorityWindow(-1, 0);
+                svc.ClearPlaybackFollow();
+            }
         }
 
         private async Task RunOneAsync(DownloadJob job, SemaphoreSlim sem, int plannedConcurrency, IProgress<JobUpdate> progress, CancellationToken globalCancel)
