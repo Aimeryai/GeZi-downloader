@@ -2009,6 +2009,15 @@ namespace GeZi
                     // 登录成功后存一份账号档案，之后可在「切换账号」里一键切回，不用再扫码。
                     // 标识优先用夸克返回的稳定 uid，取不到时回退昵称（同名不同账号才会冲突）。
                     string acctKey = !string.IsNullOrEmpty(client.AccountSig) ? client.AccountSig : nick;
+                    // 2026-12-13：AccountSig 与昵称都可能为空（接口没返回昵称、版本没给 sig），
+                    //   acctKey 一空，下面整块建档就被跳过 —— 用户看到的是「登录成功、界面已登录，
+                    //   但账号列表里没有这个人」，重启后彻底消失。这里兜底成一个唯一标识，
+                    //   保证一定落盘；同一份凭证的指纹查重会让它收敛回已有档案，不会越堆越多。
+                    if (string.IsNullOrEmpty(acctKey))
+                    {
+                        acctKey = "acct-" + (int)kind + "-" + DateTime.Now.ToString("yyyyMMddHHmmss");
+                        LogDetail("账号标识为空，已用兜底标识建档: " + acctKey);
+                    }
                     // 记住"当前是哪个账号" —— 账号列表用它判断哪一行的「切换」该置灰。
                     // ⚠️ 必须在 SettingsStore.Save **之前**赋值：写在 Save 之后的话
                     // 这个字段永远不会落盘，配置里会一直留着上一个账号的 key
@@ -2527,6 +2536,14 @@ namespace GeZi
                 //   Cookie 续期写档案都会落到错的档案上。
                 if (string.IsNullOrEmpty(acctKey))
                     acctKey = _settings.Who;
+                // 2026-12-13：昵称也可能为空（迅雷网页登录 AccountName 恒空、profile 拉取失败时 Who 为空），
+                //   acctKey 空 → 下面「存档」整块被跳过 → 账号列表里没有这个刚登录的账号。
+                //   兜底成唯一标识，保证一定建档；指纹查重会把它收敛回已有档案。
+                if (string.IsNullOrEmpty(acctKey))
+                {
+                    acctKey = "acct-" + (int)kind + "-" + DateTime.Now.ToString("yyyyMMddHHmmss");
+                    LogDetail("账号标识为空，已用兜底标识建档: " + acctKey);
+                }
                 _settings.CurrentAccountKey = acctKey;
                 SettingsStore.Save(_settings);
                 LogDetail("[耗时] provider.写配置 " + swLogin.ElapsedMilliseconds + "ms");

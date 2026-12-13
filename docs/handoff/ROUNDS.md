@@ -1219,3 +1219,9 @@ FlushWrite → WriteCore` 抛 IOException —— **终结器里抛异常无法�
 - 暂停断流未真机（四家均未），只保证编译通过、旧行为不倒退。
 - 账号兜底只覆盖「key 为空」这一条路径；中文目录、`%LOCALAPPDATA%` 路径、昵称做文件名这三项未改也未证。
 - 是否还有别的路径导致「登录成功不显示账号」（例如 PanKind 丢失、账号列表读取侧过滤）未排查完。
+
+**补充（同日）**：查到「登录成功但账号不显示」的真正入口在调用侧 —— `MainWindow.Account.cs` 两处建档都被
+`if (!string.IsNullOrEmpty(acctKey))` 挡住：夸克/UC 的 `AccountSig ?? nick`、阿里/迅雷的 `Who` 一旦全为空，
+`acctKey` 就是空串，**整块建档被跳过**（`AccountStore` 里的兜底根本走不到，因为调用侧压根没调用）。
+现在两处都在算完 `acctKey` 后补一层 `acct-<kind>-<时间戳>` 兜底并记日志，保证一定落盘。
+验收：Rebuild 0 错误、`SELFTEST_OK`、部署 md5 `3c9cf405` 与 bin 一致。**仍未真机**。
