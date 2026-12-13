@@ -1199,3 +1199,23 @@ FlushWrite → WriteCore` 抛 IOException —— **终结器里抛异常无法�
 提交 `7bc2ea2`、`e4594b0`、`72c20f7`、`6c3ed8b`，未推送。
 
 **什么没验证**：四家都未真机；「未下满回队」日志密度未知；冷却退避对真实限速恢复的反应未知。
+
+## 2026-12-13（三）暂停不断流、登录成功但账号不显示
+
+**现象**
+- 点了暂停，网络和磁盘还在跑（日志里暂停后仍有速度行与写盘）。
+- 登录成功、界面显示已登录，但账号列表里没有这个人；重启后彻底消失。
+
+**改法**
+- `DownloadService.Pause()`：遍历 `_activeChunks` 对每片调 `RequestForcedReconnect()`，暂停即断开在途连接；
+  `_activeChunks` 在 `ParallelDownloadWithPreemption` 建 `active` 后赋值（原有字典改为共享引用）。
+- `AccountStore.Save(key,...)`：`key` 为空时**不再直接 return**（原来不落盘，正是「登录成功但没档案」的根因）。
+  改为三级兜底 key：`id-`+SafeKey(accountId) → `fp-`+SafeKey(StableCookieFingerprint) → `acct-<panKind>-<时间戳>`，
+  并写 `account-errors.log` 留痕。
+
+**验收结果**：`验收：自检绿`（Rebuild 0 错误、仅既有 MSB3836、`SELFTEST_OK`、部署 md5 478b5b9f 与 bin 一致）。提交未推送。
+
+**什么没验证**：
+- 暂停断流未真机（四家均未），只保证编译通过、旧行为不倒退。
+- 账号兜底只覆盖「key 为空」这一条路径；中文目录、`%LOCALAPPDATA%` 路径、昵称做文件名这三项未改也未证。
+- 是否还有别的路径导致「登录成功不显示账号」（例如 PanKind 丢失、账号列表读取侧过滤）未排查完。

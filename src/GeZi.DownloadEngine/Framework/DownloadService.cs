@@ -45,6 +45,28 @@ public class DownloadService : AbstractDownloadService
         {
             // 存储层已释放时调不到，忽略：暂停语义仍由基类的 PauseToken 保证。
         }
+
+        // 2026-12-13：光停写队列不够，网络侧还要立刻断。
+        //   限速期实测：512 条在途请求每条剩几十 KB，合计几十 MB，
+        //   在 100 KB/s 的总量下要几分钟才排空，体感就是「暂停了还在下」。
+        //   给在飞分片打「强制换连接」标记，ReadStream 下一轮消费时立刻断流；
+        //   已收字节都在 Chunk.Position 里，恢复后从断点续传，一个字节不重下。
+        try
+        {
+            var active = _activeChunks;
+            if (active != null)
+            {
+                foreach (var kv in active)
+                {
+                    Chunk c = kv.Value;
+                    if (c != null && !c.IsDownloadCompleted()) c.RequestForcedReconnect();
+                }
+            }
+        }
+        catch
+        {
+            // 尽力而为：拿不到 active 就退回原来的闸门式暂停（读完当前缓冲再阻塞）。
+        }
     }
 
     /// <summary>恢复：worker 与写盘队列一起恢复。</summary>
@@ -225,6 +247,14 @@ public class DownloadService : AbstractDownloadService
     /// 只用于 15 秒节流，不参与任何判定。
     /// </summary>
     private long _lastPartialRequeueLogTicks;
+
+    /// <summary>
+    /// 当前在飞分片（由 ParallelDownloadWithPreemption 维护）。暂停时用它立刻断流。
+    /// 2026-12-13：闸门式暂停只挡住「下一次读」，而限速期每条在途请求还剩几十 KB，
+    /// 512 条加起来几十 MB，在 100 KB/s 的总量下要几分钟才排空 ——
+    /// 用户看到的就是「点了暂停，网络和磁盘都还在动」。
+    /// </summary>
+    private ConcurrentDictionary<string, Chunk> _activeChunks;
 
     /// <summary>
     /// 收尾期**主动降并发**（2026-11-08 新增，取代已关闭的连接数爬山）。
@@ -2764,6 +2794,7 @@ public class DownloadService : AbstractDownloadService
 
         // 活跃分片（正在下载的）：抢占监控要看它们的进度
         var active = new ConcurrentDictionary<string, Chunk>();
+        _activeChunks = active;
 
         // 🚨 2026-11-01（用户反馈「末段严重掉速、只能用极少线程」的**直接根因之一**）：
         //

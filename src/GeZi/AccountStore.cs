@@ -446,8 +446,35 @@ namespace GeZi
         /// </summary>
         public static void Save(string key, string nick, string cookie, int panKind, string accountId)
         {
+            // 🚨 2026-12-13：key 为空时**绝不能直接 return**。
+            //   实测症状：登录成功、界面显示已登录，但档案根本没落盘，
+            //   刷新/重启后账号列表里没有这个人（用户报「登录成功但没显示账号」）。
+            //   key 来自账号指纹，指纹算不出来（凭证形态不认识、accountId 缺失）时就是空串。
+            //   现在按「账号 id → 凭证指纹 → 网盘+时间戳」三级兜底，保证一定落盘、
+            //   且不会覆盖别人的档案；兜底本身记进 account-errors.log 方便追溯。
             if (string.IsNullOrEmpty(key))
-                return;
+            {
+                string fallback = null;
+                if (!string.IsNullOrEmpty(accountId))
+                    fallback = "id-" + SafeKey(accountId);
+                if (string.IsNullOrEmpty(fallback))
+                {
+                    string fp = StableCookieFingerprint(cookie, accountId);
+                    if (!string.IsNullOrEmpty(fp)) fallback = "fp-" + SafeKey(fp);
+                }
+                if (string.IsNullOrEmpty(fallback))
+                    fallback = "acct-" + panKind + "-" + DateTime.Now.ToString("yyyyMMddHHmmssfff");
+                key = fallback;
+                try
+                {
+                    WriteAccountErrorLog(panKind, key, "保存",
+                        new InvalidOperationException("账号指纹为空，已用兜底 key 建档：" + key));
+                }
+                catch
+                {
+                    // 写错误日志失败不影响建档本身。
+                }
+            }
             lock (Locker)
             {
                 try
