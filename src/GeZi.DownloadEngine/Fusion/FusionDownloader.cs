@@ -383,8 +383,10 @@ namespace GeZi.DownloadEngine
                 // 🚨 2026-11-22：降速自愈按网盘分流（用户原话「不同的网盘有不同策略」）。
                 //   夸克的多条直链在同一台 CDN 主机、UC/阿里按 IP 限速 —— 换链对这三家是纯空转，
                 //   实测夸克 30 MB/s 掉到 4.4 换链后速度一动不动。只有迅雷的多链可能跨节点。
+                // 🚨 2026-12-13：用户关掉「链接池换链加速下载」时，降速自愈一并关掉 ——
+                //   关掉后只有直链失效才换链（见 DownloadJob.EnableSpeedHeal 的注释）。
                 GeZi.Core.Support.SlowHealAction healAction =
-                    GeZi.Core.Support.PanHealPolicy.ActionFor(job.PanKind);
+                    GeZi.Core.Support.PanHealPolicy.ActionFor(job.PanKind, job.EnableSpeedHeal);
 
                 var service = new DownloadService(options);
                 if (onServiceReady != null)

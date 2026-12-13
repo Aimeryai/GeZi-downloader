@@ -132,6 +132,17 @@ namespace GeZi.DownloadEngine
         /// </summary>
         public bool UseH2 { get; set; }
 
+        /// <summary>
+        /// 降速自愈（速度掉到线以下就换一条直链、让连接重连）是否允许。
+        /// <para>
+        /// 🚨 2026-12-13（用户）：设置页「链接池换链加速下载」关掉之后，引擎仍然会因为
+        /// 速度低而换链 —— 用户要的语义是「关了之后，只有直链失效才换链」。
+        /// 这个开关关掉后 <c>PanHealPolicy.ActionFor</c> 返回 None：降速只记一条诊断日志，
+        /// 不换链、不重连；直链失效（401/403/过期/停滞）那条路完全不受影响。
+        /// </para>
+        /// </summary>
+        public bool EnableSpeedHeal { get; set; } = true;
+
         /// <summary>0 表示用默认线程数。</summary>
         public int Threads { get; set; } = 0;
 

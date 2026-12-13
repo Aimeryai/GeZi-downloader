@@ -1804,6 +1804,8 @@ namespace GeZi
                 // T71：续传同样按链自身剩余有效期判断，别拿固定 TTL 冤枉长寿命的链。
                 UrlExpiresUnix = LinkQuality.ExpiresUnix(url),
                 Dest = dest,
+                // 降速自愈跟随「链接池换链加速下载」：关掉后只有直链失效才换链。
+                EnableSpeedHeal = _settings.AltLinks > 1,
                 // 🚨 续传也必须按「这条任务来自哪家网盘」带全套下载头。
                 //    原来这里一个头都没设 → 下载器全部回落到夸克默认值：
                 //    阿里 OSS 400（签名绑 Referer）、迅雷 403、UC 403（Referer/UA 都要 UC 的）

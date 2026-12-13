@@ -1147,6 +1147,8 @@ namespace GeZi
                 jobs.Add(new DownloadJob
                 {
                     Name = item.Name, Url = item.Url, Dest = dest,
+                    // 降速自愈跟随「链接池换链加速下载」：关掉后只有直链失效才换链。
+                    EnableSpeedHeal = _settings.AltLinks > 1,
                     // 链龄起点：排队太久时引擎会在开跑前主动换链（见 UrlIssuedUtc 的注释）。
                     UrlIssuedUtc = DateTime.UtcNow,
                     // T71：链自身声明的过期时刻（夸克/UC 300 秒、阿里 4 小时、迅雷随分享方）。
@@ -1881,6 +1883,8 @@ namespace GeZi
                 jobs.Add(new DownloadJob
                 {
                     Name = item.Name, Url = item.Url, Dest = dest,
+                    // 降速自愈跟随「链接池换链加速下载」：关掉后只有直链失效才换链。
+                    EnableSpeedHeal = _settings.AltLinks > 1,
                     // 链龄起点：排队太久时引擎会在开跑前主动换链（见 UrlIssuedUtc 的注释）。
                     UrlIssuedUtc = DateTime.UtcNow,
                     // T71：链自身声明的过期时刻（夸克/UC 300 秒、阿里 4 小时、迅雷随分享方）。

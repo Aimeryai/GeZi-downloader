@@ -2245,6 +2245,8 @@
                                     <!-- 链接池换链加速（2026-12-05 替换原「风控参谋」卡片）。
                                          开关只改 Settings.AltLinks（3 = 开 / 1 = 关），下一个任务生效；
                                          **不影响**直链失效时的自动换链（那条走 LinkRefresher，与池无关）。
+                                         2026-12-13：降速自愈（速度掉到线以下就换链重连）也接到这个开关上 ——
+                                         关掉后只有直链失效才换链。
                                          卡片结构与原卡片一致（标题行 + 一行说明），不改变页面尺寸。 -->
                                     <Border Style="{StaticResource SettingsCard}"
                                             Margin="0" HorizontalAlignment="Stretch">
@@ -2290,7 +2292,7 @@
                                             </Grid>
                                             <TextBlock FontSize="12" TextWrapping="Wrap"
                                                        Foreground="{DynamicResource TextTertiaryBrush}"
-                                                       Text="多链分流提速，但会多打取链接口，可能触发风控。"/>
+                                                       Text="多链分流提速，速度掉下来时还会换链重连（会多打取链接口，可能触发风控）。关掉后只有直链失效才换链。"/>
                                         </StackPanel>
                                     </Border>
                                     <Grid Margin="0,12,0,0">

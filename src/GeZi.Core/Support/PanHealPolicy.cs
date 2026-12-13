@@ -56,6 +56,20 @@ namespace GeZi.Core.Support
         /// <summary>
         /// 这个网盘掉速时该做什么。
         /// </summary>
+        /// <summary>
+        /// 这个网盘掉速时该做什么（带用户开关）。
+        /// <para>
+        /// 🚨 2026-12-13：用户关掉「链接池换链加速下载」时，降速自愈也必须一起停 ——
+        /// 否则关了开关照样因为速度低换链，与用户看到的界面语义不符。
+        /// 关掉后只保留「直链失效才换链」这一条路（那条在 FusionDownloader 的失败分类里，
+        /// 与这里无关）。
+        /// </para>
+        /// </summary>
+        public static SlowHealAction ActionFor(int panKind, bool speedHealEnabled)
+        {
+            return speedHealEnabled ? ActionFor(panKind) : SlowHealAction.None;
+        }
+
         public static SlowHealAction ActionFor(int panKind)
         {
             // 四家统一换链（2026-11-22 第二轮）。None 保留给将来真要按网盘关掉时用，
