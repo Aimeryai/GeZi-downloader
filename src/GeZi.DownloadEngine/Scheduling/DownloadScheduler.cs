@@ -429,6 +429,20 @@ namespace GeZi.DownloadEngine
             return true;
         }
 
+        /// <summary>
+        /// 边下边看：让正在写这个文件的服务把内存里的数据刷到盘上，播放器才读得到。
+        /// 返回 false 表示该文件没在下载（或刷盘超时），调用方忽略即可。
+        /// </summary>
+        public bool FlushForPlayback(string destPath, int timeoutMs)
+        {
+            if (string.IsNullOrEmpty(destPath))
+                return false;
+            DownloadService svc;
+            if (!_activeServices.TryGetValue(destPath, out svc) || svc == null)
+                return false;
+            return svc.FlushForPlayback(timeoutMs);
+        }
+
         /// <summary>取消某个文件的播放优先级（恢复纯 FIFO）。</summary>
         public void ClearPlaybackPriority(string destPath)
         {

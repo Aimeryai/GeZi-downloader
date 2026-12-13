@@ -1225,3 +1225,23 @@ FlushWrite → WriteCore` 抛 IOException —— **终结器里抛异常无法�
 `acctKey` 就是空串，**整块建档被跳过**（`AccountStore` 里的兜底根本走不到，因为调用侧压根没调用）。
 现在两处都在算完 `acctKey` 后补一层 `acct-<kind>-<时间戳>` 兜底并记日志，保证一定落盘。
 验收：Rebuild 0 错误、`SELFTEST_OK`、部署 md5 `3c9cf405` 与 bin 一致。**仍未真机**。
+
+## 2026-12-13（四）边下边看：拉起播放器前把内存里的数据刷盘
+
+**现象**：运行中点「播放」只能看几秒就卡住；重启软件后同一个文件能连着看很久。
+
+**判定**：播放器用**独立只读句柄**读目标文件，读不到 `ConcurrentStream` 写合并缓冲区里还没落盘的那批数据；
+而收尾 `FlushAsync(force:true)` 会把它们全刷下去 —— 这正好解释「重启后能看」。
+用户当前配置 `StorageMode=1`（共写/预分配），空洞与未刷盘数据都存在，症状与之吻合。
+
+**改法**（不改任何调度顺序、不动换链）
+- `DownloadService.FlushForPlayback(int timeoutMs)`：调 `Package.Storage.FlushAsync(force:true)`，带超时。
+- `DownloadScheduler.FlushForPlayback(destPath, timeoutMs)`：按 `_activeServices` 查到实例再转调。
+- `MainWindow.Browse.cs` 打开播放器前：后台刷盘最多等 1.8 秒，超时照常打开，不卡界面。
+
+**验收结果**：`验收：自检绿`（Rebuild 0 错误、`SELFTEST_OK`、部署 md5 `aa96ea08` 与 bin 一致）。**未真机**。
+
+**什么没验证 / 未解决**
+- 未真机播放验证；若卡顿另有原因（预分配空洞、moov 在未下载区、播放器缓存），这条改动不解决。
+- 共写模式下 `ApplyPriorityWindowToQueue` 对「播放位置」的重排只在有点播放时生效，未改。
+- 顺序写/共写两种模式都未实测刷盘对吞吐的影响（每点一次播放最多多一次 Flush）。

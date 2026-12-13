@@ -1910,6 +1910,26 @@ namespace GeZi
                         Log("已把播放位置往后的 64MB 设为最优先下载（边下边看）。");
                 }
                 catch (Exception ex) { Log("设置播放优先级失败: " + ex.Message); }
+
+                // 边下边看的第二个前提：**已下载的数据得真的在盘上**。
+                // 写合并会把最近一批数据留在内存缓冲里，播放器用独立只读句柄读不到，
+                // 表现就是「打开能播几秒、随后卡住；重启软件（收尾刷盘后）又能接着看」。
+                // 这里在拉起播放器之前刷一次盘，最多等 1.5 秒，超时照常打开，绝不卡界面。
+                try
+                {
+                    var flushTask = System.Threading.Tasks.Task.Run(
+                        () => _scheduler != null && _scheduler.FlushForPlayback(dest, 1500));
+                    if (flushTask.Wait(1800))
+                    {
+                        if (flushTask.Result)
+                            Log("边下边看：已把缓冲中的数据刷到磁盘。");
+                    }
+                    else
+                    {
+                        Log("边下边看：刷盘超过 1.8 秒，先打开播放器（数据仍在继续写盘）。");
+                    }
+                }
+                catch (Exception ex) { Log("边下边看刷盘失败（不影响播放）: " + ex.Message); }
             }
 
             try

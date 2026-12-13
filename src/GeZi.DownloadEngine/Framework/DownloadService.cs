@@ -3211,6 +3211,41 @@ public class DownloadService : AbstractDownloadService
         _logger?.LogDebug($"已设置播放优先区间：[{start}, {start + length})");
     }
 
+    /// <summary>
+    /// 边下边看：把「已入队但还留在内存写缓冲里」的数据刷到盘上。
+    ///
+    /// <para>
+    /// 🚨 2026-12-13：播放器是用**独立只读句柄**读目标文件的，读不到写合并缓冲区里
+    /// 还没落盘的那批数据。用户实测症状正是「点播放能看几秒就卡住，重启软件后
+    /// （收尾 FlushAsync 之后）同一个文件能连着看很久」。拉起播放器之前刷一次盘，
+    /// 让已下载的部分对读端可见；超时只是放弃等待，不影响下载。
+    /// </para>
+    /// </summary>
+    public bool FlushForPlayback(int timeoutMs)
+    {
+        var storage = Package?.Storage;
+        if (storage == null)
+            return false;
+        try
+        {
+            var task = storage.FlushAsync(force: true);
+            if (task == null)
+                return false;
+            if (!task.Wait(timeoutMs))
+            {
+                // 超时：盘很慢或在等下一位数据，让播放器先打开，数据继续刷。
+                _logger?.LogDebug("边下边看刷盘超过 " + timeoutMs + " ms，先放行播放");
+                return false;
+            }
+            return task.Result;
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogDebug("边下边看刷盘失败：" + ex.Message);
+            return false;
+        }
+    }
+
     /// <summary>当前播放窗口；未设置时返回 false。</summary>
     public bool TryGetPriorityWindow(out long start, out long end)
     {
