@@ -69,6 +69,8 @@ namespace GeZi
             Closed += OnClosed;
             StateChanged += OnStateChanged;
             PreviewKeyDown += OnPreviewKeyDown;
+            // WinForms 面板会吃掉 WPF 的鼠标事件，双击全屏挂在面板自己的事件上。
+            VideoPanel.MouseDoubleClick += (s2, e2) => ToggleFullScreen();
 
         }
 
@@ -88,10 +90,11 @@ namespace GeZi
                 return;
             _started = true;
 
-            IntPtr hwnd = Video.Hwnd;
+            // WinForms Panel 第一次访问 Handle 时才真正创建原生窗口，这里正好把它逼出来。
+            IntPtr hwnd = VideoPanel.Handle;
             if (hwnd == IntPtr.Zero)
             {
-                StatusText.Text = "画面窗口尚未就绪，请重开一次";
+                SetStatus("画面窗口尚未就绪，请重开一次");
                 WriteLog("播放窗口：原生画面窗口没创建出来");
                 return;
             }
@@ -99,7 +102,7 @@ namespace GeZi
             _vlc = LibVlc.Create();
             if (_vlc == null)
             {
-                StatusText.Text = "没有找到 libvlc.dll —— 请确认本机装了 VLC";
+                SetStatus("没有找到 libvlc.dll —— 请确认本机装了 VLC");
                 WriteLog("播放窗口：libvlc 加载失败（找不到 libvlc.dll 或导出函数不全）");
                 return;
             }
@@ -109,7 +112,7 @@ namespace GeZi
 
             if (!_vlc.Open(_target, hwnd))
             {
-                StatusText.Text = "打不开这个文件（或直链已失效）";
+                SetStatus("打不开这个文件（或直链已失效）");
                 WriteLog("播放窗口：libvlc_media_player_play 返回失败");
                 return;
             }
@@ -117,7 +120,7 @@ namespace GeZi
             _vlc.Volume = (int)VolumeBar.Value;
             _vlc.Rate = (float)_rate;
 
-            StatusText.Text = string.Empty;
+            SetStatus(string.Empty);
             PlayPauseIcon.Data = (Geometry)FindResource("IconPause");
 
             _tick = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
@@ -179,17 +182,17 @@ namespace GeZi
             {
                 // 还没拿到时长：如实反映 libvlc 的状态，别让人以为窗口卡死了。
                 if (state == 7)
-                    StatusText.Text = "libvlc 报错：这个文件解不开（或直链已失效）";
+                    SetStatus("libvlc 报错：这个文件解不开（或直链已失效）");
                 else if (state == 1)
-                    StatusText.Text = "正在打开…";
+                    SetStatus("正在打开…");
                 else if (state == 2)
-                    StatusText.Text = "缓冲中…";
+                    SetStatus("缓冲中…");
                 else if (state == 0 || state == 5)
                 {
                     double waited = (DateTime.UtcNow - _openedAtUtc).TotalSeconds;
-                    StatusText.Text = waited > 20
-                        ? "等了 " + (int)waited + " 秒还没起来（可能是输出模块不兼容，告诉我一声）"
-                        : "正在打开…";
+                    SetStatus(waited > 20
+                        ? "等了 " + (int)waited + " 秒还没起来（点「用 VLC 打开」可先用外部播放器看）"
+                        : "正在打开…");
                 }
             }
 
@@ -201,8 +204,8 @@ namespace GeZi
                     SeekBar.Value = pos < 0 ? 0 : (pos > len ? len : pos);
                 }
                 TimeText.Text = Fmt(pos) + " / " + Fmt(len);
-                if (StatusText.Text.Length > 0)
-                    StatusText.Text = string.Empty;
+                if (StatusBar.Visibility == Visibility.Visible && _vlc.IsPlaying)
+                    SetStatus(string.Empty);
             }
             else
             {
@@ -210,6 +213,12 @@ namespace GeZi
             }
 
             PlayPauseIcon.Data = (Geometry)FindResource(_vlc.IsPlaying ? "IconPause" : "IconPlay");
+        }
+
+        private void SetStatus(string text)
+        {
+            StatusText.Text = text ?? string.Empty;
+            StatusBar.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private void WriteLog(string message)
@@ -325,13 +334,13 @@ namespace GeZi
                     name + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png");
 
                 if (_vlc.TakeSnapshot(file))
-                    StatusText.Text = "截图已保存：" + file;
+                    SetStatus("截图已保存：" + file);
                 else
-                    StatusText.Text = "截图失败（画面可能还没出来）";
+                    SetStatus("截图失败（画面可能还没出来）");
             }
             catch (Exception ex)
             {
-                StatusText.Text = "截图失败：" + ex.Message;
+                SetStatus("截图失败：" + ex.Message);
             }
         }
 
@@ -340,15 +349,6 @@ namespace GeZi
         private void OnFullScreenClick(object sender, RoutedEventArgs e)
         {
             ToggleFullScreen();
-        }
-
-        private void OnVideoMouseDoubleClick(object sender, MouseButtonEventArgs e)
-        {
-            if (e.ClickCount == 2)
-            {
-                ToggleFullScreen();
-                e.Handled = true;
-            }
         }
 
         private void ToggleFullScreen()
@@ -406,6 +406,16 @@ namespace GeZi
             }
         }
 
+        /// <summary>兜底：画面出不来时，用外部 VLC 播放同一个源（代理 URL 或文件路径）。</summary>
+        private void OnOpenExternalClick(object sender, RoutedEventArgs e)
+        {
+            bool ok = _target.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                ? ShellLaunch.OpenUrlInPlayer(_target)
+                : ShellLaunch.OpenFile(_target);
+
+            SetStatus(ok ? "已用外部 VLC 打开同一份数据" : "外部播放器启动失败");
+        }
+
         // ------------------------------------------------------------ 标题栏
 
         private void OnMinimizeClick(object sender, RoutedEventArgs e)
@@ -438,9 +448,5 @@ namespace GeZi
                 WindowState == WindowState.Maximized ? "IconRestore" : "IconMaximize");
         }
 
-        private void OnVideoMouseDown(object sender, MouseButtonEventArgs e)
-        {
-            // 允许在画面上拖动窗口（最大化时由系统处理）。
-        }
     }
 }

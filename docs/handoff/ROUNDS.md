@@ -1579,3 +1579,34 @@ VLC 因此等满一个 60 秒超时才重连出画面。
 - 若仍失败，日志里 `播放窗口：` 那几行会指出卡在哪一步（加载 / 打开 / 播放）。
 - VLC 4.0（计划 2026-12-31 发布）尚未正式发行；届时若某个导出函数消失，
   `LibVlc.Available` 会判不可用并退回外部播放器，已有兜底。
+
+## 2026-12-13（十九）内嵌播放黑屏：换成 WinForms 宿主（有实测）
+
+**先分离变量**（沙盒外单独跑 PowerShell + P/Invoke，播本地 http 服务上的同一个 MKV）：
+
+```
+play=0 | t=2s st=3 len=2836
+```
+
+`play=0`（启动成功）、`st=3`（Playing）、`len=2836`（读到时长了）。结论：
+**libvlc 加载没问题、http 代理式 URL 也能播、D3D11VA 硬件解码正常**，坏的是渲染宿主。
+
+**根因**：`HwndHost` 里 `CreateWindowEx("static", ...)` 出来的子窗口会自己响应
+`WM_ERASEBKGND` 画背景，把 libvlc 的 D3D 交换链整个盖住 —— 播放器在跑，窗口是黑的。
+
+**改动**
+- `PlayerWindow.xaml`：画面宿主从 `local:VideoHost`（HwndHost）换成
+  `WindowsFormsHost + wf:Panel`（普通窗口类、不画背景）—— 这也是 LibVLCSharp.WPF 的做法。
+  项目本来就开了 `UseWindowsForms`，不加依赖。
+- 状态文字从画面内部移到画面下方的状态带（`WindowsFormsHost` 有 airspace 限制，
+  会盖住叠在上面的 WPF 元素）。
+- 双击全屏改挂 WinForms 面板自己的 `MouseDoubleClick`（WPF 的鼠标事件被它吃掉）。
+- 控制条新增「用 VLC 打开」兜底按钮：画面真出不来时一键用外部 VLC 播同一个源。
+- 删除 `src/GeZi/VideoHost.cs`。
+
+**验收结果**：`验收：自检绿`（0 错误、`SELFTEST_OK`、md5 `71cdcb19` 一致）。**未真机**。
+
+**什么没验证**
+- 未真机：换宿主后是否真出画面。
+- `WindowsFormsHost` 与 WPF 的 DPI 缩放、全屏切换在部分高分屏机器上可能有偏移，未测。
+- 截图仍然走 `libvlc_video_take_snapshot`，与宿主无关。

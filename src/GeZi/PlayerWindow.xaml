@@ -3,6 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:local="clr-namespace:GeZi"
+        xmlns:wfi="clr-namespace:System.Windows.Forms.Integration;assembly=WindowsFormsIntegration"
+        xmlns:wf="clr-namespace:System.Windows.Forms;assembly=System.Windows.Forms"
         Title="播放器"
         Width="1280" Height="760"
         MinWidth="640" MinHeight="400"
@@ -36,6 +38,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="44"/>
                 <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
@@ -78,15 +81,33 @@
             </Grid>
 
             <!-- ============ 画面 ============ -->
-            <Grid Grid.Row="1" Background="Black" x:Name="VideoArea"
-                  MouseLeftButtonDown="OnVideoMouseDown">
-                <local:VideoHost x:Name="Video" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
-                <TextBlock x:Name="StatusText" HorizontalAlignment="Center" VerticalAlignment="Center"
-                           Foreground="#B0FFFFFF" FontSize="13" Text="正在打开…"/>
+            <!--
+                画面宿主用 WindowsFormsHost + WinForms Panel，而不是 HwndHost。
+
+                🚨 2026-12-13 实测：HwndHost 里 CreateWindowEx("static") 出来的子窗口会
+                自己响应 WM_ERASEBKGND 画背景，把 libvlc 的 D3D 交换链整个盖住 ——
+                表现为「libvlc 明明在播（play=0 / state=3 / 时长读到了），窗口却是黑的」。
+                用 WinForms Panel（普通窗口类、不画背景）就没有这个问题，
+                这也是 LibVLCSharp.WPF 的标准做法。
+            -->
+            <Grid Grid.Row="1" Background="Black" x:Name="VideoArea">
+                <wfi:WindowsFormsHost x:Name="VideoHostHost"
+                                      HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                    <wf:Panel x:Name="VideoPanel" BackColor="Black"/>
+                </wfi:WindowsFormsHost>
             </Grid>
 
+            <!-- 状态带放在画面下方：WindowsFormsHost 会盖住叠在它上面的 WPF 元素
+                 （airspace 限制），所以状态文字不能放在视频区里。 -->
+            <Border x:Name="StatusBar" Grid.Row="2" Background="{DynamicResource SurfaceAltBrush}"
+                    BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="0,1,0,0"
+                    Padding="16,6" Visibility="Collapsed">
+                <TextBlock x:Name="StatusText" FontSize="12" TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource TextSecondaryBrush}" Text="正在打开…"/>
+            </Border>
+
             <!-- ============ 控制条 ============ -->
-            <Border x:Name="ControlBar" Grid.Row="2" Background="{DynamicResource SurfaceBrush}"
+            <Border x:Name="ControlBar" Grid.Row="3" Background="{DynamicResource SurfaceBrush}"
                     BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="0,1,0,0"
                     Padding="16,10,16,12">
                 <Border.Resources>
@@ -183,6 +204,7 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
                         <Button x:Name="PlayPauseBtn" Grid.Column="0" Click="OnPlayPauseClick"
@@ -222,6 +244,11 @@
                                 Width="54" Height="34" FontSize="11" Margin="8,0,0,0"
                                 Style="{StaticResource GhostButton}" Content="全屏"
                                 ToolTip="全屏（Esc 退出）"/>
+
+                        <Button Grid.Column="8" Click="OnOpenExternalClick"
+                                Width="86" Height="34" FontSize="11" Margin="8,0,0,0"
+                                Style="{StaticResource GhostButton}" Content="用 VLC 打开"
+                                ToolTip="画面出不来时用外部 VLC 播放同一个源"/>
                     </Grid>
                 </Grid>
             </Border>
