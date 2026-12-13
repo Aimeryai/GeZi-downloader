@@ -1821,6 +1821,43 @@ namespace GeZi
         }
 
 
+    /// <summary>
+    /// 用 GeZi 自己的播放窗口打开（引擎是 libvlc，画面渲进我们的窗口）。
+    ///
+    /// <para>
+    /// 返回 false 表示这台机器用不了内嵌播放（没装 VLC / 找不到 libvlc.dll），
+    /// 调用方应回退到「启动外部播放器」，不要让用户点了播放什么反应都没有。
+    /// </para>
+    /// <para>
+    /// 🚨 为什么不用 WPF 的 MediaElement：它走 Windows Media Player 的老管线，
+    /// MKV / HEVC / Dolby Vision / DDP 5.1 全播不了，而这些正是四网盘上最常见的资源。
+    /// </para>
+    /// </summary>
+    /// <param name="target">播放源：本地文件路径，或边下边看的本地代理 URL。</param>
+    /// <param name="dest">本地文件路径（取文件名做窗口标题）。</param>
+    private bool TryOpenEmbeddedPlayer(string target, string dest)
+    {
+        if (!LibVlc.Available)
+            return false;
+
+        try
+        {
+            string title = string.Empty;
+            try { title = System.IO.Path.GetFileName(dest); } catch { }
+            if (string.IsNullOrEmpty(title))
+                title = "鸽子下载 · 播放";
+
+            var win = new PlayerWindow(title, target);
+            win.Show();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            LogDetail("内嵌播放窗口没起来，退回外部播放器：" + ex.Message);
+            return false;
+        }
+    }
+
         private void OpenTaskFileCore(TaskItem item)
         {
             string dest = item?.Job?.Dest;
@@ -1985,10 +2022,21 @@ namespace GeZi
                         },
                         LogDetail);
 
-                    if (!string.IsNullOrEmpty(playbackUrl) && ShellLaunch.OpenUrlInPlayer(playbackUrl))
+                    if (!string.IsNullOrEmpty(playbackUrl))
                     {
-                        Log("边下边看：已通过本地代理打开（还没下到的部分会自动等待，不影响下载速度）。");
-                        return;
+                        // 优先用 GeZi 自己的播放窗口（引擎是用户装的 libvlc）；
+                        // 本机没有 libvlc 时退回启动外部 VLC。
+                        if (TryOpenEmbeddedPlayer(playbackUrl, dest))
+                        {
+                            Log("边下边看：已在 GeZi 播放窗口里打开（还没下到的部分会自动等待，不影响下载速度）。");
+                            return;
+                        }
+
+                        if (ShellLaunch.OpenUrlInPlayer(playbackUrl))
+                        {
+                            Log("边下边看：已通过本地代理打开（外部播放器）。");
+                            return;
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -1996,6 +2044,9 @@ namespace GeZi
                     LogDetail("本地播放代理没起来，退回按文件打开：" + ex.Message);
                 }
             }
+
+            if (TryOpenEmbeddedPlayer(dest, dest))
+                return;
 
             try
             {

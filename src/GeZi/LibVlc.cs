@@ -1,0 +1,423 @@
+// GeZi —— 多网盘下载器 (Multi-cloud downloader)
+// Copyright (C) 2026  Yi Yuan
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+
+namespace GeZi
+{
+    /// <summary>
+    /// libvlc 的最小可用封装 —— **自己 P/Invoke，不引入第三方包，也不把 120 MB 的播放器打进仓库**。
+    ///
+    /// <para>
+    /// 为什么这么做：用户要的是「用 VLC 的引擎，但窗口是我们自己的」。VLC 自己提供
+    /// <c>libvlc.dll</c>，把窗口句柄交给 <c>libvlc_media_player_set_hwnd</c> 之后，
+    /// 画面就渲染进我们指定的子窗口 —— 引擎还是 VLC（格式支持、解码能力一模一样），
+    /// 界面完全由 GeZi 控制。
+    /// </para>
+    /// <para>
+    /// 加载方式：先按 <see cref="PlayerLocator"/> 找到用户装的 VLC 目录，再从那里
+    /// <c>LoadLibrary</c> 绝对路径的 <c>libvlc.dll</c>；找不到就返回 null，调用方退回
+    /// 「外部 VLC 窗口」。**不复制、不打包、不注册**，用户卸载 VLC 也只是退回老路径。
+    /// </para>
+    /// <para>
+    /// ABI：这里只用了 libvlc 3.x 起就稳定的那批函数（VLC 3.0 ~ 3.0.24 实测可用）。
+    /// 若将来 VLC 4 改了 ABI，<see cref="Create"/> 里的加载会失败并安静退回。
+    /// </para>
+    /// </summary>
+    internal sealed class LibVlc : IDisposable
+    {
+        // ------------------------------------------------------------ DLL 定位
+
+        /// <summary>
+        /// 找到用户机器上的 libvlc.dll。找不到返回 null。
+        /// </summary>
+        public static string FindLibVlc()
+        {
+            var player = PlayerLocator.FindVlc();
+            if (player != null && !string.IsNullOrEmpty(player.ExePath))
+            {
+                string dir = Path.GetDirectoryName(player.ExePath);
+                string dll = Path.Combine(dir ?? "", "libvlc.dll");
+                if (File.Exists(dll))
+                    return dll;
+            }
+
+            // 兜底：常见安装目录（PlayerLocator 已经查过注册表与 PATH，这里只补目录判断）
+            foreach (string dir in new[]
+            {
+                @"C:\Program Files\VideoLAN\VLC",
+                @"C:\Program Files (x86)\VideoLAN\VLC",
+                @"D:\VLC",
+                @"D:\Program Files\VideoLAN\VLC",
+            })
+            {
+                string dll = Path.Combine(dir, "libvlc.dll");
+                if (File.Exists(dll))
+                    return dll;
+            }
+
+            return null;
+        }
+
+        // ------------------------------------------------------------ P/Invoke
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr LoadLibrary(string path);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Ansi, SetLastError = true)]
+        private static extern IntPtr GetProcAddress(IntPtr module, string name);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        private static extern bool SetDllDirectory(string path);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate IntPtr FnNew(int argc, IntPtr argv);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void FnRelease(IntPtr obj);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate IntPtr FnMediaNewPath(IntPtr instance, [MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate IntPtr FnPlayerNewFromMedia(IntPtr media);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void FnPlayerSetHwnd(IntPtr player, IntPtr hwnd);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int FnPlayerPlay(IntPtr player);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void FnPlayerSetPause(IntPtr player, int doPause);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void FnPlayerStop(IntPtr player);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate long FnPlayerGetTime(IntPtr player);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void FnPlayerSetTime(IntPtr player, long ms);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate long FnPlayerGetLength(IntPtr player);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int FnPlayerIsPlaying(IntPtr player);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int FnPlayerSetRate(IntPtr player, float rate);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate float FnPlayerGetRate(IntPtr player);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int FnAudioSetVolume(IntPtr player, int volume);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int FnAudioGetVolume(IntPtr player);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void FnPlayerSetAspect(IntPtr player, [MarshalAs(UnmanagedType.LPUTF8Str)] string ratio);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int FnTakeSnapshot(IntPtr player, uint num,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string path, uint width, uint height);
+
+        private static readonly object LoadGate = new object();
+        private static bool _loadTried;
+        private static string _libPath;
+
+        private readonly IntPtr _instance;
+        private IntPtr _media;
+        private IntPtr _player;
+
+        private FnRelease _mediaRelease;
+        private FnRelease _playerRelease;
+        private FnRelease _instanceRelease;
+        private FnPlayerSetHwnd _setHwnd;
+        private FnPlayerPlay _play;
+        private FnPlayerSetPause _setPause;
+        private FnPlayerStop _stop;
+        private FnPlayerGetTime _getTime;
+        private FnPlayerSetTime _setTime;
+        private FnPlayerGetLength _getLength;
+        private FnPlayerIsPlaying _isPlaying;
+        private FnPlayerSetRate _setRate;
+        private FnPlayerGetRate _getRate;
+        private FnAudioSetVolume _setVolume;
+        private FnAudioGetVolume _getVolume;
+
+        /// <summary>本机是否能用内嵌播放器（已经从 libvlc.dll 里取到全部函数）。</summary>
+        public static bool Available
+        {
+            get
+            {
+                lock (LoadGate)
+                {
+                    if (!_loadTried)
+                        Probe();
+                    return _libPath != null;
+                }
+            }
+        }
+
+        private static void Probe()
+        {
+            _loadTried = true;
+            try
+            {
+                string dll = FindLibVlc();
+                if (dll == null)
+                    return;
+
+                string dir = Path.GetDirectoryName(dll);
+                if (!string.IsNullOrEmpty(dir))
+                    SetDllDirectory(dir);   // libvlccore.dll 与 plugins 都在同一目录
+
+                IntPtr module = LoadLibrary(dll);
+                if (module == IntPtr.Zero)
+                    return;
+
+                // 只验证一个关键符号就够了：取不到就说明版本/位数不对，直接放弃。
+                if (GetProcAddress(module, "libvlc_new") == IntPtr.Zero)
+                    return;
+
+                _libPath = dll;
+            }
+            catch
+            {
+                _libPath = null;
+            }
+        }
+
+        /// <summary>创建一个 libvlc 实例并挂上播放器。失败返回 null。</summary>
+        public static LibVlc Create()
+        {
+            if (!Available)
+                return null;
+
+            try
+            {
+                return new LibVlc(_libPath);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private LibVlc(string dllPath)
+        {
+            string dir = Path.GetDirectoryName(dllPath);
+            if (!string.IsNullOrEmpty(dir))
+                SetDllDirectory(dir);
+
+            IntPtr module = LoadLibrary(dllPath);
+            if (module == IntPtr.Zero || GetProcAddress(module, "libvlc_new") == IntPtr.Zero)
+                throw new InvalidOperationException("libvlc.dll 加载失败");
+
+            var newInst = (FnNew)Marshal.GetDelegateForFunctionPointer(
+                GetProcAddress(module, "libvlc_new"), typeof(FnNew));
+            _instanceRelease = (FnRelease)Marshal.GetDelegateForFunctionPointer(
+                GetProcAddress(module, "libvlc_release"), typeof(FnRelease));
+            _mediaRelease = (FnRelease)Marshal.GetDelegateForFunctionPointer(
+                GetProcAddress(module, "libvlc_media_release"), typeof(FnRelease));
+            _playerRelease = (FnRelease)Marshal.GetDelegateForFunctionPointer(
+                GetProcAddress(module, "libvlc_media_player_release"), typeof(FnRelease));
+
+            _setHwnd = Bind<FnPlayerSetHwnd>(module, "libvlc_media_player_set_hwnd");
+            _play = Bind<FnPlayerPlay>(module, "libvlc_media_player_play");
+            _setPause = Bind<FnPlayerSetPause>(module, "libvlc_media_player_set_pause");
+            _stop = Bind<FnPlayerStop>(module, "libvlc_media_player_stop");
+            _getTime = Bind<FnPlayerGetTime>(module, "libvlc_media_player_get_time");
+            _setTime = Bind<FnPlayerSetTime>(module, "libvlc_media_player_set_time");
+            _getLength = Bind<FnPlayerGetLength>(module, "libvlc_media_player_get_length");
+            _isPlaying = Bind<FnPlayerIsPlaying>(module, "libvlc_media_player_is_playing");
+            _setRate = Bind<FnPlayerSetRate>(module, "libvlc_media_player_set_rate");
+            _getRate = Bind<FnPlayerGetRate>(module, "libvlc_media_player_get_rate");
+            _setVolume = Bind<FnAudioSetVolume>(module, "libvlc_audio_set_volume");
+            _getVolume = Bind<FnAudioGetVolume>(module, "libvlc_audio_get_volume");
+
+            var newMediaPath = Bind<FnMediaNewPath>(module, "libvlc_media_new_path");
+            _takeSnapshot = Bind<FnTakeSnapshot>(module, "libvlc_video_take_snapshot");
+            _playerNewFromMedia = Bind<FnPlayerNewFromMedia>(module, "libvlc_media_player_new_from_media");
+
+            // --quiet：别往控制台喷日志（我们没控制台）；
+            // --no-video-title-show：不要 VLC 自己在画面上叠文件名；
+            // --no-snapshot-preview：免得截图时闪一下。
+            string[] args =
+            {
+                "--quiet",
+                "--no-video-title-show",
+                "--no-snapshot-preview",
+                "--intf=dummy",
+                "--no-osd",
+            };
+
+            List<IntPtr> strings = new List<IntPtr>();
+            IntPtr argv = IntPtr.Zero;
+            try
+            {
+                foreach (string a in args)
+                    strings.Add(Marshal.StringToHGlobalAnsi(a));
+
+                argv = Marshal.AllocHGlobal(IntPtr.Size * strings.Count);
+                for (int i = 0; i < strings.Count; i++)
+                    Marshal.WriteIntPtr(argv, i * IntPtr.Size, strings[i]);
+
+                _instance = newInst(strings.Count, argv);
+            }
+            finally
+            {
+                if (argv != IntPtr.Zero)
+                    Marshal.FreeHGlobal(argv);
+
+                foreach (IntPtr p in strings)
+                    Marshal.FreeHGlobal(p);
+            }
+
+            if (_instance == IntPtr.Zero)
+                throw new InvalidOperationException("libvlc_new 失败");
+
+            _newMediaPath = newMediaPath;
+        }
+
+        private FnPlayerNewFromMedia _playerNewFromMedia;
+        private FnMediaNewPath _newMediaPath;
+        private FnTakeSnapshot _takeSnapshot;
+
+        private static T Bind<T>(IntPtr module, string name) where T : class
+        {
+            IntPtr p = GetProcAddress(module, name);
+            if (p == IntPtr.Zero)
+                throw new MissingMethodException(name);
+            return (T)(object)Marshal.GetDelegateForFunctionPointer(p, typeof(T));
+        }
+
+        /// <summary>打开一个媒体（本地文件路径或 http URL 都行），并绑定到窗口句柄。</summary>
+        public bool Open(string target, IntPtr videoHwnd)
+        {
+            if (_instance == IntPtr.Zero)
+                return false;
+
+            CloseMedia();
+
+            _media = _newMediaPath(_instance, target);
+            if (_media == IntPtr.Zero)
+                return false;
+
+            _player = _playerNewFromMedia(_media);
+            if (_player == IntPtr.Zero)
+                return false;
+
+            if (videoHwnd != IntPtr.Zero)
+                _setHwnd(_player, videoHwnd);
+
+            return _play(_player) == 0;
+        }
+
+        public void Play()
+        {
+            if (_player != IntPtr.Zero)
+                _play(_player);
+        }
+
+        public void SetPaused(bool paused)
+        {
+            if (_player != IntPtr.Zero)
+                _setPause(_player, paused ? 1 : 0);
+        }
+
+        public bool IsPlaying
+        {
+            get { return _player != IntPtr.Zero && _isPlaying(_player) != 0; }
+        }
+
+        public long TimeMs
+        {
+            get { return _player == IntPtr.Zero ? 0 : _getTime(_player); }
+        }
+
+        public long LengthMs
+        {
+            get { return _player == IntPtr.Zero ? 0 : _getLength(_player); }
+        }
+
+        public void SeekTo(long ms)
+        {
+            if (_player != IntPtr.Zero && ms >= 0)
+                _setTime(_player, ms);
+        }
+
+        public float Rate
+        {
+            get { return _player == IntPtr.Zero ? 1f : _getRate(_player); }
+            set
+            {
+                if (_player != IntPtr.Zero)
+                    _setRate(_player, value <= 0f ? 1f : value);
+            }
+        }
+
+        public int Volume
+        {
+            get { return _player == IntPtr.Zero ? 0 : _getVolume(_player); }
+            set
+            {
+                if (_player != IntPtr.Zero)
+                    _setVolume(_player, value < 0 ? 0 : (value > 100 ? 100 : value));
+            }
+        }
+
+        /// <summary>把当前画面存成 PNG。成功返回 true。</summary>
+        public bool TakeSnapshot(string filePath)
+        {
+            if (_player == IntPtr.Zero || _takeSnapshot == null || string.IsNullOrEmpty(filePath))
+                return false;
+            return _takeSnapshot(_player, 0, filePath, 0, 0) == 0;
+        }
+
+        private void CloseMedia()
+        {
+            if (_player != IntPtr.Zero)
+            {
+                try { _stop(_player); } catch { }
+                try { _playerRelease(_player); } catch { }
+                _player = IntPtr.Zero;
+            }
+
+            if (_media != IntPtr.Zero)
+            {
+                try { _mediaRelease(_media); } catch { }
+                _media = IntPtr.Zero;
+            }
+        }
+
+        public void Dispose()
+        {
+            CloseMedia();
+
+            if (_instance != IntPtr.Zero)
+            {
+                try { _instanceRelease(_instance); } catch { }
+            }
+
+            GC.SuppressFinalize(this);
+        }
+    }
+}

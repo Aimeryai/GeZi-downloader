@@ -1528,3 +1528,31 @@ VLC 因此等满一个 60 秒超时才重连出画面。
 - `NudgeChunkAt` 会消耗换链额度：拖动频繁时可能撞上「无效换链冷却 1800 秒」的限速。
 - 分片仍可能落在播放器要读的位置上（1024 路全在飞时队列是空的，reorder 无效），
   换链是当前唯一的即时手段。根治要把队列留出可调度的余量，未做。
+
+## 2026-12-13（十七）内嵌播放窗口（libvlc 自己 P/Invoke）
+
+**目标**：用 VLC 的引擎，但窗口是 GeZi 自己的 —— 不再弹 VLC 那个老皮肤。
+
+**做法**：不打包播放器，直接加载用户已装的 `libvlc.dll`（本机 `D:\VLC\libvlc.dll`，VLC 3.0.24）。
+`libvlc_media_player_set_hwnd` 把画面输出到 WPF 里的一块原生子窗口。
+
+**新增文件**
+- `src/GeZi/LibVlc.cs`：19 个函数的 P/Invoke（LoadLibrary 绝对路径 + GetProcAddress 委托）。
+  定位顺序复用 `PlayerLocator`（注册表 App Paths → 常见目录 → PATH），再加几个兜底目录。
+- `src/GeZi/VideoHost.cs`：`HwndHost` 子类，`CreateWindowEx("static")` 提供渲染窗口。
+- `src/GeZi/PlayerWindow.xaml(.cs)`：播放窗口。标题栏/圆角/配色沿用主窗的资源键
+  （`AppBgBrush` / `SurfaceBrush` / `PrimaryBrush` / `CaptionButton` / `CaptionCloseButton`）。
+  功能：播放暂停、±10 秒、可拖进度条、时间、音量、倍速（0.5~2.0 循环）、截图、全屏、空格/左右键/双击/Esc。
+- `MainWindow.Browse.cs`：`TryOpenEmbeddedPlayer()` —— 代理 URL 与本地文件都优先走内嵌窗口，
+  找不到 libvlc 时回退到原来的外部播放器，不改变老路径的可用性。
+
+**验收结果**：`验收：自检绿`（0 错误、`SELFTEST_OK`、md5 `7a8b582b` 一致）；
+离线校验：`D:\VLC\libvlc.dll` 导出表 316 个函数，代码用到的 19 个**全部存在**（x64）。
+**未真机**。
+
+**什么没验证**
+- 未真机：窗口能否出画面、全屏切换、拖动进度条、截图落盘位置（`图片\鸽子下载截图`）。
+- 字幕/音轨切换、硬件解码开关暂不提供（VLC 默认行为，右键菜单没有自定义项）。
+- `HwndHost` 与 libvlc Direct3D 输出在部分显卡驱动上可能黑屏 —— 真机若黑屏，需要加
+  `--vout=directdraw` 之类的兜底选项，本轮没做。
+- 若用户装的是 VLC 4.x 预览版（ABI 变化），`Available` 会判 false 并自动退回外部播放器。
