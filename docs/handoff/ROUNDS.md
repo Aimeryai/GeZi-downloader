@@ -1610,3 +1610,28 @@ play=0 | t=2s st=3 len=2836
 - 未真机：换宿主后是否真出画面。
 - `WindowsFormsHost` 与 WPF 的 DPI 缩放、全屏切换在部分高分屏机器上可能有偏移，未测。
 - 截图仍然走 `libvlc_video_take_snapshot`，与宿主无关。
+
+## 2026-12-13（二十）播放窗口 UI 十项修正
+
+用户实测出画面后提的十条，逐条处理：
+
+| # | 现象 | 根因 | 改法 |
+|---|---|---|---|
+| 1 | 播放/暂停按钮没图标 | `Icons.xaml` 的 `IconPause` 是 `M9,5 V19 M15,5 V19` 两笔直线，`Fill` 填充面积为零 | 窗口内自带 `PlayerPauseGeometry`（两个闭合矩形） |
+| 2 | 点画面没反应 | WinForms 面板吃掉 WPF 鼠标事件 | 挂 `Panel.MouseClick` → 播放/暂停，双击 → 全屏 |
+| 3 | 音量没有数字 | 只有滑块 | 加百分比文本，随滑块实时更新 |
+| 4 | 截图功能不需要 | — | 删除按钮与相关代码 |
+| 5 | 全屏后控制条被任务栏压住 | 用 `WindowState.Maximized`，它尊重工作区 | 真全屏：清掉 `WindowChrome` 的 resize 边框与标题高度，尺寸设为整块屏幕 + `Topmost` |
+| 6 | 最大化后内容被遮挡 | `WindowChrome` 的 `ResizeBorderThickness=6` 在最大化时把内容顶出屏幕 | `StateChanged` 里最大化时边框归零 |
+| 7 | 按钮点击后选中状态残留 | `GhostButton` 模板有 `IsKeyboardFocused` 的 FocusRing，点完按钮留着焦点 | 所有按钮 `Focusable=False` |
+| 8 | 加载过程没有反馈 | 只有文字 | 状态带加 `IconSpinner` 旋转动画（`ShowBusy`） |
+| 9 | 每个按钮都不要悬浮提示 | — | 删掉全部 `ToolTip` |
+| 10 | 开播等待时间长 | 容器头（轨道表）与文件尾（Cues/moov）刚好挂在慢连接上 | 点播放时对 `0` 和 `total-1` 各 `NudgeChunkAt` 一次 |
+
+**验收结果**：`验收：自检绿`（0 错误、`SELFTEST_OK`、md5 `17c0516f` 一致）。**未真机**。
+
+**什么没验证**
+- 未真机：图标切换、点击暂停、全屏覆盖任务栏、焦点残留是否消失。
+- 真全屏用 `SystemParameters.PrimaryScreenWidth/Height`（DIP）：多屏或非 100% 缩放时
+  可能只盖住主屏或尺寸有偏差 —— 没测。
+- 开播预热只是「换链推一把」，没有量化改善幅度。

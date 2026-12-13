@@ -1951,7 +1951,24 @@ namespace GeZi
                               || (_scheduler != null
                                   && _scheduler.SetPlaybackPriority(dest, doneBytes, 64L * 1024 * 1024));
                     if (follow)
+                    {
                         Log("边下边看：已开始从文件头补齐第一个空洞（播放会顺着数据往前走）。");
+
+                        // 🚨 2026-12-13：只「跟随空洞」还不够 —— 播放器打开文件时第一步是
+                        //   解容器：头部（几百 KB）决定轨道，末尾（Cues / moov）决定索引。
+                        //   这两块如果恰好挂在慢连接上，就要等几十秒才出画面。
+                        //   这里各推一把（换一条直链），不改变分片边界、不丢已收字节。
+                        try
+                        {
+                            if (_scheduler != null)
+                            {
+                                _scheduler.NudgeChunkAt(dest, 0);
+                                if (item.Total > 0)
+                                    _scheduler.NudgeChunkAt(dest, item.Total - 1);
+                            }
+                        }
+                        catch { }
+                    }
                     else if (ok)
                         Log("已把播放位置往后的 64MB 设为最优先下载（边下边看）。");
                 }
