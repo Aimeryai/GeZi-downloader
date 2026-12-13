@@ -445,6 +445,32 @@ namespace GeZi.DownloadEngine
             return true;
         }
 
+    /// <summary>
+    /// 边下边看（本地代理）：<c>[from, to]</c> 能不能读。
+    /// 返回 false 有两种含义（任务不在下载 / 这段确实没下完），调用方先用
+    /// <see cref="TryGetContiguousPrefix"/> 区分「在不在下载」。
+    /// </summary>
+    public bool IsRangeDownloaded(string destPath, long from, long to)
+    {
+        if (string.IsNullOrEmpty(destPath))
+            return false;
+        DownloadService svc;
+        if (!_activeServices.TryGetValue(destPath, out svc) || svc == null)
+            return false;
+        return svc.IsRangeDownloaded(from, to);
+    }
+
+    /// <summary>边下边看：播放器正在读 <paramref name="offset"/>，把那一片提到队首。</summary>
+    public void PointPlaybackAt(string destPath, long offset)
+    {
+        if (string.IsNullOrEmpty(destPath))
+            return;
+        DownloadService svc;
+        if (!_activeServices.TryGetValue(destPath, out svc) || svc == null)
+            return;
+        svc.PointPlaybackAt(offset);
+    }
+
         /// <summary>
         /// 边下边看：让正在写这个文件的服务把内存里的数据刷到盘上，播放器才读得到。
         /// 返回 false 表示该文件没在下载（或刷盘超时），调用方忽略即可。

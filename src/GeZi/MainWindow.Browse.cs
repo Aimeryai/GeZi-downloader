@@ -1956,9 +1956,24 @@ namespace GeZi
                             long prefix;
                             if (_scheduler == null || !_scheduler.TryGetContiguousPrefix(dest, out prefix))
                                 return true;   // 任务已不在下载（完成/取消）→ 不再拦，交给播放器
-                            return to < prefix;
+                            // 🚨 2026-12-13：原来是「to < 连续前缀」。播放器打开 MKV/MP4 时
+                            //   一定会跳到文件末尾读索引（Cues/SeekHead/moov），末尾永远在
+                            //   前缀之外 → 每个请求死等 60 秒 → 一直「正在打开」。
+                            //   改成按分片判：已收满的片不管在哪都能读，只有真空洞才等。
+                            return _scheduler.IsRangeDownloaded(dest, from, to);
                         },
-                        () => item.State == JobState.Completed);
+                        () => item.State == JobState.Completed,
+                        (from, to) =>
+                        {
+                            // 播放器卡在这段：把那一片提到队首（只挪锚点，不重置窗口计时）。
+                            try
+                            {
+                                if (_scheduler != null)
+                                    _scheduler.PointPlaybackAt(dest, from);
+                            }
+                            catch { }
+                        },
+                        LogDetail);
 
                     if (!string.IsNullOrEmpty(playbackUrl) && ShellLaunch.OpenUrlInPlayer(playbackUrl))
                     {

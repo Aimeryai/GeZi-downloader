@@ -16,9 +16,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
-using System.Text;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace GeZi
 {
@@ -32,12 +30,23 @@ namespace GeZi
     /// </para>
     /// <para>
     /// 这里起一个只绑 <c>127.0.0.1</c> 的 HTTP 服务：播放器请求 <c>http://127.0.0.1:端口/play/令牌</c>，
-    /// 读到还没下载到的位置时**挂住等待**（每 50ms 轮询一次，最多等 60 秒），下载追上就继续吐数据。
+    /// 读到还没下载到的位置时**挂住等待**（每 50ms 问一次引擎），下载追上就继续吐数据。
     /// 播放器看到的是标准的 206 分片响应，表现是「缓冲中」，不会退出。
     /// </para>
     /// <para>
-    /// 关键好处：**下载引擎完全不知道有播放这回事** —— 不重排队列、不占优先级、不影响并发与换链。
-    /// 参考实现：wenxi 的 <c>playback/stream_proxy.dart</c>。
+    /// 🚨 2026-12-13 修「VLC 一直在加载」，两个致命问题：
+    /// <list type="number">
+    /// <item>原来**所有请求都在这一个线程里串行处理**。播放器打开文件时至少并发两个连接
+    ///   （一个读数据流、一个跳末尾读索引），第二个请求要等第一个响应**整个**写完 ——
+    ///   而第一个可能是 <c>bytes=0-</c>（几个 GB），于是永远打不开。现在每个请求一个线程。</item>
+    /// <item>「能不能读」原来问的是「从 0 开始的连续前缀」，而索引就在文件末尾，
+    ///   永远落在前缀之外 → 每个请求死等 60 秒再被断 → 表现为无限「正在打开」。
+    ///   现在由引擎按**分片**回答（<c>IsRangeDownloaded</c>）。</item>
+    /// </list>
+    /// </para>
+    /// <para>
+    /// 好处：**下载引擎不需要为播放改调度顺序** —— 唯一的例外是「播放器正在读、但还没下完」
+    /// 的那一片会被提到队首（<c>onNeed</c>），否则等＝白等。
     /// </para>
     /// </summary>
     internal static class LocalPlaybackServer
@@ -49,6 +58,9 @@ namespace GeZi
         private static HttpListener _listener;
         private static int _port;
 
+        /// <summary>一次响应里最长连续等待下载的秒数（读到数据就重置）。</summary>
+        private const int WaitSeconds = 60;
+
         private sealed class Entry
         {
             public string FilePath;
@@ -56,12 +68,22 @@ namespace GeZi
             public Func<long, long, bool> IsReadable;
             /// <summary>文件是否已经下完（下完了就不必再等）。</summary>
             public Func<bool> IsFinished;
+            /// <summary>播放器要读这段但还没下完：请把那一片提到队首。</summary>
+            public Action<long, long> OnNeed;
+            /// <summary>日志出口（可为 null）。</summary>
+            public Action<string> Log;
+            /// <summary>上次调用 OnNeed 的时刻（TickCount），用来节流。</summary>
+            public int NeedAtTicks;
         }
 
         /// <summary>
         /// 注册一个文件并返回可供播放器打开的 URL。失败返回 null（调用方退回按文件路径打开）。
         /// </summary>
-        public static string Register(string filePath, Func<long, long, bool> isReadable, Func<bool> isFinished)
+        public static string Register(string filePath,
+            Func<long, long, bool> isReadable,
+            Func<bool> isFinished,
+            Action<long, long> onNeed,
+            Action<string> log)
         {
             if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
                 return null;
@@ -83,6 +105,8 @@ namespace GeZi
                     FilePath = filePath,
                     IsReadable = isReadable,
                     IsFinished = isFinished,
+                    OnNeed = onNeed,
+                    Log = log,
                 };
             }
             return "http://127.0.0.1:" + _port + "/play/" + token;
@@ -98,6 +122,7 @@ namespace GeZi
                 int port = FindFreePort();
                 var listener = new HttpListener();
                 listener.Prefixes.Add("http://127.0.0.1:" + port + "/");
+                listener.IgnoreWriteExceptions = true;
                 listener.Start();
 
                 _listener = listener;
@@ -122,6 +147,9 @@ namespace GeZi
             }
         }
 
+        /// <summary>
+        /// 只负责「取连接」，处理交给线程池 —— 一个请求卡在等待上不能拖住别的请求。
+        /// </summary>
         private static void Loop(HttpListener listener)
         {
             while (true)
@@ -136,14 +164,42 @@ namespace GeZi
                     return;   // 监听器已关闭：正常退出
                 }
 
-                try
+                HttpListenerContext captured = ctx;
+                ThreadPool.QueueUserWorkItem(delegate
                 {
-                    Handle(ctx);
-                }
-                catch
-                {
-                    try { ctx.Response.Abort(); } catch { }
-                }
+                    try
+                    {
+                        Handle(captured);
+                    }
+                    catch
+                    {
+                        try { captured.Response.Abort(); } catch { }
+                    }
+                });
+            }
+        }
+
+        private static string ContentTypeFor(string path)
+        {
+            string ext = Path.GetExtension(path);
+            if (string.IsNullOrEmpty(ext))
+                return "application/octet-stream";
+            switch (ext.ToLowerInvariant())
+            {
+                case ".mp4":
+                case ".m4v": return "video/mp4";
+                case ".mkv": return "video/x-matroska";
+                case ".webm": return "video/webm";
+                case ".mov": return "video/quicktime";
+                case ".avi": return "video/x-msvideo";
+                case ".wmv": return "video/x-ms-wmv";
+                case ".flv": return "video/x-flv";
+                case ".ts": return "video/mp2t";
+                case ".mp3": return "audio/mpeg";
+                case ".flac": return "audio/flac";
+                case ".m4a": return "audio/mp4";
+                case ".aac": return "audio/aac";
+                default: return "application/octet-stream";
             }
         }
 
@@ -186,8 +242,8 @@ namespace GeZi
             long start = 0;
             long end = total - 1;
             bool partial = false;
-
             string rangeHeader = ctx.Request.Headers["Range"];
+
             if (!string.IsNullOrEmpty(rangeHeader) && rangeHeader.StartsWith("bytes=", StringComparison.OrdinalIgnoreCase))
             {
                 string spec = rangeHeader.Substring(6).Trim();
@@ -231,9 +287,13 @@ namespace GeZi
                 return;
             }
 
+            if (entry.Log != null)
+                entry.Log("边下边看代理：请求 Range " + (string.IsNullOrEmpty(rangeHeader) ? "(无)" : rangeHeader)
+                    + " → " + start + "-" + end + "/" + total);
+
             var resp = ctx.Response;
             resp.StatusCode = partial ? 206 : 200;
-            resp.ContentType = "application/octet-stream";
+            resp.ContentType = ContentTypeFor(entry.FilePath);
             try
             {
                 resp.AddHeader("Accept-Ranges", "bytes");
@@ -252,7 +312,8 @@ namespace GeZi
                 long pos = start;
                 var buffer = new byte[64 * 1024];
                 var stream = resp.OutputStream;
-                var deadline = DateTime.UtcNow.AddSeconds(60);
+                var deadline = DateTime.UtcNow.AddSeconds(WaitSeconds);
+                bool reportedWait = false;
 
                 while (pos <= end)
                 {
@@ -261,18 +322,36 @@ namespace GeZi
                     // 还没下载到这一段：等下载追上（播放器表现为「缓冲中」）。
                     while (!entry.IsReadable(pos, pos + want - 1))
                     {
+                        if (entry.IsFinished != null && entry.IsFinished())
+                            throw new IOException("文件已结束但数据缺失");
+
+                        // 请引擎把播放器要的这一片提到队首 —— 否则「等」等于白等。
+                        if (entry.OnNeed != null)
+                        {
+                            int now = Environment.TickCount;
+                            if (now - entry.NeedAtTicks > 500 || now < entry.NeedAtTicks)
+                            {
+                                entry.NeedAtTicks = now;
+                                entry.OnNeed(pos, pos + want - 1);
+                                if (!reportedWait && entry.Log != null)
+                                {
+                                    reportedWait = true;
+                                    entry.Log("边下边看代理：等待下载到 " + pos + "，已请求优先补齐该片");
+                                }
+                            }
+                        }
+
                         if (DateTime.UtcNow > deadline)
                         {
-                            // 等太久了：把连接断掉，让播放器自己决定重试还是报错，别一直挂着。
+                            if (entry.Log != null)
+                                entry.Log("边下边看代理：等待 " + WaitSeconds + " 秒仍未下到 " + pos + "，断开让播放器重试");
                             throw new IOException("等待下载超时");
-                        }
-                        if (entry.IsFinished != null && entry.IsFinished())
-                        {
-                            // 文件已经下完却仍判不可读：数据确实缺，交给播放器处理。
-                            throw new IOException("文件已结束但数据缺失");
                         }
                         Thread.Sleep(50);
                     }
+
+                    // 只要数据在流动就重置超时：慢速但不断流的场景不该被掐断。
+                    deadline = DateTime.UtcNow.AddSeconds(WaitSeconds);
 
                     fs.Seek(pos, SeekOrigin.Begin);
                     int read = fs.Read(buffer, 0, want);

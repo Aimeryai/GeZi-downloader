@@ -3200,7 +3200,7 @@ public class DownloadService : AbstractDownloadService
     /// <summary>边下边看「跟随空洞」是否开启（点播放时打开）。</summary>
     private volatile bool _playbackFollow;
 
-    /// <summary>跟随起点（播放位置；0 = 从头播）。</summary>
+    /// <summary>跟随起点（播放位置；0 = 从头播）。一律用 Interlocked 读写 —— 本地代理线程会挪它。</summary>
     private long _playbackFollowAnchor;
 
     /// <summary>「已连续下完的前缀」缓存（秒级），给本地播放代理用。</summary>
@@ -3240,6 +3240,75 @@ public class DownloadService : AbstractDownloadService
         return prefix;
     }
 
+    /// <summary>
+    /// 边下边看（本地代理）：<c>[from, to]</c> 这段字节现在能不能读 —— 只判「覆盖这段的分片收满了没有」。
+    ///
+    /// <para>
+    /// 🚨 2026-12-13：第一版判的是「从 0 开始的连续前缀」。播放器（VLC/mpv）打开 MKV/MP4 时
+    /// 一定会跳到文件末尾去读索引（Cues / SeekHead / moov），而末尾永远落在前缀之外 ——
+    /// 于是每个请求都要死等 60 秒再被断开，用户看到的就是「一直在加载」。
+    /// 按分片判就不会：已经收满的片不管在文件哪个位置都能读，只有真正没下的那一片才等。
+    /// </para>
+    /// </summary>
+    public bool IsRangeDownloaded(long from, long to)
+    {
+        if (to < from)
+            return true;
+        if (from < 0)
+            from = 0;
+
+        long covered = from;
+
+        var chunks = Package?.Chunks;
+        if (chunks != null)
+        {
+            for (int i = 0; i < chunks.Length; i++)
+            {
+                Chunk c = chunks[i];
+                if (c == null || c.End < covered)
+                    continue;
+                if (c.Start > covered)
+                    break;                 // 片表按 Start 升序：出现空洞，后面只会更晚
+                if (!c.IsDownloadCompleted())
+                    return false;
+                covered = c.End + 1;
+                if (covered > to)
+                    return true;
+            }
+        }
+
+        // 抢占切出来的子分片不在 Package.Chunks 里，用它补上剩下的那一段。
+        if (covered <= to && _splitChunks.Count > 0)
+        {
+            var pending = new List<Chunk>();
+            foreach (var kv in _splitChunks)
+            {
+                Chunk c = kv.Value;
+                if (c != null && c.End >= covered && c.Start <= to)
+                    pending.Add(c);
+            }
+            if (pending.Count > 0)
+            {
+                pending.Sort((x, y) => x.Start.CompareTo(y.Start));
+                for (int i = 0; i < pending.Count; i++)
+                {
+                    Chunk c = pending[i];
+                    if (c.End < covered)
+                        continue;
+                    if (c.Start > covered)
+                        return false;
+                    if (!c.IsDownloadCompleted())
+                        return false;
+                    covered = c.End + 1;
+                    if (covered > to)
+                        return true;
+                }
+            }
+        }
+
+        return covered > to;
+    }
+
     /// <summary>开启跟随的时刻（UTC）。用它做「开播两分钟后降级」的判据。</summary>
     private DateTime _playbackFollowUtc;
 
@@ -3277,10 +3346,28 @@ public class DownloadService : AbstractDownloadService
     /// </summary>
     public void SetPlaybackFollow(long anchor)
     {
-        _playbackFollowAnchor = anchor < 0 ? 0 : anchor;
+        Interlocked.Exchange(ref _playbackFollowAnchor, anchor < 0 ? 0 : anchor);
         _playbackFollowUtc = DateTime.UtcNow;
         _playbackFollow = true;
-        _logger?.LogDebug("边下边看：开始跟随第一个空洞（起点 " + _playbackFollowAnchor + "）");
+        _logger?.LogDebug("边下边看：开始跟随第一个空洞（起点 " + anchor + "）");
+    }
+
+    /// <summary>
+    /// 播放器正在读的位置：把这个偏移所在的分片提到队列最前。
+    ///
+    /// <para>
+    /// 本地播放代理发现「这段还没下完」时调用。与 <see cref="SetPlaybackFollow"/> 的区别：
+    /// 不重置「开播两分钟」的计时 —— 播放器可能每秒闪一下索引区，重复重置会让窗口
+    /// 永远停在大窗口上，白白占住调度。
+    /// </para>
+    /// </summary>
+    public void PointPlaybackAt(long anchor)
+    {
+        Interlocked.Exchange(ref _playbackFollowAnchor, anchor < 0 ? 0 : anchor);
+        if (_playbackFollow)
+            return;
+        _playbackFollowUtc = DateTime.UtcNow;
+        _playbackFollow = true;
     }
 
     /// <summary>关闭「边下边看跟随」（恢复纯 FIFO / 普通优先级窗口）。</summary>
@@ -3464,7 +3551,7 @@ public class DownloadService : AbstractDownloadService
         //   它优先于普通播放窗口 —— 普通窗口的起点是「已下载字节数」，对从头播没有意义。
         if (_playbackFollow)
         {
-            Chunk gapChunk = FirstIncompleteChunk(_playbackFollowAnchor);
+            Chunk gapChunk = FirstIncompleteChunk(Interlocked.Read(ref _playbackFollowAnchor));
             if (gapChunk == null)
                 return;                       // 播放点之后已经全下完了，不用重排
 

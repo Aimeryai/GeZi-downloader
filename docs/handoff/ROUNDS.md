@@ -1448,3 +1448,32 @@ FlushWrite → WriteCore` 抛 IOException —— **终结器里抛异常无法�
 - 判据用「连续前缀」：若播放器跳过中间空洞去读后面（拖动进度条），会一直等到超时然后断连 —— 可接受但未测。
 - 抢占切出来的子分片没算进前缀（只扫 `Package.Chunks`），前缀可能偏短，播放器会多等一会。
 - 代理只在「探测到播放器」时生效，系统默认播放器仍走原路径（会撞空洞）。
+
+## 2026-12-13（十四）修「VLC 打开一直在加载」
+
+**实证**（`GeZi.log` 21:51:53~21:53:05）：MKV 6.93 GB，已下 30.77 MB 时点播放，
+`边下边看：已通过本地代理打开` 确实写了，然后 VLC 一直转圈。
+
+**根因（两条，都在代理自己身上）**
+1. `LocalPlaybackServer.Loop` 里 `Handle(ctx)` 是同步调用 —— **所有请求单线程串行**。
+   播放器打开文件至少并发两个连接（读数据流 + 跳末尾读索引），后者要等前者整个响应写完，
+   而前者可能是 `bytes=0-`（几个 GB）→ 永远打不开。
+2. 可读判据是「从 0 开始的连续前缀」。MKV 的索引（Cues/SeekHead）、MP4 的 moov 都在文件末尾，
+   末尾永远落在前缀之外 → 判不可读 → 死等 60 秒 → 断开 → 重连 → 无限「正在打开」。
+
+**改动**
+- `LocalPlaybackServer`：`Loop` 只取连接，处理丢线程池（并发）；每次成功读到数据重置等待超时；
+  按扩展名给 ContentType；加请求日志（`边下边看代理：请求 Range …`、`等待下载到 …`）。
+- `DownloadService.IsRangeDownloaded(from,to)`：按**分片**判区间可读（含抢占子分片）。
+- `DownloadService.PointPlaybackAt(offset)` + `Scheduler.PointPlaybackAt`：播放器要的片提到队首，
+  只挪锚点、不重置「开播两分钟」计时；`_playbackFollowAnchor` 全改 Interlocked 读写。
+- `MainWindow.Browse.cs`：注册时改判 `IsRangeDownloaded`，并挂上 `onNeed` 提优。
+
+**验收结果**：`验收：自检绿`（0 错误、`SELFTEST_OK`、md5 `f8c001e4` 一致）。**未真机**。
+
+**什么没验证**
+- 未真机：VLC 现在能否打开、末尾索引能否在 1~2 秒内补上、播放中 seek 到未下区域的表现。
+- 分片「收满」不等于「已落盘」：共写模式的写合并缓冲若延迟落盘，代理可能读到零填充。
+  开播前有 `FlushForPlayback`（1.5 秒），播放中未处理。
+- `IsRangeDownloaded` 假定 `Package.Chunks` 按 Start 升序（遇空洞 `break`）。规划器确实升序生成，
+  但**没有断言**；若哪天变成无序，症状是「误判不可读」→ 多等，不会读错数据。
