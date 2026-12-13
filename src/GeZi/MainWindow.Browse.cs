@@ -1973,6 +1973,16 @@ namespace GeZi
                             }
                             catch { }
                         },
+                        (offset) =>
+                        {
+                            // 等太久还没有数据：给那一片换一条直链（往回拖时最管用）。
+                            try
+                            {
+                                if (_scheduler != null)
+                                    _scheduler.NudgeChunkAt(dest, offset);
+                            }
+                            catch { }
+                        },
                         LogDetail);
 
                     if (!string.IsNullOrEmpty(playbackUrl) && ShellLaunch.OpenUrlInPlayer(playbackUrl))

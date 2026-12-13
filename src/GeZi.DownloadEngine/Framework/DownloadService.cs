@@ -3370,6 +3370,59 @@ public class DownloadService : AbstractDownloadService
         _playbackFollow = true;
     }
 
+    /// <summary>
+    /// 播放器在 <paramref name="offset"/> 等了好久还没数据：给覆盖这里的分片换一条直链。
+    ///
+    /// <para>
+    /// 🚨 2026-12-13：往回拖进度条时，播放器要读的位置往往落在一个「分片已经开下、
+    /// 但那条连接很慢」的洞里。1024 路并发时队列里没有待领的片，光靠「提到队首」
+    /// 一点用都没有（那片已经在飞）。唯一能立刻改变现状的是换链 —— 用户实测过
+    /// 换一条新直链会明显加速。
+    /// </para>
+    /// <para>
+    /// 只对**未完成**的那一片下手，已经下完的片不受影响；不改变分片边界、不丢已收字节。
+    /// </para>
+    /// </summary>
+    public void NudgeChunkAt(long offset)
+    {
+        Chunk target = null;
+
+        var chunks = Package?.Chunks;
+        if (chunks != null)
+        {
+            for (int i = 0; i < chunks.Length; i++)
+            {
+                Chunk c = chunks[i];
+                if (c == null || c.End < offset)
+                    continue;
+                if (c.Start > offset)
+                    break;
+                if (!c.IsDownloadCompleted())
+                    target = c;
+                break;
+            }
+        }
+
+        if (target == null && _splitChunks.Count > 0)
+        {
+            foreach (var kv in _splitChunks)
+            {
+                Chunk c = kv.Value;
+                if (c == null || c.Start > offset || c.End < offset)
+                    continue;
+                if (!c.IsDownloadCompleted())
+                    target = c;
+                break;
+            }
+        }
+
+        if (target == null)
+            return;
+
+        target.RequestForcedReconnect();
+        _logger?.LogDebug("边下边看：播放器卡在 " + offset + "，已为该分片换链");
+    }
+
     /// <summary>关闭「边下边看跟随」（恢复纯 FIFO / 普通优先级窗口）。</summary>
     public void ClearPlaybackFollow()
     {

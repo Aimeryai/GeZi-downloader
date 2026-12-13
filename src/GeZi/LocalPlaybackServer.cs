@@ -58,8 +58,28 @@ namespace GeZi
         private static HttpListener _listener;
         private static int _port;
 
-        /// <summary>一次响应里最长连续等待下载的秒数（读到数据就重置）。</summary>
-        private const int WaitSeconds = 60;
+        /// <summary>
+        /// 一次响应里最长连续等待下载的秒数（读到数据就重置）。
+        ///
+        /// 🚨 2026-12-13：原来是 60 秒。往回拖进度条时播放器一次会发近十个探测请求，
+        /// 每个都等 60 秒 → 十来个连接同时死等一分钟，界面就是「卡死」。
+        /// 等不到就早点断开让播放器重试，比挂着有用。
+        /// </summary>
+        private const int WaitSeconds = 10;
+
+        /// <summary>
+        /// 单次响应最多吐这么多字节。
+        ///
+        /// <para>
+        /// 播放器发 <c>bytes=X-</c> 时如果按「一直到文件末尾」响应，一个响应能占住
+        /// 一个线程几十分钟（边下边播时永远吐不完），拖动几次就把线程耗光。
+        /// 吐 8 MB 就结束，播放器会自己接着发 <c>bytes=X+8M-</c>，响应短、恢复快。
+        /// </para>
+        /// </summary>
+        private const int MaxResponseBytes = 8 * 1024 * 1024;
+
+        /// <summary>等这么久还没数据，就给那一片换一条直链。</summary>
+        private const int NudgeAfterMs = 2000;
 
         private sealed class Entry
         {
@@ -70,6 +90,8 @@ namespace GeZi
             public Func<bool> IsFinished;
             /// <summary>播放器要读这段但还没下完：请把那一片提到队首。</summary>
             public Action<long, long> OnNeed;
+            /// <summary>等太久还没数据：给那一片换一条直链。</summary>
+            public Action<long> Nudge;
             /// <summary>日志出口（可为 null）。</summary>
             public Action<string> Log;
             /// <summary>上次调用 OnNeed 的时刻（TickCount），用来节流。</summary>
@@ -83,6 +105,7 @@ namespace GeZi
             Func<long, long, bool> isReadable,
             Func<bool> isFinished,
             Action<long, long> onNeed,
+            Action<long> nudge,
             Action<string> log)
         {
             if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
@@ -106,6 +129,7 @@ namespace GeZi
                     IsReadable = isReadable,
                     IsFinished = isFinished,
                     OnNeed = onNeed,
+                    Nudge = nudge,
                     Log = log,
                 };
             }
@@ -164,8 +188,10 @@ namespace GeZi
                     return;   // 监听器已关闭：正常退出
                 }
 
+                // 每个请求一个独立线程：代理的响应可能长时间挂着等下载，
+                // 放进线程池会把池子耗光，之后的请求根本没人接。后台线程不挡进程退出。
                 HttpListenerContext captured = ctx;
-                ThreadPool.QueueUserWorkItem(delegate
+                var worker = new Thread(delegate ()
                 {
                     try
                     {
@@ -176,6 +202,9 @@ namespace GeZi
                         try { captured.Response.Abort(); } catch { }
                     }
                 });
+                worker.IsBackground = true;
+                worker.Name = "GeZi-PlaybackStream";
+                worker.Start();
             }
         }
 
@@ -279,6 +308,10 @@ namespace GeZi
 
             if (start < 0) start = 0;
             if (end >= total) end = total - 1;
+            // 单次响应封顶 8 MB：open-ended 的 bytes=X- 不能一直吐到文件末尾，
+            // 否则一个响应就把线程占死，拖动进度条之后新请求全排不上。
+            if (end - start + 1 > MaxResponseBytes)
+                end = start + MaxResponseBytes - 1;
             if (start > end || total <= 0)
             {
                 ctx.Response.StatusCode = 416;
@@ -314,6 +347,8 @@ namespace GeZi
                 var stream = resp.OutputStream;
                 var deadline = DateTime.UtcNow.AddSeconds(WaitSeconds);
                 bool reportedWait = false;
+                bool nudged = false;
+                DateTime waitStart = DateTime.UtcNow;
 
                 while (pos <= end)
                 {
@@ -341,6 +376,13 @@ namespace GeZi
                             }
                         }
 
+                        if (entry.Nudge != null && !nudged
+                            && (DateTime.UtcNow - waitStart).TotalMilliseconds >= NudgeAfterMs)
+                        {
+                            nudged = true;
+                            try { entry.Nudge(pos); } catch { }
+                        }
+
                         if (DateTime.UtcNow > deadline)
                         {
                             if (entry.Log != null)
@@ -352,6 +394,8 @@ namespace GeZi
 
                     // 只要数据在流动就重置超时：慢速但不断流的场景不该被掐断。
                     deadline = DateTime.UtcNow.AddSeconds(WaitSeconds);
+                    nudged = false;
+                    waitStart = DateTime.UtcNow;
 
                     fs.Seek(pos, SeekOrigin.Begin);
                     int read = fs.Read(buffer, 0, want);

@@ -471,6 +471,17 @@ namespace GeZi.DownloadEngine
         svc.PointPlaybackAt(offset);
     }
 
+    /// <summary>边下边看：播放器卡在 <paramref name="offset"/>，给那一片换一条直链。</summary>
+    public void NudgeChunkAt(string destPath, long offset)
+    {
+        if (string.IsNullOrEmpty(destPath))
+            return;
+        DownloadService svc;
+        if (!_activeServices.TryGetValue(destPath, out svc) || svc == null)
+            return;
+        svc.NudgeChunkAt(offset);
+    }
+
         /// <summary>
         /// 边下边看：让正在写这个文件的服务把内存里的数据刷到盘上，播放器才读得到。
         /// 返回 false 表示该文件没在下载（或刷盘超时），调用方忽略即可。
