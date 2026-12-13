@@ -430,6 +430,22 @@ namespace GeZi.DownloadEngine
         }
 
         /// <summary>
+        /// 这个文件「从 0 开始已经连续下完」多少字节；不在下载中返回 false。
+        /// 本地播放代理用它判断某段能不能读（F 方案）。
+        /// </summary>
+        public bool TryGetContiguousPrefix(string destPath, out long prefix)
+        {
+            prefix = 0;
+            if (string.IsNullOrEmpty(destPath))
+                return false;
+            DownloadService svc;
+            if (!_activeServices.TryGetValue(destPath, out svc) || svc == null)
+                return false;
+            prefix = svc.ContiguousDownloadedPrefix();
+            return true;
+        }
+
+        /// <summary>
         /// 边下边看：让正在写这个文件的服务把内存里的数据刷到盘上，播放器才读得到。
         /// 返回 false 表示该文件没在下载（或刷盘超时），调用方忽略即可。
         /// </summary>

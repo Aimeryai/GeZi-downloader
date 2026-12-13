@@ -3203,6 +3203,43 @@ public class DownloadService : AbstractDownloadService
     /// <summary>跟随起点（播放位置；0 = 从头播）。</summary>
     private long _playbackFollowAnchor;
 
+    /// <summary>「已连续下完的前缀」缓存（秒级），给本地播放代理用。</summary>
+    private long _prefixCacheBytes;
+    private long _prefixCacheAtTicks;
+
+    /// <summary>
+    /// 从偏移 0 开始、已经连续下完的字节数（第一个未完成分片的起点）。
+    /// <para>
+    /// 🚨 2026-12-13（F 方案）：本地播放代理靠它判断「这一段能不能读」——
+    /// 共写模式是预分配 + 随机写，文件长度恒等于总长，光看长度分不清空洞；
+    /// 而播放器是顺序读，所以只需要「连续前缀」这一个量就够。
+    /// 1 秒缓存：代理每 64KB 查一次，不能每次都扫几千片。
+    /// </para>
+    /// </summary>
+    public long ContiguousDownloadedPrefix()
+    {
+        long now = Environment.TickCount;
+        if (now - Interlocked.Read(ref _prefixCacheAtTicks) < 1000)
+            return Interlocked.Read(ref _prefixCacheBytes);
+
+        long prefix = 0;
+        var chunks = Package?.Chunks;
+        if (chunks != null)
+        {
+            for (int i = 0; i < chunks.Length; i++)
+            {
+                Chunk c = chunks[i];
+                if (c == null || !c.IsDownloadCompleted())
+                    break;
+                prefix = c.End + 1;
+            }
+        }
+
+        Interlocked.Exchange(ref _prefixCacheBytes, prefix);
+        Interlocked.Exchange(ref _prefixCacheAtTicks, now);
+        return prefix;
+    }
+
     /// <summary>开启跟随的时刻（UTC）。用它做「开播两分钟后降级」的判据。</summary>
     private DateTime _playbackFollowUtc;
 

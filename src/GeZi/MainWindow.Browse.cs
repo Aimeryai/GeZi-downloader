@@ -1941,6 +1941,37 @@ namespace GeZi
                 catch (Exception ex) { Log("边下边看刷盘失败（不影响播放）: " + ex.Message); }
             }
 
+            // 🚨 2026-12-13（F 方案）：文件还没下完时，优先用**本地流代理**打开 ——
+            //   播放器读本地 HTTP 服务，读到还没下载的位置会「缓冲等待」而不是撞空洞退出；
+            //   下载引擎完全不知情（不重排队列、不占优先级、不影响并发与换链）。
+            //   没有探测到播放器时退回原来的按文件路径打开。
+            if (item.State != JobState.Completed)
+            {
+                try
+                {
+                    string playbackUrl = LocalPlaybackServer.Register(
+                        dest,
+                        (from, to) =>
+                        {
+                            long prefix;
+                            if (_scheduler == null || !_scheduler.TryGetContiguousPrefix(dest, out prefix))
+                                return true;   // 任务已不在下载（完成/取消）→ 不再拦，交给播放器
+                            return to < prefix;
+                        },
+                        () => item.State == JobState.Completed);
+
+                    if (!string.IsNullOrEmpty(playbackUrl) && ShellLaunch.OpenUrlInPlayer(playbackUrl))
+                    {
+                        Log("边下边看：已通过本地代理打开（还没下到的部分会自动等待，不影响下载速度）。");
+                        return;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    LogDetail("本地播放代理没起来，退回按文件打开：" + ex.Message);
+                }
+            }
+
             try
             {
                 // 走统一入口（内部全用 CreateProcess + UseShellExecute=false），

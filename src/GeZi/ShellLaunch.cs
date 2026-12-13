@@ -101,6 +101,53 @@ namespace GeZi
         // ---------------- 文件夹 ----------------
 
         /// <summary>等价于 Python 的 <c>_open_dir_front</c>（不选中具体文件）。</summary>
+        /// <summary>
+        /// 用探测到的播放器打开一个 **URL**（本地播放代理用）。
+        /// <para>
+        /// 与 <see cref="OpenFile"/> 的区别：不检查文件是否存在、不规范化路径 ——
+        /// 传进来的是 <c>http://127.0.0.1:端口/play/令牌</c>，VLC/mpv 都直接吃。
+        /// 没有探测到播放器时返回 false，调用方退回按文件路径打开。
+        /// </para>
+        /// </summary>
+        public static bool OpenUrlInPlayer(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url))
+                return false;
+
+            var player = PlayerLocator.Find();
+            if (player == null || string.IsNullOrEmpty(player.ExePath))
+                return false;
+
+            Process p = null;
+            try
+            {
+                string args = Quote(url);
+                if (Path.GetFileName(player.ExePath)
+                        .IndexOf("vlc", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    args = "--started-from-file " + args;
+                }
+
+                p = Process.Start(new ProcessStartInfo(player.ExePath, args)
+                {
+                    UseShellExecute = false,
+                    WorkingDirectory = Path.GetDirectoryName(player.ExePath),
+                });
+                if (p == null)
+                    return false;
+                p.WaitForExit(700);
+                return !p.HasExited || p.ExitCode == 0;
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                if (p != null) p.Dispose();
+            }
+        }
+
         public static bool OpenFolder(string dir)
         {
             if (string.IsNullOrWhiteSpace(dir)) return false;
