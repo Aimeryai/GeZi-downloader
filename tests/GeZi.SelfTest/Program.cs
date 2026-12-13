@@ -5193,9 +5193,9 @@ namespace GeZi.SelfTest
             try
             {
                 Check("h2_conn.forced_64", f(512) == 64 && f(1024) == 64,
-                    "并发高于 64 时连接数应固定为 64：" + f(512) + "/" + f(1024));
+                    "固定 64 时并发高于 64 应返回 64：" + f(512) + "/" + f(1024));
                 Check("h2_conn.forced_follows_low_streams", f(32) == 32 && f(64) == 64 && f(1) == 2,
-                    "并发低于 64 时连接数应等于并发：" + f(32) + "/" + f(64) + "/" + f(1));
+                    "固定 64 时并发低于 64 应等于并发：" + f(32) + "/" + f(64) + "/" + f(1));
             }
             finally
             {
@@ -6667,8 +6667,10 @@ namespace GeZi.SelfTest
                 H2ChunkTransport.MaxConnections = 999;
                 Check("h2.conn_cap_ceiling", H2ChunkTransport.MaxConnections == 64);
                 H2ChunkTransport.MaxConnections = 48;
-                Check("h2.conn_cap_default", H2ChunkTransport.ConnectionsFor(4096) == 44);
-                Check("h2.conn_cap_streams", H2ChunkTransport.ConnectionsFor(512) == 7);
+                // 2026-12-13：连接数改按「并发档位」算每连接流数，4096 路会被上限夹住，
+                // 512 路按 24 流/连接算需要 22 条（512/24+1）。
+                Check("h2.conn_cap_default", H2ChunkTransport.ConnectionsFor(4096) == H2ChunkTransport.MaxConnections);
+                Check("h2.conn_cap_streams", H2ChunkTransport.ConnectionsFor(512) == 23);
             }
             finally
             {

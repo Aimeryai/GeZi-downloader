@@ -80,7 +80,7 @@ namespace GeZi.DownloadEngine.Transport
             set { _maxConnections = value < 2 ? 2 : (value > 64 ? 64 : value); }
         }
 
-        private static int _maxConnections = 64;
+        private static int _maxConnections = 64;   // 2026-12-13：48 → 64，让 1024 档位能铺满
 
         /// <summary>
         /// 固定连接数（0 = 用下面的公式）。
@@ -92,7 +92,26 @@ namespace GeZi.DownloadEngine.Transport
         /// 想回到按并发放开：把它设为 0。
         /// </para>
         /// </summary>
-        public static int ForcedConnections = 64;
+        public static int ForcedConnections = 0;
+
+        /// <summary>
+        /// 这条连接最多承载多少条流 —— **按并发档位**决定，不再固定 96。
+        /// <para>
+        /// 🚨 2026-12-13：实测 `连接数=48 在途分布 95/96/96/…/0/0`，48 条里只有 10 条有流，
+        /// 其余 38 条空转。根因是「每连接 96 流」——1024 路 ÷ 96 = 11 条就装得下，
+        /// 而服务端额度是按连接给的，空转的连接等于白建。
+        /// 现在按档位压小每连接流数，让流铺到更多连接上：
+        /// 并发 ≥1024 → 16 流/连接（1024 路铺满 64 条）；512~1023 → 24（512 路 ≈ 22 条）；
+        /// 256~511 → 32；更小的任务仍用 96（少量连接就够，省握手）。
+        /// </para>
+        /// </summary>
+        private static int StreamsPerConnectionFor(int streams)
+        {
+            if (streams >= 1024) return 16;
+            if (streams >= 512) return 24;
+            if (streams >= 256) return 32;
+            return MaxStreamsPerConnection;
+        }
 
         /// <summary>
         /// 单条连接允许的在途流数，96 = 服务端上限（128）的 75%。
@@ -293,7 +312,9 @@ namespace GeZi.DownloadEngine.Transport
 
             if (streams < 1) streams = 1;
 
-            int need = (streams + MaxStreamsPerConnection - 1) / MaxStreamsPerConnection + 1;
+            // 按档位决定「每条连接几条流」，再算需要几条连接。
+            int perConn = StreamsPerConnectionFor(streams);
+            int need = (streams + perConn - 1) / perConn + 1;
             if (need < 2) need = 2;
             if (need > MaxConnections) need = MaxConnections;
             return need;
