@@ -1360,6 +1360,18 @@ namespace GeZi
                         owner.Close();
                         return;
                     }
+                    // 🚨 2026-12-13：isCurrent 靠 Key / Cookie 指纹判定，两者都可能对不上
+                    //   （老档案 Key 为空、Cookie 被轮换过、删的是同家另一个空 Key 档案）。
+                    //   删完再核一次「这家当前在用的账号还有没有档案」——没有就退出登录，
+                    //   否则档案已经没了、会话还挂着，界面显示已登录、真正用时才报未登录。
+                    if (_panAccount.ActiveKind == (PanKind)acc.PanKind
+                        && (string.IsNullOrEmpty(_settings.CurrentAccountKey)
+                            || AccountStore.Get(acc.PanKind, _settings.CurrentAccountKey) == null))
+                    {
+                        DoLogout("已删除正在使用的账号，同时退出登录。");
+                        owner.Close();
+                        return;
+                    }
                     rebuild();
                 }
                 else

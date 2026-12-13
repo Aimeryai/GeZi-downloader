@@ -1109,6 +1109,54 @@ namespace GeZi
                     PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
                 };
 
+                // 🚨 2026-12-13：账号档案（<c>accounts\<网盘>\*.xml</c>）才是「记住的账号」，
+                //   登录态另存于配置。用户删掉档案后配置里的 Cookie 还在，界面就继续显示
+                //   「已登录 + 上次的昵称」，而那份 Cookie 往往早已失效 —— 真正浏览/下载时才报未登录。
+                //   这里**逐家**校正：这家有凭证、但这家的账号目录一个档案都没有 → 视为这家账号已被删，
+                //   清掉这家凭证并按未登录走。只删某一家、或某家里只删一个账号（还有别的档案）都不受影响。
+                bool archivesTrimmed = false;
+                foreach (var k in new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei })
+                {
+                    try
+                    {
+                        if (!HasPanCredential(k) || AccountStore.LoadAll(k).Count > 0)
+                            continue;
+                        switch (k)
+                        {
+                            case PanKind.Quark:
+                                _settings.Cookie = "";
+                                break;
+                            case PanKind.Uc:
+                                _settings.UcCookie = "";
+                                break;
+                            case PanKind.Aliyun:
+                                _settings.AliyunRefreshToken = "";
+                                _settings.AliyunAccessToken = "";
+                                _settings.AliyunDeviceId = "";
+                                _settings.AliyunDevicePrivateKey = "";
+                                break;
+                            case PanKind.Xunlei:
+                                _settings.XunleiPanToken = "";
+                                _settings.XunleiWebRefreshToken = "";
+                                _settings.XunleiRefreshToken = "";
+                                break;
+                        }
+                        archivesTrimmed = true;
+                        Log("账号档案已不存在，已按未登录处理：" + k + "（需要时请重新登录）");
+                    }
+                    catch
+                    {
+                        // 档案目录读不到时不动凭证：宁可显示得保守，也不能凭空把登录态清掉。
+                    }
+                }
+                if (archivesTrimmed)
+                {
+                    _settings.Who = "";
+                    _settings.AvatarUrl = "";
+                    _settings.CurrentAccountKey = "";
+                    SettingsStore.Save(_settings);
+                }
+
                 PanKind pick = PanKind.Quark;
                 string cred = null;
                 var seen = new HashSet<PanKind>();
@@ -1151,40 +1199,6 @@ namespace GeZi
                     }
                 }
 
-                // 🚨 2026-12-13：用户把 accounts 目录清空后，配置里的 Cookie 还在，
-                //   程序照样「自动登录」并把卡片显示成已登录 —— 可账号列表里一个人都没有，
-                //   真正去浏览/下载时又报未登录（那份 Cookie 早已失效）。
-                //   这里按「本机档案是否还存在」校正：一份档案都没有、配置里却记着当前账号，
-                //   说明档案是被人删掉的，按未登录处理，别让界面说谎。
-                if (cred != null
-                    && !string.IsNullOrEmpty(_settings.CurrentAccountKey)
-                    && AccountStore.LoadAll().Count == 0)
-                {
-                    Log("本机账号档案已不存在（accounts 目录为空），已按未登录处理，请重新登录。");
-                    _settings.CurrentAccountKey = "";
-                    _settings.Who = "";
-                    _settings.AvatarUrl = "";
-                    switch (pick)
-                    {
-                        case PanKind.Uc:
-                            _settings.UcCookie = "";
-                            break;
-                        case PanKind.Aliyun:
-                            _settings.AliyunRefreshToken = "";
-                            _settings.AliyunAccessToken = "";
-                            _settings.AliyunDeviceId = "";
-                            _settings.AliyunDevicePrivateKey = "";
-                            break;
-                        case PanKind.Xunlei:
-                            _settings.XunleiPanToken = "";
-                            break;
-                        default:
-                            _settings.Cookie = "";
-                            break;
-                    }
-                    SettingsStore.Save(_settings);
-                    cred = null;
-                }
 
                 if (cred != null)
                 {
