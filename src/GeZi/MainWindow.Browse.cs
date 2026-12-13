@@ -1847,7 +1847,7 @@ namespace GeZi
             if (string.IsNullOrEmpty(title))
                 title = "鸽子下载 · 播放";
 
-            var win = new PlayerWindow(title, target);
+            var win = new PlayerWindow(title, target, LogDetail);
             win.Show();
             return true;
         }

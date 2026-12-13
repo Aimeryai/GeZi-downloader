@@ -93,6 +93,12 @@ namespace GeZi
         private delegate IntPtr FnMediaNewPath(IntPtr instance, [MarshalAs(UnmanagedType.LPUTF8Str)] string path);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate IntPtr FnMediaNewLocation(IntPtr instance, [MarshalAs(UnmanagedType.LPUTF8Str)] string mrl);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int FnPlayerGetState(IntPtr player);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate IntPtr FnPlayerNewFromMedia(IntPtr media);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -254,6 +260,8 @@ namespace GeZi
             _getVolume = Bind<FnAudioGetVolume>(module, "libvlc_audio_get_volume");
 
             var newMediaPath = Bind<FnMediaNewPath>(module, "libvlc_media_new_path");
+            _newMediaLocation = Bind<FnMediaNewLocation>(module, "libvlc_media_new_location");
+            _getState = Bind<FnPlayerGetState>(module, "libvlc_media_player_get_state");
             _takeSnapshot = Bind<FnTakeSnapshot>(module, "libvlc_video_take_snapshot");
             _playerNewFromMedia = Bind<FnPlayerNewFromMedia>(module, "libvlc_media_player_new_from_media");
 
@@ -299,6 +307,8 @@ namespace GeZi
 
         private FnPlayerNewFromMedia _playerNewFromMedia;
         private FnMediaNewPath _newMediaPath;
+        private FnMediaNewLocation _newMediaLocation;
+        private FnPlayerGetState _getState;
         private FnTakeSnapshot _takeSnapshot;
 
         private static T Bind<T>(IntPtr module, string name) where T : class
@@ -317,7 +327,15 @@ namespace GeZi
 
             CloseMedia();
 
-            _media = _newMediaPath(_instance, target);
+            // 🚨 2026-12-13：libvlc_media_new_path 只认**本地文件路径**，把
+            // `http://127.0.0.1:端口/play/令牌` 交给它会当成文件名 → 永远打不开，
+            // 表现就是窗口一直停在「正在打开…」。带协议的一律走 new_location。
+            bool isMrl = target.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                      || target.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                      || target.StartsWith("rtsp://", StringComparison.OrdinalIgnoreCase)
+                      || target.StartsWith("file://", StringComparison.OrdinalIgnoreCase);
+
+            _media = isMrl ? _newMediaLocation(_instance, target) : _newMediaPath(_instance, target);
             if (_media == IntPtr.Zero)
                 return false;
 
@@ -346,6 +364,12 @@ namespace GeZi
         public bool IsPlaying
         {
             get { return _player != IntPtr.Zero && _isPlaying(_player) != 0; }
+        }
+
+        /// <summary>libvlc_media_player_get_state 的原值（0 无 / 1 打开中 / 2 缓冲 / 3 播放 / 4 暂停 / 5 停止 / 6 结束 / 7 出错）。</summary>
+        public int State
+        {
+            get { return _player == IntPtr.Zero || _getState == null ? -1 : _getState(_player); }
         }
 
         public long TimeMs

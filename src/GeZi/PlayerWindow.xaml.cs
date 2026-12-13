@@ -38,6 +38,8 @@ namespace GeZi
     {
         private readonly string _title;
         private readonly string _target;
+        private readonly Action<string> _log;
+        private DateTime _openedAtUtc;
 
         private LibVlc _vlc;
         private DispatcherTimer _tick;
@@ -51,9 +53,11 @@ namespace GeZi
 
         /// <param name="title">标题栏显示的名字（一般是文件名）。</param>
         /// <param name="target">本地文件路径或 http URL。</param>
-        public PlayerWindow(string title, string target)
+        public PlayerWindow(string title, string target, Action<string> log = null)
         {
             InitializeComponent();
+
+            _log = log;
 
             _title = string.IsNullOrEmpty(title) ? "播放器" : title;
             _target = target;
@@ -88,6 +92,7 @@ namespace GeZi
             if (hwnd == IntPtr.Zero)
             {
                 StatusText.Text = "画面窗口尚未就绪，请重开一次";
+                WriteLog("播放窗口：原生画面窗口没创建出来");
                 return;
             }
 
@@ -95,12 +100,17 @@ namespace GeZi
             if (_vlc == null)
             {
                 StatusText.Text = "没有找到 libvlc.dll —— 请确认本机装了 VLC";
+                WriteLog("播放窗口：libvlc 加载失败（找不到 libvlc.dll 或导出函数不全）");
                 return;
             }
+
+            WriteLog("播放窗口：已加载 " + LibVlc.FindLibVlc() + "，开始打开 " + _target);
+            _openedAtUtc = DateTime.UtcNow;
 
             if (!_vlc.Open(_target, hwnd))
             {
                 StatusText.Text = "打不开这个文件（或直链已失效）";
+                WriteLog("播放窗口：libvlc_media_player_play 返回失败");
                 return;
             }
 
@@ -163,6 +173,25 @@ namespace GeZi
 
             long len = _vlc.LengthMs;
             long pos = _vlc.TimeMs;
+            int state = _vlc.State;
+
+            if (len <= 0 && state >= 0 && state != 3)
+            {
+                // 还没拿到时长：如实反映 libvlc 的状态，别让人以为窗口卡死了。
+                if (state == 7)
+                    StatusText.Text = "libvlc 报错：这个文件解不开（或直链已失效）";
+                else if (state == 1)
+                    StatusText.Text = "正在打开…";
+                else if (state == 2)
+                    StatusText.Text = "缓冲中…";
+                else if (state == 0 || state == 5)
+                {
+                    double waited = (DateTime.UtcNow - _openedAtUtc).TotalSeconds;
+                    StatusText.Text = waited > 20
+                        ? "等了 " + (int)waited + " 秒还没起来（可能是输出模块不兼容，告诉我一声）"
+                        : "正在打开…";
+                }
+            }
 
             if (len > 0)
             {
@@ -181,6 +210,13 @@ namespace GeZi
             }
 
             PlayPauseIcon.Data = (Geometry)FindResource(_vlc.IsPlaying ? "IconPause" : "IconPlay");
+        }
+
+        private void WriteLog(string message)
+        {
+            if (_log == null || string.IsNullOrEmpty(message))
+                return;
+            try { _log(message); } catch { }
         }
 
         private static string Fmt(long ms)
