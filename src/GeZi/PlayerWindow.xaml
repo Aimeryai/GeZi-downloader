@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:wfi="clr-namespace:System.Windows.Forms.Integration;assembly=WindowsFormsIntegration"
-        xmlns:wf="clr-namespace:System.Windows.Forms;assembly=System.Windows.Forms"
+        xmlns:local="clr-namespace:GeZi"
         Title="播放器"
         Width="1280" Height="760"
         MinWidth="720" MinHeight="420"
@@ -21,8 +21,8 @@
         ⚠️ 画面宿主必须用 WindowsFormsHost + WinForms Panel：
            HwndHost 里 CreateWindowEx("static") 的子窗口会自己响应 WM_ERASEBKGND 画背景，
            把 libvlc 的 D3D 交换链盖住（实测：libvlc 在播、窗口全黑）。
-        ⚠️ 所以「正在加载」的转圈不能叠在画面区里（airspace 会挡住），
-           它放在画面下方的状态带，与文字同一条。
+        ⚠️ airspace：WPF 元素压不到画面上面，所以「正在加载」的转圈放在画面下方的状态带，
+           点击播放/暂停的淡图标用独立的透明小窗口（PlayerOverlay）浮。
     -->
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome x:Name="Chrome" CaptionHeight="44" ResizeBorderThickness="6"
@@ -104,7 +104,9 @@
             Background="{DynamicResource AppBgBrush}">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="44"/>
+                <!-- 全屏时整行高度要归零：只把 CaptionBar 隐藏掉，44px 的空行还留着，
+                     顶在自己画的浅色背景上就是「全屏后上方一片白」。 -->
+                <RowDefinition x:Name="CaptionRow" Height="44"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -153,7 +155,7 @@
             <Grid Grid.Row="1" Background="Black" x:Name="VideoArea">
                 <wfi:WindowsFormsHost x:Name="VideoHostHost"
                                       HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-                    <wf:Panel x:Name="VideoPanel" BackColor="Black"/>
+                    <local:VideoSurface x:Name="VideoPanel" BackColor="Black"/>
                 </wfi:WindowsFormsHost>
             </Grid>
 
@@ -213,6 +215,9 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
                         <Button x:Name="PlayPauseBtn" Grid.Column="0" Click="OnPlayPauseClick"
@@ -229,27 +234,44 @@
                         <Button Grid.Column="2" Click="OnForwardClick" Style="{StaticResource PlayerButton}"
                                 MinWidth="44" Content="+10s"/>
 
-                        <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center"
-                                    Margin="0,0,14,0">
-                            <TextBlock Text="音量" FontSize="11" VerticalAlignment="Center"
-                                       Margin="0,0,8,0" Foreground="{DynamicResource TextTertiaryBrush}"/>
-                            <Slider x:Name="VolumeBar" Width="78" Minimum="0" Maximum="100" Value="80"
-                                    Style="{StaticResource PlayerSlider}"
-                                    ValueChanged="OnVolumeChanged"/>
-                            <TextBlock x:Name="VolumeText" Text="80%" Width="38" FontSize="11"
-                                       TextAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
-                        </StackPanel>
+                        <!-- 静音：喇叭 + 声波，静音时声波换成斜杠 -->
+                        <Button x:Name="MuteBtn" Grid.Column="4" Click="OnMuteClick"
+                                Style="{StaticResource IconGhostButton}" Width="34" Height="34"
+                                Margin="0,0,4,0" Focusable="False">
+                            <Canvas Width="16" Height="16">
+                                <Path x:Name="SpeakerIcon" Data="M2,6 H5.5 L9,3 V13 L5.5,10 H2 Z"
+                                      Fill="{DynamicResource TextPrimaryBrush}"/>
+                                <Path x:Name="WaveIcon" Data="M11,5.2 A3.8,3.8 0 0 1 11,10.8"
+                                      Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.3"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                <Path x:Name="MuteSlashIcon" Data="M2.5,2.5 L13.5,13.5"
+                                      Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Visibility="Collapsed"/>
+                            </Canvas>
+                        </Button>
 
-                        <Button x:Name="RateBtn" Grid.Column="5" Click="OnRateClick"
+                        <Slider x:Name="VolumeBar" Grid.Column="5" Width="78" Minimum="0" Maximum="100" Value="80"
+                                Style="{StaticResource PlayerSlider}"
+                                ValueChanged="OnVolumeChanged"/>
+
+                        <TextBlock x:Name="VolumeText" Grid.Column="6" Text="80%" Width="40" FontSize="11"
+                                   TextAlignment="Right" VerticalAlignment="Center" Margin="8,0,14,0"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+
+                        <Button x:Name="RateBtn" Grid.Column="7" Click="OnRateClick"
                                 Style="{StaticResource PlayerButton}" MinWidth="54"
                                 Content="1.0x"/>
 
-                        <Button x:Name="FullScreenBtn" Grid.Column="6" Click="OnFullScreenClick"
+                        <Button x:Name="AspectBtn" Grid.Column="8" Click="OnAspectClick"
+                                Style="{StaticResource PlayerButton}" MinWidth="54" Margin="8,0,0,0"
+                                Content="适应"/>
+
+                        <Button x:Name="FullScreenBtn" Grid.Column="9" Click="OnFullScreenClick"
                                 Style="{StaticResource PlayerButton}" MinWidth="54" Margin="8,0,0,0"
                                 Content="全屏"/>
 
-                        <Button Grid.Column="7" Click="OnOpenExternalClick"
+                        <Button Grid.Column="10" Click="OnOpenExternalClick"
                                 Style="{StaticResource PlayerButton}" MinWidth="86" Margin="8,0,0,0"
                                 Content="用 VLC 打开"/>
                     </Grid>

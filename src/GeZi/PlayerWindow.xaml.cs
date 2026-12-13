@@ -12,16 +12,39 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shell;
 using System.Windows.Threading;
+using WinForms = System.Windows.Forms;
 
 namespace GeZi
 {
+    /// <summary>
+    /// 承载 libvlc 画面的 WinForms 面板。
+    ///
+    /// <para>
+    /// 为什么要自己派生一个：<see cref="WinForms.Panel"/> 默认**没有打开**
+    /// <c>StandardDoubleClick</c> 样式，<c>MouseDoubleClick</c> 事件永远不会触发
+    /// （双击进全屏就靠它）。
+    /// </para>
+    /// </summary>
+    public sealed class VideoSurface : WinForms.Panel
+    {
+        public VideoSurface()
+        {
+            SetStyle(WinForms.ControlStyles.StandardClick
+                   | WinForms.ControlStyles.StandardDoubleClick, true);
+            TabStop = false;
+            BackColor = System.Drawing.Color.Black;
+        }
+    }
+
     /// <summary>
     /// GeZi 自己的播放窗口 —— 引擎是 libvlc（用户装的 VLC），界面是 GeZi 的。
     ///
@@ -37,34 +60,55 @@ namespace GeZi
     /// </summary>
     public partial class PlayerWindow : Window
     {
+        private const int WM_GETMINMAXINFO = 0x0024;
+
         private readonly string _title;
         private readonly string _target;
         private readonly Action<string> _log;
+        private readonly Action<int> _onVolume;
 
         private LibVlc _vlc;
         private DispatcherTimer _tick;
+        private DispatcherTimer _singleClick;
+        private PlayerOverlay _overlay;
         private bool _draggingSeek;
         private bool _paused;
+        private bool _muted;
         private bool _fullScreen;
+        private bool _started;
+        private int _aspectIdx;
+        private Rect _restoreBounds = Rect.Empty;
         private WindowState _stateBeforeFullScreen = WindowState.Normal;
         private double _rate = 1.0;
-        private bool _started;
         private DateTime _openedAtUtc;
 
         private static readonly double[] Rates = { 0.5, 0.75, 1.0, 1.25, 1.5, 2.0 };
 
+        /// <summary>画面比例的循环顺序：0 = 跟随视频原始比例（libvlc 传 null）。</summary>
+        private static readonly string[] AspectNames = { "适应", "16:9", "4:3", "填充" };
+        private static readonly string[] AspectValues = { null, "16:9", "4:3", "1:1" };
+
         /// <param name="title">标题栏显示的名字（一般是文件名）。</param>
         /// <param name="target">本地文件路径或 http URL。</param>
-        public PlayerWindow(string title, string target, Action<string> log = null)
+        /// <param name="log">写日志。</param>
+        /// <param name="volume">上次记住的音量（0~100）。</param>
+        /// <param name="onVolume">窗口关闭时把当前音量交回去落盘。</param>
+        public PlayerWindow(string title, string target, Action<string> log = null,
+                            int volume = 80, Action<int> onVolume = null)
         {
             InitializeComponent();
 
             _title = string.IsNullOrEmpty(title) ? "播放器" : title;
             _target = target;
             _log = log;
+            _onVolume = onVolume;
 
             Title = _title;
             TitleText.Text = _title;
+
+            // 记住的音量：滑块的 Value 变更会带出 OnVolumeChanged，
+            // 那时 _vlc 还是 null，只是把数字刷一下，不会去碰播放器。
+            VolumeBar.Value = volume < 0 ? 0 : (volume > 100 ? 100 : volume);
 
             Loaded += OnLoaded;
             Closed += OnClosed;
@@ -81,12 +125,39 @@ namespace GeZi
 
         // ------------------------------------------------------------ 生命周期
 
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+
+            var src = PresentationSource.FromVisual(this) as HwndSource;
+            if (src != null)
+                src.AddHook(WndProc);
+        }
+
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
             TryApplyRoundedCorners();
+            EnsureOverlay();
 
             // WindowsFormsHost 的原生窗口要等布局跑完才存在，推迟一轮再交给 VLC。
             Dispatcher.BeginInvoke(new Action(StartPlayback), DispatcherPriority.Loaded);
+        }
+
+        private void EnsureOverlay()
+        {
+            if (_overlay != null)
+                return;
+
+            try
+            {
+                _overlay = new PlayerOverlay { Owner = this, Opacity = 0 };
+                _overlay.Show();
+                _overlay.Hide();
+            }
+            catch
+            {
+                _overlay = null;
+            }
         }
 
         private void StartPlayback()
@@ -123,8 +194,16 @@ namespace GeZi
                 return;
             }
 
+            // 把画面区的鼠标/键盘收回来，否则 libvlc 的子窗口会把点击全吃掉。
+            _vlc.TakeOverInput();
+
             _vlc.Volume = (int)VolumeBar.Value;
             _vlc.Rate = (float)_rate;
+            if (_muted)
+                _vlc.Muted = true;
+
+            if (_aspectIdx > 0)
+                _vlc.SetAspect(AspectValues[_aspectIdx]);
 
             _tick = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
             {
@@ -140,6 +219,23 @@ namespace GeZi
             {
                 _tick.Stop();
                 _tick = null;
+            }
+
+            if (_singleClick != null)
+            {
+                _singleClick.Stop();
+                _singleClick = null;
+            }
+
+            if (_onVolume != null)
+            {
+                try { _onVolume((int)VolumeBar.Value); } catch { }
+            }
+
+            if (_overlay != null)
+            {
+                _overlay.Shutdown();
+                _overlay = null;
             }
 
             if (_vlc != null)
@@ -167,8 +263,78 @@ namespace GeZi
             }
         }
 
-        [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+        [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+        // ------------------------------------------------------------ 窗口尺寸
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WinPoint
+        {
+            public int X;
+            public int Y;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MinMaxInfo
+        {
+            public WinPoint ptReserved;
+            public WinPoint ptMaxSize;
+            public WinPoint ptMaxPosition;
+            public WinPoint ptMinTrackSize;
+            public WinPoint ptMaxTrackSize;
+        }
+
+        /// <summary>
+        /// 修正「最大化盖住任务栏」。
+        ///
+        /// <para>
+        /// 🚨 <c>WindowStyle=None</c> + <c>WindowChrome</c> 的窗口最大化时，系统默认把窗口
+        /// 撑到**整块屏幕**而不是工作区 —— 底部控制条就被任务栏压住了。这里自己回
+        /// <c>WM_GETMINMAXINFO</c>，把最大化尺寸钉在工作区上（WPF 自己的 WindowChrome
+        /// 处理不了这个，会把我们设置的值覆盖回去）。
+        /// </para>
+        /// </summary>
+        private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == WM_GETMINMAXINFO && !_fullScreen)
+            {
+                try
+                {
+                    WinForms.Screen screen = WinForms.Screen.FromHandle(hwnd);
+                    System.Drawing.Rectangle work = screen.WorkingArea;
+                    System.Drawing.Rectangle bounds = screen.Bounds;
+
+                    var mmi = (MinMaxInfo)Marshal.PtrToStructure(lParam, typeof(MinMaxInfo));
+                    mmi.ptMaxPosition.X = work.X - bounds.X;
+                    mmi.ptMaxPosition.Y = work.Y - bounds.Y;
+                    mmi.ptMaxSize.X = work.Width;
+                    mmi.ptMaxSize.Y = work.Height;
+                    Marshal.StructureToPtr(mmi, lParam, true);
+
+                    handled = true;
+                }
+                catch
+                {
+                }
+            }
+
+            return IntPtr.Zero;
+        }
+
+        /// <summary>当前显示器的工作区/整屏（DIP）。</summary>
+        private Rect ScreenBoundsInDips()
+        {
+            IntPtr hwnd = new WindowInteropHelper(this).Handle;
+            WinForms.Screen screen = WinForms.Screen.FromHandle(hwnd);
+            System.Drawing.Rectangle b = screen.Bounds;
+
+            DpiScale dpi = VisualTreeHelper.GetDpi(this);
+            double sx = dpi.DpiScaleX <= 0 ? 1 : dpi.DpiScaleX;
+            double sy = dpi.DpiScaleY <= 0 ? 1 : dpi.DpiScaleY;
+
+            return new Rect(b.Left / sx, b.Top / sy, b.Width / sx, b.Height / sy);
+        }
 
         // ------------------------------------------------------------ 状态刷新
 
@@ -291,16 +457,67 @@ namespace GeZi
             TogglePlayPause();
         }
 
-        private void OnVideoClick(object sender, System.Windows.Forms.MouseEventArgs e)
+        /// <summary>
+        /// 点画面 = 暂停/继续。
+        ///
+        /// <para>
+        /// ⚠️ 双击全屏会先送来一次 <c>MouseClick</c>，所以单击动作延迟 220ms 再执行；
+        /// 这期间来了双击就把它作废 —— 否则双击会变成「暂停→播放→全屏」。
+        /// </para>
+        /// </summary>
+        private void OnVideoClick(object sender, WinForms.MouseEventArgs e)
         {
-            if (e.Button == System.Windows.Forms.MouseButtons.Left)
+            if (e.Button != WinForms.MouseButtons.Left)
+                return;
+
+            if (_singleClick != null)
+                _singleClick.Stop();
+
+            _singleClick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+            _singleClick.Tick += (s, a) =>
+            {
+                if (_singleClick != null)
+                    _singleClick.Stop();
+
                 TogglePlayPause();
+                FlashOverlay(!_paused);
+            };
+            _singleClick.Start();
         }
 
-        private void OnVideoDoubleClick(object sender, System.Windows.Forms.MouseEventArgs e)
+        private void OnVideoDoubleClick(object sender, WinForms.MouseEventArgs e)
         {
-            if (e.Button == System.Windows.Forms.MouseButtons.Left)
-                ToggleFullScreen();
+            if (e.Button != WinForms.MouseButtons.Left)
+                return;
+
+            if (_singleClick != null)
+                _singleClick.Stop();
+
+            ToggleFullScreen();
+        }
+
+        /// <summary>画面中央淡一个播放/暂停图标（独立透明窗口，airspace 下只能用这个办法）。</summary>
+        private void FlashOverlay(bool playing)
+        {
+            if (_overlay == null)
+                return;
+
+            try
+            {
+                Point center = VideoArea.PointToScreen(
+                    new Point(VideoArea.ActualWidth / 2, VideoArea.ActualHeight / 2));
+
+                DpiScale dpi = VisualTreeHelper.GetDpi(this);
+                double sx = dpi.DpiScaleX <= 0 ? 1 : dpi.DpiScaleX;
+                double sy = dpi.DpiScaleY <= 0 ? 1 : dpi.DpiScaleY;
+                double size = _overlay.Width;
+
+                _overlay.Flash(playing, center.X / sx - size / 2, center.Y / sy - size / 2);
+            }
+            catch
+            {
+                // 图标只是反馈，不能因为它把播放搞挂。
+            }
         }
 
         private void OnBackClick(object sender, RoutedEventArgs e)
@@ -349,6 +566,26 @@ namespace GeZi
                 VolumeText.Text = (int)VolumeBar.Value + "%";
         }
 
+        private void OnMuteClick(object sender, RoutedEventArgs e)
+        {
+            _muted = !_muted;
+
+            if (_vlc != null)
+                _vlc.Muted = _muted;
+
+            WaveIcon.Visibility = _muted ? Visibility.Collapsed : Visibility.Visible;
+            MuteSlashIcon.Visibility = _muted ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void OnAspectClick(object sender, RoutedEventArgs e)
+        {
+            _aspectIdx = (_aspectIdx + 1) % AspectNames.Length;
+            AspectBtn.Content = AspectNames[_aspectIdx];
+
+            if (_vlc != null)
+                _vlc.SetAspect(AspectValues[_aspectIdx]);
+        }
+
         private void OnRateClick(object sender, RoutedEventArgs e)
         {
             int idx = 0;
@@ -377,40 +614,58 @@ namespace GeZi
 
         private void ToggleFullScreen()
         {
-            _fullScreen = !_fullScreen;
-
-            if (_fullScreen)
+            if (!_fullScreen)
             {
+                // 记住原样：位置、尺寸、是不是最大化 —— 退出时要一模一样地回来。
+                _restoreBounds = new Rect(Left, Top, ActualWidth, ActualHeight);
                 _stateBeforeFullScreen = WindowState;
 
+                _fullScreen = true;
+
+                CaptionRow.Height = new GridLength(0);
                 CaptionBar.Visibility = Visibility.Collapsed;
                 ControlBar.Visibility = Visibility.Collapsed;
                 StatusBar.Visibility = Visibility.Collapsed;
                 RootBorder.BorderThickness = new Thickness(0);
+                Chrome.CaptionHeight = 0;
+                Chrome.ResizeBorderThickness = new Thickness(0);
 
                 // 最大化会尊重任务栏；真全屏要自己占满整块屏幕。
-                Chrome.ResizeBorderThickness = new Thickness(0);
-                Chrome.CaptionHeight = 0;
                 WindowState = WindowState.Normal;
-                Left = 0;
-                Top = 0;
-                Width = SystemParameters.PrimaryScreenWidth;
-                Height = SystemParameters.PrimaryScreenHeight;
+
+                Rect screen = ScreenBoundsInDips();
+                Left = screen.Left;
+                Top = screen.Top;
+                Width = screen.Width;
+                Height = screen.Height;
                 Topmost = true;
             }
             else
             {
+                _fullScreen = false;
                 Topmost = false;
-                Chrome.ResizeBorderThickness = new Thickness(6);
-                Chrome.CaptionHeight = 44;
 
+                Chrome.CaptionHeight = 44;
+                Chrome.ResizeBorderThickness = new Thickness(6);
+                CaptionRow.Height = new GridLength(44);
                 CaptionBar.Visibility = Visibility.Visible;
                 ControlBar.Visibility = Visibility.Visible;
                 RootBorder.BorderThickness = new Thickness(1);
 
-                WindowState = _stateBeforeFullScreen == WindowState.Maximized
-                    ? WindowState.Maximized
-                    : WindowState.Normal;
+                WindowState = WindowState.Normal;
+
+                if (!_restoreBounds.IsEmpty)
+                {
+                    Left = _restoreBounds.Left;
+                    Top = _restoreBounds.Top;
+                    Width = _restoreBounds.Width;
+                    Height = _restoreBounds.Height;
+                }
+
+                if (_stateBeforeFullScreen == WindowState.Maximized)
+                    WindowState = WindowState.Maximized;
+
+                StatusBar.Visibility = Visibility.Collapsed;
             }
         }
 
@@ -426,6 +681,7 @@ namespace GeZi
             if (e.Key == Key.Space)
             {
                 TogglePlayPause();
+                FlashOverlay(!_paused);
                 e.Handled = true;
                 return;
             }
@@ -440,6 +696,20 @@ namespace GeZi
             if (e.Key == Key.Right)
             {
                 OnForwardClick(sender, null);
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.F)
+            {
+                ToggleFullScreen();
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.M)
+            {
+                OnMuteClick(sender, null);
                 e.Handled = true;
             }
         }
@@ -461,6 +731,8 @@ namespace GeZi
         private void OnMinimizeClick(object sender, RoutedEventArgs e)
         {
             WindowState = WindowState.Minimized;
+            if (_overlay != null)
+                _overlay.Hide();
         }
 
         private void OnMaximizeClick(object sender, RoutedEventArgs e)
@@ -481,7 +753,7 @@ namespace GeZi
                 return;
 
             // 最大化时去掉外框：WindowChrome 的 resize 边框在最大化状态下会把
-            // 内容顶出屏幕，底部控制条会被任务栏压住。
+            // 内容顶出屏幕（真正的尺寸修正在 WndProc 的 WM_GETMINMAXINFO 里）。
             RootBorder.BorderThickness = WindowState == WindowState.Maximized
                 ? new Thickness(0)
                 : new Thickness(1);
@@ -491,6 +763,9 @@ namespace GeZi
                 MaxBtnIcon.Data = (Geometry)FindResource(
                     WindowState == WindowState.Maximized ? "IconRestore" : "IconMaximize");
             }
+
+            if (WindowState == WindowState.Minimized && _overlay != null)
+                _overlay.Hide();
         }
     }
 }

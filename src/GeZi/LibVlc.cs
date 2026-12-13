@@ -141,6 +141,18 @@ namespace GeZi
         private delegate void FnPlayerSetAspect(IntPtr player, [MarshalAs(UnmanagedType.LPUTF8Str)] string ratio);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void FnVideoMouseInput(IntPtr player, int on);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void FnVideoKeyInput(IntPtr player, int on);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int FnAudioSetMute(IntPtr player, int mute);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int FnAudioGetMute(IntPtr player);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate int FnTakeSnapshot(IntPtr player, uint num,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string path, uint width, uint height);
 
@@ -167,6 +179,11 @@ namespace GeZi
         private FnPlayerGetRate _getRate;
         private FnAudioSetVolume _setVolume;
         private FnAudioGetVolume _getVolume;
+        private FnPlayerSetAspect _setAspect;
+        private FnVideoMouseInput _setMouseInput;
+        private FnVideoKeyInput _setKeyInput;
+        private FnAudioSetMute _setMute;
+        private FnAudioGetMute _getMute;
 
         /// <summary>本机是否能用内嵌播放器（已经从 libvlc.dll 里取到全部函数）。</summary>
         public static bool Available
@@ -258,6 +275,16 @@ namespace GeZi
             _getRate = Bind<FnPlayerGetRate>(module, "libvlc_media_player_get_rate");
             _setVolume = Bind<FnAudioSetVolume>(module, "libvlc_audio_set_volume");
             _getVolume = Bind<FnAudioGetVolume>(module, "libvlc_audio_get_volume");
+            _setAspect = TryBind<FnPlayerSetAspect>(module, "libvlc_media_player_set_aspect");
+            _setMute = TryBind<FnAudioSetMute>(module, "libvlc_audio_set_mute");
+            _getMute = TryBind<FnAudioGetMute>(module, "libvlc_audio_get_mute");
+
+            // 🚨 这两个是「点画面没反应」的正解：
+            //    libvlc 把画面渲进我们给的窗口句柄时，会**自己建一个子窗口**接管鼠标，
+            //    左键、双击全被它吃掉 —— 父面板的 MouseClick/MouseDoubleClick 永远不来。
+            //    关掉它自己的鼠标/键盘处理后，消息才落回我们的面板。
+            _setMouseInput = TryBind<FnVideoMouseInput>(module, "libvlc_video_set_mouse_input");
+            _setKeyInput = TryBind<FnVideoKeyInput>(module, "libvlc_video_set_key_input");
 
             var newMediaPath = Bind<FnMediaNewPath>(module, "libvlc_media_new_path");
             _newMediaLocation = Bind<FnMediaNewLocation>(module, "libvlc_media_new_location");
@@ -317,6 +344,15 @@ namespace GeZi
             if (p == IntPtr.Zero)
                 throw new MissingMethodException(name);
             return (T)(object)Marshal.GetDelegateForFunctionPointer(p, typeof(T));
+        }
+
+        /// <summary>取不到就返回 null，调用方自己判空 —— 老版本 VLC 缺某个导出时不至于整窗打不开。</summary>
+        private static T TryBind<T>(IntPtr module, string name) where T : class
+        {
+            IntPtr p = GetProcAddress(module, name);
+            return p == IntPtr.Zero
+                ? null
+                : (T)(object)Marshal.GetDelegateForFunctionPointer(p, typeof(T));
         }
 
         /// <summary>打开一个媒体（本地文件路径或 http URL 都行），并绑定到窗口句柄。</summary>
@@ -406,6 +442,40 @@ namespace GeZi
                 if (_player != IntPtr.Zero)
                     _setVolume(_player, value < 0 ? 0 : (value > 100 ? 100 : value));
             }
+        }
+
+        /// <summary>
+        /// 把画面区的鼠标/键盘交还给我们自己的界面。
+        /// 必须在 <see cref="Open"/> 之后调用（libvlc 是拿到窗口句柄才建子窗口的）。
+        /// </summary>
+        public void TakeOverInput()
+        {
+            if (_player == IntPtr.Zero)
+                return;
+
+            try { if (_setMouseInput != null) _setMouseInput(_player, 0); } catch { }
+            try { if (_setKeyInput != null) _setKeyInput(_player, 0); } catch { }
+        }
+
+        /// <summary>静音开关（不影响 <see cref="Volume"/> 的取值）。</summary>
+        public bool Muted
+        {
+            get { return _player != IntPtr.Zero && _getMute != null && _getMute(_player) != 0; }
+            set
+            {
+                if (_player != IntPtr.Zero && _setMute != null)
+                    _setMute(_player, value ? 1 : 0);
+            }
+        }
+
+        /// <summary>
+        /// 画面比例：null / 空 = 按视频原始比例适应窗口；"16:9"、"4:3"、"1:1" 强制拉伸。
+        /// </summary>
+        public void SetAspect(string ratio)
+        {
+            if (_player == IntPtr.Zero || _setAspect == null)
+                return;
+            try { _setAspect(_player, string.IsNullOrEmpty(ratio) ? null : ratio); } catch { }
         }
 
         /// <summary>把当前画面存成 PNG。成功返回 true。</summary>

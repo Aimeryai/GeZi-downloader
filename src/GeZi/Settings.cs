@@ -566,6 +566,16 @@ namespace GeZi
         public bool ClipboardAutoParseSet { get; set; }
 
         /// <summary>
+        /// 播放窗口记住的音量（0~100）。**0 是合法值**（等于静音），所以不能拿 0 当
+        /// 「没存过」—— 另配 <see cref="PlayerVolumeSet"/> 区分。老配置里没有这个节点时
+        /// XmlSerializer 会给出 0（不跑字段初始化器），正好被 Set 标记挡住，回落到 80。
+        /// </summary>
+        public int PlayerVolume { get; set; } = 80;
+
+        /// <summary>播放音量是否已经落过盘。false = 用户还没动过音量，按默认 80 处理。</summary>
+        public bool PlayerVolumeSet { get; set; }
+
+        /// <summary>
         /// 外观主题（2026-10-04 新增）。Light / Dark / System。
         /// ⚠️ 默认值必须是 0 = <see cref="AppTheme.System"/>：
         ///    XmlSerializer 反序列化**不执行字段初始化器**，老配置里没有这个节点时

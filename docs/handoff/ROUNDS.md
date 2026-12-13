@@ -1635,3 +1635,23 @@ play=0 | t=2s st=3 len=2836
 - 真全屏用 `SystemParameters.PrimaryScreenWidth/Height`（DIP）：多屏或非 100% 缩放时
   可能只盖住主屏或尺寸有偏差 —— 没测。
 - 开播预热只是「换链推一把」，没有量化改善幅度。
+
+## 2026-12-13（二十一）播放器真机五问
+
+| # | 用户现象 | 根因 | 改法 |
+|---|---|---|---|
+| 1 | 音量每次都要重调 | 音量从不落盘 | `AppSettings.PlayerVolume` + `PlayerVolumeSet`（0 是合法值，不能用 0 当「没存过」）；关窗时回写，拖动过程不写盘 |
+| 2 | 点右下角全屏后**上方一片白** | 只把 `CaptionBar` 隐藏了，`RowDefinition Height="44"` 的空行还在，露出浅色背景 | 给行命名 `CaptionRow`，全屏时行高归零 |
+| 3 | 点右上方最大化后**遮挡下方按键** | `WindowStyle=None` + `WindowChrome` 最大化时系统按整块屏幕撑开，不扣任务栏 | 自处理 `WM_GETMINMAXINFO`，把 `ptMaxSize/ptMaxPosition` 钉到 `Screen.WorkingArea`（WPF 自己处理不了，会把值覆盖回去） |
+| 4 | 退出全屏后仍是最大化 | 全屏时改了 `Left/Top/Width/Height`，退出只还原 `WindowState`，位置尺寸没还原 | 进入前存 `_restoreBounds` + `_stateBeforeFullScreen`，退出逐个还原 |
+| 5 | 点画面不能暂停、也没有淡图标 | ① libvlc 在自己建的子窗口里吞掉鼠标；② airspace 让 WPF 元素压不到画面上 | ① `libvlc_video_set_mouse_input/key_input(player, 0)`；② `VideoSurface`（Panel 子类，打开 `StandardDoubleClick`）+ 独立透明顶层窗口 `PlayerOverlay` 淡出图标（`WS_EX_TRANSPARENT` 点击穿透、`WS_EX_NOACTIVATE` 不抢焦点） |
+
+顺带按主流播放器补齐两项：**静音按钮**（喇叭 + 斜杠）、**画面比例循环**（适应 / 16:9 / 4:3 / 填充）。快捷键补 `F` 全屏、`M` 静音。
+
+**验收结果**：`验收：自检绿`（0 错误、`SELFTEST_OK`、md5 `8236d447` 一致）。**未真机**。
+
+**什么没验证**
+- `libvlc_video_set_mouse_input` 是否真让点击落回面板 —— 这是「照 LibVLCSharp 的做法」，本机没跑过。
+- 淡图标窗口在 125%/150% 缩放下的定位（用 `Screen.Bounds ÷ DpiScale` 换算，多屏时未知）。
+- 字幕轨道 / 音轨切换**没做**：要 `libvlc_media_player_get_track_count` 那一组导出，本轮没加。
+- 静音开关会不会被 libvlc 在切媒体时重置（重启播放后 `StartPlayback` 里有重新设一次）。

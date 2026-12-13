@@ -1847,7 +1847,17 @@ namespace GeZi
             if (string.IsNullOrEmpty(title))
                 title = "鸽子下载 · 播放";
 
-            var win = new PlayerWindow(title, target, LogDetail);
+            // 音量跟着用户上次调过的值走（关窗时再写一次盘，拖动过程中不写）。
+            int volume = _settings != null && _settings.PlayerVolumeSet ? _settings.PlayerVolume : 80;
+
+            var win = new PlayerWindow(title, target, LogDetail, volume, saved =>
+            {
+                if (_settings == null)
+                    return;
+                _settings.PlayerVolume = saved;
+                _settings.PlayerVolumeSet = true;
+                try { SettingsStore.Save(_settings); } catch { }
+            });
             win.Show();
             return true;
         }
