@@ -5172,6 +5172,9 @@ namespace GeZi.SelfTest
         {
             // 2026-12-04（T56）：h2 连接数公式是吞吐模型的核心（原来零断言）。
             // 改错的表现只有「512 路只有几 MB/s」，自检不钉住就永远发现不了。
+            // 2026-12-13：加了「固定连接数」实验开关，先把它清零再验证公式本身。
+            int savedForced = GeZi.DownloadEngine.Transport.H2ChunkTransport.ForcedConnections;
+            GeZi.DownloadEngine.Transport.H2ChunkTransport.ForcedConnections = 0;
             Func<int, int> f = GeZi.DownloadEngine.Transport.H2ChunkTransport.ConnectionsFor;
 
             Check("h2_conn.min_two", f(1) == 2 && f(0) == 2 && f(-5) == 2,
@@ -5184,6 +5187,20 @@ namespace GeZi.SelfTest
                 "连接数必须随并发单调不减");
             Check("h2_conn.capped", f(4096) <= GeZi.DownloadEngine.Transport.H2ChunkTransport.MaxConnections,
                 "连接数超过上限：" + f(4096));
+
+            // 2026-12-13：固定连接数实验开关生效时必须返回固定值（默认 64）。
+            GeZi.DownloadEngine.Transport.H2ChunkTransport.ForcedConnections = 64;
+            try
+            {
+                Check("h2_conn.forced_64", f(512) == 64 && f(1024) == 64,
+                    "并发高于 64 时连接数应固定为 64：" + f(512) + "/" + f(1024));
+                Check("h2_conn.forced_follows_low_streams", f(32) == 32 && f(64) == 64 && f(1) == 2,
+                    "并发低于 64 时连接数应等于并发：" + f(32) + "/" + f(64) + "/" + f(1));
+            }
+            finally
+            {
+                GeZi.DownloadEngine.Transport.H2ChunkTransport.ForcedConnections = savedForced;
+            }
         }
 
 
@@ -6639,6 +6656,8 @@ namespace GeZi.SelfTest
                     == H2ChunkTransport.ConnectionsFor(64));
             // T53：h2 连接数可配置，默认 48，夹在 [2,64]。
             int oldMax = H2ChunkTransport.MaxConnections;
+            int oldForced = H2ChunkTransport.ForcedConnections;
+            H2ChunkTransport.ForcedConnections = 0;   // 这些断言验证的是公式，先关掉固定连接数
             try
             {
                 H2ChunkTransport.MaxConnections = 8;
@@ -6654,6 +6673,7 @@ namespace GeZi.SelfTest
             finally
             {
                 H2ChunkTransport.MaxConnections = oldMax;
+                H2ChunkTransport.ForcedConnections = oldForced;
             }
             // 2026-12-05 真机反馈：显式档位不能被自动上限夹。
             Check("budget.explicit_512x3", ConcurrencyBudget.ForExplicit(512, 3) == 1536);

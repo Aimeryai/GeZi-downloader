@@ -80,7 +80,19 @@ namespace GeZi.DownloadEngine.Transport
             set { _maxConnections = value < 2 ? 2 : (value > 64 ? 64 : value); }
         }
 
-        private static int _maxConnections = 48;
+        private static int _maxConnections = 64;
+
+        /// <summary>
+        /// 固定连接数（0 = 用下面的公式）。
+        /// <para>
+        /// 🚨 2026-12-13 实验（用户要求）：把 h2 的连接数硬性固定成 64 条。
+        /// 背景：原公式 `并发 ÷ 96 + 1` 在 512 并发下只开 7 条 TCP，实测总速 7 MB/s；
+        /// 而 h1 开 1022 条独立 TCP 能到 15~21 MB/s —— 说明夸克按连接给配额。
+        /// 固定 64 条是想验证「把 TCP 拉到 64 条时，h2 能拿回多少配额」。
+        /// 想回到按并发放开：把它设为 0。
+        /// </para>
+        /// </summary>
+        public static int ForcedConnections = 64;
 
         /// <summary>
         /// 单条连接允许的在途流数，96 = 服务端上限（128）的 75%。
@@ -268,6 +280,17 @@ namespace GeZi.DownloadEngine.Transport
         /// </summary>
         public static int ConnectionsFor(int streams)
         {
+            if (ForcedConnections > 0)
+            {
+                int forced = ForcedConnections;
+                // 线程数比固定值还低时，连接数按线程数走（不可能需要比线程还多的连接）。
+                if (streams < 1) streams = 1;
+                if (streams < forced) forced = streams;
+                if (forced < 2) forced = 2;
+                if (forced > MaxConnections) forced = MaxConnections;
+                return forced;
+            }
+
             if (streams < 1) streams = 1;
 
             int need = (streams + MaxStreamsPerConnection - 1) / MaxStreamsPerConnection + 1;
