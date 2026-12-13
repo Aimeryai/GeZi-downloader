@@ -1655,3 +1655,19 @@ play=0 | t=2s st=3 len=2836
 - 淡图标窗口在 125%/150% 缩放下的定位（用 `Screen.Bounds ÷ DpiScale` 换算，多屏时未知）。
 - 字幕轨道 / 音轨切换**没做**：要 `libvlc_media_player_get_track_count` 那一组导出，本轮没加。
 - 静音开关会不会被 libvlc 在切媒体时重置（重启播放后 `StartPlayback` 里有重新设一次）。
+
+## 2026-12-13（二十二）比例无效 / 进度条点击 / 长按倍速 / 窗口位置
+
+| # | 现象 | 根因 | 改法 |
+|---|---|---|---|
+| 1 | 「比例」按钮没有效果 | 🚨 **VLC 3 里没有 `libvlc_media_player_set_aspect` 这个导出**（那是 2.x 的名字），`TryBind` 静默拿到 null，函数整个是空的 | 改绑 `libvlc_video_set_aspect_ratio`，老名字留作回退；「填充」不再用 `1:1`（正方形像素，画面会被压扁），改成按画面区实际宽高比算，全屏切换时重算 |
+| 2 | 进度条只能拖、点不过去 | 只靠模板里的 RepeatButton 走 `LargeChange`，值被 400ms 的刷新覆盖回去 | `PreviewMouseLeftButtonDown` 里按点击位置直接算时间并 seek，拖动时 `PreviewMouseMove` 持续跟随 |
+| 3 | 左右键要「点一下跳转、长按倍速」 | 原来只有 ±10s | 按下 320ms 内松开 = 跳 10 秒；超过则临时 `rate×2`，松开还原；`Deactivated` 兜底防止失焦卡在 2 倍速 |
+| 4 | 播放窗口出现在随机位置 | `WindowStartupLocation=CenterOwner` 但**没设 Owner**，退化成系统默认 | `win.Owner = this` |
+
+**验收结果**：`验收：自检绿`（0 错误、`SELFTEST_OK`、md5 `3625fa7a` 一致、libvlc 导出 27 个全在）。**未真机**。
+
+**什么没验证**
+- 比例：`libvlc_video_set_aspect_ratio` 只验证了符号存在，没在播放中实际切过。
+- 长按倍速：WPF 的 `e.IsRepeat` 在按住方向键时是否稳定，没实测；按住时若出现「跳一下又加速」则是 320ms 阈值太短。
+- 设了 Owner 之后，主窗口最小化会连带把播放窗口一起最小化（Windows 的默认行为），是否可接受没问过用户。

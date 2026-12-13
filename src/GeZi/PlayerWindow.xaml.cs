@@ -70,12 +70,15 @@ namespace GeZi
         private LibVlc _vlc;
         private DispatcherTimer _tick;
         private DispatcherTimer _singleClick;
+        private DispatcherTimer _hold;
         private PlayerOverlay _overlay;
         private bool _draggingSeek;
         private bool _paused;
         private bool _muted;
         private bool _fullScreen;
         private bool _started;
+        private bool _boosting;
+        private int _holdDir;
         private int _aspectIdx;
         private Rect _restoreBounds = Rect.Empty;
         private WindowState _stateBeforeFullScreen = WindowState.Normal;
@@ -86,7 +89,7 @@ namespace GeZi
 
         /// <summary>画面比例的循环顺序：0 = 跟随视频原始比例（libvlc 传 null）。</summary>
         private static readonly string[] AspectNames = { "适应", "16:9", "4:3", "填充" };
-        private static readonly string[] AspectValues = { null, "16:9", "4:3", "1:1" };
+        private static readonly string[] AspectValues = { null, "16:9", "4:3", null };
 
         /// <param name="title">标题栏显示的名字（一般是文件名）。</param>
         /// <param name="target">本地文件路径或 http URL。</param>
@@ -114,6 +117,8 @@ namespace GeZi
             Closed += OnClosed;
             StateChanged += OnStateChanged;
             PreviewKeyDown += OnPreviewKeyDown;
+            PreviewKeyUp += OnPreviewKeyUp;
+            Deactivated += OnDeactivated;
 
             // WinForms 面板会吃掉 WPF 的鼠标事件，点击/双击全屏都挂在面板自己的事件上。
             VideoPanel.MouseClick += OnVideoClick;
@@ -203,7 +208,7 @@ namespace GeZi
                 _vlc.Muted = true;
 
             if (_aspectIdx > 0)
-                _vlc.SetAspect(AspectValues[_aspectIdx]);
+                ApplyAspect();
 
             _tick = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
             {
@@ -226,6 +231,8 @@ namespace GeZi
                 _singleClick.Stop();
                 _singleClick = null;
             }
+
+            EndHoldSilently();
 
             if (_onVolume != null)
             {
@@ -497,6 +504,28 @@ namespace GeZi
         }
 
         /// <summary>画面中央淡一个播放/暂停图标（独立透明窗口，airspace 下只能用这个办法）。</summary>
+        private void FlashOverlayLabel(string label)
+        {
+            if (_overlay == null)
+                return;
+
+            try
+            {
+                Point center = VideoArea.PointToScreen(
+                    new Point(VideoArea.ActualWidth / 2, VideoArea.ActualHeight / 2));
+
+                DpiScale dpi = VisualTreeHelper.GetDpi(this);
+                double sx = dpi.DpiScaleX <= 0 ? 1 : dpi.DpiScaleX;
+                double sy = dpi.DpiScaleY <= 0 ? 1 : dpi.DpiScaleY;
+                double size = _overlay.Width;
+
+                _overlay.FlashLabel(label, center.X / sx - size / 2, center.Y / sy - size / 2);
+            }
+            catch
+            {
+            }
+        }
+
         private void FlashOverlay(bool playing)
         {
             if (_overlay == null)
@@ -522,28 +551,69 @@ namespace GeZi
 
         private void OnBackClick(object sender, RoutedEventArgs e)
         {
-            if (_vlc == null)
-                return;
-
-            long t = _vlc.TimeMs - 10000;
-            _vlc.SeekTo(t < 0 ? 0 : t);
+            Skip(-10000);
         }
 
         private void OnForwardClick(object sender, RoutedEventArgs e)
+        {
+            Skip(10000);
+        }
+
+        private void Skip(long deltaMs)
         {
             if (_vlc == null)
                 return;
 
             long len = _vlc.LengthMs;
-            long t = _vlc.TimeMs + 10000;
+            long t = _vlc.TimeMs + deltaMs;
             if (len > 0 && t > len - 1000)
                 t = len - 1000;
-            _vlc.SeekTo(t < 0 ? 0 : t);
+            if (t < 0)
+                t = 0;
+
+            _vlc.SeekTo(t);
+            SeekBar.Value = t;
         }
 
+        /// <summary>
+        /// 进度条：**点哪儿跳哪儿**。
+        ///
+        /// <para>
+        /// 原来只靠 Slider 模板里的 RepeatButton 走 LargeChange，被 400ms 的刷新
+        /// 一覆盖就看不见反应（用户感受就是「只能拖不能点」）。这里直接在按下时
+        /// 按点击位置算时间。
+        /// </para>
+        /// </summary>
         private void OnSeekDragStart(object sender, MouseButtonEventArgs e)
         {
             _draggingSeek = true;
+            SeekToPointer(e.GetPosition(SeekBar));
+        }
+
+        private void OnSeekDragMove(object sender, MouseEventArgs e)
+        {
+            if (!_draggingSeek)
+                return;
+            SeekToPointer(e.GetPosition(SeekBar));
+        }
+
+        private void SeekToPointer(Point p)
+        {
+            if (_vlc == null)
+                return;
+
+            long len = _vlc.LengthMs;
+            double width = SeekBar.ActualWidth;
+            if (len <= 0 || width <= 0)
+                return;
+
+            double ratio = p.X / width;
+            if (ratio < 0) ratio = 0;
+            if (ratio > 1) ratio = 1;
+
+            long t = (long)(len * ratio);
+            SeekBar.Value = t;
+            _vlc.SeekTo(t);
         }
 
         private void OnSeekDragEnd(object sender, MouseButtonEventArgs e)
@@ -581,9 +651,26 @@ namespace GeZi
         {
             _aspectIdx = (_aspectIdx + 1) % AspectNames.Length;
             AspectBtn.Content = AspectNames[_aspectIdx];
+            ApplyAspect();
+        }
 
-            if (_vlc != null)
-                _vlc.SetAspect(AspectValues[_aspectIdx]);
+        private void ApplyAspect()
+        {
+            if (_vlc == null)
+                return;
+
+            string ratio = AspectValues[_aspectIdx];
+
+            // 「填充」不是 1:1（那是正方形像素，画面反而被压扁）。
+            // 真正的填充 = 把画面拉伸成画面区的宽高比。
+            if (_aspectIdx == AspectNames.Length - 1)
+            {
+                int w = (int)Math.Round(VideoArea.ActualWidth);
+                int h = (int)Math.Round(VideoArea.ActualHeight);
+                ratio = (w > 0 && h > 0) ? w + ":" + h : "16:9";
+            }
+
+            _vlc.SetAspect(ratio);
         }
 
         private void OnRateClick(object sender, RoutedEventArgs e)
@@ -666,6 +753,9 @@ namespace GeZi
                     WindowState = WindowState.Maximized;
 
                 StatusBar.Visibility = Visibility.Collapsed;
+
+                // 「填充」是按画面区的宽高比算的，窗口尺寸变了要重算一次。
+                ApplyAspect();
             }
         }
 
@@ -686,16 +776,12 @@ namespace GeZi
                 return;
             }
 
-            if (e.Key == Key.Left)
+            // 左右键：**点一下**跳 10 秒，**按住不放**临时 2 倍速（哔哩哔哩那样）。
+            // 系统会在按住时不停重复 KeyDown，靠 e.IsRepeat 只认第一次。
+            if (e.Key == Key.Left || e.Key == Key.Right)
             {
-                OnBackClick(sender, null);
-                e.Handled = true;
-                return;
-            }
-
-            if (e.Key == Key.Right)
-            {
-                OnForwardClick(sender, null);
+                if (!e.IsRepeat)
+                    BeginHold(e.Key == Key.Right ? 1 : -1);
                 e.Handled = true;
                 return;
             }
@@ -712,6 +798,94 @@ namespace GeZi
                 OnMuteClick(sender, null);
                 e.Handled = true;
             }
+        }
+
+        // ------------------------------------------------------------ 长按倍速
+
+        private void OnPreviewKeyUp(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Left && e.Key != Key.Right)
+                return;
+
+            if (_hold == null && !_boosting)
+                return;
+
+            CompleteHold();
+            e.Handled = true;
+        }
+
+        private void OnDeactivated(object sender, EventArgs e)
+        {
+            // 失焦时收不到 KeyUp，必须自己收尾，否则会一直卡在 2 倍速。
+            EndHoldSilently();
+        }
+
+        private void BeginHold(int dir)
+        {
+            EndHoldSilently();
+
+            _holdDir = dir;
+            _boosting = false;
+
+            _hold = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(320) };
+            _hold.Tick += (s, a) =>
+            {
+                if (_hold != null)
+                {
+                    _hold.Stop();
+                    _hold = null;
+                }
+
+                StartBoost();
+            };
+            _hold.Start();
+        }
+
+        private void CompleteHold()
+        {
+            bool boosting = _boosting;
+
+            if (_hold != null)
+            {
+                _hold.Stop();
+                _hold = null;
+            }
+
+            if (boosting)
+            {
+                _boosting = false;
+                if (_vlc != null)
+                    _vlc.Rate = (float)_rate;
+                return;
+            }
+
+            Skip(_holdDir * 10000L);
+        }
+
+        private void EndHoldSilently()
+        {
+            if (_hold != null)
+            {
+                _hold.Stop();
+                _hold = null;
+            }
+
+            if (_boosting)
+            {
+                _boosting = false;
+                if (_vlc != null)
+                    _vlc.Rate = (float)_rate;
+            }
+        }
+
+        private void StartBoost()
+        {
+            if (_vlc == null)
+                return;
+
+            _boosting = true;
+            _vlc.Rate = (float)(_rate * 2.0);
+            FlashOverlayLabel("2x");
         }
 
         // ------------------------------------------------------------ 兜底

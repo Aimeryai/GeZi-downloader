@@ -275,7 +275,11 @@ namespace GeZi
             _getRate = Bind<FnPlayerGetRate>(module, "libvlc_media_player_get_rate");
             _setVolume = Bind<FnAudioSetVolume>(module, "libvlc_audio_set_volume");
             _getVolume = Bind<FnAudioGetVolume>(module, "libvlc_audio_get_volume");
-            _setAspect = TryBind<FnPlayerSetAspect>(module, "libvlc_media_player_set_aspect");
+            // 🚨 VLC 3 里**没有** libvlc_media_player_set_aspect 这个导出（2.x 的老名字），
+            //    用旧名字 TryBind 会静默拿到 null → 「比例」按钮点了完全没反应。
+            //    正名是 libvlc_video_set_aspect_ratio，两个都试一遍。
+            _setAspect = TryBind<FnPlayerSetAspect>(module, "libvlc_video_set_aspect_ratio")
+                      ?? TryBind<FnPlayerSetAspect>(module, "libvlc_media_player_set_aspect");
             _setMute = TryBind<FnAudioSetMute>(module, "libvlc_audio_set_mute");
             _getMute = TryBind<FnAudioGetMute>(module, "libvlc_audio_get_mute");
 

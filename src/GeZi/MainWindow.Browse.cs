@@ -1858,6 +1858,10 @@ namespace GeZi
                 _settings.PlayerVolumeSet = true;
                 try { SettingsStore.Save(_settings); } catch { }
             });
+            // WindowStartupLocation=CenterOwner 只有在设了 Owner 时才真正居中；
+            // 不设的话退回系统默认位置 —— 用户看到的就是「每次窗口出现在随机的地方」。
+            try { win.Owner = this; } catch { }
+
             win.Show();
             return true;
         }

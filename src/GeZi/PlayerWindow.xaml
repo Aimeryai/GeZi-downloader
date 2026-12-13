@@ -198,6 +198,7 @@
                                 Style="{StaticResource PlayerSlider}"
                                 VerticalAlignment="Center"
                                 PreviewMouseLeftButtonDown="OnSeekDragStart"
+                                PreviewMouseMove="OnSeekDragMove"
                                 PreviewMouseLeftButtonUp="OnSeekDragEnd"/>
                         <TextBlock x:Name="TimeText" Grid.Column="1" Margin="12,0,0,0"
                                    VerticalAlignment="Center" FontSize="12"

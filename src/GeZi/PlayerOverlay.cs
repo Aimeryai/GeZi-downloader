@@ -49,6 +49,7 @@ namespace GeZi
         private const double Size = 126;
 
         private readonly Path _icon;
+        private readonly TextBlock _label;
         private int _token;
 
         public PlayerOverlay()
@@ -77,6 +78,16 @@ namespace GeZi
                 Data = Geometry.Parse(PlayGeometry)
             };
 
+            _label = new TextBlock
+            {
+                FontSize = 38,
+                FontWeight = FontWeights.Bold,
+                Foreground = Brushes.White,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Visibility = Visibility.Collapsed
+            };
+
             Content = new Grid
             {
                 Background = Brushes.Transparent,
@@ -86,7 +97,8 @@ namespace GeZi
                     {
                         Fill = new SolidColorBrush(Color.FromArgb(0x7A, 0, 0, 0))
                     },
-                    _icon
+                    _icon,
+                    _label
                 }
             };
         }
@@ -116,10 +128,26 @@ namespace GeZi
         /// </summary>
         public void Flash(bool playing, double left, double top)
         {
+            _label.Visibility = Visibility.Collapsed;
+            _icon.Visibility = Visibility.Visible;
+            _icon.Data = Geometry.Parse(playing ? PauseGeometry : PlayGeometry);
+            Play(left, top);
+        }
+
+        /// <summary>显示一段文字（左右长按倍速时的「2x」）。</summary>
+        public void FlashLabel(string label, double left, double top)
+        {
+            _icon.Visibility = Visibility.Collapsed;
+            _label.Text = label ?? string.Empty;
+            _label.Visibility = Visibility.Visible;
+            Play(left, top);
+        }
+
+        private void Play(double left, double top)
+        {
             _token++;
             int token = _token;
 
-            _icon.Data = Geometry.Parse(playing ? PauseGeometry : PlayGeometry);
             Left = left;
             Top = top;
 
