@@ -66,11 +66,13 @@ namespace GeZi
         private readonly string _target;
         private readonly Action<string> _log;
         private readonly Action<int> _onVolume;
+        private readonly TaskItem _item;
 
         private LibVlc _vlc;
         private DispatcherTimer _tick;
         private DispatcherTimer _singleClick;
         private DispatcherTimer _hold;
+        private DispatcherTimer _rewind;
         private PlayerOverlay _overlay;
         private bool _draggingSeek;
         private bool _paused;
@@ -78,6 +80,7 @@ namespace GeZi
         private bool _fullScreen;
         private bool _started;
         private bool _boosting;
+        private bool _rewinding;
         private int _holdDir;
         private int _aspectIdx;
         private Rect _restoreBounds = Rect.Empty;
@@ -96,8 +99,13 @@ namespace GeZi
         /// <param name="log">写日志。</param>
         /// <param name="volume">上次记住的音量（0~100）。</param>
         /// <param name="onVolume">窗口关闭时把当前音量交回去落盘。</param>
+        /// <param name="item">
+        /// 正在下载的任务（本地文件已下完时可以为 null）。用来在左下角显示
+        /// 这个视频自己的下载进度 —— 边下边看时用户最想知道的就是「还能往后拉多远」。
+        /// </param>
         public PlayerWindow(string title, string target, Action<string> log = null,
-                            int volume = 80, Action<int> onVolume = null)
+                            int volume = 80, Action<int> onVolume = null,
+                            TaskItem item = null)
         {
             InitializeComponent();
 
@@ -105,6 +113,7 @@ namespace GeZi
             _target = target;
             _log = log;
             _onVolume = onVolume;
+            _item = item;
 
             Title = _title;
             TitleText.Text = _title;
@@ -126,6 +135,7 @@ namespace GeZi
 
             SetPlayingIcon(true);
             UpdateVolumeText();
+            UpdateDownloadProgress();
         }
 
         // ------------------------------------------------------------ 生命周期
@@ -347,6 +357,8 @@ namespace GeZi
 
         private void OnTick(object sender, EventArgs e)
         {
+            UpdateDownloadProgress();
+
             if (_vlc == null)
                 return;
 
@@ -503,23 +515,32 @@ namespace GeZi
             ToggleFullScreen();
         }
 
-        /// <summary>画面中央淡一个播放/暂停图标（独立透明窗口，airspace 下只能用这个办法）。</summary>
-        private void FlashOverlayLabel(string label)
+        /// <summary>
+        /// 画面**顶部**淡一段文字（长按倍速的「2x」、长按快退的「««」）。
+        ///
+        /// <para>
+        /// 文字同样在独立透明窗口里（airspace：WPF 元素压不到画面上面），
+        /// 但没有圆底、字号小，位置贴在画面顶端居中 —— 用户原话：
+        /// 「二倍速标签为什么这么大，应该是在视频上方显示二倍速并且没有圆形背景」。
+        /// </para>
+        /// </summary>
+        private void FlashOverlayText(string label)
         {
             if (_overlay == null)
                 return;
 
             try
             {
-                Point center = VideoArea.PointToScreen(
-                    new Point(VideoArea.ActualWidth / 2, VideoArea.ActualHeight / 2));
+                Point anchor = VideoArea.PointToScreen(
+                    new Point(VideoArea.ActualWidth / 2, 34));
 
                 DpiScale dpi = VisualTreeHelper.GetDpi(this);
                 double sx = dpi.DpiScaleX <= 0 ? 1 : dpi.DpiScaleX;
                 double sy = dpi.DpiScaleY <= 0 ? 1 : dpi.DpiScaleY;
-                double size = _overlay.Width;
 
-                _overlay.FlashLabel(label, center.X / sx - size / 2, center.Y / sy - size / 2);
+                _overlay.FlashText(label,
+                    anchor.X / sx - PlayerOverlay.TextModeWidth / 2,
+                    anchor.Y / sy - PlayerOverlay.TextModeHeight / 2);
             }
             catch
             {
@@ -547,16 +568,6 @@ namespace GeZi
             {
                 // 图标只是反馈，不能因为它把播放搞挂。
             }
-        }
-
-        private void OnBackClick(object sender, RoutedEventArgs e)
-        {
-            Skip(-10000);
-        }
-
-        private void OnForwardClick(object sender, RoutedEventArgs e)
-        {
-            Skip(10000);
         }
 
         private void Skip(long deltaMs)
@@ -836,7 +847,13 @@ namespace GeZi
                     _hold = null;
                 }
 
-                StartBoost();
+                // 右键（+）：哔哩哔哩那样临时 2 倍速；
+                // 左键（-）：用户要的是「一直往后倒」——按住期间持续快退，
+                // 不能用倍速（VLC 没有倒放，倍速只会让画面继续往前走）。
+                if (_holdDir > 0)
+                    StartBoost();
+                else
+                    StartRewind();
             };
             _hold.Start();
         }
@@ -844,6 +861,7 @@ namespace GeZi
         private void CompleteHold()
         {
             bool boosting = _boosting;
+            bool rewinding = _rewinding;
 
             if (_hold != null)
             {
@@ -856,6 +874,13 @@ namespace GeZi
                 _boosting = false;
                 if (_vlc != null)
                     _vlc.Rate = (float)_rate;
+                return;
+            }
+
+            // 长按快退：后退量是按住期间一段段跳出来的，松手不再补跳。
+            if (rewinding)
+            {
+                StopRewind();
                 return;
             }
 
@@ -876,6 +901,8 @@ namespace GeZi
                 if (_vlc != null)
                     _vlc.Rate = (float)_rate;
             }
+
+            StopRewind();
         }
 
         private void StartBoost()
@@ -885,7 +912,75 @@ namespace GeZi
 
             _boosting = true;
             _vlc.Rate = (float)(_rate * 2.0);
-            FlashOverlayLabel("2x");
+            FlashOverlayText("2x");
+        }
+
+        /// <summary>
+        /// 左键按住不放时的「快退」：每 220ms 往回跳 3 秒（约 13 倍速退），
+        /// 松手就停。VLC 的 <c>rate</c> 只支持正数，倒放只能靠连续 seek。
+        /// </summary>
+        private void StartRewind()
+        {
+            if (_vlc == null)
+                return;
+
+            StopRewind();
+            _rewinding = true;
+            FlashOverlayText("\u00ab\u00ab");
+
+            _rewind = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+            _rewind.Tick += (s, a) => Skip(-3000L);
+            _rewind.Start();
+        }
+
+        private void StopRewind()
+        {
+            if (_rewind != null)
+            {
+                _rewind.Stop();
+                _rewind = null;
+            }
+
+            _rewinding = false;
+        }
+
+        /// <summary>
+        /// 左下角那条「这个视频下了多少」。
+        ///
+        /// <para>
+        /// 边下边看时，播放器能往后拉多远完全取决于已经下到哪 —— 直接给
+        /// 百分比和已下/总量，比原来的「-10s / +10s」有用得多。数据来自任务对象
+        /// （<see cref="TaskItem.Done"/> / <see cref="TaskItem.Total"/>），
+        /// 跟着 400ms 的刷新一起走，不另开线程。
+        /// </para>
+        /// </summary>
+        private void UpdateDownloadProgress()
+        {
+            if (DownloadPanel == null || DownloadFill == null || DownloadText == null)
+                return;
+
+            long total = _item == null ? 0 : _item.Total;
+            long done = _item == null ? 0 : _item.Done;
+
+            // 没有任务、或总大小还没探到：整块不显示，别在控制条上留一个空壳。
+            if (total <= 0)
+            {
+                DownloadPanel.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            if (done < 0) done = 0;
+            if (done > total) done = total;
+
+            const double Track = 120.0;
+
+            DownloadPanel.Visibility = Visibility.Visible;
+            DownloadFill.Width = Math.Round(Track * done / total, 1);
+
+            DownloadText.Text = done >= total
+                ? "已缓存完 · " + Util.FormatSize(total)
+                : (int)(done * 100 / total) + "% · "
+                  + Util.FormatSize(done) + " / " + Util.FormatSize(total);
         }
 
         // ------------------------------------------------------------ 兜底

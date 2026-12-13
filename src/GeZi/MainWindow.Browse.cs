@@ -1835,7 +1835,7 @@ namespace GeZi
     /// </summary>
     /// <param name="target">播放源：本地文件路径，或边下边看的本地代理 URL。</param>
     /// <param name="dest">本地文件路径（取文件名做窗口标题）。</param>
-    private bool TryOpenEmbeddedPlayer(string target, string dest)
+    private bool TryOpenEmbeddedPlayer(string target, string dest, TaskItem item = null)
     {
         if (!LibVlc.Available)
             return false;
@@ -1857,7 +1857,7 @@ namespace GeZi
                 _settings.PlayerVolume = saved;
                 _settings.PlayerVolumeSet = true;
                 try { SettingsStore.Save(_settings); } catch { }
-            });
+            }, item);
             // WindowStartupLocation=CenterOwner 只有在设了 Owner 时才真正居中；
             // 不设的话退回系统默认位置 —— 用户看到的就是「每次窗口出现在随机的地方」。
             try { win.Owner = this; } catch { }
@@ -2057,7 +2057,7 @@ namespace GeZi
                     {
                         // 优先用 GeZi 自己的播放窗口（引擎是用户装的 libvlc）；
                         // 本机没有 libvlc 时退回启动外部 VLC。
-                        if (TryOpenEmbeddedPlayer(playbackUrl, dest))
+                        if (TryOpenEmbeddedPlayer(playbackUrl, dest, item))
                         {
                             Log("边下边看：已在 GeZi 播放窗口里打开（还没下到的部分会自动等待，不影响下载速度）。");
                             return;
@@ -2076,7 +2076,7 @@ namespace GeZi
                 }
             }
 
-            if (TryOpenEmbeddedPlayer(dest, dest))
+            if (TryOpenEmbeddedPlayer(dest, dest, item))
                 return;
 
             try

@@ -8,7 +8,7 @@
         Width="1280" Height="760"
         MinWidth="720" MinHeight="420"
         WindowStyle="None"
-        Background="{DynamicResource AppBgBrush}"
+        Background="{DynamicResource SurfaceBrush}"
         WindowStartupLocation="CenterOwner"
         FontFamily="{StaticResource AppFontFamily}"
         TextOptions.TextFormattingMode="Display"
@@ -101,7 +101,7 @@
     </Window.Resources>
 
     <Border x:Name="RootBorder" BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
-            Background="{DynamicResource AppBgBrush}">
+            Background="{DynamicResource SurfaceBrush}">
         <Grid>
             <Grid.RowDefinitions>
                 <!-- 全屏时整行高度要归零：只把 CaptionBar 隐藏掉，44px 的空行还留着，
@@ -113,7 +113,9 @@
             </Grid.RowDefinitions>
 
             <!-- ============ 标题栏 ============ -->
-            <Grid x:Name="CaptionBar" Grid.Row="0" Background="Transparent">
+            <!-- 标题栏与控制条同色（纯白）：原来是透明，透出的是主窗的灰底，
+                 用户看到「窗口上方一片灰、下方白」，要求上下都是白的。 -->
+            <Grid x:Name="CaptionBar" Grid.Row="0" Background="{DynamicResource SurfaceBrush}">
                 <TextBlock x:Name="TitleText" Margin="18,0,120,0"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                            FontSize="13" FontWeight="SemiBold"
@@ -160,7 +162,7 @@
             </Grid>
 
             <!-- ============ 状态带（转圈 + 文字） ============ -->
-            <Border x:Name="StatusBar" Grid.Row="2" Background="{DynamicResource SurfaceAltBrush}"
+            <Border x:Name="StatusBar" Grid.Row="2" Background="{DynamicResource SurfaceBrush}"
                     BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="0,1,0,0"
                     Padding="16,7">
                 <StackPanel Orientation="Horizontal">
@@ -229,11 +231,25 @@
                                   Fill="{DynamicResource TextPrimaryBrush}"/>
                         </Button>
 
-                        <Button Grid.Column="1" Click="OnBackClick" Style="{StaticResource PlayerButton}"
-                                MinWidth="44" Content="-10s"/>
-
-                        <Button Grid.Column="2" Click="OnForwardClick" Style="{StaticResource PlayerButton}"
-                                MinWidth="44" Content="+10s"/>
+                        <!-- 这个视频自己的下载进度（边下边看时才知道能播到哪）：替换掉原来的 -10s / +10s。
+                             键盘左右键仍然可以步进，这里是常驻信息位。 -->
+                        <StackPanel x:Name="DownloadPanel" Grid.Column="1" Grid.ColumnSpan="2"
+                                    Orientation="Horizontal" VerticalAlignment="Center"
+                                    Margin="10,0,0,0" Visibility="Collapsed">
+                            <TextBlock Text="下载" FontSize="11" VerticalAlignment="Center"
+                                       Margin="0,0,8,0"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <Grid Width="120" Height="6" VerticalAlignment="Center">
+                                <Border CornerRadius="3"
+                                        Background="{DynamicResource SurfaceSunkenBrush}"/>
+                                <Border x:Name="DownloadFill" CornerRadius="3" Width="0"
+                                        HorizontalAlignment="Left"
+                                        Background="{DynamicResource PrimaryBrush}"/>
+                            </Grid>
+                            <TextBlock x:Name="DownloadText" FontSize="11" VerticalAlignment="Center"
+                                       Margin="8,0,0,0" Text="—"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        </StackPanel>
 
                         <!-- 静音：喇叭 + 声波，静音时声波换成斜杠 -->
                         <Button x:Name="MuteBtn" Grid.Column="4" Click="OnMuteClick"

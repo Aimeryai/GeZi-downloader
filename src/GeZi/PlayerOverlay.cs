@@ -18,12 +18,13 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 
 namespace GeZi
 {
     /// <summary>
-    /// 点画面切换播放/暂停时，在画面中央「淡一下」的图标。
+    /// 点画面切换播放/暂停时「淡一下」的图标，以及长按倍速/快退时的一段文字。
     ///
     /// <para>
     /// 为什么必须是独立窗口：画面宿主是 <c>WindowsFormsHost</c>，它用的是 airspace
@@ -34,6 +35,11 @@ namespace GeZi
     /// ⚠️ 必须设 <c>WS_EX_TRANSPARENT</c> 让鼠标穿透，否则它会吃掉画面中央的点击
     /// （表现是「连点两下只有一下管用」）；<c>WS_EX_NOACTIVATE</c> 保证它不抢焦点
     /// （不然空格/方向键这些快捷键就断了）。
+    /// </para>
+    /// <para>
+    /// 🚨 两种形态：<see cref="Flash"/> 是画面中央的播放/暂停图标（带一层半透明黑圆底，
+    /// 否则浅色画面里白图标看不清）；<see cref="FlashText"/> 是画面**顶部**的纯文字
+    /// （「2x」「««」），**不要圆底** —— 用户明确说那个圆太大、太抢眼。
     /// </para>
     /// </summary>
     internal sealed class PlayerOverlay : Window
@@ -46,8 +52,18 @@ namespace GeZi
         private const string PlayGeometry = "M6,4 L19,12 L6,20 Z";
         private const string PauseGeometry = "M7,4.5 H10.5 V19.5 H7 Z M14,4.5 H17.5 V19.5 H14 Z";
 
-        private const double Size = 126;
+        private const double IconSize = 126;
 
+        /// <summary>文字形态的窗口尺寸（DIP）。调用方要按它算居中位置。</summary>
+        private const double TextWidth = 240;
+        private const double TextHeight = 56;
+
+        private const double TextFontSize = 22;
+
+        public static double TextModeWidth { get { return TextWidth; } }
+        public static double TextModeHeight { get { return TextHeight; } }
+
+        private readonly Ellipse _backdrop;
         private readonly Path _icon;
         private readonly TextBlock _label;
         private int _token;
@@ -64,15 +80,20 @@ namespace GeZi
             ResizeMode = ResizeMode.NoResize;
             Topmost = true;
             WindowStartupLocation = WindowStartupLocation.Manual;
-            Width = Size;
-            Height = Size;
+            Width = IconSize;
+            Height = IconSize;
+
+            _backdrop = new Ellipse
+            {
+                Fill = new SolidColorBrush(Color.FromArgb(0x7A, 0, 0, 0))
+            };
 
             _icon = new Path
             {
                 Fill = Brushes.White,
                 Stretch = Stretch.Uniform,
-                Width = Size * 0.40,
-                Height = Size * 0.40,
+                Width = IconSize * 0.40,
+                Height = IconSize * 0.40,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 Data = Geometry.Parse(PlayGeometry)
@@ -80,26 +101,26 @@ namespace GeZi
 
             _label = new TextBlock
             {
-                FontSize = 38,
-                FontWeight = FontWeights.Bold,
+                FontSize = TextFontSize,
+                FontWeight = FontWeights.SemiBold,
                 Foreground = Brushes.White,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
-                Visibility = Visibility.Collapsed
+                Visibility = Visibility.Collapsed,
+                // 没有圆底之后，浅色画面里白字会糊掉，加一层柔和阴影把它「托」起来。
+                Effect = new DropShadowEffect
+                {
+                    Color = Colors.Black,
+                    BlurRadius = 10,
+                    ShadowDepth = 0,
+                    Opacity = 0.75
+                }
             };
 
             Content = new Grid
             {
                 Background = Brushes.Transparent,
-                Children =
-                {
-                    new Ellipse
-                    {
-                        Fill = new SolidColorBrush(Color.FromArgb(0x7A, 0, 0, 0))
-                    },
-                    _icon,
-                    _label
-                }
+                Children = { _backdrop, _icon, _label }
             };
         }
 
@@ -124,23 +145,40 @@ namespace GeZi
         }
 
         /// <summary>
-        /// 在指定位置淡入淡出一次。坐标是**屏幕 DIP**（调用方已按 DPI 换算好）。
+        /// 在指定位置淡入淡出一次播放/暂停图标。坐标是**屏幕 DIP**（调用方已按 DPI 换算好），
+        /// 指的是窗口左上角。
         /// </summary>
         public void Flash(bool playing, double left, double top)
         {
+            UseIconMode();
             _label.Visibility = Visibility.Collapsed;
             _icon.Visibility = Visibility.Visible;
             _icon.Data = Geometry.Parse(playing ? PauseGeometry : PlayGeometry);
             Play(left, top);
         }
 
-        /// <summary>显示一段文字（左右长按倍速时的「2x」）。</summary>
-        public void FlashLabel(string label, double left, double top)
+        /// <summary>
+        /// 淡入淡出一段纯文字（长按倍速的「2x」、长按快退的「««」）：没有圆底，
+        /// 字号也小得多。坐标同样是**屏幕 DIP**、窗口左上角。
+        /// </summary>
+        public void FlashText(string label, double left, double top)
         {
+            Width = TextWidth;
+            Height = TextHeight;
+
+            _backdrop.Visibility = Visibility.Collapsed;
             _icon.Visibility = Visibility.Collapsed;
             _label.Text = label ?? string.Empty;
             _label.Visibility = Visibility.Visible;
+
             Play(left, top);
+        }
+
+        private void UseIconMode()
+        {
+            Width = IconSize;
+            Height = IconSize;
+            _backdrop.Visibility = Visibility.Visible;
         }
 
         private void Play(double left, double top)
