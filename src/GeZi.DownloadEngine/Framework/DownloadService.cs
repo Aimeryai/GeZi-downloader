@@ -3203,6 +3203,30 @@ public class DownloadService : AbstractDownloadService
     /// <summary>跟随起点（播放位置；0 = 从头播）。</summary>
     private long _playbackFollowAnchor;
 
+    /// <summary>开启跟随的时刻（UTC）。用它做「开播两分钟后降级」的判据。</summary>
+    private DateTime _playbackFollowUtc;
+
+    /// <summary>
+    /// 播放窗口（字节）。
+    /// <para>
+    /// 🚨 2026-12-13（D 方案）：第一版给了 64MB 且永不过期，等于把「播放区」变成整个任务的
+    /// 调度中心 —— 大量 worker 被吸进小窗口，全局分散并发退化成近似顺序，
+    /// 实测速度从 12~16 MB/s 掉到 4~5 MB/s。
+    /// 现在窗口只有 24MB（4K 片长 1.75MB 时约 13 片，封顶 16 片），
+    /// 并且**只影响窗口内的分片**，窗口外的队列顺序一个字节都不动。
+    /// </para>
+    /// </summary>
+    private const long PlaybackWindowBytes = 24L * 1024 * 1024;
+
+    /// <summary>播放窗口最多占用多少个分片（防止 256KB/64KB 的尾巴片把上百片吸进窗口）。</summary>
+    private const int PlaybackWindowMaxChunks = 16;
+
+    /// <summary>开播多久后降级成「只保第一个洞」的小窗口（秒）。</summary>
+    private const int PlaybackFollowFullSeconds = 120;
+
+    /// <summary>降级后的窗口（字节）：只够播放器再读几秒，几乎不影响全局调度。</summary>
+    private const long PlaybackWindowDegradedBytes = 4L * 1024 * 1024;
+
     /// <summary>
     /// 打开「边下边看跟随」：下载期间持续把**播放位置之后的第一个空洞**提到队列最前，
     /// 空洞补齐后窗口自动往后推进。
@@ -3217,6 +3241,7 @@ public class DownloadService : AbstractDownloadService
     public void SetPlaybackFollow(long anchor)
     {
         _playbackFollowAnchor = anchor < 0 ? 0 : anchor;
+        _playbackFollowUtc = DateTime.UtcNow;
         _playbackFollow = true;
         _logger?.LogDebug("边下边看：开始跟随第一个空洞（起点 " + _playbackFollowAnchor + "）");
     }
@@ -3236,7 +3261,14 @@ public class DownloadService : AbstractDownloadService
     /// </summary>
     private long FirstIncompleteOffset(long anchor)
     {
-        long best = -1;
+        Chunk c = FirstIncompleteChunk(anchor);
+        return c == null ? -1 : c.Start;
+    }
+
+    /// <summary>播放起点之后「第一个没下完的分片」；全下完返回 null。</summary>
+    private Chunk FirstIncompleteChunk(long anchor)
+    {
+        Chunk best = null;
         var chunks = Package?.Chunks;
         if (chunks != null)
         {
@@ -3247,8 +3279,8 @@ public class DownloadService : AbstractDownloadService
                     continue;
                 if (c.End < anchor)
                     continue;
-                if (best < 0 || c.Start < best)
-                    best = c.Start;
+                if (best == null || c.Start < best.Start)
+                    best = c;
             }
         }
         foreach (var kv in _splitChunks)
@@ -3258,8 +3290,8 @@ public class DownloadService : AbstractDownloadService
                 continue;
             if (c.End < anchor)
                 continue;
-            if (best < 0 || c.Start < best)
-                best = c.Start;
+            if (best == null || c.Start < best.Start)
+                best = c;
         }
         return best;
     }
@@ -3395,11 +3427,27 @@ public class DownloadService : AbstractDownloadService
         //   它优先于普通播放窗口 —— 普通窗口的起点是「已下载字节数」，对从头播没有意义。
         if (_playbackFollow)
         {
-            long gap = FirstIncompleteOffset(_playbackFollowAnchor);
-            if (gap < 0)
+            Chunk gapChunk = FirstIncompleteChunk(_playbackFollowAnchor);
+            if (gapChunk == null)
                 return;                       // 播放点之后已经全下完了，不用重排
 
-            long followEnd = gap + 64L * 1024 * 1024 - 1;
+            long gap = gapChunk.Start;
+
+            // 开播两分钟内给完整窗口，之后降级成小窗口 —— 播放器缓存早攒够了，
+            // 继续占着大队列只会拖慢整体速度。
+            long windowBytes = (DateTime.UtcNow - _playbackFollowUtc).TotalSeconds < PlaybackFollowFullSeconds
+                ? PlaybackWindowBytes
+                : PlaybackWindowDegradedBytes;
+
+            // 片数封顶：小片场景（尾巴片 256KB/64KB）不能把上百片吸进窗口。
+            if (gapChunk.Length > 0)
+            {
+                long byCount = gapChunk.Length * PlaybackWindowMaxChunks;
+                if (byCount < windowBytes)
+                    windowBytes = byCount;
+            }
+
+            long followEnd = gap + windowBytes - 1;
             if (Package != null && Package.TotalFileSize > 0 && followEnd > Package.TotalFileSize - 1)
                 followEnd = Package.TotalFileSize - 1;
 
