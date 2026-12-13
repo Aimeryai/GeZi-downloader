@@ -1151,6 +1151,41 @@ namespace GeZi
                     }
                 }
 
+                // 🚨 2026-12-13：用户把 accounts 目录清空后，配置里的 Cookie 还在，
+                //   程序照样「自动登录」并把卡片显示成已登录 —— 可账号列表里一个人都没有，
+                //   真正去浏览/下载时又报未登录（那份 Cookie 早已失效）。
+                //   这里按「本机档案是否还存在」校正：一份档案都没有、配置里却记着当前账号，
+                //   说明档案是被人删掉的，按未登录处理，别让界面说谎。
+                if (cred != null
+                    && !string.IsNullOrEmpty(_settings.CurrentAccountKey)
+                    && AccountStore.LoadAll().Count == 0)
+                {
+                    Log("本机账号档案已不存在（accounts 目录为空），已按未登录处理，请重新登录。");
+                    _settings.CurrentAccountKey = "";
+                    _settings.Who = "";
+                    _settings.AvatarUrl = "";
+                    switch (pick)
+                    {
+                        case PanKind.Uc:
+                            _settings.UcCookie = "";
+                            break;
+                        case PanKind.Aliyun:
+                            _settings.AliyunRefreshToken = "";
+                            _settings.AliyunAccessToken = "";
+                            _settings.AliyunDeviceId = "";
+                            _settings.AliyunDevicePrivateKey = "";
+                            break;
+                        case PanKind.Xunlei:
+                            _settings.XunleiPanToken = "";
+                            break;
+                        default:
+                            _settings.Cookie = "";
+                            break;
+                    }
+                    SettingsStore.Save(_settings);
+                    cred = null;
+                }
+
                 if (cred != null)
                 {
                     _panAccount.ActiveKind = pick;

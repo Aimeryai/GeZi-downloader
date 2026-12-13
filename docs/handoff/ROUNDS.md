@@ -1245,3 +1245,28 @@ FlushWrite → WriteCore` 抛 IOException —— **终结器里抛异常无法�
 - 未真机播放验证；若卡顿另有原因（预分配空洞、moov 在未下载区、播放器缓存），这条改动不解决。
 - 共写模式下 `ApplyPriorityWindowToQueue` 对「播放位置」的重排只在有点播放时生效，未改。
 - 顺序写/共写两种模式都未实测刷盘对吞吐的影响（每点一次播放最多多一次 Flush）。
+
+## 2026-12-13（五）删除账号删不掉、删完仍显示已登录
+
+**用户现象**：① 删不掉账号，或删了要重启才消失；② 把 `accounts` 目录内容全删了，界面仍显示账号存在且已登录；
+③ 显示已登录、真正使用时却报未登录。
+
+**根因（两套状态没打通）**
+- 账号列表读的是 `accounts/<网盘>/*.xml`，而「当前是否登录」读的是 `GeZi.config.xml` 里的 Cookie/Who/CurrentAccountKey ——
+  删档案完全不碰配置，所以档案没了、卡片照样显示已登录；那份 Cookie 往往已失效，于是「用时说未登录」。
+- `AccountStore.Remove` 是拿 `Key` 重新拼文件名再删；老档案 `Key` 可能为空、或与文件名（`SafeKey` 处理过/截断过）不一致，
+  于是 `File.Exists` 为 false、直接返回「找不到档案」—— 用户看到的就是「删不掉」。
+
+**改法**
+- `AccountProfile.SourcePath`（`[XmlIgnore]`）：`LoadAll` 记下每条档案读自哪个文件。
+- 新增 `AccountStore.Remove(panKind, key, sourcePath, out error)`：**直接删来源文件**（校验它在本家目录内，防越界），
+  再顺带清同名旧版档案；Key 为空也能删。界面调用改传 `acc.SourcePath`。
+- 启动恢复登录态前：若 `CurrentAccountKey` 非空但 `accounts` 四个目录一份档案都没有 → 按未登录处理，
+  清掉该家 Cookie/令牌、Who、CurrentAccountKey 并落盘，日志写明「本机账号档案已不存在」。
+
+**验收结果**：`验收：自检绿`（Rebuild 0 错误、`SELFTEST_OK`、部署 md5 `9feb432b` 与 bin 一致）。**未真机**。
+
+**什么没验证**
+- 未在真机验证「删除」按钮的实际效果；用户那份 `account-errors.log` 没拿到，具体失败原因（权限/占用/Key 不一致）未逐一确认。
+- 「删了要重启才消失」在代码里已有 `rebuild()`，未复现，可能与删除失败弹窗被忽略有关。
+- 只按「四个目录全空」校正登录态；「某一家档案被删、其它家还有」这种局部缺失仍未校正。

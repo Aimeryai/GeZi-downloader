@@ -1316,7 +1316,7 @@ namespace GeZi
                 if (r != MessageBoxResult.OK)
                     return;
                 string removeError;
-                if (AccountStore.Remove(acc.PanKind, acc.Key, out removeError))
+                if (AccountStore.Remove(acc.PanKind, acc.Key, acc.SourcePath, out removeError))
                 {
                     Log("已删除本机保存的账号「" + acc.DisplayName + "」");
                     // 🚨 2026-12-04（T68）：删号必须连直链缓存一起清。

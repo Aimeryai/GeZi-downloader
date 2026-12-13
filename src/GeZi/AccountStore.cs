@@ -113,6 +113,18 @@ namespace GeZi
         /// <summary>界面上实际显示的名字：有备注用备注，否则用昵称。</summary>
         [XmlIgnore]
         public string Caption => string.IsNullOrEmpty(Remark) ? DisplayName : Remark;
+
+        /// <summary>
+        /// 这份档案是从哪个文件读出来的（不落盘，仅本次进程有效）。
+        /// <para>
+        /// 🚨 2026-12-13 修「无法删除账号」：删除原来是拿 <c>Key</c> 重新拼文件名，
+        /// 而 <c>Key</c> 可能存在档案里、与文件名（<see cref="SafeKey"/> 处理过）不完全一致，
+        /// 甚至整条为空（老档案）—— 这时删不掉、界面上却还列着这个账号。
+        /// 记下真实来源文件，删除时直接删它。
+        /// </para>
+        /// </summary>
+        [XmlIgnore]
+        public string SourcePath { get; set; } = "";
     }
 
     /// <summary>
@@ -946,6 +958,7 @@ namespace GeZi
                             if (string.IsNullOrEmpty(p.Cookie) && string.IsNullOrEmpty(p.Key))
                                 continue;
                             p.PanKind = k;   // 目录即权威
+                            p.SourcePath = f;
                             list.Add(p);
                         }
                     }
@@ -1138,6 +1151,69 @@ namespace GeZi
         /// 现在把真实原因带出去。
         /// </para>
         /// </param>
+        /// <summary>
+        /// 删除档案（带来源文件路径）。
+        /// <para>
+        /// 🚨 2026-12-13：账号列表里的每一条现在都带着它读自哪个文件（<see cref="AccountProfile.SourcePath"/>）。
+        /// 传进来就**直接删那个文件**，不再拿 Key 去拼文件名 ——
+        /// Key 为空或与文件名不一致时，旧逻辑会报「找不到档案」并让用户以为删不掉。
+        /// 只接受本家网盘目录下的文件，防止越界删除。
+        /// </para>
+        /// </summary>
+        public static bool Remove(int panKind, string key, string sourcePath, out string error)
+        {
+            error = null;
+            if (string.IsNullOrEmpty(sourcePath) || !System.IO.File.Exists(sourcePath))
+                return Remove(panKind, key, out error);
+
+            string kindRoot = System.IO.Path.GetFullPath(KindDirPath(panKind));
+            string full = System.IO.Path.GetFullPath(sourcePath);
+            if (!full.StartsWith(kindRoot, StringComparison.OrdinalIgnoreCase))
+                return Remove(panKind, key, out error);
+
+            lock (Locker)
+            {
+                bool wasPrimary = false;
+                try
+                {
+                    var old = LoadRaw(full);
+                    wasPrimary = old != null && old.IsPrimary;
+                    File.Delete(full);
+                }
+                catch (Exception ex)
+                {
+                    error = DescribeRemoveError(ex);
+                    LogRemoveFailure(panKind, key, ex);
+                    return false;
+                }
+                if (!string.IsNullOrEmpty(key))
+                {
+                    // 顺带清掉同一标识的旧版档案与重复文件，避免下次启动又被迁移回来。
+                    try
+                    {
+                        foreach (var legacy in new[] { ProfilePath(panKind, key), LegacyPrefixedPath(panKind, key), LegacyProfilePath(key) })
+                        {
+                            if (System.IO.File.Exists(legacy)
+                                && !string.Equals(System.IO.Path.GetFullPath(legacy), full, StringComparison.OrdinalIgnoreCase))
+                                File.Delete(legacy);
+                        }
+                    }
+                    catch (Exception ex) { LogRemoveFailure(panKind, key, ex); }
+                }
+                if (wasPrimary)
+                {
+                    try { EnsurePrimaryForKind(panKind); }
+                    catch (Exception ex)
+                    {
+                        LogRemoveFailure(panKind, key, ex);
+                        if (string.IsNullOrEmpty(error))
+                            error = "账号已删除，但没能自动指定新的主账号：" + ex.Message;
+                    }
+                }
+                return true;
+            }
+        }
+
         public static bool Remove(int panKind, string key, out string error)
         {
             error = null;
