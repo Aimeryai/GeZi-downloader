@@ -90,6 +90,68 @@ namespace GeZi
         /// </summary>
         public static Action<string> DeviceIdSink { get; set; }
 
+        /// <summary>同一时刻只允许一个取码窗口在跑；并发请求共用它的结果。</summary>
+        private static readonly object FetchLock = new object();
+        private static Task<(string captcha, string deviceId, string altDeviceId)> _inflight;
+        private static (string captcha, string deviceId, string altDeviceId) _cached;
+        private static DateTime _cachedUntilUtc = DateTime.MinValue;
+        private static DateTime _cooldownUntilUtc = DateTime.MinValue;
+        private static int _failStreak;
+
+        /// <summary>
+        /// 取一次 captcha（并发安全）。
+        /// <para>
+        /// 🚨 2026-12-13 修「下载迅雷文件时后台反复弹迅雷验证码窗口」：
+        /// 原来每个需要 captcha 的 HTTP 请求都会各自开一个隐藏 WebView2 窗口、各等最多 25 秒，
+        /// 而下载时并发取直链的请求有几十上百个 —— 窗口就这样一个个叠出来（用户截图里一屏）。
+        /// 现在：
+        ///   ① <b>单飞</b>：同一时刻只有一个窗口，其余请求等同一个结果；
+        ///   ② <b>复用</b>：成功取到的 captcha 在 120 秒内直接复用，不再开窗；
+        ///   ③ <b>冷却</b>：连续失败按 60→120→240→480→600 秒退避，冷却期内直接返回空，
+        ///      由上层走已有的降级（换 App 体系 captcha 或报错），不再无脑重开窗口。
+        /// </para>
+        /// </summary>
+        public static async Task<(string captcha, string deviceId, string altDeviceId)> FetchAsync(string clientId)
+        {
+            Task<(string captcha, string deviceId, string altDeviceId)> shared;
+            lock (FetchLock)
+            {
+                var now = DateTime.UtcNow;
+                if (now < _cachedUntilUtc && !string.IsNullOrEmpty(_cached.captcha))
+                    return _cached;
+                if (now < _cooldownUntilUtc)
+                    return (null, null, null);
+                if (_inflight == null)
+                    _inflight = FetchCoreAsync(clientId);
+                shared = _inflight;
+            }
+
+            var result = await shared.ConfigureAwait(false);
+
+            lock (FetchLock)
+            {
+                if (ReferenceEquals(_inflight, shared))
+                    _inflight = null;
+                if (!string.IsNullOrEmpty(result.captcha))
+                {
+                    _cached = result;
+                    _cachedUntilUtc = DateTime.UtcNow.AddSeconds(120);
+                    _failStreak = 0;
+                    _cooldownUntilUtc = DateTime.MinValue;
+                }
+                else
+                {
+                    _failStreak++;
+                    int shift = Math.Min(_failStreak - 1, 3);
+                    int seconds = Math.Min(600, 60 * (1 << shift));
+                    _cooldownUntilUtc = DateTime.UtcNow.AddSeconds(seconds);
+                    FileLog.Write(LogLevel.Detail,
+                        "[迅雷] 网页路线取 captcha 失败，冷却 " + seconds + " 秒（连续第 " + _failStreak + " 次）");
+                }
+            }
+            return result;
+        }
+
         /// <summary>
         /// 打开一次隐藏的 WebView2，读出网页当前的 captcha 与设备号。
         /// <para>
@@ -104,7 +166,7 @@ namespace GeZi
         /// 都拿不到就返回 <c>(null, null, null)</c>，调用方按「没有可用 captcha」处理。
         /// </para>
         /// </summary>
-        public static async Task<(string captcha, string deviceId, string altDeviceId)> FetchAsync(string clientId)
+        private static async Task<(string captcha, string deviceId, string altDeviceId)> FetchCoreAsync(string clientId)
         {
             var app = Application.Current;
             if (app == null)
@@ -145,9 +207,11 @@ namespace GeZi
                 {
                     Width = 420,
                     Height = 320,
-                    // 放到屏幕外 + 不抢焦点：用户点「刷新列表」时不该突然弹一个窗口
-                    Left = -4000,
-                    Top = -4000,
+                    // 放到屏幕外 + 不抢焦点：用户点「刷新列表」时不该突然弹一个窗口。
+                    // 🚨 2026-12-13：写死 -4000 在多显示器/高 DPI 下可能落进某块屏幕，
+                    //   用户会看到一排「迅雷验证码」窗口。改为按虚拟桌面包围盒算到所有屏幕左侧之外。
+                    Left = SystemParameters.VirtualScreenLeft - 620,
+                    Top = SystemParameters.VirtualScreenTop,
                     ShowInTaskbar = false,
                     WindowStyle = WindowStyle.None,
                     ResizeMode = ResizeMode.NoResize,
