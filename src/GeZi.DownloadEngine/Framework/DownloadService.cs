@@ -3241,7 +3241,7 @@ public class DownloadService : AbstractDownloadService
     }
 
     /// <summary>
-    /// 边下边看（本地代理）：<c>[from, to]</c> 这段字节现在能不能读 —— 只判「覆盖这段的分片收满了没有」。
+    /// 边下边看（本地代理）：<c>[from, to]</c> 这段字节现在能不能读。
     ///
     /// <para>
     /// 🚨 2026-12-13：第一版判的是「从 0 开始的连续前缀」。播放器（VLC/mpv）打开 MKV/MP4 时
@@ -3259,6 +3259,13 @@ public class DownloadService : AbstractDownloadService
 
         long covered = from;
 
+        // ① 顺序写：文件是从 0 连续增长的，Storage.Length 就是「已连续刷盘偏移」，
+        //    它之前的字节一定在盘上 —— 不必等整片收满。
+        if (Package != null
+            && Package.Storage is SequentialFileStorage
+            && to < Package.FlushedBytes)
+            return true;
+
         var chunks = Package?.Chunks;
         if (chunks != null)
         {
@@ -3270,7 +3277,7 @@ public class DownloadService : AbstractDownloadService
                 if (c.Start > covered)
                     break;                 // 片表按 Start 升序：出现空洞，后面只会更晚
                 if (!c.IsDownloadCompleted())
-                    return false;
+                    return IsPartiallyDownloaded(covered, to);
                 covered = c.End + 1;
                 if (covered > to)
                     return true;
@@ -3298,7 +3305,7 @@ public class DownloadService : AbstractDownloadService
                     if (c.Start > covered)
                         return false;
                     if (!c.IsDownloadCompleted())
-                        return false;
+                        return IsPartiallyDownloaded(covered, to);
                     covered = c.End + 1;
                     if (covered > to)
                         return true;
@@ -3307,6 +3314,41 @@ public class DownloadService : AbstractDownloadService
         }
 
         return covered > to;
+    }
+
+    /// <summary>
+    /// 分片还<b>没收满</b>时的兜底判据：<c>[from, to]</c> 这段字节有没有真的交给过落盘层。
+    ///
+    /// <para>
+    /// 🚨 为什么必须有（2026-12-13 实测的死锁）：按分片判可读之后，分片 0 只要没**收满**
+    /// 就连第一个字节都不给；而那条连接可能已经掉队、换链额度也用完了（日志：
+    /// 「分片 0 已收 334954/1048576，实际 0 B/s」→ 等 10 秒断开 → 播放器重试 → 还是同一片），
+    /// 于是「等多久都无法观看」。共写模式的落盘层有 <see cref="ChunkWriteLedger"/>
+    /// （写入区间并集），拿它判断这一段是否真写下去了，播放器就能先读已经写好的头。
+    /// </para>
+    /// <para>
+    /// ⚠️ 账本记的是「已交给落盘层」而不是「已 fsync 到盘」；写合并队列里通常只积压几十毫秒的量，
+    /// 加上代理本来就会在等待时调 <see cref="FlushForPlayback"/>，读到零填充的概率很低。
+    /// </para>
+    /// </summary>
+    private bool IsPartiallyDownloaded(long from, long to)
+    {
+        IChunkStorage storage = Package?.Storage;
+        if (storage == null)
+            return false;
+
+        SharedFileStorage shared = storage as SharedFileStorage;
+        if (shared != null)
+            return shared.Ledger.Covers(from, to);
+
+        try
+        {
+            return to < storage.Length;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     /// <summary>开启跟随的时刻（UTC）。用它做「开播两分钟后降级」的判据。</summary>
@@ -3326,6 +3368,25 @@ public class DownloadService : AbstractDownloadService
 
     /// <summary>播放窗口最多占用多少个分片（防止 256KB/64KB 的尾巴片把上百片吸进窗口）。</summary>
     private const int PlaybackWindowMaxChunks = 16;
+
+    /// <summary>
+    /// 播放器卡住时的切分下限（64KB）。
+    ///
+    /// <para>
+    /// 正常下载期用 <see cref="DownloadConfiguration.PreemptMinBytes"/>（512KB）是为了少握手、少切碎；
+    /// 但 <see cref="TrySplitChunk"/> 要求「切完两半都不小于下限」，于是 1MB 的分片
+    /// 剩余 700KB 时**永远切不动** —— 而播放器等的恰恰是「这一片补上」。
+    /// 实测（2026-12-13）：分片 0 收了 334954 字节后连接 0 B/s、换链 3/3 用完，
+    /// 播放器等多久都不出画面。这里给播放器一条更激进的路。
+    /// </para>
+    /// </summary>
+    private const long PlaybackSplitMinBytes = 64L * 1024;
+
+    /// <summary>
+    /// 播放器卡住、且该分片换链额度已用完的偏移（-1 = 没有）。
+    /// 由 <see cref="NudgeChunkAt"/> 登记、<see cref="PreemptRound"/> 消费（它手里才有队列）。
+    /// </summary>
+    private long _playbackSplitOffset = -1;
 
     /// <summary>开播多久后降级成「只保第一个洞」的小窗口（秒）。</summary>
     private const int PlaybackFollowFullSeconds = 120;
@@ -3420,7 +3481,57 @@ public class DownloadService : AbstractDownloadService
             return;
 
         target.RequestForcedReconnect();
+
+        // 换链额度用完了（这条 Range 区间被限速，换哪条连接都一样慢）：
+        // 登记「请切片」，让 PreemptRound 用更小的下限把剩余区间摊给别的 worker。
+        if (target.SpeedReconnectCount >= Options.MaxSpeedReconnects)
+            Interlocked.Exchange(ref _playbackSplitOffset, offset);
+
         _logger?.LogDebug("边下边看：播放器卡在 " + offset + "，已为该分片换链");
+    }
+
+    /// <summary>
+    /// 找出覆盖 <paramref name="offset"/> 且还没下完的分片：活跃表 → 主片表 → 抢占尾巴片。
+    /// </summary>
+    private Chunk FindChunkCovering(long offset, ConcurrentDictionary<string, Chunk> active)
+    {
+        if (active != null)
+        {
+            foreach (var kv in active)
+            {
+                Chunk c = kv.Value;
+                if (c != null && !c.IsDownloadCompleted() && c.Start <= offset && offset <= c.End)
+                    return c;
+            }
+        }
+
+        var chunks = Package?.Chunks;
+        if (chunks != null)
+        {
+            for (int i = 0; i < chunks.Length; i++)
+            {
+                Chunk c = chunks[i];
+                if (c == null || c.End < offset)
+                    continue;
+                if (c.Start > offset)
+                    break;
+                if (!c.IsDownloadCompleted())
+                    return c;
+                break;
+            }
+        }
+
+        if (_splitChunks.Count > 0)
+        {
+            foreach (var kv in _splitChunks)
+            {
+                Chunk c = kv.Value;
+                if (c != null && !c.IsDownloadCompleted() && c.Start <= offset && offset <= c.End)
+                    return c;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>关闭「边下边看跟随」（恢复纯 FIFO / 普通优先级窗口）。</summary>
@@ -3968,6 +4079,26 @@ public class DownloadService : AbstractDownloadService
         }
         Options.OverallSlowActive = false;
         Options.SuppressSlowReconnect = false;
+
+        // 2.5) 播放器卡住的那一片：它已经换过链、额度也用完了，剩下的只能是切片。
+        //    用 64KB 下限（正常期是 512KB），否则 1MB 的片剩余 700KB 根本切不动。
+        long playbackStall = Interlocked.Read(ref _playbackSplitOffset);
+        if (playbackStall >= 0)
+        {
+            Chunk stuck = FindChunkCovering(playbackStall, active);
+            if (stuck != null && !stuck.IsDownloadCompleted())
+            {
+                long minBytes = Options.PreemptMinBytes < PlaybackSplitMinBytes
+                    ? Options.PreemptMinBytes
+                    : PlaybackSplitMinBytes;
+                if (TrySplitChunk(stuck, queue, cancel, minBytes))
+                {
+                    Interlocked.Exchange(ref _playbackSplitOffset, -1);
+                    _logger?.LogInfo("边下边看：播放器卡在 " + playbackStall
+                        + "，该分片换链额度已用完，已把剩余区间切给别的连接。");
+                }
+            }
+        }
 
         // 3) 挑最慢的分片：**先请求换连接，换不动才切片**
         //

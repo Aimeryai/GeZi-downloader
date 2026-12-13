@@ -316,3 +316,15 @@ UC 单 IP 总带宽 7~8 MB/s、阿里单 IP 2.5 MB/s 硬限，换链换不掉 IP
 背景：90 GB 夸克任务下到 40.87 GB，只因一片差 262 KB 判「内容校验失败」，
 ClearResumeAsync() 把整份续传记录删掉，用户点重试只能从 0 开始。
 位置：DownloadService.ClearResumeAsync 的全部调用点、FileResumeStore.ClearAsync。
+
+---
+
+**38. 边下边看的可读判据必须「分片收满 **或** 这段真写下去过」，只判分片是死锁。**
+2026-12-13 实测：分片 0 收 334954/1048576、连接 0 B/s、换链 3/3 用完，
+`IsRangeDownloaded` 因为「整片没收满」连第一个字节都不给 → 代理每 10 秒断开一次让播放器重试 →
+重试还是等同一片 → 「等多久都无法观看」，而全局速度一直 10 MB/s。
+现在：共写用 `SharedFileStorage.Ledger.Covers(from,to)`（写入区间并集）兜底，
+分片没满也能读已经写好的那段；顺序写直接看 `Storage.Length`。
+另外 `PreemptMinBytes`（512KB）会让 1MB 的分片「剩余不足 1MB」时切不动 ——
+播放器卡住的那一片必须用 64KB 下限切（`PlaybackSplitMinBytes`）。
+位置：`DownloadService.IsRangeDownloaded` / `ChunkWriteLedger.Covers` / `PreemptRound` 的 2.5 段。

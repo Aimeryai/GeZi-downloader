@@ -95,6 +95,7 @@ namespace GeZi.SelfTest
             try
             {
                 Run("thread_allocator", TestThreadAllocator);
+                Run("playback_ledger", TestPlaybackLedger);
                 Run("path_util", TestPathUtil);
                 Run("parts_lease", TestPartsLease);
                 Run("secret_protector", TestSecretProtector);
@@ -242,6 +243,34 @@ namespace GeZi.SelfTest
             }
             _failed++;
             Console.WriteLine("FAIL " + name + (string.IsNullOrEmpty(detail) ? "" : " :: " + detail));
+        }
+
+        /// <summary>
+        /// 边下边看代理的放行判据：分片没收满时，只有「已经交给落盘层」的区间才能读。
+        /// 这条判据错一边就是「永远不开播」（太严）或「读到零填充」（太松），必须有断言看着。
+        /// </summary>
+        private static void TestPlaybackLedger()
+        {
+            var ledger = new ChunkWriteLedger();
+
+            Check("ledger.empty", !ledger.Covers(0, 0));
+
+            ledger.Record(0, 4096);
+            Check("ledger.cover_head", ledger.Covers(0, 4095));
+            Check("ledger.cover_inner", ledger.Covers(1024, 2048));
+            Check("ledger.cover_past_end", !ledger.Covers(0, 4096));
+
+            // 相邻区间必须合并：代理一次读 64KB，跨块的读不能因为「两条记录」被拦。
+            ledger.Record(4096, 4096);
+            Check("ledger.merge_adjacent", ledger.Covers(0, 8191));
+
+            // 中间留洞：洞里的读要拦住，洞后面的读要放行。
+            ledger.Record(16384, 4096);
+            Check("ledger.gap_blocked", !ledger.Covers(0, 16384));
+            Check("ledger.after_gap", ledger.Covers(16384, 20479));
+
+            // 负偏移按 0 处理（不抛异常）。
+            Check("ledger.negative_start", ledger.Covers(-5, 10));
         }
 
         private static void TestThreadAllocator()
