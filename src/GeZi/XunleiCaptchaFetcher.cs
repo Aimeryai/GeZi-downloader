@@ -208,10 +208,12 @@ namespace GeZi
                     Width = 420,
                     Height = 320,
                     // 放到屏幕外 + 不抢焦点：用户点「刷新列表」时不该突然弹一个窗口。
-                    // 🚨 2026-12-13：写死 -4000 在多显示器/高 DPI 下可能落进某块屏幕，
-                    //   用户会看到一排「迅雷验证码」窗口。改为按虚拟桌面包围盒算到所有屏幕左侧之外。
-                    Left = SystemParameters.VirtualScreenLeft - 620,
-                    Top = SystemParameters.VirtualScreenTop,
+                    // 🚨 2026-12-13：原来写死 -4000。多显示器（副屏在负坐标）/ 高 DPI 下，
+                    //   -4000 会落进某块屏幕，用户就能看到一排「迅雷验证码」窗口（实测截图）。
+                    //   改用 Win32 惯例的隐藏位置 -32000：任何显示器布局下都在可视区之外。
+                    //   ⚠️ 不能用 WindowState=Minimized 或 Visibility=Hidden —— WebView2 不渲染就取不到 localStorage。
+                    Left = -32000,
+                    Top = -32000,
                     ShowInTaskbar = false,
                     WindowStyle = WindowStyle.None,
                     ResizeMode = ResizeMode.NoResize,
