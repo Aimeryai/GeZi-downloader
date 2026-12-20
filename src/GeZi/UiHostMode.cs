@@ -127,7 +127,7 @@ namespace GeZi
                     try
                     {
                         var wp = new GeZi.Controls.HorizontalWheelPicker();
-                        wp.SetItems(new[] { "16", "32", "64", "128", "256", "512", "1024", "2048", "3000", "4096" }, 5);
+                        wp.SetItems(new[] { "16", "32", "64", "128", "256", "512", "1024", "2048" }, 5);
                         wp.Measure(new Size(380, 56));
                         wp.Arrange(new Rect(0, 0, 380, 56));
                         wp.UpdateLayout();

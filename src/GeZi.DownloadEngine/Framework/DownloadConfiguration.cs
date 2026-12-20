@@ -18,7 +18,8 @@ public class DownloadConfiguration : ICloneable, INotifyPropertyChanged
     private int _chunkCount;
     private long _maximumBytesPerSecond;
     private int _maximumTryAgainOnFailover;
-    private long _maximumMemoryBufferBytes;
+    // 2026-12-20：原来是 0（= 不限），磁盘一慢写缓冲就无限涨；32 MB 是「够跑满千兆盘、又不至于吃爆内存」的值。
+    private long _maximumMemoryBufferBytes = 32L * 1024 * 1024;
     private bool _checkDiskSizeBeforeDownload;
     private bool _parallelDownload;
     private int _parallelCount;

@@ -11,8 +11,8 @@ namespace GeZi.DownloadEngine
     /// <summary>把「总连接预算」按**文件大小比例**分给一批下载任务。</summary>
     public static class ThreadAllocator
     {
-        /// <summary>单网盘的总连接预算（2026-11-08 测试期从 512 提到 4096，与 PanConnBudget 和 ChunkSplitter.MaxRealConcurrency 同步）。</summary>
-        public const int DefaultBudget = 4096;
+        /// <summary>单网盘的总连接预算（2026-11-08 测试期从 512 提到 2048，与 PanConnBudget 和 ChunkSplitter.MaxRealConcurrency 同步）。</summary>
+        public const int DefaultBudget = 2048;
 
         /// <summary>单个文件至少给几条连接 —— 保证小文件也下得动，不会被大文件挤成 0。</summary>
         public const int MinPerFile = 4;

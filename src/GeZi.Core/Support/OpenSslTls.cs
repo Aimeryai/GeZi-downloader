@@ -413,7 +413,8 @@ namespace GeZi.Core.Support
                     throw new IOException("SSL_write 失败: " + Native.ErrText());
 
                 var result = new StreamResult();
-                byte[] buf = new byte[65536];
+                // 2026-12-20：响应头 8 KiB 足够（超长会继续循环读），原 64 KiB 是每连接的净浪费。
+                byte[] buf = new byte[8192];
 
                 // ---- 1. 先读响应头（直到 \r\n\r\n），头部上限 64 KiB ----
                 var headerBuf = new MemoryStream();

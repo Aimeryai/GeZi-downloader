@@ -384,6 +384,10 @@ internal class ChunkDownloader
         long speedWindowStartTicks = DateTime.UtcNow.Ticks;
         long speedWindowBytes = 0;
 
+        // 2026-12-20：读缓冲提到循环外并走池。原来在 while 里每读一次就 new 一块 64KB，
+        // 2048 条连接时每秒几万次大对象分配，GC 是「开高线程就卡」的头号原因。
+        byte[] readBuffer = GeZi.Core.Support.ByteArrayPool.Rent(_configuration.BufferBlockSize);
+
         try
         {
             // close stream on cancellation because, it's not work on .Net Framework
@@ -416,7 +420,7 @@ internal class ChunkDownloader
                     // 额度用尽：忽略这次请求，让这条连接继续慢慢啃。
                     // 剩余区间会由 PreemptRound 的**切片**分支摊给别的 worker。
                 }
-                byte[] buffer = new byte[_configuration.BufferBlockSize];
+                byte[] buffer = readBuffer;
                 using var innerCts = CancellationTokenSource.CreateLinkedTokenSource(cancelToken);
                 innerToken = innerCts.Token;
                 innerCts.CancelAfter(Chunk.Timeout);
@@ -519,6 +523,10 @@ internal class ChunkDownloader
             }
 
             throw; // throw origin stack trace of exception 
+        }
+        finally
+        {
+            GeZi.Core.Support.ByteArrayPool.Return(readBuffer);
         }
 
         // 🚨🚨 2026-11-14 修「结尾卡 99%」兜底：

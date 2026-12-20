@@ -9,7 +9,7 @@ namespace GeZi.DownloadEngine.Planning
     public static class ChunkSplitter
     {
         /// <summary>实际能开出的最大并发连接数。</summary>
-        public const int MaxRealConcurrency = 4096;
+        public const int MaxRealConcurrency = 2048;
 
         /// <summary>把文件切成若干区间，供多 worker 以「工作窃取」方式领取。</summary>
         /// <param name="total">文件总字节数。</param>

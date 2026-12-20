@@ -1209,3 +1209,14 @@ FlushWrite → WriteCore` 抛 IOException —— **终结器里抛异常无法�
 - 日志文案：删掉突兀的「就绪。」前缀（`MainWindow.xaml.cs:844`）。
 
 **什么没验证**：`.def` 裁剪后的完整业务链（登录/取链/分片下载/边下边播只验了 TLS 握手）；`.def` 与 BoringSSL 升级后的兼容性（升级时要重跑 `gen-defs.py`）。
+
+### 追加（同日）：并发上限 2048 + 缓冲池化 + UC 专用线程池
+
+- 上限统一：`ChunkSplitter.MaxRealConcurrency`、`ThreadAllocator.DefaultBudget`、`PanConnBudget` 四家 4096 → **2048**；`SpeedTier.OverloadCeiling` 3000 → 2048；`ThreadPresets`/`XunleiThreadPresets` 删掉 3000/4096（4096 从未被速度档位放行过，是假承诺）。
+- 读缓冲：`ChunkDownloader.ReadStream` 原来在 while 里**每读一次**就 `new byte[64KB]`，改成循环外 `ByteArrayPool.Rent` + `finally Return`，缓冲大小不变（速度零影响）。
+- 响应头缓冲：`OpenSslTls.OpenChunk` 64KB → 8KB（HTTP 头一般 1~2KB）。
+- 写缓冲：`DownloadConfiguration.MaximumMemoryBufferBytes` 0（= 不限）→ 32MB，磁盘慢时背压而不是无限涨。
+- 新增 `GeZi.Core/Support/BlockingIoPool.cs`：256 个后台线程（512KB 栈），UC 的 BoringSSL 阻塞调用从 .NET 全局线程池挪进去——全局池不再被 SSL_read 占满，UI 的 await 回调不再排队。
+- 自检断言同步新规格（5 条）；Rebuild 0 警告 0 错误、`SELFTEST_OK`；zip 2.60 MB 不变；部署 md5 一致、启动正常。
+
+**什么没验证**：UC 真机下载在专用线程池下的吞吐（要登录 UC 才能测）；2048 档的实测内存曲线；写缓冲 32MB 在慢盘上的背压表现。

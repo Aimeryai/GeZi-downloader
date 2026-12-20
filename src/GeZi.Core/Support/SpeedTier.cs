@@ -13,7 +13,7 @@ namespace GeZi.Core.Support
         /// <summary>输出档：滑块金色，单文件最高 1024 条连接。</summary>
         public const int Boost = 1;
 
-        /// <summary>超载档：滑块红色，单文件最高 3000 条连接。</summary>
+        /// <summary>超载档：滑块红色，单文件最高 2048 条连接。</summary>
         public const int Overload = 2;
 
         /// <summary>档位数量（滑块的分段数）。</summary>
@@ -25,8 +25,8 @@ namespace GeZi.Core.Support
         /// <summary>输出档的并发天花板（1024）。</summary>
         public const int BoostCeiling = 1024;
 
-        /// <summary>超载档的并发天花板（3000）。</summary>
-        public const int OverloadCeiling = 3000;
+        /// <summary>超载档的并发天花板（2048）。</summary>
+        public const int OverloadCeiling = 2048;
 
         /// <summary>把任意整数归一到合法档位。</summary>
         public static int Normalize(int tier)
@@ -66,7 +66,7 @@ namespace GeZi.Core.Support
                 case Boost:
                     return "输出：单文件最多 1024 条连接。连接多、并发高，适合大文件赶时间。";
                 case Overload:
-                    return "超载：单文件最多 3000 条连接。极限压榨带宽，对路由器和网盘风控压力最大。";
+                    return "超载：单文件最多 2048 条连接。极限压榨带宽，对路由器和网盘风控压力最大。";
                 default:
                     return "标准：单文件最多 512 条连接。最稳，也最不容易触发网盘限流。";
             }

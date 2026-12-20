@@ -1343,10 +1343,10 @@ namespace GeZi
         // ---------------- 设置 ----------------
 
         /// <summary>可选的并发档位。**最后一项必须等于 ChunkSplitter.MaxRealConcurrency**， 否则会出现"界面能选、代码却夹不到"的假承诺。</summary>
-        private static readonly int[] ThreadPresets = { 16, 32, 64, 128, 256, 512, 1024, 2048, 3000, 4096 };
+        private static readonly int[] ThreadPresets = { 16, 32, 64, 128, 256, 512, 1024, 2048 };
 
         /// <summary>迅雷云盘单独的并发档位（2026-11-22，用户要求加 6 路 / 8 路）。</summary>
-        private static readonly int[] XunleiThreadPresets = { 6, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 3000, 4096 };
+        private static readonly int[] XunleiThreadPresets = { 6, 8, 16, 32, 64, 128, 256, 512, 1024, 2048 };
 
 
         /// <summary>「机械盘连接上限」的可选档位。</summary>

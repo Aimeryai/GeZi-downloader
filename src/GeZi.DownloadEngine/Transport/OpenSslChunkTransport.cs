@@ -32,9 +32,9 @@ namespace GeZi.DownloadEngine.Transport
             if (request == null) throw new ArgumentNullException("request");
             cancel.ThrowIfCancellationRequested();
 
-            // OpenSslTls 是同步阻塞 API（SSL_read 阻塞），放到线程池执行，
-            // 避免在调用方的 Task 线程上阻塞事件循环。
-            return Task.Run(() =>
+            // OpenSslTls 是同步阻塞 API（SSL_read 阻塞）。必须放专用线程池，不能扔进 .NET 全局池：
+            // 全局池每秒只补 1~2 个线程，开几百条连接时池被占满，UI 的 await 回调跟着排队变卡。
+            return GeZi.Core.Support.BlockingIoPool.RunAsync(() =>
             {
                 cancel.ThrowIfCancellationRequested();
 

@@ -7,17 +7,17 @@ namespace GeZi.Core.Support
     /// <summary>按网盘划分的**连接预算**（纯计算，无 I/O、无静态可变状态）。</summary>
     public static class PanConnBudget
     {
-        /// <summary>夸克：测试期全放开到 4096（与 ChunkSplitter.MaxRealConcurrency、 ThreadAllocator.DefaultBudget 同步）。</summary>
-        public const int Quark = 4096;
+        /// <summary>夸克：测试期全放开到 2048（与 ChunkSplitter.MaxRealConcurrency、 ThreadAllocator.DefaultBudget 同步）。</summary>
+        public const int Quark = 2048;
 
-        /// <summary>UC：测试期全放开到 4096。</summary>
-        public const int Uc = 4096;
+        /// <summary>UC：测试期全放开到 2048。</summary>
+        public const int Uc = 2048;
 
-        /// <summary>阿里云盘：测试期全放开到 4096。</summary>
-        public const int Aliyun = 4096;
+        /// <summary>阿里云盘：测试期全放开到 2048。</summary>
+        public const int Aliyun = 2048;
 
-        /// <summary>迅雷云盘：测试期全放开到 4096。</summary>
-        public const int Xunlei = 4096;
+        /// <summary>迅雷云盘：测试期全放开到 2048。</summary>
+        public const int Xunlei = 2048;
 
         /// <summary>支持的网盘数量（PanKind: Quark=0 / Uc=1 / Aliyun=2 / Xunlei=3）。</summary>
         public const int PanCount = 4;
