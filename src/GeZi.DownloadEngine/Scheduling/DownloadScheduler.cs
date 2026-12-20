@@ -576,7 +576,7 @@ namespace GeZi.DownloadEngine
             {
                 if (!_activeDests.TryAdd(destKey, 0))
                 {
-                    Report(progress, job, JobState.Skipped, "已跳过：同一文件正在下载中");
+                    Report(progress, job, JobState.Skipped, "同一文件正在下载中");
                     return;
                 }
                 owned = true;

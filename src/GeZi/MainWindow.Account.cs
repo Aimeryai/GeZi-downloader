@@ -1319,6 +1319,30 @@ namespace GeZi
                 if (AccountStore.Remove(acc.PanKind, acc.Key, acc.SourcePath, out removeError))
                 {
                     Log("已删除本机保存的账号「" + acc.DisplayName + "」");
+                    // 2026-12-20：这家网盘已经没有剩余档案 → 配置里的凭证一起清掉。
+                    // 原来只有「删的是当前网盘」才走 DoLogout，删别的网盘账号会把 Cookie 留在配置里，
+                    // 界面继续显示那一家「已登录」（用户报：删了夸克还显示夸克已登录）。
+                    try
+                    {
+                        if (AccountStore.LoadAll((PanKind)acc.PanKind).Count == 0)
+                        {
+                            switch ((PanKind)acc.PanKind)
+                            {
+                                case PanKind.Uc: _settings.UcCookie = ""; break;
+                                case PanKind.Aliyun:
+                                    _settings.AliyunRefreshToken = "";
+                                    _settings.AliyunAccessToken = "";
+                                    _settings.AliyunDeviceId = "";
+                                    _settings.AliyunDevicePrivateKey = "";
+                                    break;
+                                case PanKind.Xunlei: _settings.XunleiPanToken = ""; break;
+                                default: _settings.Cookie = ""; break;
+                            }
+                            SettingsStore.Save(_settings);
+                            Log("这家网盘已经没有保存的账号，配置里的登录凭证已清除。");
+                        }
+                    }
+                    catch (Exception ex) { LogDetail("清理删号后的配置凭证失败：" + ex.Message); }
                     // 🚨 2026-12-04（T68）：删号必须连直链缓存一起清。
                     //   缓存里的链是拿这个账号的凭证签出来的，账号删了它们照样能下载，
                     //   等于「账号删了还能继续用」；而且缓存 key 只有 fid，
