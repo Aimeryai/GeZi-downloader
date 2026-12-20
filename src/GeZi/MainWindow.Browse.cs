@@ -1624,6 +1624,19 @@ namespace GeZi
             if (TryOpenEmbeddedPlayer(dest, dest, item))
                 return;
 
+            // 2026-12-20（用户）：没有 VLC 时不回退到系统默认播放器 —— 没下完的文件
+            // 系统播放器打开只会花屏或报错，还会把「找不到文件」的锅甩给用户。
+            if (PlayerLocator.Find() == null && !LibVlc.Available)
+            {
+                Log("未检测到 VLC，边下边看不可用：" + dest);
+                AppDialog.Show(this,
+                    "边下边看需要安装 VLC。装好后重新点播放即可，没下完也能看已缓存的部分。",
+                    "未检测到 VLC",
+                    System.Windows.MessageBoxButton.OK,
+                    System.Windows.MessageBoxImage.Information);
+                return;
+            }
+
             try
             {
                 // GeZi不可：Process.Start重载默认走

@@ -2297,12 +2297,12 @@
                                     </Border>
                                     <Grid Margin="0,12,0,0">
                                     <Border Style="{StaticResource SettingsCard}"
-                                            HorizontalAlignment="Stretch" MinHeight="150">
+                                            HorizontalAlignment="Stretch">
                                         <!-- 🚨 2026-11-14：去掉 VerticalAlignment=Stretch 和 MinHeight=132。
                                              本卡在左列 Row 1（Height=*）里，Stretch 会把它撑到吃满剩余空间，
                                              而内容只有 120px 左右 → 卡片内部下方一大片空白（用户截图指出的问题）。
                                              改成 Top 让卡片按内容高度收缩，空白落在卡片外而不是卡片内。 -->
-                                        <StackPanel x:Name="PlayerCardContent" MinHeight="70" VerticalAlignment="Center">
+                                        <StackPanel x:Name="PlayerCardContent">
                                             <!-- 标题行（与其它卡一致的图标+标题） -->
                                             <Grid Style="{StaticResource SettingsCardHeader}">
                                                 <StackPanel Orientation="Horizontal">
@@ -2365,6 +2365,10 @@
                                                 </StackPanel>
                                             </Grid>
 
+                                            <TextBlock Style="{StaticResource SettingsRowHint}"
+                                                       MaxWidth="9999" Margin="0,12,0,0"
+                                                       HorizontalAlignment="Left" TextWrapping="Wrap"
+                                                       Text="边下边看需要 VLC：装上后没下完也能看已缓存的部分。"/>
                                         </StackPanel>
                                     </Border>
                                     <!-- 2026-12-06（用户要求）：下载目录在机械盘上时的不可用态。
