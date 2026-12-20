@@ -2031,3 +2031,16 @@ play=0 | t=2s st=3 len=2836
 **什么没验证**：真机全屏四边是否真的无缝（多显示器 / 125% / 150% 缩放未测）；
 控制栏 Popup 能否盖住 `WindowsFormsHost`；首帧是否真的不再重开循环
 （要真机看日志里「播放窗口：已加载 … 开始打开」是否只出现一次）。
+
+### 2026-12-20（补）：全屏改系统最大化（B 站/浏览器同款）
+
+- 用户反馈「四周还是有缝」。核对时间线：他测的是 md5 `9c0fccaa`（21:12 那版，只有摘 chrome），
+  `WS_POPUP` 那版（`129906fb`）他还没跑过。但既然手动 SetWindowPos 这条路过一次没成，
+  就换成**系统最大化**——浏览器 F11 / B 站全屏走的就是这条路，客户区天然贴合屏幕边缘。
+- 改法：进全屏 `ResizeMode = NoResize`（去掉调整边框）+ `WindowState = Maximized`；
+  `WndProc` 的 `WM_GETMINMAXINFO` 在全屏时返回**整块屏幕** `rcMonitor`（平时仍返回工作区）；
+  布局完成后 `VerifyFullScreenBounds()` 用 `GetWindowRect` 对比 `rcMonitor`，
+  差一点才退回 `PinToMonitor()`（`WS_POPUP` + 物理矩形）兜底。退出恢复 `ResizeMode` 与 `_restoreBounds`。
+- 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `4b689b1bc8624607e3afc3086ce579bb` 一致。
+
+**什么没验证**：真机四边是否真的无缝（125%/150% 缩放、副屏、竖屏都没测）。

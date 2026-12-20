@@ -343,6 +343,12 @@ namespace GeZi
         /// <summary>进全屏前的窗口样式（<c>GWL_STYLE</c> 原值），退出全屏时整份还原。</summary>
         private long _styleBeforeFullScreen;
 
+        /// <summary>进全屏前的 <see cref="ResizeMode"/>（全屏期间强制 NoResize，去掉调整边框）。</summary>
+        private ResizeMode _resizeBeforeFullScreen = ResizeMode.CanResize;
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hWnd, out NativeRect lpRect);
+
         private static readonly IntPtr HwndTopmost = new IntPtr(-1);
         private const uint SwpShowWindow = 0x0040;
         /// <summary>重算窗口框架（摘/装 WindowChrome 后必须带，否则非客户区仍按旧值裁剪）。</summary>
@@ -382,19 +388,20 @@ namespace GeZi
         /// </summary>
         private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
-            if (msg == WM_GETMINMAXINFO && !_fullScreen)
+            if (msg == WM_GETMINMAXINFO)
             {
                 try
                 {
                     WinForms.Screen screen = WinForms.Screen.FromHandle(hwnd);
-                    System.Drawing.Rectangle work = screen.WorkingArea;
+                    // 全屏时最大化到**整块屏幕**（含任务栏区）；平时钉在工作区，别盖任务栏。
+                    System.Drawing.Rectangle target = _fullScreen ? screen.Bounds : screen.WorkingArea;
                     System.Drawing.Rectangle bounds = screen.Bounds;
 
                     var mmi = (MinMaxInfo)Marshal.PtrToStructure(lParam, typeof(MinMaxInfo));
-                    mmi.ptMaxPosition.X = work.X - bounds.X;
-                    mmi.ptMaxPosition.Y = work.Y - bounds.Y;
-                    mmi.ptMaxSize.X = work.Width;
-                    mmi.ptMaxSize.Y = work.Height;
+                    mmi.ptMaxPosition.X = target.X - bounds.X;
+                    mmi.ptMaxPosition.Y = target.Y - bounds.Y;
+                    mmi.ptMaxSize.X = target.Width;
+                    mmi.ptMaxSize.Y = target.Height;
                     Marshal.StructureToPtr(mmi, lParam, true);
 
                     handled = true;
@@ -863,22 +870,19 @@ namespace GeZi
                     // 摘 chrome 失败就保持原样：最坏是四边各 1 px 缝，不影响全屏本身。
                 }
 
-                // 最大化会尊重任务栏；真全屏要自己占满整块屏幕。
-                WindowState = WindowState.Normal;
-
-                Rect screen = ScreenBoundsInDips();
-                Left = screen.Left;
-                Top = screen.Top;
-                Width = screen.Width;
-                Height = screen.Height;
+                // 真全屏走**系统最大化**：无边框窗口最大化时客户区天然贴合屏幕边缘
+                // （浏览器 F11 / B 站全屏都是这条路）。手动 SetWindowPos 反而会被
+                // 非客户区、DPI 舍入在四边留 1 px —— 用户能看到的就是露桌面。
+                // 最大化矩形由 WndProc 的 WM_GETMINMAXINFO 钉成整块屏幕（含任务栏区）。
+                _resizeBeforeFullScreen = ResizeMode;
+                ResizeMode = ResizeMode.NoResize;
                 Topmost = true;
+                WindowState = WindowState.Maximized;
 
-                PinToMonitor();
-                // WPF 的 Left/Width 是异步落到 Win32 的，布局跑完再钉一次，免得被覆盖回去；
-                // 提示条要等窗口真落到屏幕上再定位。
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    PinToMonitor();
+                    // 个别显卡驱动/DPI 切换下系统给的最大化矩形仍会差 1 px：校验一次，差就补。
+                    VerifyFullScreenBounds();
                     ShowFullScreenHint();
                 }), DispatcherPriority.Loaded);
             }
@@ -923,6 +927,7 @@ namespace GeZi
                 RootBorder.BorderThickness = new Thickness(1);
 
                 WindowState = WindowState.Normal;
+                ResizeMode = _resizeBeforeFullScreen;
 
                 if (!_restoreBounds.IsEmpty)
                 {
@@ -939,6 +944,47 @@ namespace GeZi
 
                 // 「填充」是按画面区的宽高比算的，窗口尺寸变了要重算一次。
                 ApplyAspect();
+            }
+        }
+
+        /// <summary>
+        /// 最大化后校验窗口是否真的盖住整块屏幕；差一点就退回普通状态、按显示器物理矩形钉死。
+        /// 不直接 SetWindowPos 是因为那会取消最大化标志，客户区仍按最大化前的布局算。
+        /// </summary>
+        private void VerifyFullScreenBounds()
+        {
+            if (!_fullScreen)
+                return;
+
+            try
+            {
+                IntPtr hwnd = new WindowInteropHelper(this).Handle;
+                if (hwnd == IntPtr.Zero)
+                    return;
+
+                IntPtr monitor = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
+                var mi = new MonitorInfo();
+                mi.cbSize = Marshal.SizeOf(typeof(MonitorInfo));
+                if (!GetMonitorInfo(monitor, ref mi))
+                    return;
+
+                NativeRect actual;
+                if (!GetWindowRect(hwnd, out actual))
+                    return;
+
+                int wantWidth = mi.rcMonitor.Right - mi.rcMonitor.Left;
+                int wantHeight = mi.rcMonitor.Bottom - mi.rcMonitor.Top;
+                if (actual.Left == mi.rcMonitor.Left && actual.Top == mi.rcMonitor.Top
+                    && actual.Right - actual.Left == wantWidth
+                    && actual.Bottom - actual.Top == wantHeight)
+                    return;
+
+                WindowState = WindowState.Normal;
+                PinToMonitor();
+            }
+            catch
+            {
+                // 校验失败不影响全屏；最坏是四边各 1 px。
             }
         }
 
