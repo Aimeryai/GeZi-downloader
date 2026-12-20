@@ -900,8 +900,11 @@ namespace GeZi
                 string dir = (_settings != null ? _settings.OutDir : null ?? "").Trim();
                 if (dir.Length == 0) dir = EffectiveOutDir();
 
-                var kind = GeZi.DownloadEngine.Storage.DiskMedia.DetectForPath(dir);
-                bool hdd = kind == GeZi.DownloadEngine.Storage.DiskMediaKind.Hdd;
+                // 2026-12-20（用户反馈「机械盘 + 没装 VLC 时边下边看卡片没有遮罩」）：
+                // 原来判的是 kind == Hdd，虚拟盘/网络盘探测出来是 Unknown 就不遮；
+                // 而调度器用的是 TreatsAsHdd（非 SSD 都按机械盘对待），两边口径不一致。
+                // 现在统一成 TreatsAsHdd —— 遮罩怎么显示，就和顶部的「机械硬盘只能同时下载一个文件」一致了。
+                bool hdd = GeZi.DownloadEngine.Storage.DiskMedia.TreatsAsHdd(dir);
 
                 PlayerHddVeil.Visibility = hdd ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
                 PlayerHddHint.Visibility = hdd ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;

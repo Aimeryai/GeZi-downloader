@@ -1558,7 +1558,7 @@ namespace GeZi
                                   && _scheduler.SetPlaybackPriority(dest, doneBytes, 64L * 1024 * 1024));
                     if (follow)
                     {
-                        Log("边下边看：已开始从文件头补齐第一个空洞（播放会顺着数据往前走）。");
+                        LogDetail("边下边看：已开始从文件头补齐第一个空洞（播放会顺着数据往前走）。");
 
                         // 🚨 2026-12-13：只「跟随空洞」还不够 —— 播放器打开文件时第一步是
                         //   解容器：头部（几百 KB）决定轨道，末尾（Cues / moov）决定索引。
@@ -1576,7 +1576,7 @@ namespace GeZi
                         catch { }
                     }
                     else if (ok)
-                        Log("已把播放位置往后的 64MB 设为最优先下载（边下边看）。");
+                        LogDetail("已把播放位置往后的 64MB 设为最优先下载（边下边看）。");
                 }
                 catch (Exception ex) { Log("设置播放优先级失败: " + ex.Message); }
 
@@ -1591,11 +1591,11 @@ namespace GeZi
                     if (flushTask.Wait(1800))
                     {
                         if (flushTask.Result)
-                            Log("边下边看：已把缓冲中的数据刷到磁盘。");
+                            LogDetail("边下边看：已把缓冲中的数据刷到磁盘。");
                     }
                     else
                     {
-                        Log("边下边看：刷盘超过 1.8 秒，先打开播放器（数据仍在继续写盘）。");
+                        LogDetail("边下边看：刷盘超过 1.8 秒，先打开播放器（数据仍在继续写盘）。");
                     }
                 }
                 catch (Exception ex) { Log("边下边看刷盘失败（不影响播放）: " + ex.Message); }

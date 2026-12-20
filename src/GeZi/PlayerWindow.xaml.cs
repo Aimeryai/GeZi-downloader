@@ -78,6 +78,8 @@ namespace GeZi
         private bool _paused;
         private bool _muted;
         private bool _fullScreen;
+        private bool _fullScreenBar;      // 全屏下控制栏是否显示（B 站式单击切换）
+        private bool _spinnerRunning;    // 转圈动画是否已在跑（重复 BeginAnimation 会让它每次回到 0 度）
         private bool _started;
         private bool _boosting;
         private bool _rewinding;
@@ -280,6 +282,16 @@ namespace GeZi
             }
         }
 
+        // 2026-12-20（用户反馈「全屏后四边有极细空隙能看到桌面」）：
+        // Left/Top/Width/Height 是**逻辑单位**，换算回物理像素时 (.5 之类) 被系统舍入，
+        // 窗口就比屏幕小 0~1 px。全屏直接用 SetWindowPos 按屏幕物理像素铺满。
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter,
+            int X, int Y, int cx, int cy, uint uFlags);
+
+        private static readonly IntPtr HwndTopmost = new IntPtr(-1);
+        private const uint SwpShowWindow = 0x0040;
+
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
@@ -426,6 +438,11 @@ namespace GeZi
 
             if (busy)
             {
+                // 2026-12-20（用户反馈「转圈一卡一顿」）：每次 SetStatus 都 BeginAnimation 会
+                // **换掉**旧动画，角度从 0 重新开始。VLC 的 Opening/Buffering/Playing 事件很密，
+                // 一次打开会重启动画十几次，看上去就是转一圈卡一下。已经在转就不要再启动。
+                if (_spinnerRunning) return;
+                _spinnerRunning = true;
                 var anim = new DoubleAnimation(0, 360, new Duration(TimeSpan.FromSeconds(1.1)))
                 {
                     RepeatBehavior = RepeatBehavior.Forever
@@ -434,12 +451,14 @@ namespace GeZi
             }
             else
             {
+                _spinnerRunning = false;
                 SpinnerRotate.BeginAnimation(RotateTransform.AngleProperty, null);
             }
         }
 
         private void HideStatus()
         {
+            _spinnerRunning = false;
             SpinnerRotate.BeginAnimation(RotateTransform.AngleProperty, null);
             StatusBar.Visibility = Visibility.Collapsed;
         }
@@ -497,6 +516,15 @@ namespace GeZi
             {
                 if (_singleClick != null)
                     _singleClick.Stop();
+
+                // 2026-12-20（用户要求，B 站式）：全屏下单击**不暂停**，只切换控制栏显隐。
+                // 原来全屏点画面直接暂停 —— 用户想看一眼进度条就变成暂停了。
+                if (_fullScreen)
+                {
+                    _fullScreenBar = !_fullScreenBar;
+                    ControlBar.Visibility = _fullScreenBar ? Visibility.Visible : Visibility.Collapsed;
+                    return;
+                }
 
                 TogglePlayPause();
                 FlashOverlay(!_paused);
@@ -764,6 +792,7 @@ namespace GeZi
                 _stateBeforeFullScreen = WindowState;
 
                 _fullScreen = true;
+                _fullScreenBar = false;
 
                 CaptionRow.Height = new GridLength(0);
                 CaptionBar.Visibility = Visibility.Collapsed;
@@ -782,10 +811,25 @@ namespace GeZi
                 Width = screen.Width;
                 Height = screen.Height;
                 Topmost = true;
+
+                // 逻辑单位铺满后按物理像素再钉一次：否则舍入误差会在四边留 1 px 缝。
+                try
+                {
+                    IntPtr hwnd = new WindowInteropHelper(this).Handle;
+                    WinForms.Screen px = WinForms.Screen.FromHandle(hwnd);
+                    System.Drawing.Rectangle b = px.Bounds;
+                    SetWindowPos(hwnd, HwndTopmost, b.Left, b.Top, b.Width, b.Height, SwpShowWindow);
+                }
+                catch
+                {
+                    // 系统层面的兜底失败不影响全屏本身：逻辑单位已经把窗口放到屏幕上，
+                    // 最坏结果就是回到「四边有 1 px 缝」的旧表现。
+                }
             }
             else
             {
                 _fullScreen = false;
+                _fullScreenBar = false;
                 Topmost = false;
 
                 Chrome.CaptionHeight = 44;

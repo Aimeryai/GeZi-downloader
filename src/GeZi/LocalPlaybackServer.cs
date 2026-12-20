@@ -320,10 +320,6 @@ namespace GeZi
                 return;
             }
 
-            if (entry.Log != null)
-                entry.Log("边下边看代理：请求 Range " + (string.IsNullOrEmpty(rangeHeader) ? "(无)" : rangeHeader)
-                    + " → " + start + "-" + end + "/" + total);
-
             var resp = ctx.Response;
             resp.StatusCode = partial ? 206 : 200;
             resp.ContentType = ContentTypeFor(entry.FilePath);
