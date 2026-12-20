@@ -2241,7 +2241,7 @@
                                          🚨 2026-11-03：原来它横跨两列占满整行、内容只有一行，
                                          下方大片空白。现在放进右列第三行，与左列「存储」对齐，
                                          两列高度自然一致，整页也不需要滚动条了。 -->
-                                    <StackPanel Grid.Row="1" VerticalAlignment="Top">
+                                    <StackPanel x:Name="SettingsLeftCol" Grid.Row="1" VerticalAlignment="Top">
                                     <!-- 链接池换链加速（2026-12-05 替换原「风控参谋」卡片）。
                                          开关只改 Settings.AltLinks（3 = 开 / 1 = 关），下一个任务生效；
                                          **不影响**直链失效时的自动换链（那条走 LinkRefresher，与池无关）。
@@ -2298,7 +2298,8 @@
                                     <Grid Margin="0,12,0,0">
                                     <!-- 2026-12-20（用户画线实测）：右卡比左卡长，这里上下 padding 各加 5px 把左卡补高。 -->
                                     <Border Style="{StaticResource SettingsCard}"
-                                            Padding="16,19" HorizontalAlignment="Stretch">
+                                            Padding="16,12" HorizontalAlignment="Stretch"
+                                            x:Name="PlayerCardBorder">
                                         <!-- 🚨 2026-11-14：去掉 VerticalAlignment=Stretch 和 MinHeight=132。
                                              本卡在左列 Row 1（Height=*）里，Stretch 会把它撑到吃满剩余空间，
                                              而内容只有 120px 左右 → 卡片内部下方一大片空白（用户截图指出的问题）。
@@ -2398,7 +2399,7 @@
                                     <!-- ==================== 右列 ==================== -->
                                     <!-- 第三行 Height="*"：播放器卡吃掉剩余空间，
                                          使右列底部与左列严格对齐（差额约 14px）。 -->
-                                    <Grid Grid.Column="1">
+                                    <Grid x:Name="SettingsRightCol" Grid.Column="1">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
