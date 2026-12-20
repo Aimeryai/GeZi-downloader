@@ -292,8 +292,12 @@ namespace GeZi.DownloadEngine
         //
         // 语义与 Python 版一致：冲突时**跳过**（不排队等待），把原因回给 UI。
         // key 用绝对路径；Windows 下路径大小写不敏感，故用 OrdinalIgnoreCase。
-        private static readonly ConcurrentDictionary<string, byte> _activeDests =
-            new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+        // 值放 task 的 job 引用（2026-12-20）：只放 byte 时无法判断「占位的主人是不是已经被用户删了」。
+        // 用户删掉一个正在下载的文件后，取消收尾要等分片线程退出（可达十几秒），
+        // 这段时间里重新下载同一文件会撞上旧占位，报「已跳过：同一文件正在下载中」——
+        // 明明已经删了却下不了。带着 job 引用就能认出「占位的主人已请求删除」，让新任务接手。
+        private static readonly ConcurrentDictionary<string, DownloadJob> _activeDests =
+            new ConcurrentDictionary<string, DownloadJob>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>把目标路径规范成互斥用的 key（取绝对路径，失败则退回原串）。</summary>
         private static string DestKey(string dest)
@@ -574,10 +578,19 @@ namespace GeZi.DownloadEngine
             bool diskEntered = false;
             try
             {
-                if (!_activeDests.TryAdd(destKey, 0))
+                if (!_activeDests.TryAdd(destKey, job))
                 {
-                    Report(progress, job, JobState.Skipped, "同一文件正在下载中");
-                    return;
+                    // 2026-12-20：占位还在，但它的主人可能已经被用户删除（正在收尾）。
+                    // 用户已经删了文件、又点了重新下载，这里必须放行，不能报「同一文件正在下载中」。
+                    DownloadJob holder;
+                    bool stale = _activeDests.TryGetValue(destKey, out holder)
+                                 && holder != null && holder.DeleteAndRemoveRequested;
+                    if (!stale || !_activeDests.TryUpdate(destKey, job, holder))
+                    {
+                        Report(progress, job, JobState.Skipped, "同一文件正在下载中");
+                        return;
+                    }
+                    Log("[互斥] 旧任务已被删除（收尾中），新任务接手同一目标路径：「" + job.Dest + "」");
                 }
                 owned = true;
 
@@ -838,8 +851,14 @@ namespace GeZi.DownloadEngine
                 // 立即释放目标路径，供"删除后重下"继续。
                 if (owned)
                 {
-                    byte _;
-                    _activeDests.TryRemove(destKey, out _);
+                    // 只移除**自己那份**：占位可能已被「删除后重下」的新任务接手，
+                    // 无脑按 key 删会把新任务的锁删掉，互斥随即失效。
+                    DownloadJob held;
+                    if (_activeDests.TryGetValue(destKey, out held) && ReferenceEquals(held, job))
+                    {
+                        DownloadJob _;
+                        _activeDests.TryRemove(destKey, out _);
+                    }
                 }
                 // 服务实例必须摘掉，否则续传/重下时 UI 会拿到已完成的旧实例
                 {
