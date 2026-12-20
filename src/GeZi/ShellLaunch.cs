@@ -185,14 +185,8 @@ namespace GeZi
         {
             if (string.IsNullOrWhiteSpace(file) || !File.Exists(file)) return false;
 
-            // 「VLC 开了但没播，还得手动用它自己的『打开文件』才能看」。
-            // 根因：**路径里混了正/反斜杠**。
-            //   设置页的下载目录是**用户手输**的文本框，可能是 `C:/Users/<用户名>/Downloads`；
-            //   而 .NET 的 `Path.Combine` 拼文件名时用的是 `\` →
-            //   最终得到 `C:/Users/<用户名>/Downloads\xxx.mp4`。
-            //   Windows 自己认这种混合路径（File.Exists 为 true，下载/写入都正常），
-            //   但 **VLC 会把 `C:/…` 当成 URL 协议头（c: scheme）** → 打不开文件、
-            //   只显示交通锥图标，用户还得手动「打开文件」。
+            // 症状：VLC 开了但没播，还得手动用它自己的「打开文件」。根因：**路径里混了正/反斜杠** —— 设置页下载目录是用户手输的文本框（可能是 `C:/Users/<用户名>/Downloads`），
+            // 而 .NET 的 Path.Combine 拼文件名用 `\` → 最终 `C:/Users/<用户名>/Downloads\xxx.mp4`；Windows 自己认（File.Exists 为 true，下载/写入都正常），但 VLC 把 `C:/…` 当成 URL 协议头（c: scheme），打不开、只显示交通锥。
             // → 交给任何外部程序之前，一律用 Path.GetFullPath 规范化（分隔符统一成 `\`）。
             try { file = Path.GetFullPath(file); } catch { }
 
@@ -202,15 +196,9 @@ namespace GeZi
                 Process p = null;
                 try
                 {
-                    // 「点播放调用的是 VLC，VLC 开了但没播」。
-                    // 原因：VLC 是**单实例**程序。已经有一个 VLC 在跑时，再执行
-                    // `vlc.exe "文件"` 只会把文件**塞进那个实例的播放列表**就退出 ——
-                    // 窗口出来了、却没有开始播放，正是用户看到的现象。
-                    // 资源管理器双击/右键「用 VLC 打开」为什么正常？因为它用的是
-                    // 文件关联里的命令行，本机实测是：
-                    //     "D://VLC//vlc.exe" --started-from-file "%1"
-                    // `--started-from-file` 就是告诉 VLC「这是从文件关联启动的，直接播」。
-                    // → 这里把参数对齐成资源管理器那一套（VLC 专用参数）。
+                    // 症状：「点播放调用的是 VLC，VLC 开了但没播」。原因：VLC 是**单实例**程序 —— 已有 VLC 在跑时执行 `vlc.exe "文件"` 只会把文件塞进那个实例的播放列表就退出（窗口出来但不播）。
+                    // 资源管理器双击/右键「用 VLC 打开」正常，因为走文件关联命令行，本机实测：`"D://VLC//vlc.exe" --started-from-file "%1"`。
+                    // `--started-from-file` 告诉 VLC「从文件关联启动，直接播」→ 这里把参数对齐资源管理器那一套（VLC 专用参数）。
                     string args = Quote(file);
                     if (!string.IsNullOrEmpty(player.ExePath)
                         && Path.GetFileName(player.ExePath)

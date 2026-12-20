@@ -24,9 +24,8 @@ namespace GeZi
             public bool Recommended; // 保留字段（现在恒为 true，只探测 VLC）
         }
 
-        // 2026-12-20：任务行每次绑定 CanPlay 都会问「有没有播放器」，而 FindVlc 要查注册表
-        // 和各盘安装目录 —— 上百个任务行会把 UI 线程拖住。这里缓存第一次的结果，
-        // 用户点「重新检测」或新装 VLC 后由 Invalidate 清掉重探。
+        // 2026-12-20：任务行每次绑定 CanPlay 都会问「有没有播放器」，而 FindVlc 要查注册表和各盘安装目录 —— 上百个任务行会把 UI 线程拖住。
+        // 这里缓存第一次的结果；用户点「重新检测」或新装 VLC 后由 Invalidate 清掉重探。
         private static readonly object CacheGate = new object();
         private static bool _cached;
         private static Player _value;

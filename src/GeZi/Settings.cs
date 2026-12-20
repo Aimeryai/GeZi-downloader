@@ -89,11 +89,8 @@ namespace GeZi
         /// </summary>
         public int SpeedTier { get; set; } = 0;
 
-        // ---- 2026-11-05：四网盘各自的并发连接数 ----
-        // 0 = 未单独配置 → 回落 Threads（上面的回落基准）。这样老配置里没有这四个字段时
-        // 反序列化得 0，行为与升级前**完全一致**，不会一升级就变慢。
-        // 非 0 时由 MainWindow.ThreadsFor(kind) 取用，并且仍会与服务端硬上限取 min
-        // （迅雷 16 / 阿里 64 / UC 256 是实测阈值，不让用户配到自毁）。
+        // 2026-11-05 四网盘各自并发连接数：0 = 未单独配置 → 回落 Threads（上面那个回落基准）；老配置无这四个字段、反序列化为 0，行为与升级前完全一致，不会一升级就变慢。
+        // 非 0 由 MainWindow.ThreadsFor(kind) 取用，仍与服务端硬上限取 min（迅雷 16 / 阿里 64 / UC 256 是实测阈值），不让用户配到自毁。
         public int ThreadsQuark { get; set; } = 0;
         public int ThreadsUc { get; set; } = 0;
         public int ThreadsAliyun { get; set; } = 0;
@@ -322,9 +319,8 @@ namespace GeZi
         /// </summary>
         private static int ParseStorageMode(string raw)
         {
-            // 🚨 2026-11-07：用户明确「不要顺序写了」。
-            //    归一逻辑抽到 Core 的纯函数（可自检）：所有旧值（0 / -1 / Sequential / Auto / 未知）
-            //    一律落到共写(1)，绝不抛异常 —— 这个函数就是为了防止一份老配置毁掉其他字段。
+            // 2026-11-07：用户明确「不要顺序写了」。归一逻辑抽到 Core 纯函数（可自检）：
+            // 所有旧值（0 / -1 / Sequential / Auto / 未知）一律落到共写(1)，绝不抛异常 —— 这个函数就是为了防止一份老配置毁掉其他字段。
             return GeZi.Core.Support.DownloadSizing.NormalizeStorageMode(raw);
         }
 
@@ -347,9 +343,7 @@ namespace GeZi
         public string Cookie { get; set; } = "";
 
         // ---------------- 多网盘凭证 ----------------
-        // 这三个与夸克 Cookie 一样：内存明文，落盘时由 Save/Load 统一 DPAPI 加密。
-        // 放在 AppSettings 而不是账号表里，是因为它们还没有扫码登录流程，
-        // 只能由用户手动粘贴 —— 单账号足够，多账号等有了登录方式再说。
+        // 这三个与夸克 Cookie 一样：内存明文，落盘由 Save/Load 统一 DPAPI 加密；放在 AppSettings 而非账号表，是因为它们还没有扫码登录流程、只能手动粘贴 —— 单账号足够，多账号等有了登录方式再说。
 
         /// <summary>UC 网盘登录 Cookie（需含 __puus）。</summary>
         public string UcCookie { get; set; } = "";
@@ -725,14 +719,9 @@ namespace GeZi
                             s = loaded;
                     }
                 }
-                // 2026-12-05（用户要求）：**不再跨位置互认配置**。
-                //    原来这里在便携目录没有配置时，会去读
-                //    %LOCALAPPDATA%\鸽子下载\GeZi.config.xml。后果是：把包解压到一个**全新文件夹**，
-                //    程序却默默继承了老配置 —— 下载目录、账号、设置全是旧的，
-                //    用户以为解压出来的就是默认状态，却发现下载目录变成了旧路径。
-                //    现在：没有便携配置 = 真正的首次启动，用默认值（下载目录 = 系统「下载」鸽子下载）。
-                //    想带着老设置过去的用户，把旧的 GeZi.config.xml 复制到新目录即可。
-                //    （exe 目录不可写时 FilePath 本身就是 %LOCALAPPDATA% 那份，不影响安装版读取。）
+                // 2026-12-05（用户要求）：**不再跨位置互认配置**。原来便携目录没有配置时会读 %LOCALAPPDATA%\鸽子下载\GeZi.config.xml，
+                // 把包解压到**全新文件夹**却默默继承老配置（下载目录、账号、设置全是旧的，用户以为解压出来是默认状态）；现在没有便携配置 = 真正首次启动、用默认值（下载目录 = 系统「下载」鸽子下载），想带老设置过去就把旧 GeZi.config.xml 复制到新目录。
+                // exe 目录不可写时 FilePath 本身就是 %LOCALAPPDATA% 那份，不影响安装版读取。
             }
             catch (Exception ex)
             {
@@ -741,12 +730,9 @@ namespace GeZi
                 //    读失败必须同时落一条 Detail，否则用户拷 GeZi.log 求助时看不到「配置读不出来」。
                 GeZi.FileLog.Write(GeZi.Core.Support.LogLevel.Detail,
                     "[state] 配置文件读失败: " + ex.GetType().Name + " " + ex.Message);
-                // 🚨 2026-10-28：读失败**必须先把坏文件挪走**，再降级到默认值。
-                //   原来的行为是只记一句 LastError（而且全项目没人读它），
-                //   然后继续用一份全新的 AppSettings —— 紧接着任意一次 Save
-                //   就会用默认值把用户的配置文件整个覆盖掉：设置全丢、9 个网盘凭证全空，
-                //   而配置文件没有 .bak，事后完全无法恢复。
-                //   挪成 .broken-时间戳 之后，至少原件还在，用户/我们都能从里面救回 Cookie。
+                // 2026-10-28：读失败**必须先把坏文件挪走**成 .broken-时间戳，再降级到默认值 —— 至少原件还在，用户/我们都能从里面救回 Cookie。
+                // 原行为只记一句 LastError（全项目没人读）就继续用全新 AppSettings，紧接着任意一次 Save 就会用默认值把配置文件整个覆盖：
+                // 设置全丢、9 个网盘凭证全空，而配置文件没有 .bak，事后完全无法恢复。
                 TryQuarantineBrokenConfig();
             }
 
@@ -763,11 +749,8 @@ namespace GeZi
             s.XunleiWebRefreshToken = SecretProtector.Unprotect(s.XunleiWebRefreshToken);
             // 阿里设备私钥等同于「这台机器的设备身份」，能签出有效设备会话，同样加密保存。
             s.AliyunDevicePrivateKey = SecretProtector.Unprotect(s.AliyunDevicePrivateKey);
-            // 并发上限与核心层的 MaxRealConcurrency 保持一致。
-            // 旧配置里可能存着 512/8192 这类超出范围的值，读进来时夹到有效范围。
-            // 🚨 2026-11-07：本字段已降级为「per-pan 都没配置时的回落基准」，
-            //    不再直接等于"当前生效并发数"（设置页的全局下拉已删）。
-            //    夹取范围仍保留，因为 ThreadsFor → DefaultThreadsFor 会读它。
+            // 并发上限与核心层 MaxRealConcurrency 保持一致；旧配置里 512/8192 这类越界值读入时夹到有效范围。
+            // 2026-11-07：本字段已降级为「per-pan 都没配置时的回落基准」，不再直接等于"当前生效并发数"（设置页全局下拉已删）；夹取仍保留，因为 ThreadsFor → DefaultThreadsFor 会读它。
             if (s.Threads <= 0) s.Threads = 256;   // 与上面 Threads 的默认值保持一致
             if (s.Threads > GeZi.DownloadEngine.Planning.ChunkSplitter.MaxRealConcurrency)
                 s.Threads = GeZi.DownloadEngine.Planning.ChunkSplitter.MaxRealConcurrency;
@@ -834,12 +817,9 @@ namespace GeZi
             if (s == null)
                 return;
 
-            // 🚨 2026-12-05（Step 6）：落盘用**副本**，绝不再临时改调用方手里的对象。
-            //    老做法是「改 s 的 9 个凭证字段 → 序列化 → finally 还原」：
-            //    ① Save 的那几十毫秒里，别的线程读 _settings.Cookie 拿到的是**密文** ——
-            //       凭证轮换会频繁触发 Save，正好撞上取链/心跳就会「登录已失效」；
-            //    ② 还原漏一个字段，内存里就永久留下密文，下次 Save 二次加密后解不回来。
-            //    现在内存对象一个字节都不动，两个问题一起消失。
+            // 2026-12-05（Step 6）：落盘用**副本**，绝不再临时改调用方手里的对象。老做法「改 s 的 9 个凭证字段 → 序列化 → finally 还原」有两个坑：
+            // ① Save 的那几十毫秒里别的线程读 _settings.Cookie 拿到的是**密文**（凭证轮换频繁触发 Save，撞上取链/心跳就会「登录已失效」）；
+            // ② 还原漏一个字段，内存里就永久留下密文，下次 Save 二次加密后解不回来。现在内存对象一个字节都不动，两个问题一起消失。
             AppSettings onDisk = CloneForSave(s);
             onDisk.Cookie = SecretProtector.Protect(s.Cookie);
             onDisk.UcCookie = SecretProtector.Protect(s.UcCookie);

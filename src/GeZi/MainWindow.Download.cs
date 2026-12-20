@@ -790,14 +790,8 @@ namespace GeZi
                 list.Add(new LinkExporter.Item { Url = it.Url, OutputPath = rel });
             }
 
-            // 🚨 2026-12-08 修崩溃（诊断包 + 日志实证）：
-            //   这里无条件用 `ShareClient.CookieStr` 与写死的夸克 UA/Referer。
-            //   `ShareClient` = `_share.Client ?? _panAccount.Client`，而 `_share.Client`
-            //   只有夸克/UC 的分享路径才有 —— 用户在**阿里/迅雷页签**点「导出直链」时它是 null，
-            //   于是整个方法在 UI 线程上抛 NullReferenceException：表现为点按钮毫无反应，
-            //   日志里只有一行 DispatcherUnhandledException（15:16:08 取到 153 条直链，
-            //   15:16:09 立刻异常）。
-            //   现在按当前网盘取 UA/Referer，Cookie 只在真有夸克/UC 客户端时带上。
+            // 🚨 2026-12-08 修崩溃（诊断包 + 日志实证）：原无条件用 `ShareClient.CookieStr` 与写死的夸克 UA/Referer；`ShareClient` = `_share.Client ?? _panAccount.Client`，而 `_share.Client` 只有夸克/UC 分享路径才有 —— 用户在**阿里/迅雷页签**点「导出直链」时它是 null，整个方法在 UI 线程抛 NullReferenceException（表现为点按钮毫无反应，日志只有一行 DispatcherUnhandledException：15:16:08 取到 153 条直链、15:16:09 立刻异常）。
+            // 现在按当前网盘取 UA/Referer，Cookie 只在真有夸克/UC 客户端时带上。
             PanKind exportKind = ShareMode ? _share.Kind : _panAccount.ActiveKind;
             string exportUa, exportReferer;
             switch (exportKind)

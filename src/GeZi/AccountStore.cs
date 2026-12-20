@@ -316,12 +316,9 @@ namespace GeZi
         /// <summary>同上，并带上**账号 id**（阿里 user_id / 迅雷 sub）。</summary>
         public static void Save(string key, string nick, string cookie, int panKind, string accountId)
         {
-            // 🚨 2026-12-13：key 为空时**绝不能直接 return**。
-            //   实测症状：登录成功、界面显示已登录，但档案根本没落盘，
-            //   刷新/重启后账号列表里没有这个人（用户报「登录成功但没显示账号」）。
-            //   key 来自账号指纹，指纹算不出来（凭证形态不认识、accountId 缺失）时就是空串。
-            //   现在按「账号 id → 凭证指纹 → 网盘+时间戳」三级兜底，保证一定落盘、
-            //   且不会覆盖别人的档案；兜底本身记进 account-errors.log 方便追溯。
+            // 2026-12-13：key 为空时**绝不能直接 return**。实测症状：登录成功、界面显示已登录，但档案根本没落盘，刷新/重启后账号列表里没有这个人（用户报「登录成功但没显示账号」）。
+            // key 来自账号指纹，指纹算不出来（凭证形态不认识、accountId 缺失）时就是空串。
+            // 现在按「账号 id → 凭证指纹 → 网盘+时间戳」三级兜底，保证一定落盘、且不会覆盖别人的档案；兜底本身记进 account-errors.log 方便追溯。
             if (string.IsNullOrEmpty(key))
             {
                 string fallback = null;

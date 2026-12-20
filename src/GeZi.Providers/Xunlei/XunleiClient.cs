@@ -192,10 +192,8 @@ namespace GeZi.Providers.Xunlei
             _apiBase = string.IsNullOrEmpty(apiBase) ? XunleiConstants.ApiBase : apiBase.TrimEnd('/');
             _authBase = string.IsNullOrEmpty(authBase) ? XunleiConstants.AuthBase : authBase.TrimEnd('/');
             // 实测必需：不带 device_id 服务端直接报 "device_id is empty"。
-            // 🚨 2026-11-15 修：以前这里用随机 GUID 兜底 —— 那是台「不存在」的设备，
-            // 服务端必然判 device not match（实测 captcha_invalid / device not match）。
-            // 现在留空，等取码器把「签发 captcha 的那台设备」连同 captcha 一起带回来，
-            // 两者同源才能过（实测：新设备号 + 过期 captcha = 400，旧设备号 + 新鲜 captcha 也 = 400）。
+            // 2026-11-15 修：以前用随机 GUID 兜底 —— 那是台「不存在」的设备，服务端必然判 device not match（实测 captcha_invalid / device not match）。
+            // 现在留空，等取码器把「签发 captcha 的那台设备」连同 captcha 一起带回来，两者同源才能过（实测：新设备号 + 过期 captcha = 400，旧设备号 + 新鲜 captcha 也 = 400）。
             _deviceId = deviceId ?? "";
 
             _handler = new HttpClientHandler
@@ -464,8 +462,7 @@ namespace GeZi.Providers.Xunlei
                 }
 
                 // 服务端给了错误描述、又没有文件列表 ⇒ 要么真失效，要么是限流/风控。
-                // 2026-12-04：原来「有 error_description 就算失效」，限流一回来就把
-                // 好分享写成「已失效」；现在交给同一份措辞判据裁决。
+                // 2026-12-04：原来「有 error_description 就算失效」，限流一回来就把好分享写成「已失效」；现在交给同一份措辞判据裁决。
                 string err = PanJson.AsString(PanJson.Get(res, "error_description"))
                              ?? PanJson.AsString(PanJson.Get(res, "message"))
                              ?? PanJson.AsString(PanJson.Get(res, "error")) ?? "";
@@ -492,10 +489,8 @@ namespace GeZi.Providers.Xunlei
             }
             catch (QuarkApiException ex)
             {
-                // 2026-12-04：这里原来手写了一套措辞判据 —— 与夸克/UC/阿里同源的问题：
-                // `msg.Contains("失效")` 会把「登录态已失效」判成「链接已失效」，
-                // 而 429 限流、5xx、超时又完全没有对应分支（落到「网络没通」，结论对但文案误导）。
-                // 四家统一走 ShareProbeClassifier，判据只有一份。
+                // 2026-12-04：这里原来手写了一套措辞判据 —— 与夸克/UC/阿里同源的问题：`msg.Contains("失效")` 会把「登录态已失效」判成「链接已失效」，
+                // 而 429 限流、5xx、超时完全没有对应分支（落到「网络没通」，结论对但文案误导）→ 四家统一走 ShareProbeClassifier，判据只有一份。
                 return GeZi.Core.Support.ShareProbeClassifier.FromApiException(ex, "迅雷云盘");
             }
             catch (Exception)
@@ -584,11 +579,9 @@ namespace GeZi.Providers.Xunlei
 
             var result = new List<DownloadLink>();
 
-            // 🚨 2026-12-04（免转存）：迅雷分享列表里**部分文件自带直链** ——
-            //    分享方允许直链时，条目里有 web_content_link 或 link.url。
-            //    这类文件根本不需要转存：不占用户网盘、也不用等 restore + 轮询。
-            //    没带直链的普通文件仍走下面的转存流程（迅雷没有通用免转存接口，
-            //    这一点与夸克/UC/阿里不同，见 docs/MULTI-PAN.md）。
+            // 2026-12-04（免转存）：迅雷分享列表里**部分文件自带直链** —— 分享方允许直链时，条目里有 web_content_link 或 link.url。
+            // 这类文件根本不需要转存：不占用户网盘、也不用等 restore + 轮询。
+            // 没带直链的普通文件仍走下面的转存流程（迅雷没有通用免转存接口，这一点与夸克/UC/阿里不同，见 docs/MULTI-PAN.md）。
             var pending = new List<PanFileEntry>(files.Count);
             foreach (var f in files)
             {
@@ -675,19 +668,9 @@ namespace GeZi.Providers.Xunlei
             }
             finally
             {
-                // 🚨 2026-12-04 修的真泄漏：原来这里的条件是一轮里「有没有任何一个直链成功」
-                //    （bool handedOff）。于是「第一个文件拿到链、第二个文件取链失败」时，
-                //    第二个文件的转存副本**永远不会被删** —— 每失败一个文件，
-                //    用户的迅雷网盘里就多留一份完整副本，多文件分享里尤其明显。
-                //    现在按 id 逐个对账：只有出现在 DownloadLink.StoredId 里的才归调用方，
-                //    其余当场删。
-                //
-                //    ⚠️ 1. 别改回「取完链就删」：直链走 CDN 回源，源文件一删，
-                //          在途分片全部回源失败 → 服务端 503 洪泛 + 速度掉到 1 MB/s 以下。
-                //    ⚠️ 2. 临时文件夹（tempFolderId）**不删**：它按固定名字复用，
-                //          是并发下载共用的中转目录；删了会踩到别的正在下载的任务。
-                //    ⚠️ 3. 清理用 None 而不是 cancel：用户取消时 cancel 已置位，
-                //          拿它去删等于立刻抛取消 —— 而这些副本恰恰是取消时最该清掉的。
+                // 2026-12-04 修的真泄漏：原来条件是一轮里「有没有任何一个直链成功」（bool handedOff），于是「第一个文件拿到链、第二个取链失败」时第二个的转存副本**永远不会被删** —— 每失败一个文件，用户的迅雷网盘就多留一份完整副本，多文件分享里尤其明显。
+                // 现在按 id 逐个对账：只有出现在 DownloadLink.StoredId 里的才归调用方，其余当场删。
+                // ⚠️ 别改回「取完链就删」（直链走 CDN 回源，源文件一删在途分片全回源失败 → 503 洪泛 + 速度掉到 1 MB/s 以下）；⚠️ 临时文件夹 tempFolderId **不删**（固定名字复用、并发下载共用的中转目录）；⚠️ 清理用 None 而不是 cancel（取消时 cancel 已置位，拿它删等于立刻抛取消，而这些副本恰恰是取消时最该清掉的）。
                 var orphans = new List<string>();
                 foreach (string id in trash)
                 {
@@ -975,8 +958,7 @@ namespace GeZi.Providers.Xunlei
             if (!string.IsNullOrEmpty(direct))
                 return direct;
 
-            // 带 _magic/usage/with 参数取详情时，服务端会把「按用途分类」的链接放进 links，
-            // 原始文件那条是 links["application/octet-stream"].url
+            // 带 _magic/usage/with 参数取详情时，服务端会把「按用途分类」的链接放进 links，原始文件那条是 links["application/octet-stream"].url
             // （对照 refs/wenxi/lib/data/providers/xunlei.dart:697-701，那里也是先读它）。
             var links = PanJson.Get(res, "links");
             if (links != null)
@@ -1065,14 +1047,12 @@ namespace GeZi.Providers.Xunlei
             catch (OperationCanceledException) when (cancel.IsCancellationRequested)
             {
                 // 调用方主动取消（切账号/关窗口）—— 不是登录态问题，原样抛给上层。
-                // ⚠️ 绝不能落进下面那条 catch：那会把"已取消一个任务。"记成
-                //    LastError，上层再当"令牌无效"弹给用户，害用户白重新登录。
+                // ⚠️ 绝不能落进下面那条 catch：那会把"已取消一个任务。"记成 LastError，上层再当"令牌无效"弹给用户，害用户白重新登录。
                 throw;
             }
             catch (OperationCanceledException)
             {
-                // 不是我们取消的 → HttpClient 超时（.NET Framework 里超时也抛
-                // TaskCanceledException，消息是中文的"已取消一个任务。"）。
+                // 不是我们取消的 → HttpClient 超时（.NET Framework 里超时也抛 TaskCanceledException，消息是中文的"已取消一个任务。"）。
                 // 这是网络问题，不是令牌失效，必须说清楚。
                 _lastError = "校验超时（网络慢或连不上 pan.xunlei.com），请稍后重试";
                 LoginState = PanLoginState.NetworkUnreachable(_lastError);
@@ -1083,19 +1063,9 @@ namespace GeZi.Providers.Xunlei
                 string msg = ex.Message ?? "";
                 LoginState = PanLoginClassifier.FromXunleiException(ex);
 
-                // 🚨 验证码类失败 ≠ 令牌失效（2026-10-25 用户实测确认）。
-                //
-                //    现象：登录页迅雷卡显示「凭证已保存」而不是「已登录」，
-                //    但用户点「切换」到迅雷后**能正常列出目录**。
-                //    日志原文：`/drive/v1/about` 返回 captcha_invalid(9)，
-                //    自动申请新 captcha 后仍失败，于是被当成令牌无效。
-                //
-                //    真相：captcha 是「附加风控」，它申请不到通常是因为拿不到真实
-                //    user_id（要从 access_token 的 JWT 里取），并不代表 pan_token 失效。
-                //    about 接口对 captcha 更严格，而 file/list 往往还能通。
-                //
-                //    所以这里降级判据：captcha 类错误时，改用「能不能列根目录」来判定
-                //    令牌是否真的可用 —— 与用户的实际体验一致。
+                // 验证码类失败 ≠ 令牌失效（2026-10-25 用户实测确认）：登录页迅雷卡显示「凭证已保存」而不是「已登录」，但点「切换」到迅雷后**能正常列出目录**。
+                // 日志原文：`/drive/v1/about` 返回 captcha_invalid(9)，自动申请新 captcha 后仍失败，于是被当成令牌无效。真相：captcha 是「附加风控」，申请不到通常是因为拿不到真实 user_id
+                // （要从 access_token 的 JWT 里取），并不代表 pan_token 失效；about 接口对 captcha 更严格，而 file/list 往往还能通。故 captcha 类错误改用「能不能列根目录」判定令牌是否真的可用 —— 与用户实际体验一致。
                 if (msg.IndexOf("captcha", StringComparison.OrdinalIgnoreCase) >= 0
                     || msg.IndexOf("验证码", StringComparison.Ordinal) >= 0)
                 {
@@ -1262,8 +1232,7 @@ namespace GeZi.Providers.Xunlei
             }
             catch (Exception ex)
             {
-                // 容量拿不到不该让账号卡片变成错误页 —— 返回 0 让界面显示"未知"，
-                // 但把原因记进 _lastError（对齐阿里 GetSpaceAsync 的做法），
+                // 容量拿不到不该让账号卡片变成错误页 —— 返回 0 让界面显示"未知"，但把原因记进 _lastError（对齐阿里 GetSpaceAsync 的做法），
                 // 用户点「验证登录态」时能看到线索，而不是一脸懵。
                 _lastError = "容量获取失败：" + (ex.Message ?? "");
                 return new PanSpaceInfo();
@@ -1352,9 +1321,7 @@ namespace GeZi.Providers.Xunlei
         private async Task<object> SendWithCaptchaAsync(string url, Dictionary<string, string> query,
             HttpMethod method, string jsonBody, CancellationToken cancel)
         {
-            // 🚨 2026-11-15 修：query 里的 device_id 是**构造时拷进去的字符串副本**，
-            // 换掉 _deviceId 之后光重建 URL 并不会更新它 ⇒ 服务端同时看到
-            // header 里新设备号、query 里旧设备号 ⇒ 判 device not match。
+            // 2026-11-15 修：query 里的 device_id 是**构造时拷进去的字符串副本**，换掉 _deviceId 之后光重建 URL 并不会更新它 ⇒ 服务端同时看到 header 里新设备号、query 里旧设备号 ⇒ 判 device not match。
             // 所以每次换设备号都要把 query 里的那份一起改掉。
             SyncDeviceIdInQuery(query, _deviceId);
 
@@ -1386,15 +1353,13 @@ namespace GeZi.Providers.Xunlei
                 + " deviceId=" + Mask(_deviceId));
 
             // 首选网页路线：只有网页签发的 captcha 才认网页来的 pan_token。
-            // 网页顺手给出它自己的 deviceid（wdi10.<64hex>），必须一起换，
-            // 否则服务端判 "device not match"。
+            // 网页顺手给出它自己的 deviceid（wdi10.<64hex>），必须一起换，否则服务端判 "device not match"。
             string action = method.Method + ":" + UrlPathOf(url);
             string fresh = null;
             string altDeviceId = null;
 
-            // 🚨 captcha 盾按 client_id 分体系：网页 token 只认网页 captcha，
-            // App（手机号账号登录）token 只认 App captcha。所以先走与 token 同体系的那条，
-            // 失败再试另一条 —— 顺序反了就是「登录成功但列不了目录」。
+            // 🚨 captcha 盾按 client_id 分体系：网页 token 只认网页 captcha，App（手机号账号登录）token 只认 App captcha。
+            // 所以先走与 token 同体系的那条、失败再试另一条 —— 顺序反了就是「登录成功但列不了目录」。
             bool appToken = IsAppToken();
 
             if (appToken)
@@ -1444,8 +1409,7 @@ namespace GeZi.Providers.Xunlei
             if (!second.NeedsCaptcha)
                 return second.Payload;
 
-            // 🚨 网页把设备号同时写在 localStorage 和 Cookie 里，两份不是同一个值。
-            // 服务端判 "device not match" 时认的是「签这个 captcha 时用的那份」，
+            // 🚨 网页把设备号同时写在 localStorage 和 Cookie 里，两份不是同一个值；服务端判 "device not match" 时认的是「签这个 captcha 时用的那份」。
             // 所以第一次失败就换另一份设备号再试一次（refs/YunX 用的是 Cookie 那份）。
             if (!string.IsNullOrEmpty(altDeviceId) && altDeviceId != _deviceId)
             {
@@ -1548,10 +1512,8 @@ namespace GeZi.Providers.Xunlei
                 req.Headers.TryAddWithoutValidation("Sec-Fetch-Dest", "empty");
                 req.Headers.TryAddWithoutValidation("Sec-Fetch-Mode", "cors");
                 req.Headers.TryAddWithoutValidation("Sec-Fetch-Site", "same-site");
-                // 设备标识同时放进请求头：captcha/init 与 pan 接口都按它认设备，
-                // 必须与签发 token 的那台一致（网页登录时取自 deviceid Cookie）。
-                // 注意：实测「加不加 X-Device-Id 都是 401」，它**不是** captcha_required
-                // 的原因；真正的原因是缺 captcha_token，由 GetJsonAsync 自动补。
+                // 设备标识同时放进请求头：captcha/init 与 pan 接口都按它认设备，必须与签发 token 的那台一致（网页登录时取自 deviceid Cookie）。
+                // 注意：实测「加不加 X-Device-Id 都是 401」，它**不是** captcha_required 的原因；真正的原因是缺 captcha_token，由 GetJsonAsync 自动补。
                 if (!string.IsNullOrEmpty(_deviceId))
                     req.Headers.TryAddWithoutValidation("X-Device-Id", _deviceId);
                 req.Headers.TryAddWithoutValidation("X-Client-Version", XunleiConstants.ClientVersion);
@@ -1647,9 +1609,8 @@ namespace GeZi.Providers.Xunlei
                         string text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
                         if (!resp.IsSuccessStatusCode)
                         {
-                            // 🚨 以前这里不看状态码，直接把「取不到 captcha_token」压成空串，
-                            // 上层只能报「自动申请 captcha_token 失败」——用户完全看不出
-                            // 是没登录、被风控、还是网络问题。
+                            // 🚨 以前这里不看状态码，直接把「取不到 captcha_token」压成空串，上层只能报「自动申请 captcha_token 失败」——
+                            // 用户完全看不出是没登录、被风控、还是网络问题。
                             _lastCaptchaError = "HTTP " + (int)resp.StatusCode + "："
                                                 + XunleiSafeReason(text);
                             return "";

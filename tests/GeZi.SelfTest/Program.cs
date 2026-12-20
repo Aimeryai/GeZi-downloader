@@ -4746,8 +4746,7 @@ namespace GeZi.SelfTest
 
         private static void TestH2Connections()
         {
-            // 2026-12-04（T56）：h2 连接数公式是吞吐模型的核心（原来零断言）。
-            // 改错的表现只有「512 路只有几 MB/s」，自检不钉住就永远发现不了。
+            // 2026-12-04（T56）：h2 连接数公式是吞吐模型的核心（原来零断言）；改错的表现只有「512 路只有几 MB/s」，自检不钉住就永远发现不了。
             // 2026-12-13：加了「固定连接数」实验开关，先把它清零再验证公式本身。
             int savedForced = GeZi.DownloadEngine.Transport.H2ChunkTransport.ForcedConnections;
             GeZi.DownloadEngine.Transport.H2ChunkTransport.ForcedConnections = 0;
