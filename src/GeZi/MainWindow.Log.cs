@@ -977,8 +977,8 @@ namespace GeZi
                     PlayerStatusText.Text = "未检测到 VLC";
                     if (PlayerPathText != null)
                     {
-                        PlayerPathText.Text = "「打开」将回退到系统默认程序，边下边播未必可用"
-                            + "（系统自带播放器通常打不开还没下完的文件）。";
+                        // 2026-12-20（用户）：这句太长，压成一行。
+                        PlayerPathText.Text = "装好 VLC 才能边下边看";
                         PlayerPathText.ToolTip = PlayerPathText.Text;
                     }
                     if (PlayerStatusDot != null)
