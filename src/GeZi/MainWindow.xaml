@@ -2346,7 +2346,7 @@
 
                                                     <!-- 路径 / 提示：一行灰字，超长省略号，全文看 ToolTip -->
                                                     <TextBlock x:Name="PlayerPathText"
-                                                               FontSize="11.5" Margin="16,14,0,0"
+                                                               FontSize="11.5" Margin="16,10,0,0"
                                                                TextWrapping="Wrap"
                                                                ToolTipService.ShowDuration="20000"
                                                                Foreground="{DynamicResource TextTertiaryBrush}"/>
