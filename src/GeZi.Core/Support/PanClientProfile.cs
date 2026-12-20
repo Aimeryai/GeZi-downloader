@@ -145,6 +145,75 @@ namespace GeZi.Core.Support
                 UseOpenSsl = false,
             };
 
+            // ---------------- 移动 139 ----------------
+            // 下载只需 PC UA + Referer，不带 Cookie/Authorization（预签名直链）。
+            const string c139Ua =
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+            map[Api.PanKind.C139] = new Profile
+            {
+                Kind = Api.PanKind.C139,
+                ApiUserAgent = c139Ua,
+                DownloadUserAgent = c139Ua,
+                Referer = "https://yun.139.com/",
+                Origin = "https://yun.139.com",
+                Query = Dict(),
+                CommonHeaders = Common("empty", "cors", "same-site", null),
+                ForbiddenHeaders = Set("Cookie", "Authorization"),
+                UseOpenSsl = false,
+            };
+
+            // ---------------- 城通 ----------------
+            const string ctUa =
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+            map[Api.PanKind.Ctfile] = new Profile
+            {
+                Kind = Api.PanKind.Ctfile,
+                ApiUserAgent = ctUa,
+                DownloadUserAgent = ctUa,
+                Referer = "https://www.ctfile.com/",
+                Origin = "https://www.ctfile.com",
+                Query = Dict(),
+                CommonHeaders = Common("empty", "cors", "same-site", null),
+                ForbiddenHeaders = Set("Cookie", "Authorization"),
+                UseOpenSsl = false,
+            };
+
+            // ---------------- 天翼 ----------------
+            // 直链是签名 CDN URL：只替换 &amp; 不重建 query；下载不带 Cookie。
+            const string tyUa =
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+            map[Api.PanKind.Tianyi] = new Profile
+            {
+                Kind = Api.PanKind.Tianyi,
+                ApiUserAgent = tyUa,
+                DownloadUserAgent = tyUa,
+                Referer = "https://cloud.189.cn/web/",
+                Origin = "https://cloud.189.cn",
+                Query = Dict(),
+                CommonHeaders = Common("empty", "cors", "same-site", null),
+                ForbiddenHeaders = Set("Cookie"),
+                UseOpenSsl = false,
+            };
+
+            // ---------------- PikPak ----------------
+            // 官方安卓 UA；下载只带 UA，禁止把 Bearer/Cookie 带上 CDN。
+            const string ppUa = "ANDROID-com.pikcloud.pikpak/1.21.0";
+            map[Api.PanKind.PikPak] = new Profile
+            {
+                Kind = Api.PanKind.PikPak,
+                ApiUserAgent = ppUa,
+                DownloadUserAgent = ppUa,
+                Referer = "",
+                Origin = "",
+                Query = Dict(),
+                CommonHeaders = Dict(),
+                ForbiddenHeaders = Set("Cookie", "Authorization"),
+                UseOpenSsl = false,
+            };
+
             return map;
         }
 

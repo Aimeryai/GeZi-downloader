@@ -43,6 +43,10 @@ namespace GeZi.Core.Accounts
         private static readonly ICredentialPolicy Uc = new QuarkLikeCredentialPolicy(PanKind.Uc);
         private static readonly ICredentialPolicy Aliyun = new AliyunCredentialPolicy();
         private static readonly ICredentialPolicy Xunlei = new XunleiCredentialPolicy();
+        private static readonly ICredentialPolicy C139 = new QuarkLikeCredentialPolicy(PanKind.C139);
+        private static readonly ICredentialPolicy Ctfile = new QuarkLikeCredentialPolicy(PanKind.Ctfile);
+        private static readonly ICredentialPolicy Tianyi = new QuarkLikeCredentialPolicy(PanKind.Tianyi);
+        private static readonly ICredentialPolicy PikPak = new PikPakCredentialPolicy();
 
         public static ICredentialPolicy For(PanKind kind)
         {
@@ -51,8 +55,49 @@ namespace GeZi.Core.Accounts
                 case PanKind.Uc: return Uc;
                 case PanKind.Aliyun: return Aliyun;
                 case PanKind.Xunlei: return Xunlei;
+                case PanKind.C139: return C139;
+                case PanKind.Ctfile: return Ctfile;
+                case PanKind.Tianyi: return Tianyi;
+                case PanKind.PikPak: return PikPak;
                 default: return Quark;
             }
+        }
+
+        /// <summary>凭证是令牌型（非 Cookie）吗？UI/账号归并/续期路由的统一判据，
+        /// 取代散落的「阿里||迅雷」特判。</summary>
+        public static bool IsTokenKind(PanKind kind)
+        {
+            return For(kind).CredentialKind != CredentialKind.Cookie;
+        }
+    }
+
+    /// <summary>PikPak：pprt: refresh_token（可续期）；设备 id 另存配置字段。</summary>
+    internal sealed class PikPakCredentialPolicy : ICredentialPolicy
+    {
+        public PanKind Kind
+        {
+            get { return PanKind.PikPak; }
+        }
+
+        public CredentialKind CredentialKind
+        {
+            get { return CredentialKind.OAuthToken; }
+        }
+
+        public string AccountId(string secret)
+        {
+            return AccountIdentity.AccountIdFrom(secret);
+        }
+
+        public string Fingerprint(string secret, string accountId)
+        {
+            return AccountIdentity.Fingerprint(secret, accountId);
+        }
+
+        public bool IsExpired(string secret, DateTime nowUtc)
+        {
+            // refresh_token 是否作废只有服务端知道；401 时再续期，别在这里猜。
+            return string.IsNullOrEmpty(secret);
         }
     }
 

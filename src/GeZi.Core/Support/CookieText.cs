@@ -74,6 +74,13 @@ namespace GeZi.Core.Support
             "aliyundrive",  // 阿里（旧主体）：www.aliyundrive.com
             "aliyun",       // 阿里：*.aliyun.com
             "xunlei",       // 迅雷：pan.xunlei.com / xluser-ssl.xunlei.com
+            "139.com",      // 移动：yun.139.com / caiyun.139.com / *-kd-njs.yun.139.com
+            "ctfile",       // 城通：rest/api/webapi.ctfile.com
+            "400gb",        // 城通域名族
+            "545c",         // 城通域名族
+            "pipipan",      // 城通域名族
+            "189.cn",       // 天翼：cloud.189.cn / api.cloud.189.cn / open.e.189.cn
+            "mypikpak",     // PikPak：api-drive/user.mypikpak.com
         };
 
         /// <summary>域名是否属于已知网盘（大小写不敏感，子串匹配）。</summary>

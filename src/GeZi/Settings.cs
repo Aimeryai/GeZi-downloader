@@ -95,6 +95,11 @@ namespace GeZi
         public int ThreadsUc { get; set; } = 0;
         public int ThreadsAliyun { get; set; } = 0;
         public int ThreadsXunlei { get; set; } = 0;
+        // 2026-12-20 八家扩展：0＝未配置→回落各家默认（DownloadPolicy.DefaultThreadsFor）。
+        public int ThreadsC139 { get; set; } = 0;
+        public int ThreadsCtfile { get; set; } = 0;
+        public int ThreadsTianyi { get; set; } = 0;
+        public int ThreadsPikPak { get; set; } = 0;
 
         /// <summary>
         /// 目标在<b>机械盘</b>时的连接数上限（= 同时进行的 Range 请求数）。
@@ -399,6 +404,23 @@ namespace GeZi
 
         /// <summary>迅雷云盘 pan_token（Authorization: Bearer 后面的那段）。</summary>
         public string XunleiPanToken { get; set; } = "";
+
+        // ---- 2026-12-20 八家扩展凭证（内存明文、Save/Load DPAPI；设备 id 非秘密不加密） ----
+
+        /// <summary>移动 139 网页 Cookie（含 authorization 或 auth_token+ORCHES-I-ACCOUNT-ENCRYPT）。</summary>
+        public string C139Cookie { get; set; } = "";
+
+        /// <summary>城通网页 Cookie（含 ctfile_session）。</summary>
+        public string CtfileCookie { get; set; } = "";
+
+        /// <summary>天翼网页 Cookie（含 COOKIE_LOGIN_USER 或 LOGIN_USER）。</summary>
+        public string TianyiCookie { get; set; } = "";
+
+        /// <summary>PikPak refresh_token（pprt: 前缀）。</summary>
+        public string PikPakRefreshToken { get; set; } = "";
+
+        /// <summary>PikPak 设备指纹（32 hex，登录时生成后永久保存，非秘密）。</summary>
+        public string PikPakDeviceId { get; set; } = "";
 
         /// <summary>
         /// 阿里云盘设备 ID（32 hex）。
@@ -746,6 +768,11 @@ namespace GeZi
             s.XunleiWebRefreshToken = SecretProtector.Unprotect(s.XunleiWebRefreshToken);
             // 阿里设备私钥＝本机身份，可签设备会话，加密
             s.AliyunDevicePrivateKey = SecretProtector.Unprotect(s.AliyunDevicePrivateKey);
+            // 2026-12-20 八家扩展凭证同处理
+            s.C139Cookie = SecretProtector.Unprotect(s.C139Cookie);
+            s.CtfileCookie = SecretProtector.Unprotect(s.CtfileCookie);
+            s.TianyiCookie = SecretProtector.Unprotect(s.TianyiCookie);
+            s.PikPakRefreshToken = SecretProtector.Unprotect(s.PikPakRefreshToken);
             // 并发上限同 MaxRealConcurrency；旧配置 512/8192 越界夹到范围。
             // 2026-11-07：降为「per-pan 未配置时回落基准」，非当前并发（全局下拉已删）；夹取保留，ThreadsFor 读它。
             if (s.Threads <= 0) s.Threads = 256;   // 与上面 Threads 的默认值保持一致
@@ -825,6 +852,11 @@ namespace GeZi
             onDisk.XunleiRefreshToken = SecretProtector.Protect(s.XunleiRefreshToken);
             onDisk.XunleiWebRefreshToken = SecretProtector.Protect(s.XunleiWebRefreshToken);
             onDisk.AliyunDevicePrivateKey = SecretProtector.Protect(s.AliyunDevicePrivateKey);
+            // 2026-12-20 八家扩展凭证同处理（设备 id 非秘密不加密）
+            onDisk.C139Cookie = SecretProtector.Protect(s.C139Cookie);
+            onDisk.CtfileCookie = SecretProtector.Protect(s.CtfileCookie);
+            onDisk.TianyiCookie = SecretProtector.Protect(s.TianyiCookie);
+            onDisk.PikPakRefreshToken = SecretProtector.Protect(s.PikPakRefreshToken);
             // 落过盘即置位：Load 区分「用户主动关」与「老配置无节点」（见 ClipboardAutoParseSet）；只置副本。
             onDisk.ClipboardAutoParseSet = true;
 

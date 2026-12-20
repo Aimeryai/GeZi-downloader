@@ -218,6 +218,11 @@ namespace GeZi
                 case PanKind.Uc: OnUcWebLogin(this, new RoutedEventArgs()); break;
                 case PanKind.Aliyun: OnAliyunWebLogin(this, new RoutedEventArgs()); break;
                 case PanKind.Xunlei: OnXunleiWebLogin(this, new RoutedEventArgs()); break;
+                // 新四家：139/天翼走内嵌网页抓 Cookie；城通/PikPak 走账密小窗。
+                case PanKind.C139: OnC139WebLogin(this, new RoutedEventArgs()); break;
+                case PanKind.Tianyi: OnTianyiWebLogin(this, new RoutedEventArgs()); break;
+                case PanKind.Ctfile: OnCtfilePasswordLogin(this, new RoutedEventArgs()); break;
+                case PanKind.PikPak: OnPikPakPasswordLogin(this, new RoutedEventArgs()); break;
             }
         }
 
@@ -403,6 +408,18 @@ namespace GeZi
                 // 阿里：官网首页。
                 case PanKind.Aliyun:
                     return "https://www.alipan.com/";
+                // 139：移动云盘官网。
+                case PanKind.C139:
+                    return "https://yun.139.com/";
+                // 城通：官网首页。
+                case PanKind.Ctfile:
+                    return "https://www.ctfile.com/";
+                // 天翼：天翼云盘官网。
+                case PanKind.Tianyi:
+                    return "https://cloud.189.cn/";
+                // PikPak：官网首页（境外接口需网络可达）。
+                case PanKind.PikPak:
+                    return "https://mypikpak.com/";
                 default:
                     return "https://pan.quark.cn/";
             }
@@ -454,9 +471,82 @@ namespace GeZi
         }
 
 
-        /// <summary>阿里 / 迅雷共用的内嵌登录入口。</summary>
+        /// <summary>移动 139 内嵌登录：登录后自动抓网页 Cookie（yun.139.com 域）。</summary>
+        private void OnC139WebLogin(object sender, RoutedEventArgs e)
+        {
+            OpenProviderWebLogin(PanKind.C139);
+        }
+
+
+        /// <summary>天翼云盘内嵌登录：登录后自动抓网页 Cookie（cloud.189.cn 域）。</summary>
+        private void OnTianyiWebLogin(object sender, RoutedEventArgs e)
+        {
+            OpenProviderWebLogin(PanKind.Tianyi);
+        }
+
+
+        /// <summary>城通网盘账密登录：开 PanPasswordLoginWindow，成功后写 Cookie 字段并设当前账号。</summary>
+        private void OnCtfilePasswordLogin(object sender, RoutedEventArgs e)
+        {
+            OpenPasswordLogin(PanKind.Ctfile);
+        }
+
+
+        /// <summary>PikPak 账密登录：开 PanPasswordLoginWindow，成功后写 refresh_token + 设备指纹。</summary>
+        private void OnPikPakPasswordLogin(object sender, RoutedEventArgs e)
+        {
+            OpenPasswordLogin(PanKind.PikPak);
+        }
+
+
+        /// <summary>城通 / PikPak 共用的账密小窗入口：成功→写字段→保存→刷卡片→校验设当前账号。</summary>
+        private void OpenPasswordLogin(PanKind kind)
+        {
+            try
+            {
+                var win = new PanPasswordLoginWindow(kind,
+                    kind == PanKind.PikPak ? _settings.PikPakDeviceId : null)
+                {
+                    Owner = this,
+                };
+                if (win.ShowDialog() != true)
+                    return;
+
+                string credential;
+                if (kind == PanKind.Ctfile)
+                {
+                    credential = win.OutCookie ?? "";
+                    _settings.CtfileCookie = credential;
+                }
+                else
+                {
+                    // PikPak 统一存 pprt: 前缀串；设备指纹登录时生成、永久保存。
+                    string rt = win.OutRefreshToken ?? "";
+                    credential = rt.StartsWith("pprt:", StringComparison.Ordinal) ? rt : "pprt:" + rt;
+                    _settings.PikPakRefreshToken = credential;
+                    if (!string.IsNullOrEmpty(win.OutDeviceId))
+                        _settings.PikPakDeviceId = win.OutDeviceId;
+                }
+                SettingsStore.Save(_settings);
+                RefreshPanCards();
+                Log(PanUrlParser.DisplayNameOf(kind) + " 账密登录成功，凭证已保存。");
+                // 即设当前账号（内部会再校验一次并建档）。
+                _ = ApplyProviderLoginAsync(kind, credential);
+            }
+            catch (Exception ex)
+            {
+                Log("打开账密登录失败: " + ex.Message);
+            }
+        }
+
+
+        /// <summary>provider 通道各家共用的内嵌登录入口（PikPak 走账密小窗，不在此列）。</summary>
         private void OpenProviderWebLogin(PanKind kind)
         {
+            // PikPak 无网页 Cookie 登录路线，走 OnPikPakPasswordLogin。
+            if (kind == PanKind.PikPak)
+                return;
+
             if (!WebView2Runtime.IsInstalled)
             {
                 ShowWebView2Missing("仍然可以在下方输入框里手动粘贴令牌。");
@@ -470,9 +560,25 @@ namespace GeZi
                     {
                         // 迅雷内嵌返回打包记录（access_token+refresh_token+
                         string shown = kind == PanKind.Xunlei ? ConsumeXunleiRecord(token) : token;
-                        var box = kind == PanKind.Aliyun ? AliyunTokenBox : XunleiTokenBox;
-                        if (box != null)
-                            box.Text = shown;
+                        // 阿里/迅雷写隐藏凭证框；新 Cookie 三家没有隐藏框，直接写配置字段。
+                        switch (kind)
+                        {
+                            case PanKind.Aliyun:
+                                if (AliyunTokenBox != null) AliyunTokenBox.Text = shown;
+                                break;
+                            case PanKind.Xunlei:
+                                if (XunleiTokenBox != null) XunleiTokenBox.Text = shown;
+                                break;
+                            case PanKind.C139:
+                                _settings.C139Cookie = shown;
+                                break;
+                            case PanKind.Ctfile:
+                                _settings.CtfileCookie = shown;
+                                break;
+                            case PanKind.Tianyi:
+                                _settings.TianyiCookie = shown;
+                                break;
+                        }
                         ApplySettings();
                         Log(PanUrlParser.DisplayNameOf(kind) + " 内嵌登录成功，凭证已保存。");
                         // 即设当前账号。

@@ -16,6 +16,10 @@ namespace GeZi.DownloadEngine.Planning
         public readonly int ThreadsUc;
         public readonly int ThreadsAliyun;
         public readonly int ThreadsXunlei;
+        public readonly int ThreadsC139;
+        public readonly int ThreadsCtfile;
+        public readonly int ThreadsTianyi;
+        public readonly int ThreadsPikPak;
         public readonly int HddMaxConcurrency;
         public readonly int MaxTotalSpeedKb;
         public readonly int AltLinks;
@@ -29,7 +33,8 @@ namespace GeZi.DownloadEngine.Planning
             int threadsQuark, int threadsUc, int threadsAliyun, int threadsXunlei,
             int hddMaxConcurrency, int maxTotalSpeedKb, int altLinks,
             bool strictVerify, bool autoClean, string outDir, string partsRoot,
-            System.Collections.Generic.IEnumerable<string> partsDirsKnown)
+            System.Collections.Generic.IEnumerable<string> partsDirsKnown,
+            int threadsC139 = 0, int threadsCtfile = 0, int threadsTianyi = 0, int threadsPikPak = 0)
         {
             Revision = revision;
             ConcurrentTasks = concurrentTasks;
@@ -38,6 +43,10 @@ namespace GeZi.DownloadEngine.Planning
             ThreadsUc = threadsUc;
             ThreadsAliyun = threadsAliyun;
             ThreadsXunlei = threadsXunlei;
+            ThreadsC139 = threadsC139;
+            ThreadsCtfile = threadsCtfile;
+            ThreadsTianyi = threadsTianyi;
+            ThreadsPikPak = threadsPikPak;
             HddMaxConcurrency = hddMaxConcurrency;
             MaxTotalSpeedKb = maxTotalSpeedKb;
             AltLinks = altLinks;
@@ -88,6 +97,10 @@ namespace GeZi.DownloadEngine.Planning
                 case PanKind.Uc: return ThreadsUc;
                 case PanKind.Aliyun: return ThreadsAliyun;
                 case PanKind.Xunlei: return ThreadsXunlei;
+                case PanKind.C139: return ThreadsC139;
+                case PanKind.Ctfile: return ThreadsCtfile;
+                case PanKind.Tianyi: return ThreadsTianyi;
+                case PanKind.PikPak: return ThreadsPikPak;
                 default: return ThreadsQuark;
             }
         }
@@ -101,6 +114,10 @@ namespace GeZi.DownloadEngine.Planning
                 case PanKind.Uc: want = 256; break;
                 case PanKind.Aliyun: want = 64; break;
                 case PanKind.Xunlei: want = 16; break;
+                case PanKind.C139: want = 64; break;
+                case PanKind.Ctfile: want = 16; break;   // 免费档服务端限速，多连接无益
+                case PanKind.Tianyi: want = 32; break;
+                case PanKind.PikPak: want = 32; break;
                 default: want = 512; break; // 夸克
             }
             int cap = MaxParallelFor();
@@ -135,6 +152,12 @@ namespace GeZi.DownloadEngine.Planning
                 case PanKind.Aliyun:
                     return 8L * 1024;
                 case PanKind.Xunlei:
+                    return 16L * 1024;
+                case PanKind.Ctfile:
+                    return 8L * 1024;    // 免费档限速量级
+                case PanKind.C139:
+                case PanKind.Tianyi:
+                case PanKind.PikPak:
                     return 16L * 1024;
                 default:
                     return 16L * 1024;   // 夸克

@@ -2057,6 +2057,13 @@ play=0 | t=2s st=3 len=2836
 
 **什么没验证**：真机走一遍「放大→全屏→退出→缩小」是否完全复原。
 
+### 2026-12-20（补）：八家网盘扩展（无 BT 版，PLAN-8PAN 定稿）协议层+接线+UI
+
+- 改了什么：PanKind 扩 8；新增 C139/Ctfile/Tianyi/PikPak 四客户端（139 mcloud-sign+AES+dlFromOutLinkV3 免转存；城通 v4+游客 webapi 含等待倒计时；天翼 Cookie+临时转存清理；PikPak captcha_sign+restore 转存）；Core 预算/路由/档案/愈合/凭证策略扩八；Settings 四并发+四凭证入 DPAPI 清单；AccountStore 目录/迁移/主账号扩八；登录页八卡两行、设置八段两行、新 PanPasswordLoginWindow（城通/PikPak 账密）；任务/历史/收藏/导出/续传路由收口到 IsProviderKind/IsTokenKind；自检 +66 断言。零新增 NuGet（打包解压即用不变）。
+- 验证：Rebuild 0 警告 0 错误、SELFTEST_OK（1190 PASS）、部署 md5 `41ccc58bae118959f7e42326728417ab` = bin。
+- **什么没验证**：四家新网盘真机登录/解析/取链/转存/清理全未测（协议以三份 AGPL 参考互证为起点，字段待真机抓包定稿）；城通 HTML 目录解析、天翼转存可见性轮询、PikPak 风控/境外链路未测；八卡/八段 UI 未目视；PikPak 续期轮换落盘路径未测。
+- 下一步：按 139→城通→天翼→PikPak 逐家真机验收；抓包后修字段与补 139 转存兜底。
+
 ### 2026-12-20（补）：全屏后四个**角**露桌面（DWM 强制圆角）
 
 - 现象：全屏后不是四边留缝，而是四个角有弧形缺口、透出桌面颜色。

@@ -2071,43 +2071,85 @@
                                                     <!-- 2026-12-05：按钮换成四段网盘选择器。
                                                          每段点一下：该段反色（选中）+ 打开该网盘的单家连接数弹窗。
                                                          高 34 与原按钮一致，行高不变；反色用 TextPrimaryBrush/SurfaceBrush，
-                                                         亮色=黑底白字、暗色=白底深字，两套主题都对比。 -->
-                                                    <Border CornerRadius="9" BorderThickness="1"
-                                                            BorderBrush="{DynamicResource BorderBrushSoft}"
-                                                            Background="{DynamicResource SurfaceBrush}"
-                                                            Height="34" Width="260"
-                                                            HorizontalAlignment="Left">
-                                                        <Grid>
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="*"/>
-                                                                <ColumnDefinition Width="1"/>
-                                                                <ColumnDefinition Width="*"/>
-                                                                <ColumnDefinition Width="1"/>
-                                                                <ColumnDefinition Width="*"/>
-                                                                <ColumnDefinition Width="1"/>
-                                                                <ColumnDefinition Width="*"/>
-                                                            </Grid.ColumnDefinitions>
-                                                            <RadioButton x:Name="PanThreadQuarkRadio" Grid.Column="0" Content="夸克"
-                                                                         GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
-                                                                         Checked="OnPerPanSegmentChecked"
-                                                                         AutomationProperties.Name="夸克网盘连接数"/>
-                                                            <Border Grid.Column="1" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
-                                                            <RadioButton x:Name="PanThreadUcRadio" Grid.Column="2" Content="UC"
-                                                                         GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
-                                                                         Checked="OnPerPanSegmentChecked"
-                                                                         AutomationProperties.Name="UC 网盘连接数"/>
-                                                            <Border Grid.Column="3" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
-                                                            <RadioButton x:Name="PanThreadAliyunRadio" Grid.Column="4" Content="阿里"
-                                                                         GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
-                                                                         Checked="OnPerPanSegmentChecked"
-                                                                         AutomationProperties.Name="阿里云盘连接数"/>
-                                                            <Border Grid.Column="5" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
-                                                            <RadioButton x:Name="PanThreadXunleiRadio" Grid.Column="6" Content="迅雷"
-                                                                         GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
-                                                                         Checked="OnPerPanSegmentChecked"
-                                                                         AutomationProperties.Name="迅雷云盘连接数"/>
-                                                        </Grid>
-                                                    </Border>
+                                                         亮色=黑底白字、暗色=白底深字，两套主题都对比。
+                                                         2026-12-20：四家扩八家 —— 一行八段会把每段压到 32px 放不下字，
+                                                         改成上下两条胶囊（各 4 段），外框圆角/描边/底色/宽度完全沿用，
+                                                         两条之间 8px 行距；GroupName 仍是同一个 PanThreads。 -->
+                                                    <StackPanel HorizontalAlignment="Left">
+                                                        <Border CornerRadius="9" BorderThickness="1"
+                                                                BorderBrush="{DynamicResource BorderBrushSoft}"
+                                                                Background="{DynamicResource SurfaceBrush}"
+                                                                Height="34" Width="260"
+                                                                HorizontalAlignment="Left">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="1"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="1"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="1"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <RadioButton x:Name="PanThreadQuarkRadio" Grid.Column="0" Content="夸克"
+                                                                             GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
+                                                                             Checked="OnPerPanSegmentChecked"
+                                                                             AutomationProperties.Name="夸克网盘连接数"/>
+                                                                <Border Grid.Column="1" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
+                                                                <RadioButton x:Name="PanThreadUcRadio" Grid.Column="2" Content="UC"
+                                                                             GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
+                                                                             Checked="OnPerPanSegmentChecked"
+                                                                             AutomationProperties.Name="UC 网盘连接数"/>
+                                                                <Border Grid.Column="3" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
+                                                                <RadioButton x:Name="PanThreadAliyunRadio" Grid.Column="4" Content="阿里"
+                                                                             GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
+                                                                             Checked="OnPerPanSegmentChecked"
+                                                                             AutomationProperties.Name="阿里云盘连接数"/>
+                                                                <Border Grid.Column="5" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
+                                                                <RadioButton x:Name="PanThreadXunleiRadio" Grid.Column="6" Content="迅雷"
+                                                                             GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
+                                                                             Checked="OnPerPanSegmentChecked"
+                                                                             AutomationProperties.Name="迅雷云盘连接数"/>
+                                                            </Grid>
+                                                        </Border>
+                                                        <!-- 第二条：新四家（移动/城通/天翼/PikPak），样式与第一条逐段一致 -->
+                                                        <Border CornerRadius="9" BorderThickness="1"
+                                                                BorderBrush="{DynamicResource BorderBrushSoft}"
+                                                                Background="{DynamicResource SurfaceBrush}"
+                                                                Height="34" Width="260" Margin="0,8,0,0"
+                                                                HorizontalAlignment="Left">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="1"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="1"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="1"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <RadioButton x:Name="PanThreadC139Radio" Grid.Column="0" Content="移动"
+                                                                             GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
+                                                                             Checked="OnPerPanSegmentChecked"
+                                                                             AutomationProperties.Name="移动云盘连接数"/>
+                                                                <Border Grid.Column="1" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
+                                                                <RadioButton x:Name="PanThreadCtfileRadio" Grid.Column="2" Content="城通"
+                                                                             GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
+                                                                             Checked="OnPerPanSegmentChecked"
+                                                                             AutomationProperties.Name="城通网盘连接数"/>
+                                                                <Border Grid.Column="3" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
+                                                                <RadioButton x:Name="PanThreadTianyiRadio" Grid.Column="4" Content="天翼"
+                                                                             GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
+                                                                             Checked="OnPerPanSegmentChecked"
+                                                                             AutomationProperties.Name="天翼云盘连接数"/>
+                                                                <Border Grid.Column="5" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
+                                                                <RadioButton x:Name="PanThreadPikPakRadio" Grid.Column="6" Content="PikPak"
+                                                                             GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
+                                                                             Checked="OnPerPanSegmentChecked"
+                                                                             AutomationProperties.Name="PikPak 连接数"/>
+                                                            </Grid>
+                                                        </Border>
+                                                    </StackPanel>
                                                 </StackPanel>
                                             </Grid>
 
@@ -2485,7 +2527,7 @@
                                                     <TextBlock Style="{StaticResource SettingsRowHint}"
                                                                Margin="0,7,0,0" MaxWidth="300"
                                                                HorizontalAlignment="Left"
-                                                               Text="四家网盘都生效。关掉后转存副本会保留在你的网盘里。"/>
+                                                               Text="八家网盘都生效。关掉后转存副本会保留在你的网盘里。"/>
                                                 </StackPanel>
                                             </Grid>
 
@@ -2733,8 +2775,12 @@
                                     </Grid>
                                     <TextBlock Style="{StaticResource TertiaryText}" FontSize="11"
                                                TextWrapping="Wrap" Margin="0,0,0,14"
-                                               Text="四家可同时登录。登录失败可以重试，或点「登录账号」换一种方式。凭证只加密存在本机，不外传。"/>
+                                               Text="八家可同时登录。登录失败可以重试，或点「登录账号」换一种方式。凭证只加密存在本机，不外传。"/>
 
+                                    <!-- 2026-12-20：四家扩八家（新增移动云盘/城通/天翼/PikPak）。
+                                         一行塞八张卡会把每张压到没法看，改成两行×4：
+                                         第一行保留原四家，第二行放新四家；卡片样式/间距完全沿用第一行。 -->
+                                    <StackPanel>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
@@ -2924,15 +2970,197 @@
                                                     <!-- 2026-11-02（用户拍板）：删除「手动粘贴」——
                                                          普通用户不会用，且内嵌登录已覆盖导入 Cookie 的能力。
                                                          位置改放「注册账号」。 -->
-                                                    <Button Grid.Column="1" Content="注册账号"
-                                                            Click="OnPanRegisterMenu" Tag="Xunlei"
-                                                            Style="{StaticResource GhostButton}"
-                                                            FontSize="11" Margin="6,0,0,0"
-                                                            VerticalAlignment="Center"/>
-                                                </Grid>
-                                            </StackPanel>
-                                        </Border>
-                                    </Grid>
+                                                     <Button Grid.Column="1" Content="注册账号"
+                                                             Click="OnPanRegisterMenu" Tag="Xunlei"
+                                                             Style="{StaticResource GhostButton}"
+                                                             FontSize="11" Margin="6,0,0,0"
+                                                             VerticalAlignment="Center"/>
+                                                 </Grid>
+                                             </StackPanel>
+                                         </Border>
+                                     </Grid>
+
+                                     <!-- 第二行：新四家（2026-12-20）。结构与第一行逐控件对齐：
+                                          状态字 / 提示字 / 账号列表(Tag=枚举名) / 登录 / 注册(Tag=枚举名)。
+                                          行首卡用 PanCard，其余用 PanCardDivider（带左分隔线）；
+                                          顶部 10px 是与第一行的行距。 -->
+                                     <Grid Margin="0,10,0,0">
+                                         <Grid.ColumnDefinitions>
+                                             <ColumnDefinition Width="*"/>
+                                             <ColumnDefinition Width="*"/>
+                                             <ColumnDefinition Width="*"/>
+                                             <ColumnDefinition Width="*"/>
+                                         </Grid.ColumnDefinitions>
+
+                                         <!-- ⑤ 中国移动云盘 -->
+                                         <Border Grid.Column="0" Style="{StaticResource PanCard}" Margin="0,0,8,0">
+                                             <StackPanel>
+                                                 <Grid>
+                                                     <TextBlock Text="移动云盘" FontSize="12" FontWeight="SemiBold"
+                                                                Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                     <TextBlock x:Name="C139PanStatusText" Text="未登录"
+                                                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                                FontSize="11.5" FontWeight="SemiBold"
+                                                                Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                                 </Grid>
+                                                 <TextBlock x:Name="C139PanHintText" Text="内嵌登录或粘贴 Cookie"
+                                                            FontSize="11" Margin="0,4,0,0"
+                                                            LineHeight="15" LineStackingStrategy="BlockLineHeight"
+                                                            TextWrapping="Wrap"
+                                                            Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                 <Button Content="账号列表"
+                                                         Click="OnOpenAccounts" Tag="C139"
+                                                         Style="{StaticResource SecondaryButton}"
+                                                         FontSize="11" Padding="8,4" Margin="0,6,0,0"
+                                                         HorizontalAlignment="Stretch"
+                                                         ToolTip="查看已登录的账号，切换或移除"/>
+                                                 <Grid Margin="0,6,0,0">
+                                                     <Grid.ColumnDefinitions>
+                                                         <ColumnDefinition Width="*"/>
+                                                         <ColumnDefinition Width="*"/>
+                                                     </Grid.ColumnDefinitions>
+                                                     <Button Grid.Column="0" x:Name="C139WebLoginBtn" Content="登录账号"
+                                                             Click="OnC139WebLogin"
+                                                             Style="{StaticResource SecondaryButton}"
+                                                             FontSize="11" Padding="6,4"
+                                                             HorizontalAlignment="Stretch"
+                                                             ToolTip="在软件内打开移动云盘登录页"/>
+                                                     <Button Grid.Column="1" Content="注册账号"
+                                                             Click="OnPanRegisterMenu" Tag="C139"
+                                                             Style="{StaticResource GhostButton}"
+                                                             FontSize="11" Margin="6,0,0,0"
+                                                             VerticalAlignment="Center"/>
+                                                 </Grid>
+                                             </StackPanel>
+                                         </Border>
+
+                                         <!-- ⑥ 城通网盘 -->
+                                         <Border Grid.Column="1" Style="{StaticResource PanCardDivider}" Margin="0,0,8,0">
+                                             <StackPanel>
+                                                 <Grid>
+                                                     <TextBlock Text="城通网盘" FontSize="12" FontWeight="SemiBold"
+                                                                Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                     <TextBlock x:Name="CtfilePanStatusText" Text="未登录"
+                                                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                                FontSize="11.5" FontWeight="SemiBold"
+                                                                Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                                 </Grid>
+                                                 <TextBlock x:Name="CtfilePanHintText" Text="账号密码登录，免费档服务端限速"
+                                                            FontSize="11" Margin="0,4,0,0"
+                                                            LineHeight="15" LineStackingStrategy="BlockLineHeight"
+                                                            TextWrapping="Wrap"
+                                                            Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                 <Button Content="账号列表"
+                                                         Click="OnOpenAccounts" Tag="Ctfile"
+                                                         Style="{StaticResource SecondaryButton}"
+                                                         FontSize="11" Padding="8,4" Margin="0,6,0,0"
+                                                         HorizontalAlignment="Stretch"
+                                                         ToolTip="查看已登录的账号，切换或移除"/>
+                                                 <Grid Margin="0,6,0,0">
+                                                     <Grid.ColumnDefinitions>
+                                                         <ColumnDefinition Width="*"/>
+                                                         <ColumnDefinition Width="*"/>
+                                                     </Grid.ColumnDefinitions>
+                                                     <Button Grid.Column="0" x:Name="CtfilePasswordBtn" Content="登录账号"
+                                                             Click="OnCtfilePasswordLogin"
+                                                             Style="{StaticResource SecondaryButton}"
+                                                             FontSize="11" Padding="6,4"
+                                                             HorizontalAlignment="Stretch"
+                                                             ToolTip="用账号密码登录城通网盘"/>
+                                                     <Button Grid.Column="1" Content="注册账号"
+                                                             Click="OnPanRegisterMenu" Tag="Ctfile"
+                                                             Style="{StaticResource GhostButton}"
+                                                             FontSize="11" Margin="6,0,0,0"
+                                                             VerticalAlignment="Center"/>
+                                                 </Grid>
+                                             </StackPanel>
+                                         </Border>
+
+                                         <!-- ⑦ 天翼云盘 -->
+                                         <Border Grid.Column="2" Style="{StaticResource PanCardDivider}" Margin="0,0,8,0">
+                                             <StackPanel>
+                                                 <Grid>
+                                                     <TextBlock Text="天翼云盘" FontSize="12" FontWeight="SemiBold"
+                                                                Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                     <TextBlock x:Name="TianyiPanStatusText" Text="未登录"
+                                                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                                FontSize="11.5" FontWeight="SemiBold"
+                                                                Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                                 </Grid>
+                                                 <TextBlock x:Name="TianyiPanHintText" Text="内嵌登录或粘贴 Cookie"
+                                                            FontSize="11" Margin="0,4,0,0"
+                                                            LineHeight="15" LineStackingStrategy="BlockLineHeight"
+                                                            TextWrapping="Wrap"
+                                                            Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                 <Button Content="账号列表"
+                                                         Click="OnOpenAccounts" Tag="Tianyi"
+                                                         Style="{StaticResource SecondaryButton}"
+                                                         FontSize="11" Padding="8,4" Margin="0,6,0,0"
+                                                         HorizontalAlignment="Stretch"
+                                                         ToolTip="查看已登录的账号，切换或移除"/>
+                                                 <Grid Margin="0,6,0,0">
+                                                     <Grid.ColumnDefinitions>
+                                                         <ColumnDefinition Width="*"/>
+                                                         <ColumnDefinition Width="*"/>
+                                                     </Grid.ColumnDefinitions>
+                                                     <Button Grid.Column="0" x:Name="TianyiWebLoginBtn" Content="登录账号"
+                                                             Click="OnTianyiWebLogin"
+                                                             Style="{StaticResource SecondaryButton}"
+                                                             FontSize="11" Padding="6,4"
+                                                             HorizontalAlignment="Stretch"
+                                                             ToolTip="在软件内打开天翼云盘登录页"/>
+                                                     <Button Grid.Column="1" Content="注册账号"
+                                                             Click="OnPanRegisterMenu" Tag="Tianyi"
+                                                             Style="{StaticResource GhostButton}"
+                                                             FontSize="11" Margin="6,0,0,0"
+                                                             VerticalAlignment="Center"/>
+                                                 </Grid>
+                                             </StackPanel>
+                                         </Border>
+
+                                         <!-- ⑧ PikPak -->
+                                         <Border Grid.Column="3" Style="{StaticResource PanCardDivider}">
+                                             <StackPanel>
+                                                 <Grid>
+                                                     <TextBlock Text="PikPak" FontSize="12" FontWeight="SemiBold"
+                                                                Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                     <TextBlock x:Name="PikPakPanStatusText" Text="未登录"
+                                                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                                FontSize="11.5" FontWeight="SemiBold"
+                                                                Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                                 </Grid>
+                                                 <TextBlock x:Name="PikPakPanHintText" Text="账号密码登录（境外接口）"
+                                                            FontSize="11" Margin="0,4,0,0"
+                                                            LineHeight="15" LineStackingStrategy="BlockLineHeight"
+                                                            TextWrapping="Wrap"
+                                                            Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                 <Button Content="账号列表"
+                                                         Click="OnOpenAccounts" Tag="PikPak"
+                                                         Style="{StaticResource SecondaryButton}"
+                                                         FontSize="11" Padding="8,4" Margin="0,6,0,0"
+                                                         HorizontalAlignment="Stretch"
+                                                         ToolTip="查看已登录的账号，切换或移除"/>
+                                                 <Grid Margin="0,6,0,0">
+                                                     <Grid.ColumnDefinitions>
+                                                         <ColumnDefinition Width="*"/>
+                                                         <ColumnDefinition Width="*"/>
+                                                     </Grid.ColumnDefinitions>
+                                                     <Button Grid.Column="0" x:Name="PikPakPasswordBtn" Content="登录账号"
+                                                             Click="OnPikPakPasswordLogin"
+                                                             Style="{StaticResource SecondaryButton}"
+                                                             FontSize="11" Padding="6,4"
+                                                             HorizontalAlignment="Stretch"
+                                                             ToolTip="用账号密码登录 PikPak"/>
+                                                     <Button Grid.Column="1" Content="注册账号"
+                                                             Click="OnPanRegisterMenu" Tag="PikPak"
+                                                             Style="{StaticResource GhostButton}"
+                                                             FontSize="11" Margin="6,0,0,0"
+                                                             VerticalAlignment="Center"/>
+                                                 </Grid>
+                                             </StackPanel>
+                                         </Border>
+                                     </Grid>
+                                     </StackPanel>
 
                                     <!-- 🚨🚨 2026-11-02（用户拍板）：**删除「手动粘贴」入口**。
                                          普通用户不会用 F12 复制 Cookie，内嵌登录已经覆盖了导入能力。
@@ -3344,11 +3572,11 @@
                                             </Border>
                                             <TextBlock Grid.Column="1" Margin="10,0,0,0"
                                                        Style="{StaticResource ProseText}" TextWrapping="Wrap">
-                                                <Run Text="浏览自己的网盘：登录后切到「我的网盘」，四家网盘可随时切换，不用重新登录。"/>
+                                                <Run Text="浏览自己的网盘：登录后切到「我的网盘」，八家网盘可随时切换，不用重新登录。"/>
                                             </TextBlock>
                                         </Grid>
 
-                                        <Grid>
+                                        <Grid Margin="0,0,0,12">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="*"/>
@@ -3363,6 +3591,25 @@
                                             <TextBlock Grid.Column="1" Margin="10,0,0,0"
                                                        Style="{StaticResource ProseText}" TextWrapping="Wrap">
                                                 <Run Text="断点续传：任务暂停或软件重启后，在「任务」页右上角的「未完成」入口可以接着下，已下载的部分不会重下。"/>
+                                            </TextBlock>
+                                        </Grid>
+
+                                        <!-- 2026-12-20：新四家（移动/城通/天翼/PikPak）的使用入口说明 -->
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Width="20" Height="20" CornerRadius="10"
+                                                    VerticalAlignment="Top" Margin="0,1,0,0"
+                                                    Background="{DynamicResource SurfaceSunkenBrush}">
+                                                <TextBlock Text="6" FontSize="11" FontWeight="SemiBold"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            </Border>
+                                            <TextBlock Grid.Column="1" Margin="10,0,0,0"
+                                                       Style="{StaticResource ProseText}" TextWrapping="Wrap">
+                                                <Run Text="移动/城通/天翼/PikPak：登录页登录后即可解析分享与浏览我的网盘。"/>
                                             </TextBlock>
                                         </Grid>
                                     </StackPanel>
@@ -3456,6 +3703,23 @@
                                             <TextBlock Grid.Column="1" Margin="10,0,0,0"
                                                        Style="{StaticResource ProseText}" TextWrapping="Wrap">
                                                 <Run Text="暂停或重启后进度不会丢：下载进度记录在本地，会从断点继续，已下载的部分不会重下。"/>
+                                            </TextBlock>
+                                        </Grid>
+
+                                        <!-- 2026-12-20：新四家里的服务端限速事实，提前说清，不承诺提速 -->
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Ellipse Grid.Column="0" Width="5" Height="5" Margin="0,7,0,0"
+                                                     VerticalAlignment="Top"
+                                                     Fill="{DynamicResource TextTertiaryBrush}"/>
+                                            <TextBlock Grid.Column="1" Margin="10,0,0,0"
+                                                       Style="{StaticResource ProseText}" TextWrapping="Wrap">
+                                                <Run Text="城通免费档与 PikPak 非会员为服务端限速，"/>
+                                                <Run Text="软件不承诺提速" FontWeight="SemiBold"/>
+                                                <Run Text="。"/>
                                             </TextBlock>
                                         </Grid>
 

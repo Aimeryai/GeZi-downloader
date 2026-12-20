@@ -26,6 +26,34 @@ namespace GeZi.Providers.Shared
         private static readonly Regex XunleiHost =
             new Regex(@"^(?:[\w-]+\.)*xunlei\.com$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+        private static readonly Regex C139Host =
+            new Regex(@"^(?:[\w-]+\.)*(?:yun\.139\.com|caiyun\.139\.com)$",
+                RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex CtfileHost =
+            new Regex(@"^(?:[\w-]+\.)*(?:ctfile\.com|ctfile\.cn|400gb\.com|545c\.com|pipipan\.com)$",
+                RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex TianyiHost =
+            new Regex(@"^(?:[\w-]+\.)*189\.cn$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex PikPakHost =
+            new Regex(@"^(?:[\w-]+\.)*mypikpak\.com$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        // 天翼分享码在 query（?code=）或 /t/{code}。
+        private static readonly Regex TianyiCodeQuery =
+            new Regex(@"[?&]code=([A-Za-z0-9]+)", RegexOptions.Compiled);
+        private static readonly Regex TianyiCodePath =
+            new Regex(@"/t/([A-Za-z0-9]+)", RegexOptions.Compiled);
+        // 天翼的 code 是分享 ID，访问码在 accessCode 键 —— 不能交给通用提取码正则抢。
+        private static readonly Regex TianyiAccessCode =
+            new Regex(@"[?&]accessCode=([A-Za-z0-9]{1,16})", RegexOptions.Compiled);
+
+        // 城通分享路径 /f|file|d|dir|s/{id}（含 hash 路由）；类别字母要保留（取链接口按类别选 php）。
+        private static readonly Regex CtfileId =
+            new Regex(@"^/(f|file|d|dir|s)/([A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*)/?$",
+                RegexOptions.Compiled);
+
         // ---- 分享 ID ----
         // 夸克/UC/阿里/迅雷都是 /s/{id}；id 允许字母数字下划线与短横。
         private static readonly Regex ShareId =
@@ -38,7 +66,7 @@ namespace GeZi.Providers.Shared
         // ---- 提取码 ----
         // 链接里的 ?pwd=xxxx
         private static readonly Regex PasscodeQuery =
-            new Regex(@"[?&](?:pwd|password|passcode|code)=([A-Za-z0-9]{1,16})",
+            new Regex(@"[?&](?:pwd|password|passcode|pass_code|code|accessCode|p)=([A-Za-z0-9]{1,16})",
                 RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         // ⚠️ 负向后顾不能省：分享 ID 本身可能叫 pwd1234，
@@ -64,33 +92,67 @@ namespace GeZi.Providers.Shared
             if (kind == null)
                 return null;
 
-            var m = ShareId.Match(uri.AbsoluteUri);
-            if (!m.Success)
-                return null;
+            string shareId;
+            string prePasscode = "";
+            switch (kind.Value)
+            {
+                case PanKind.C139:
+                    string lid, lpwd;
+                    if (!C139.C139ShareLink.TryParse(text, out lid, out lpwd))
+                        return null;
+                    shareId = lid;
+                    prePasscode = lpwd;
+                    break;
+                case PanKind.Tianyi:
+                    var tm = TianyiCodeQuery.Match(uri.AbsoluteUri);
+                    if (!tm.Success) tm = TianyiCodePath.Match(uri.AbsoluteUri);
+                    if (!tm.Success) return null;
+                    shareId = tm.Groups[1].Value;
+                    var ta = TianyiAccessCode.Match(uri.Query);
+                    if (ta.Success) prePasscode = ta.Groups[1].Value;
+                    break;
+                case PanKind.Ctfile:
+                    var cm = CtfileId.Match(uri.AbsolutePath);
+                    if (!cm.Success && uri.Fragment.Length > 1)
+                        cm = CtfileId.Match(uri.Fragment.TrimStart('#'));
+                    if (!cm.Success) return null;
+                    shareId = cm.Groups[1].Value + "/" + cm.Groups[2].Value;
+                    break;
+                default:
+                    var m = ShareId.Match(uri.AbsoluteUri);
+                    if (!m.Success) return null;
+                    shareId = m.Groups[1].Value;
+                    break;
+            }
 
             var result = new PanShareRef
             {
                 Kind = kind.Value,
-                ShareId = m.Groups[1].Value,
+                ShareId = shareId,
                 RawUrl = text,
             };
+            if (!string.IsNullOrEmpty(prePasscode))
+                result.Passcode = prePasscode;
 
             // 子目录 fid（只有夸克/UC 用得上；其它网盘忽略）
             var fm = StartFid.Match(uri.AbsoluteUri);
             if (fm.Success)
                 result.StartFid = fm.Groups[1].Value;
 
-            // 提取码：先看查询参数，再看整段文案
-            var pm = PasscodeQuery.Match(uri.Query);
-            if (pm.Success)
+            // 提取码：家专属预提取优先（139 pwd / 天翼 accessCode），再查询参数、再整段文案。
+            if (!result.HasPasscode)
             {
-                result.Passcode = pm.Groups[1].Value;
-            }
-            else
-            {
-                var cn = PasscodeCn.Match(text);
-                if (cn.Success)
-                    result.Passcode = cn.Groups[1].Value;
+                var pm = PasscodeQuery.Match(uri.Query);
+                if (pm.Success)
+                {
+                    result.Passcode = pm.Groups[1].Value;
+                }
+                else
+                {
+                    var cn = PasscodeCn.Match(text);
+                    if (cn.Success)
+                        result.Passcode = cn.Groups[1].Value;
+                }
             }
 
             return result;
@@ -106,6 +168,10 @@ namespace GeZi.Providers.Shared
             if (UcHost.IsMatch(host)) return PanKind.Uc;
             if (AliyunHost.IsMatch(host)) return PanKind.Aliyun;
             if (XunleiHost.IsMatch(host)) return PanKind.Xunlei;
+            if (C139Host.IsMatch(host)) return PanKind.C139;
+            if (CtfileHost.IsMatch(host)) return PanKind.Ctfile;
+            if (TianyiHost.IsMatch(host)) return PanKind.Tianyi;
+            if (PikPakHost.IsMatch(host)) return PanKind.PikPak;
             return null;
         }
 
@@ -118,7 +184,9 @@ namespace GeZi.Providers.Shared
 
             // 没有协议头时，按域名特征补一个（用户常直接粘 "pan.quark.cn/s/xxx"）
             var bare = Regex.Match(text,
-                @"(?:[\w-]+\.)*(?:quark\.cn|uc\.cn|aliyundrive\.com|alipan\.com|xunlei\.com)/[^\s""'<>，。；、）】]+",
+                @"(?:[\w-]+\.)*(?:quark\.cn|uc\.cn|aliyundrive\.com|alipan\.com|xunlei\.com"
+                + @"|yun\.139\.com|caiyun\.139\.com|ctfile\.com|ctfile\.cn|400gb\.com"
+                + @"|cloud\.189\.cn|mypikpak\.com)/[^\s""'<>，。；、）】]+",
                 RegexOptions.IgnoreCase);
             if (bare.Success)
                 return "https://" + bare.Value.TrimEnd('.', ',', ';', ')', ']', '}');
@@ -135,6 +203,10 @@ namespace GeZi.Providers.Shared
                 case PanKind.Uc: return "UC网盘";
                 case PanKind.Aliyun: return "阿里云盘";
                 case PanKind.Xunlei: return "迅雷云盘";
+                case PanKind.C139: return "中国移动云盘";
+                case PanKind.Ctfile: return "城通网盘";
+                case PanKind.Tianyi: return "天翼云盘";
+                case PanKind.PikPak: return "PikPak";
                 default: return kind.ToString();
             }
         }

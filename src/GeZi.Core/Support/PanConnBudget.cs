@@ -19,8 +19,20 @@ namespace GeZi.Core.Support
         /// <summary>迅雷云盘：测试期全放开到 2048。</summary>
         public const int Xunlei = 2048;
 
-        /// <summary>支持的网盘数量（PanKind: Quark=0 / Uc=1 / Aliyun=2 / Xunlei=3）。</summary>
-        public const int PanCount = 4;
+        /// <summary>移动 139：OBS 预签名直链，测试期全放开到 2048。</summary>
+        public const int C139 = 2048;
+
+        /// <summary>城通：免费档服务端限速，连接预算同档放开（速度由服务端决定）。</summary>
+        public const int Ctfile = 2048;
+
+        /// <summary>天翼：签名 CDN 直链，测试期全放开到 2048。</summary>
+        public const int Tianyi = 2048;
+
+        /// <summary>PikPak：签名直链，测试期全放开到 2048。</summary>
+        public const int PikPak = 2048;
+
+        /// <summary>支持的网盘数量（PanKind: Quark=0 … PikPak=7）。</summary>
+        public const int PanCount = 8;
 
         /// <summary>每个任务开始时**必须阻塞拿到**的连接数下限（保证任务能真正跑起来）。</summary>
         public const int MinBlockingFloor = 16;
@@ -39,6 +51,10 @@ namespace GeZi.Core.Support
                 case 1: return Uc;
                 case 2: return Aliyun;
                 case 3: return Xunlei;
+                case 4: return C139;
+                case 5: return Ctfile;
+                case 6: return Tianyi;
+                case 7: return PikPak;
                 default: return Quark;
             }
         }

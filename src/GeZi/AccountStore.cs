@@ -117,6 +117,10 @@ namespace GeZi
                 case 1: return "uc";
                 case 2: return "aliyun";
                 case 3: return "xunlei";
+                case 4: return "c139";
+                case 5: return "ctfile";
+                case 6: return "tianyi";
+                case 7: return "pikpak";
                 default: return "quark";
             }
         }
@@ -785,6 +789,10 @@ namespace GeZi
                         kinds.Add((int)PanKind.Uc);
                         kinds.Add((int)PanKind.Aliyun);
                         kinds.Add((int)PanKind.Xunlei);
+                        kinds.Add((int)PanKind.C139);
+                        kinds.Add((int)PanKind.Ctfile);
+                        kinds.Add((int)PanKind.Tianyi);
+                        kinds.Add((int)PanKind.PikPak);
                     }
 
                     foreach (int k in kinds)
@@ -879,7 +887,7 @@ namespace GeZi
                     int dash = bare.IndexOf('-');
                     int parsed;
                     if (int.TryParse(bare.Substring(0, dash), out parsed) &&
-                        parsed >= (int)PanKind.Quark && parsed <= (int)PanKind.Xunlei)
+                        parsed >= (int)PanKind.Quark && parsed <= (int)PanKind.PikPak)
                         kind = parsed;
                     if (string.IsNullOrEmpty(key))
                         key = bare.Substring(dash + 1);
@@ -1206,7 +1214,8 @@ namespace GeZi
         /// <summary>启动时补一次主账号标记：每家网盘只要有账号却没有主账号， 就把「最近使用」的那一个补成主账号。</summary>
         public static void EnsurePrimaryFlags()
         {
-            foreach (PanKind k in new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei })
+            foreach (PanKind k in new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
+                PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak })
             {
                 try { EnsurePrimaryForKind((int)k); }
                 catch

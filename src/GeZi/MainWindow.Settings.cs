@@ -397,6 +397,8 @@ namespace GeZi
                 SyncThemeRadios();
                 // 速度档位（标准/输出/超载）：同样在 _applyingSettings 里回填，不回写配置。
                 SyncSpeedTierRadios();
+                // 2026-12-20：八段网盘选择器按配置回填显示值（_applyingSettings 已挡掉 Checked）。
+                SyncPanThreadRadios();
 
                 // 多网盘凭证回填。明文直接显示在输入框里 —— 它们只在本机、只给本机用户看，
                 // 且落盘是加密的；这里再遮成圆点反而会让用户没法核对是否粘对。
@@ -440,6 +442,33 @@ namespace GeZi
         }
 
 
+        /// <summary>
+        /// 2026-12-20：把配置里的 per-pan 连接数回填到八段选择器上。
+        /// ⚠️ 这八段是「按下去开弹窗」的临时按钮（弹窗关闭即清选中，见 OpenPerPanThreadsDialog），
+        /// 且同组 RadioButton 只允许一个选中 —— 所以这里**不回填 IsChecked**（保持全不选中），
+        /// 「已配置 / 未配置」的显示值放进 ToolTip：非 0 = 用户显式配置过，0 = 未配置走默认。
+        /// </summary>
+        private void SyncPanThreadRadios()
+        {
+            SyncOnePanThreadRadio(PanThreadQuarkRadio, "夸克网盘", _settings.ThreadsQuark);
+            SyncOnePanThreadRadio(PanThreadUcRadio, "UC 网盘", _settings.ThreadsUc);
+            SyncOnePanThreadRadio(PanThreadAliyunRadio, "阿里云盘", _settings.ThreadsAliyun);
+            SyncOnePanThreadRadio(PanThreadXunleiRadio, "迅雷云盘", _settings.ThreadsXunlei);
+            SyncOnePanThreadRadio(PanThreadC139Radio, "移动云盘", _settings.ThreadsC139);
+            SyncOnePanThreadRadio(PanThreadCtfileRadio, "城通网盘", _settings.ThreadsCtfile);
+            SyncOnePanThreadRadio(PanThreadTianyiRadio, "天翼云盘", _settings.ThreadsTianyi);
+            SyncOnePanThreadRadio(PanThreadPikPakRadio, "PikPak", _settings.ThreadsPikPak);
+        }
+
+        /// <summary>单段回填：只写 ToolTip，不动 IsChecked（理由见 SyncPanThreadRadios）。</summary>
+        private static void SyncOnePanThreadRadio(RadioButton radio, string name, int configured)
+        {
+            if (radio == null) return;
+            radio.ToolTip = configured > 0
+                ? name + "：已配置 " + configured + " 路，点击调整"
+                : name + "：未单独配置，按默认值跑，点击设置";
+        }
+
         /// <summary>点四段网盘选择器的某一段：该段自己反色（RadioButton 模板）， 然后打开**这一家**的连接数弹窗。</summary>
         private void OnPerPanSegmentChecked(object sender, RoutedEventArgs e)
         {
@@ -450,6 +479,11 @@ namespace GeZi
             if (ReferenceEquals(sender, PanThreadUcRadio)) kind = PanKind.Uc;
             else if (ReferenceEquals(sender, PanThreadAliyunRadio)) kind = PanKind.Aliyun;
             else if (ReferenceEquals(sender, PanThreadXunleiRadio)) kind = PanKind.Xunlei;
+            // 2026-12-20：第二条胶囊的新四家。不加判断会静默落进夸克分支（开错弹窗）。
+            else if (ReferenceEquals(sender, PanThreadC139Radio)) kind = PanKind.C139;
+            else if (ReferenceEquals(sender, PanThreadCtfileRadio)) kind = PanKind.Ctfile;
+            else if (ReferenceEquals(sender, PanThreadTianyiRadio)) kind = PanKind.Tianyi;
+            else if (ReferenceEquals(sender, PanThreadPikPakRadio)) kind = PanKind.PikPak;
 
             OpenPerPanThreadsDialog(kind);
         }
@@ -462,6 +496,10 @@ namespace GeZi
                 case PanKind.Uc: return "UC 网盘";
                 case PanKind.Aliyun: return "阿里云盘";
                 case PanKind.Xunlei: return "迅雷云盘";
+                case PanKind.C139: return "移动云盘";
+                case PanKind.Ctfile: return "城通网盘";
+                case PanKind.Tianyi: return "天翼云盘";
+                case PanKind.PikPak: return "PikPak";
                 default: return "夸克网盘";
             }
         }
@@ -475,6 +513,11 @@ namespace GeZi
                 case PanKind.Uc: return "单 IP 有总带宽限制，默认 256 路";
                 case PanKind.Aliyun: return "单 IP 有总带宽限制，默认 64 路";
                 case PanKind.Xunlei: return "16 路以上易 503，降到 8 路常常更快（默认 16 路）";
+                // 2026-12-20 新四家：默认路数由引擎侧 DefaultThreadsFor 决定，这里不写死数字。
+                case PanKind.C139: return "按连接限速，加连接基本有效（用默认即可）";
+                case PanKind.Ctfile: return "免费档为服务端限速，加连接也突破不了上限（用默认即可）";
+                case PanKind.Tianyi: return "单 IP 有总带宽限制，连接过多易被限流（用默认即可）";
+                case PanKind.PikPak: return "境外接口延迟高，非会员服务端限速（用默认即可）";
                 default: return "按连接限速，加连接线性有效（默认 512 路）";
             }
         }
@@ -641,6 +684,11 @@ namespace GeZi
                     PanThreadUcRadio.IsChecked = false;
                     PanThreadAliyunRadio.IsChecked = false;
                     PanThreadXunleiRadio.IsChecked = false;
+                    // 2026-12-20：第二条胶囊的新四家也要清，否则会留下一个永久反色的段。
+                    PanThreadC139Radio.IsChecked = false;
+                    PanThreadCtfileRadio.IsChecked = false;
+                    PanThreadTianyiRadio.IsChecked = false;
+                    PanThreadPikPakRadio.IsChecked = false;
                 }
                 finally
                 {
@@ -669,9 +717,16 @@ namespace GeZi
                 case PanKind.Uc: _settings.ThreadsUc = value; break;
                 case PanKind.Aliyun: _settings.ThreadsAliyun = value; break;
                 case PanKind.Xunlei: _settings.ThreadsXunlei = value; break;
+                // 2026-12-20 新四家：0=未配置的语义不变，这里写的是用户显式选的值。
+                case PanKind.C139: _settings.ThreadsC139 = value; break;
+                case PanKind.Ctfile: _settings.ThreadsCtfile = value; break;
+                case PanKind.Tianyi: _settings.ThreadsTianyi = value; break;
+                case PanKind.PikPak: _settings.ThreadsPikPak = value; break;
                 default: _settings.ThreadsQuark = value; break;
             }
             ApplySettings();
+            // 弹窗里改完值，胶囊上的「已配置 N 路」提示跟着刷新。
+            SyncPanThreadRadios();
         }
 
 
@@ -704,6 +759,11 @@ namespace GeZi
             if (_settings.ThreadsUc > ceiling) { _settings.ThreadsUc = ceiling; clamped = true; }
             if (_settings.ThreadsAliyun > ceiling) { _settings.ThreadsAliyun = ceiling; clamped = true; }
             if (_settings.ThreadsXunlei > ceiling) { _settings.ThreadsXunlei = ceiling; clamped = true; }
+            // 2026-12-20：新四家同样要夹，否则切低档位后它们还会跑超额值。
+            if (_settings.ThreadsC139 > ceiling) { _settings.ThreadsC139 = ceiling; clamped = true; }
+            if (_settings.ThreadsCtfile > ceiling) { _settings.ThreadsCtfile = ceiling; clamped = true; }
+            if (_settings.ThreadsTianyi > ceiling) { _settings.ThreadsTianyi = ceiling; clamped = true; }
+            if (_settings.ThreadsPikPak > ceiling) { _settings.ThreadsPikPak = ceiling; clamped = true; }
 
             // 🚨 不回写 _settings.Threads（2026-11-07 红线）：它只是「未单独配置」时的回落基准，
             //    被 SpeedTier 的 ceiling 通过 MaxParallelFor 再夹一道就够了。
@@ -713,6 +773,8 @@ namespace GeZi
             // 不重建快照的话 ThreadsFor 还会拿夹之前的旧值。
             RebuildPolicy();
             RecreateScheduler();
+            // 2026-12-20：夹取可能改了新四家的值，胶囊提示也要跟着刷新（此路径不走 ApplySettings）。
+            SyncPanThreadRadios();
 
             Log(string.Format("速度档位：{0}（{1}）", SpeedTier.Name(tier), SpeedTier.Hint(tier)));
             if (clamped)
@@ -1092,10 +1154,13 @@ namespace GeZi
 
                 // 🚨 2026-11-07：日志改用**各网盘实际生效值**，不再报那个已被删除的全局值。
                 //    这样用户改完设置看日志就能直接核对「我设的到底生效没有」。
+                // 2026-12-20：四家扩八家，日志把新四家的实际生效值一并报出来。
                 Log(string.Format(
-                    "设置已生效（并发：夸克 {0} / UC {1} / 阿里 {2} / 迅雷 {3} 路，同时下载 {4} 个）",
+                    "设置已生效（并发：夸克 {0} / UC {1} / 阿里 {2} / 迅雷 {3} / 移动 {4} / 城通 {5} / 天翼 {6} / PikPak {7} 路，同时下载 {8} 个）",
                     ThreadsFor(PanKind.Quark), ThreadsFor(PanKind.Uc),
-                    ThreadsFor(PanKind.Aliyun), ThreadsFor(PanKind.Xunlei), conc));
+                    ThreadsFor(PanKind.Aliyun), ThreadsFor(PanKind.Xunlei),
+                    ThreadsFor(PanKind.C139), ThreadsFor(PanKind.Ctfile),
+                    ThreadsFor(PanKind.Tianyi), ThreadsFor(PanKind.PikPak), conc));
             }
             catch (Exception ex)
             {

@@ -782,27 +782,11 @@ namespace GeZi
 
             // 🚨2026-12-08：_share.Client仅夸克/UC有⇒阿里/迅雷导出时null，UI线程NullReferenceException（取153条后崩）。
             // 现按网盘取UA/Referer，Cookie仅夸克/UC带。
+            // 八家统一走 PanClientProfile（与取链/下载共用同一份身份档案，未知值回落夸克）。
             PanKind exportKind = ShareMode ? _share.Kind : _panAccount.ActiveKind;
-            string exportUa, exportReferer;
-            switch (exportKind)
-            {
-                case PanKind.Uc:
-                    exportUa = GeZi.Providers.Uc.UcConstants.DlUa;
-                    exportReferer = GeZi.Providers.Uc.UcConstants.Referer;
-                    break;
-                case PanKind.Aliyun:
-                    exportUa = GeZi.Providers.Aliyun.AliyunConstants.DlUa;
-                    exportReferer = GeZi.Providers.Aliyun.AliyunConstants.Referer;
-                    break;
-                case PanKind.Xunlei:
-                    exportUa = GeZi.Providers.Xunlei.XunleiConstants.DlUa;
-                    exportReferer = GeZi.Providers.Xunlei.XunleiConstants.Referer;
-                    break;
-                default:
-                    exportUa = QuarkConstants.DlUa;
-                    exportReferer = QuarkConstants.Referer;
-                    break;
-            }
+            var exportProfile = GeZi.Core.Support.PanClientProfile.For(exportKind);
+            string exportUa = exportProfile.DownloadUserAgent;
+            string exportReferer = exportProfile.Referer;
             var shareQuark = _share.Client;
             string exportCookie = shareQuark != null ? (shareQuark.CookieStr ?? "") : "";
 
@@ -1678,8 +1662,8 @@ namespace GeZi
         {
             if (ShareMode)
             {
-                // 🚨阿里/迅雷须走provider取链（2026-10-25）。
-                if (_share.Kind == PanKind.Aliyun || _share.Kind == PanKind.Xunlei)
+                // 🚨provider 通道（阿里/迅雷/移动/城通/天翼/PikPak）须走provider取链（2026-10-25）。
+                if (LinkRoutePolicy.IsProviderKind(_share.Kind))
                 {
                     LogDetail("按「" + PanUrlParser.DisplayNameOf(_share.Kind) + "」的取链方式入队。");
                     return await NoSaveGetItemsAsync(files, ct);
@@ -1729,11 +1713,11 @@ namespace GeZi
             List<LinkTarget> targets, bool fromShare, CancellationToken ct = default(CancellationToken),
             bool transit = false)
         {
-            // 2026-12-20：阿里/迅雷的分享取链，**每一轮都会真的转存一份**。
+            // 2026-12-20：provider 通道（阿里/迅雷等）的分享取链，**每一轮都会真的转存一份**。
             // 这里是「五六次」的真正来源：默认 5 轮重试 = 网盘里多 5 份 (1)(2)(3)(4)(5)。
-            // 这两个网盘只跑一轮；失败交给任务层换链，而换链会复用已转存的 fid。
+            // 这些网盘只跑一轮；失败交给任务层换链，而换链会复用已转存的 fid。
             var options = fromShare && !transit
-                && (_share.Kind == PanKind.Aliyun || _share.Kind == PanKind.Xunlei)
+                && LinkRoutePolicy.IsProviderKind(_share.Kind)
                 ? new GeZi.Providers.Shared.LinkFetchOptions { DelaysMs = new[] { 0 } }
                 : null;
 
@@ -1952,7 +1936,7 @@ namespace GeZi
             LinkCacheForAccount.Invalidate(item.Fid);
 
             List<DownloadLink> links;
-            if (item.FromShare && (kind == PanKind.Aliyun || kind == PanKind.Xunlei))
+            if (item.FromShare && LinkRoutePolicy.IsProviderKind(kind))
             {
                 // 🚨2026-11-22：原用UsesProvider+_share.Provider。
                 var shareProvider = ProviderForKind(kind);

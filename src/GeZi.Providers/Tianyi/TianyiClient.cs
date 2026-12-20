@@ -1,0 +1,477 @@
+// GeZi —— 多网盘下载器 (Multi-cloud downloader)
+
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using GeZi.Core.Api;
+using GeZi.Core.Models;
+using GeZi.Core.Support;
+using GeZi.Providers.Shared;
+
+namespace GeZi.Providers.Tianyi
+{
+    /// <summary>
+    /// 天翼云盘客户端（首期 Cookie 导入登录，主站 cloud.189.cn/api 通道）。
+    /// 分享必须临时转存再取链，取完清理；直链为签名 CDN URL（只替换 &amp;amp; 不重建 query）。
+    /// 协议事实参考 wenxi tianyi.dart / LinkSwift $tcloud（AGPL-3.0 同证署名）。
+    /// </summary>
+    public sealed class TianyiClient : IPanProvider, IPanLoginStateSource
+    {
+        private const string ApiBase = "https://cloud.189.cn/api/";
+        private const string Ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            + "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+        private const string RootFolder = "-11";
+
+        private readonly HttpClient _http;
+        private readonly HttpClientHandler _handler;
+        private readonly string _cookie;
+        private readonly bool _hasLogin;
+        private readonly Dictionary<string, string> _shareCookies =
+            new Dictionary<string, string>(StringComparer.Ordinal);
+        private string _lastError = "";
+        private PanLoginState _loginState = PanLoginState.Unknown("尚未校验");
+        private bool _disposed;
+
+        public TianyiClient(string cookie)
+        {
+            _cookie = cookie ?? "";
+            _hasLogin = _cookie.IndexOf("COOKIE_LOGIN_USER=", StringComparison.OrdinalIgnoreCase) >= 0
+                        || _cookie.IndexOf("LOGIN_USER=", StringComparison.OrdinalIgnoreCase) >= 0;
+            _handler = new HttpClientHandler
+            {
+                UseCookies = false,
+                AllowAutoRedirect = false,   // 3xx = 会话过期，不能跟跳
+                AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
+                MaxConnectionsPerServer = 16,
+            };
+            NetworkOptions.ApplyTo(_handler);
+            _http = new HttpClient(_handler) { Timeout = TimeSpan.FromSeconds(60) };
+        }
+
+        public PanKind Kind { get { return PanKind.Tianyi; } }
+        public string DisplayName { get { return "天翼云盘"; } }
+        public PanCapabilities Capabilities { get { return PanProviderRegistry.CapabilitiesOf(PanKind.Tianyi); } }
+        public bool IsLoggedIn { get { return _hasLogin; } }
+        public string AccountName { get { return _lastError == "" ? _nick : ""; } }
+        public string AccountId { get { return _userId; } }
+        public string AvatarUrl { get { return ""; } }
+        public string LastError { get { return _lastError; } }
+        public PanLoginState LoginState { get { return _loginState; } }
+
+        private string _nick = "";
+        private string _userId = "";
+
+        private string CookieHeader()
+        {
+            if (_shareCookies.Count == 0)
+                return _cookie;
+            var sb = new StringBuilder(_cookie);
+            foreach (var kv in _shareCookies)
+                sb.Append("; ").Append(kv.Key).Append('=').Append(kv.Value);
+            return sb.ToString();
+        }
+
+        private async Task<object> RequestAsync(string path, string query, string formBody,
+            CancellationToken cancel)
+        {
+            string url = ApiBase + path + ".action"
+                + (string.IsNullOrEmpty(query) ? "?" : "?" + query + "&")
+                + "noCache=" + (DateTime.UtcNow.Ticks / 10);
+            var req = new HttpRequestMessage(string.IsNullOrEmpty(formBody) ? HttpMethod.Get : HttpMethod.Post, url);
+            if (!string.IsNullOrEmpty(formBody))
+                req.Content = new StringContent(formBody, Encoding.UTF8, "application/x-www-form-urlencoded");
+            req.Headers.TryAddWithoutValidation("User-Agent", Ua);
+            req.Headers.TryAddWithoutValidation("Accept", "application/json;charset=UTF-8");
+            req.Headers.TryAddWithoutValidation("Sign-Type", "1");
+            req.Headers.TryAddWithoutValidation("Referer", "https://cloud.189.cn/web/");
+            req.Headers.TryAddWithoutValidation("Origin", "https://cloud.189.cn");
+            req.Headers.TryAddWithoutValidation("Cookie", CookieHeader());
+            HttpResponseMessage resp = await _http.SendAsync(req, cancel);
+            int status = (int)resp.StatusCode;
+            if (status == 401 || (status >= 300 && status < 400))
+                throw new QuarkApiException("天翼会话已过期（重定向/401）", "InvalidSessionKey", null, status);
+            string text = await resp.Content.ReadAsStringAsync();
+            object obj = PanJson.Deserialize(text);
+            if (obj == null)
+                throw new QuarkApiException("天翼响应不是 JSON", "InvalidSessionKey", null, status);
+            string code = PanJson.AsString(PanJson.Get(obj, "res_code"))
+                          ?? PanJson.AsString(PanJson.Get(obj, "errorCode"))
+                          ?? PanJson.AsString(PanJson.Get(obj, "code")) ?? "";
+            bool ok = code == "" || code == "0" || code == "Success" || code == "success";
+            if (PanJson.Get(obj, "success") is bool sb && !sb)
+                ok = false;
+            if (!ok)
+                throw new QuarkApiException(
+                    PanJson.AsString(PanJson.Get(obj, "res_message"))
+                    ?? PanJson.AsString(PanJson.Get(obj, "message")) ?? ("错误码 " + code),
+                    code, null, status);
+            return obj;
+        }
+
+        private static bool IsShareInvalid(string code)
+        {
+            switch (code)
+            {
+                case "ShareNotFound":
+                case "ShareInfoNotFound":
+                case "ShareExpired":
+                case "ShareExpiredError":
+                case "ShareCanceled":
+                case "ShareNotFoundFlatDir":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private static List<PanFileEntry> MapEntries(object folderList, object fileList)
+        {
+            var list = new List<PanFileEntry>();
+            foreach (object o in PanJson.AsArray(folderList) ?? new object[0])
+                list.Add(MapOne(o, true));
+            foreach (object o in PanJson.AsArray(fileList) ?? new object[0])
+                list.Add(MapOne(o, false));
+            return list;
+        }
+
+        private static PanFileEntry MapOne(object o, bool dir)
+        {
+            string id = PanJson.AsString(PanJson.Get(o, "id"))
+                        ?? PanJson.AsString(PanJson.Get(o, "fileId")) ?? "";
+            return new PanFileEntry
+            {
+                Fid = id,
+                Name = PanJson.AsString(PanJson.Get(o, "name"))
+                       ?? PanJson.AsString(PanJson.Get(o, "fileName")) ?? "",
+                Size = PanJson.AsLong(PanJson.Get(o, "size")),
+                IsDir = dir,
+                Token = id,
+                Md5 = PanJson.AsString(PanJson.Get(o, "md5")),
+            };
+        }
+
+        // ---------------- IPanProvider ----------------
+
+        public async Task<IReadOnlyList<PanFileEntry>> ListShareAsync(
+            PanShareRef shareRef, string parentFid, CancellationToken cancel = default)
+        {
+            object info = await RequestAsync("open/share/getShareInfoByCodeV2",
+                "shareCode=" + Uri.EscapeDataString(shareRef.ShareId), null, cancel);
+            string shareId = PanJson.AsString(PanJson.Get(info, "shareId")) ?? "";
+            bool needCode = PanJson.AsBool(PanJson.Get(info, "needAccessCode"))
+                            || PanJson.AsInt(PanJson.Get(info, "shareType")) == 3;
+            string accessCode = shareRef.Passcode ?? "";
+            if (needCode || string.IsNullOrEmpty(shareId))
+            {
+                object chk = await RequestAsync("open/share/checkAccessCode",
+                    "shareCode=" + Uri.EscapeDataString(shareRef.ShareId)
+                    + "&accessCode=" + Uri.EscapeDataString(accessCode), null, cancel);
+                shareId = PanJson.AsString(chk) ?? PanJson.AsString(PanJson.Get(chk, "shareId")) ?? shareId;
+            }
+            if (!string.IsNullOrEmpty(shareId) && !string.IsNullOrEmpty(accessCode))
+                _shareCookies["share_" + shareId] = accessCode;
+
+            string fileId = string.IsNullOrEmpty(parentFid)
+                ? PanJson.AsString(PanJson.Get(info, "fileId")) ?? ""
+                : parentFid;
+            bool isFolder = string.IsNullOrEmpty(parentFid)
+                ? PanJson.AsBool(PanJson.Get(info, "isFolder"))
+                : true;
+            string shareMode = PanJson.AsString(PanJson.Get(info, "shareMode")) ?? "1";
+
+            var list = new List<PanFileEntry>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (int page = 1; page <= 200; page++)
+            {
+                string q = "fileId=" + Uri.EscapeDataString(fileId)
+                    + (isFolder ? "&shareDirFileId=" + Uri.EscapeDataString(fileId) : "")
+                    + "&isFolder=" + (isFolder ? "true" : "false")
+                    + "&shareId=" + Uri.EscapeDataString(shareId)
+                    + "&shareMode=" + Uri.EscapeDataString(shareMode)
+                    + "&accessCode=" + Uri.EscapeDataString(accessCode)
+                    + "&pageNum=" + page + "&pageSize=60&iconOption=5"
+                    + "&orderBy=lastOpTime&descending=true";
+                object res = await RequestAsync("open/share/listShareDir", q, null, cancel);
+                object ao = PanJson.Get(res, "fileListAO") ?? res;
+                List<PanFileEntry> pageEntries = MapEntries(
+                    PanJson.Get(ao, "folderList"), PanJson.Get(ao, "fileList"));
+                int added = 0;
+                foreach (var e in pageEntries)
+                    if (seen.Add(e.Fid))
+                    {
+                        list.Add(e);
+                        added++;
+                    }
+                long count = PanJson.AsLong(PanJson.Get(ao, "count"));
+                if (added == 0 || (count > 0 && list.Count >= count))
+                    break;
+            }
+            return list;
+        }
+
+        public async Task<IReadOnlyList<DownloadLink>> GetShareDownloadLinksAsync(
+            PanShareRef shareRef, IList<PanFileEntry> files, CancellationToken cancel = default)
+        {
+            PanLoginGuard.RequireLogin(Kind, IsLoggedIn, "分享取直链（需转存）");
+            // ① 临时目录；② SHARE_SAVE 批量任务；③ 轮询；④ 找副本；⑤ 个人直链；StoredId=临时目录。
+            string tempName = "GeZi临时转存_" + Guid.NewGuid().ToString("N");
+            object mk = await RequestAsync("open/file/createFolder", null,
+                "parentFolderId=" + RootFolder + "&folderName=" + Uri.EscapeDataString(tempName), cancel);
+            string tempId = PanJson.AsString(PanJson.Get(mk, "id"))
+                            ?? PanJson.AsString(PanJson.GetPath(mk, "data", "id")) ?? "";
+            if (string.IsNullOrEmpty(tempId))
+                throw new QuarkApiException("天翼临时目录创建失败", "empty");
+
+            var infos = new List<object>();
+            foreach (var f in files)
+                infos.Add(new Dictionary<string, object>
+                {
+                    { "fileId", f.Fid }, { "fileName", f.Name }, { "isFolder", f.IsDir ? 1 : 0 },
+                });
+            string shareId = "";
+            object info = await RequestAsync("open/share/getShareInfoByCodeV2",
+                "shareCode=" + Uri.EscapeDataString(shareRef.ShareId), null, cancel);
+            shareId = PanJson.AsString(PanJson.Get(info, "shareId")) ?? "";
+            object task = await RequestAsync("open/batch/createBatchTask", null,
+                "type=SHARE_SAVE&taskInfos=" + Uri.EscapeDataString(PanJson.Serialize(infos))
+                + "&targetFolderId=" + Uri.EscapeDataString(tempId)
+                + "&shareId=" + Uri.EscapeDataString(shareId) + "&copyType=1", cancel);
+            string taskId = PanJson.AsString(PanJson.Get(task, "taskId")) ?? "";
+            await WaitBatchAsync(taskId, "SHARE_SAVE", cancel);
+
+            // 副本可见性轮询：按 name+size 匹配。
+            var copies = new List<PanFileEntry>();
+            for (int i = 0; i < 8; i++)
+            {
+                IReadOnlyList<QuarkFileEntry> dir = await ListOwnDirAsync(tempId, cancel);
+                copies.Clear();
+                foreach (var f in files)
+                    foreach (var d in dir)
+                        if (!d.IsDir && d.Name == f.Name && (f.Size <= 0 || d.Size == f.Size))
+                            copies.Add(new PanFileEntry
+                            {
+                                Fid = d.Fid, Name = d.Name, Size = d.Size, IsDir = false, Token = d.Fid,
+                            });
+                if (copies.Count >= files.Count)
+                    break;
+                await Task.Delay(800, cancel);
+            }
+            if (copies.Count == 0)
+                throw new QuarkApiException("天翼转存副本未就绪", "notready");
+
+            IReadOnlyList<DownloadLink> links = await GetOwnDownloadLinksAsync(copies, cancel);
+            foreach (var l in links)
+                l.StoredId = tempId;
+            return links;
+        }
+
+        private async Task WaitBatchAsync(string taskId, string type, CancellationToken cancel)
+        {
+            if (string.IsNullOrEmpty(taskId))
+                throw new QuarkApiException("天翼未返回 taskId", "empty");
+            for (int i = 0; i < 60; i++)
+            {
+                object res = await RequestAsync("open/batch/checkBatchTask", null,
+                    "taskId=" + Uri.EscapeDataString(taskId) + "&type=" + type, cancel);
+                long status = PanJson.AsLong(PanJson.Get(res, "taskStatus"));
+                if (status == 4 || status == 3)
+                    return;
+                if (status == -1 || status == 5)
+                    throw new QuarkApiException("天翼批量任务失败（status=" + status + "）", "taskfail");
+                await Task.Delay(800, cancel);
+            }
+            throw new QuarkApiException("天翼批量任务超时", "timeout");
+        }
+
+        public async Task<IReadOnlyList<DownloadLink>> GetOwnDownloadLinksAsync(
+            IList<PanFileEntry> files, CancellationToken cancel = default)
+        {
+            PanLoginGuard.RequireLogin(Kind, IsLoggedIn, "取直链");
+            var links = new List<DownloadLink>();
+            foreach (var f in files)
+            {
+                object res = await RequestAsync("open/file/getFileDownloadUrl",
+                    "fileId=" + Uri.EscapeDataString(f.Fid) + "&dt=1", null, cancel);
+                string url = PanJson.AsString(PanJson.Get(res, "fileDownloadUrl")) ?? "";
+                // 签名 URL 保字节：只还原 HTML 转义，不重建 query。
+                url = url.Replace("&amp;", "&");
+                if (url.StartsWith("http://download.cloud.189.cn", StringComparison.OrdinalIgnoreCase))
+                    url = "https://" + url.Substring("http://".Length);
+                if (string.IsNullOrEmpty(url))
+                    throw new QuarkApiException("天翼未返回直链", "empty");
+                links.Add(new DownloadLink
+                {
+                    Fid = f.Fid, DownloadUrl = url, Name = f.Name, Size = f.Size, Md5 = f.Md5,
+                });
+            }
+            return links;
+        }
+
+        public async Task CleanupStoredAsync(IList<string> storedIds, CancellationToken cancel = default)
+        {
+            if (storedIds == null || storedIds.Count == 0)
+                return;
+            var infos = new List<object>();
+            foreach (string id in storedIds)
+                infos.Add(new Dictionary<string, object>
+                {
+                    { "fileId", id }, { "fileName", "" }, { "isFolder", 1 },
+                });
+            object task = await RequestAsync("open/batch/createBatchTask", null,
+                "type=DELETE&taskInfos=" + Uri.EscapeDataString(PanJson.Serialize(infos)), cancel);
+            await WaitBatchAsync(PanJson.AsString(PanJson.Get(task, "taskId")) ?? "", "DELETE", cancel);
+        }
+
+        public async Task DeleteFilesAsync(IList<string> fileIds, CancellationToken cancel = default)
+        {
+            if (fileIds == null || fileIds.Count == 0)
+                return;
+            var infos = new List<object>();
+            foreach (string id in fileIds)
+                infos.Add(new Dictionary<string, object>
+                {
+                    { "fileId", id }, { "fileName", "" }, { "isFolder", 0 },
+                });
+            object task = await RequestAsync("open/batch/createBatchTask", null,
+                "type=DELETE&taskInfos=" + Uri.EscapeDataString(PanJson.Serialize(infos)), cancel);
+            await WaitBatchAsync(PanJson.AsString(PanJson.Get(task, "taskId")) ?? "", "DELETE", cancel);
+        }
+
+        public async Task<IReadOnlyList<QuarkFileEntry>> ListOwnDirAsync(
+            string parentId, CancellationToken cancel = default)
+        {
+            PanLoginGuard.RequireLogin(Kind, IsLoggedIn, "浏览我的网盘");
+            var list = new List<QuarkFileEntry>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (int page = 1; page <= 200; page++)
+            {
+                object res = await RequestAsync("open/file/listFiles",
+                    "folderId=" + Uri.EscapeDataString(string.IsNullOrEmpty(parentId) ? RootFolder : parentId)
+                    + "&pageNum=" + page + "&pageSize=60&iconOption=5"
+                    + "&orderBy=lastOpTime&descending=true&mediaType=0", null, cancel);
+                object ao = PanJson.Get(res, "fileListAO") ?? res;
+                List<PanFileEntry> entries = MapEntries(
+                    PanJson.Get(ao, "folderList"), PanJson.Get(ao, "fileList"));
+                int added = 0;
+                foreach (var e in entries)
+                    if (seen.Add(e.Fid))
+                    {
+                        list.Add(new QuarkFileEntry
+                        {
+                            Fid = e.Fid, Name = e.Name, Size = e.Size, IsDir = e.IsDir, Token = e.Token,
+                        });
+                        added++;
+                    }
+                long count = PanJson.AsLong(PanJson.Get(ao, "count"));
+                if (added == 0 || (count > 0 && list.Count >= count) || list.Count >= 10000)
+                    break;
+            }
+            return list;
+        }
+
+        public async Task<PanSpaceInfo> GetSpaceAsync(CancellationToken cancel = default)
+        {
+            if (!IsLoggedIn)
+                return new PanSpaceInfo();
+            try
+            {
+                object res = await RequestAsync("portal/getUserSizeInfo",
+                    "needClassification=true", null, cancel);
+                object cap = PanJson.Get(res, "cloudCapacityInfo") ?? res;
+                return new PanSpaceInfo
+                {
+                    Total = PanJson.AsLong(PanJson.Get(cap, "totalSize")),
+                    Used = PanJson.AsLong(PanJson.Get(cap, "usedSize")),
+                };
+            }
+            catch (QuarkApiException ex)
+            {
+                _lastError = ex.Message;
+                return new PanSpaceInfo();
+            }
+        }
+
+        public async Task<(bool ok, string nick)> ValidateAsync(CancellationToken cancel = default)
+        {
+            if (!IsLoggedIn)
+            {
+                _loginState = PanLoginState.Expired("没有 COOKIE_LOGIN_USER Cookie");
+                _lastError = _loginState.Reason;
+                return (false, "");
+            }
+            try
+            {
+                object res = await RequestAsync("open/user/getUserInfoForPortal", null, null, cancel);
+                _nick = PanJson.AsString(PanJson.Get(res, "nickName"))
+                        ?? PanJson.AsString(PanJson.GetPath(res, "userExtResp", "nickName"))
+                        ?? PanJson.AsString(PanJson.Get(res, "loginName")) ?? "";
+                _userId = PanJson.AsString(PanJson.Get(res, "userId")) ?? "";
+                _loginState = PanLoginState.Ok(_nick);
+                _lastError = "";
+                return (true, _nick);
+            }
+            catch (Exception ex)
+            {
+                _loginState = PanLoginClassifier.FromTianyiException(ex);
+                _lastError = _loginState.Reason;
+                return (false, "");
+            }
+        }
+
+        public async Task<ShareProbeResult> ProbeShareAsync(
+            PanShareRef shareRef, CancellationToken cancel = default)
+        {
+            try
+            {
+                await RequestAsync("open/share/getShareInfoByCodeV2",
+                    "shareCode=" + Uri.EscapeDataString(shareRef.ShareId), null, cancel);
+                return new ShareProbeResult { Status = ShareProbeStatus.Alive };
+            }
+            catch (QuarkApiException ex)
+            {
+                string code = PanJson.AsString(ex.Code);
+                if (IsShareInvalid(code))
+                    return new ShareProbeResult
+                    {
+                        Status = ShareProbeStatus.Invalid,
+                        Reason = "分享已失效或取消（" + code + "）",
+                    };
+                if (code == "AccessCodeError" || code == "ShareAccessCodeError"
+                    || code == "ShareAccessCodeNotMatch")
+                    return new ShareProbeResult
+                    {
+                        Status = ShareProbeStatus.Invalid,
+                        Reason = "访问码错误",
+                    };
+                if (code == "ShareAuditWaiting")
+                    return new ShareProbeResult
+                    {
+                        Status = ShareProbeStatus.Unknown,
+                        Reason = "分享审核中，稍后再试",
+                    };
+                return ShareProbeClassifier.FromApiException(ex, DisplayName);
+            }
+            catch (Exception ex)
+            {
+                return new ShareProbeResult
+                {
+                    Status = ShareProbeStatus.Unknown,
+                    Reason = "网络没通：" + ex.Message,
+                };
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            _http.Dispose();
+            _handler.Dispose();
+        }
+    }
+}

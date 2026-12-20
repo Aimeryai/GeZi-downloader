@@ -146,8 +146,8 @@ namespace GeZi
             foreach (var it in FavoriteStore.GetAll())
             {
                 if (it == null || string.IsNullOrEmpty(it.ShareId)) continue;
-                // 只探我们真的能构造出客户端的四家；别的（将来新增的）宁可不显示标签。
-                if (it.PanKind < (int)PanKind.Quark || it.PanKind > (int)PanKind.Xunlei) continue;
+                // 只探我们真的能构造出客户端的八家；别的（将来新增的）宁可不显示标签。
+                if (it.PanKind < (int)PanKind.Quark || it.PanKind > (int)PanKind.PikPak) continue;
                 string key = FavoriteStore.ValidityKey(it.PanKind, it.ShareId);
                 if (!groups.ContainsKey(key))
                 {
@@ -728,10 +728,27 @@ namespace GeZi
 
         // ============================================================
 
-        /// <summary>按网盘拼出分享链接。 ⚠️ 域名必须对：夸克 pan.quark.cn、UC drive.uc.cn、阿里 aliyundrive.com、迅雷 pan.xunlei.com。</summary>
+        /// <summary>按网盘拼出分享链接。 ⚠️ 域名必须对：夸克 pan.quark.cn、UC drive.uc.cn、阿里 aliyundrive.com、迅雷 pan.xunlei.com、 移动 yun.139.com、城通 ctfile.com、天翼 cloud.189.cn、PikPak mypikpak.com。</summary>
         internal static string BuildShareUrl(PanKind kind, string shareId, string startFid)
         {
             if (string.IsNullOrEmpty(shareId)) return "";
+
+            // 新四家的分享路径不是 /s/{id}，各按各的形态拼。
+            switch (kind)
+            {
+                case PanKind.C139:
+                    return "https://yun.139.com/shareweb/#/w/i/" + shareId;
+                case PanKind.Ctfile:
+                    // 城通的 shareId 形如 "f/12345"（类别字母+ID，见 PanUrlParser）；
+                    // 老记录只存了纯 ID 时按文件分享补 "f/"。
+                    return "https://www.ctfile.com/"
+                        + (shareId.IndexOf('/') >= 0 ? shareId : "f/" + shareId);
+                case PanKind.Tianyi:
+                    return "https://cloud.189.cn/web/share?code=" + shareId;
+                case PanKind.PikPak:
+                    return "https://mypikpak.com/s/" + shareId;
+            }
+
             string host;
             switch (kind)
             {

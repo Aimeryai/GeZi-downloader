@@ -186,7 +186,8 @@ namespace GeZi.SelfTest
         Run("verify_decision", TestVerifyDecision);
         Run("verify_expected_length", TestVerifyExpectedLength);
         Run("advisor_engine", TestAdvisorEngine);
-        Run("update_asset", TestUpdateAsset);
+            Run("update_asset", TestUpdateAsset);
+            Run("eight_pan_extension", TestEightPanExtension);
             }
             catch (Exception ex)
             {
@@ -219,6 +220,170 @@ namespace GeZi.SelfTest
         {
             try { return ex.Message; }
             catch { return "<no message>"; }
+        }
+
+        /// <summary>八家扩展（2026-12-20）：四家新网盘的离线可证部分 ——
+        /// 139 签名/AES/身份/链接/判据、PikPak captcha_sign、解析器识别、注册表、预算与并发默认。</summary>
+        private static void TestEightPanExtension()
+        {
+            // ---- 139 签名与编码 ----
+            Check("c139.jsencode_space", GeZi.Providers.C139.C139Crypto.JsEncode("a b!") == "a%20b!");
+            Check("c139.jsencode_unreserved", GeZi.Providers.C139.C139Crypto.JsEncode("+'()*") == "%2B'()*");
+            Check("c139.jsencode_utf8", GeZi.Providers.C139.C139Crypto.JsEncode("中") == "%E4%B8%AD");
+            Check("c139.sortchars", GeZi.Providers.C139.C139Crypto.SortChars("cba321") == "123abc");
+            string sig1 = GeZi.Providers.C139.C139Crypto.Sign("{\"a\":1}", "2026-12-20 10:00:00", "abcdef0123456789");
+            string sig2 = GeZi.Providers.C139.C139Crypto.Sign("{\"a\":1}", "2026-12-20 10:00:00", "abcdef0123456789");
+            string sig3 = GeZi.Providers.C139.C139Crypto.Sign("{\"a\":2}", "2026-12-20 10:00:00", "abcdef0123456789");
+            Check("c139.sign_deterministic", sig1 == sig2 && sig1.Length == 32);
+            Check("c139.sign_body_sensitive", sig1 != sig3);
+            Check("c139.sign_upper", sig1 == sig1.ToUpperInvariant());
+            string hdr = GeZi.Providers.C139.C139Crypto.SignHeader("{}", new DateTime(2026, 12, 20, 2, 0, 0), "r0123456789abcde");
+            Check("c139.signheader_shape", hdr.Split(',').Length == 3 && hdr.StartsWith("2026-12-20 02:00:00,"));
+
+            // ---- 139 AES 信封 ----
+            string plain = "{\"linkID\":\"AbC12345\",\"passwd\":\"1a2b\"}";
+            string enc = GeZi.Providers.C139.C139Crypto.EncryptShare(plain);
+            Check("c139.aes_roundtrip", GeZi.Providers.C139.C139Crypto.DecryptShare(enc) == plain);
+            Check("c139.aes_bad_payload", GeZi.Providers.C139.C139Crypto.DecryptShare("not-base64!!") == null);
+            Check("c139.aes_short_payload", GeZi.Providers.C139.C139Crypto.DecryptShare("AAAA") == null);
+            // gzip 魔数路径：手工构造 iv+AES(gzip(plain))。
+            byte[] gz;
+            using (var ms = new System.IO.MemoryStream())
+            {
+                using (var gzs = new System.IO.Compression.GZipStream(ms, System.IO.Compression.CompressionMode.Compress, true))
+                {
+                    byte[] pb = System.Text.Encoding.UTF8.GetBytes(plain);
+                    gzs.Write(pb, 0, pb.Length);
+                }
+                gz = ms.ToArray();
+            }
+            string gzEnvelope;
+            using (var aes = System.Security.Cryptography.Aes.Create())
+            {
+                aes.Key = System.Text.Encoding.ASCII.GetBytes("PVGDwmcvfs1uV3d1");
+                aes.Mode = System.Security.Cryptography.CipherMode.CBC;
+                aes.Padding = System.Security.Cryptography.PaddingMode.PKCS7;
+                aes.GenerateIV();
+                byte[] cipher = aes.CreateEncryptor().TransformFinalBlock(gz, 0, gz.Length);
+                byte[] buf = new byte[16 + cipher.Length];
+                Buffer.BlockCopy(aes.IV, 0, buf, 0, 16);
+                Buffer.BlockCopy(cipher, 0, buf, 16, cipher.Length);
+                gzEnvelope = Convert.ToBase64String(buf);
+            }
+            Check("c139.aes_gzip_path", GeZi.Providers.C139.C139Crypto.DecryptShare(gzEnvelope) == plain);
+
+            // ---- 139 身份 ----
+            string auth = GeZi.Providers.C139.C139Identity.BuildAuthorization("13800000000", "tok123");
+            Check("c139.auth_roundtrip", GeZi.Providers.C139.C139Identity.ExtractAccount(auth) == "13800000000");
+            var cookies = GeZi.Providers.C139.C139Identity.ParseCookies(
+                "authorization=Basic%20abc; SKEY=xyz; ud_id=u1");
+            Check("c139.cookie_decode", cookies["authorization"] == "Basic abc");
+            Check("c139.cookie_case", cookies["skey"] == "xyz");
+            string resolved;
+            Check("c139.cookie_direct_auth", GeZi.Providers.C139.C139Identity.TryResolveAuthorization(cookies, out resolved) && resolved == "Basic abc");
+            var synth = GeZi.Providers.C139.C139Identity.ParseCookies(
+                "auth_token=t9; ORCHES-I-ACCOUNT-ENCRYPT=" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("13911112222")));
+            Check("c139.cookie_synth_auth", GeZi.Providers.C139.C139Identity.TryResolveAuthorization(synth, out resolved)
+                  && GeZi.Providers.C139.C139Identity.ExtractAccount(resolved) == "13911112222");
+            var bad = GeZi.Providers.C139.C139Identity.ParseCookies(
+                "auth_token=t9; ORCHES-I-ACCOUNT-ENCRYPT=" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("not-a-phone")));
+            Check("c139.cookie_synth_reject", !GeZi.Providers.C139.C139Identity.TryResolveAuthorization(bad, out resolved));
+
+            // ---- 139 链接 ----
+            string lid, lpwd;
+            Check("c139.link_shareweb", GeZi.Providers.C139.C139ShareLink.TryParse(
+                "https://yun.139.com/shareweb/#/w/i/AbC12345?pwd=1a2b", out lid, out lpwd)
+                  && lid == "AbC12345" && lpwd == "1a2b");
+            Check("c139.link_wi", GeZi.Providers.C139.C139ShareLink.TryParse(
+                "https://caiyun.139.com/w/i/XyZ98765", out lid, out lpwd) && lid == "XyZ98765");
+            Check("c139.link_query", GeZi.Providers.C139.C139ShareLink.TryParse(
+                "https://yun.139.com/m/i?QwEr1234", out lid, out lpwd) && lid == "QwEr1234");
+            Check("c139.link_cn_pwd", GeZi.Providers.C139.C139ShareLink.TryParse(
+                "https://yun.139.com/w/i/AbC12345 提取码：9z8y", out lid, out lpwd) && lpwd == "9z8y");
+            Check("c139.link_other_pan", !GeZi.Providers.C139.C139ShareLink.TryParse(
+                "https://pan.quark.cn/s/abcdef123456", out lid, out lpwd));
+
+            // ---- 139 判据 ----
+            Check("c139.success_codes", GeZi.Providers.C139.C139Rules.IsSuccess("0")
+                  && GeZi.Providers.C139.C139Rules.IsSuccess("0000") && !GeZi.Providers.C139.C139Rules.IsSuccess("9530"));
+            Check("c139.expired_set", GeZi.Providers.C139.C139Rules.IsLoginExpiredCode("1809111401")
+                  && !GeZi.Providers.C139.C139Rules.IsLoginExpiredCode("04000005"));
+            Check("c139.passcode_code", GeZi.Providers.C139.C139Rules.IsPasscodeError("9188"));
+            Check("c139.cursor_null_trap", GeZi.Providers.C139.C139Rules.CursorEnded("null")
+                  && GeZi.Providers.C139.C139Rules.CursorEnded(null)
+                  && !GeZi.Providers.C139.C139Rules.CursorEnded("abc"));
+            Check("c139.task_done", GeZi.Providers.C139.C139Rules.TaskFinished("Running", 100)
+                  && GeZi.Providers.C139.C139Rules.TaskFinished("success", 0)
+                  && GeZi.Providers.C139.C139Rules.TaskFailed("failed"));
+            Check("c139.transfer_done", GeZi.Providers.C139.C139Rules.TransferFinished("2", 100)
+                  && !GeZi.Providers.C139.C139Rules.TransferFinished("2", 50)
+                  && GeZi.Providers.C139.C139Rules.TransferFailed("4"));
+            object caLst = PanJson.Deserialize("[{\"caID\":\"d1\",\"caName\":\"目录\"}]");
+            object coLst = PanJson.Deserialize("[{\"coID\":\"f1\",\"coName\":\"a.mp4\",\"coSize\":10},"
+                + "{\"coID\":\"d2\",\"coName\":\"子\",\"coType\":2}]");
+            var merged = GeZi.Providers.C139.C139Rules.MergeShareEntries(caLst, coLst);
+            Check("c139.merge_share", merged.Count == 3 && merged[0].IsDir && merged[2].IsDir && merged[1].Size == 10);
+
+            // ---- PikPak captcha_sign ----
+            string sign = GeZi.Providers.PikPak.PikPakClient.CaptchaSign("dev0123456789abcdef0123456789ab", "1700000000000");
+            Check("pp.sign_shape", sign.StartsWith("1.") && sign.Length == 34);
+            Check("pp.sign_deterministic", sign == GeZi.Providers.PikPak.PikPakClient.CaptchaSign(
+                "dev0123456789abcdef0123456789ab", "1700000000000"));
+            Check("pp.sign_device_sensitive", sign != GeZi.Providers.PikPak.PikPakClient.CaptchaSign(
+                "other0123456789abcdef0123456789a", "1700000000000"));
+
+            // ---- 解析器识别四家 ----
+            var r139 = PanUrlParser.Parse("https://yun.139.com/shareweb/#/w/i/AbC12345?pwd=1a2b");
+            Check("parse.c139", r139 != null && r139.Kind == PanKind.C139 && r139.ShareId == "AbC12345" && r139.Passcode == "1a2b");
+            var rty = PanUrlParser.Parse("https://cloud.189.cn/web/share?code=ABC123&accessCode=9x8y");
+            Check("parse.tianyi", rty != null && rty.Kind == PanKind.Tianyi && rty.ShareId == "ABC123" && rty.Passcode == "9x8y");
+            var rct = PanUrlParser.Parse("https://www.ctfile.com/f/12345678?p=abcd");
+            Check("parse.ctfile", rct != null && rct.Kind == PanKind.Ctfile && rct.ShareId == "f/12345678" && rct.Passcode == "abcd");
+            var rpp = PanUrlParser.Parse("https://mypikpak.com/s/AbCd1234?pass_code=zz12");
+            Check("parse.pikpak", rpp != null && rpp.Kind == PanKind.PikPak && rpp.ShareId == "AbCd1234" && rpp.Passcode == "zz12");
+            Check("parse.display_names", PanUrlParser.DisplayNameOf(PanKind.C139) == "中国移动云盘"
+                  && PanUrlParser.DisplayNameOf(PanKind.Ctfile) == "城通网盘"
+                  && PanUrlParser.DisplayNameOf(PanKind.Tianyi) == "天翼云盘"
+                  && PanUrlParser.DisplayNameOf(PanKind.PikPak) == "PikPak");
+            Check("parse.evil_host_reject", PanUrlParser.Parse("https://yun.139.com.evil.com/w/i/AbC12345") == null);
+
+            // ---- 注册表/凭证策略/预算 ----
+            var empty = new PanCredential();
+            foreach (PanKind k in new[] { PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak })
+            {
+                using (var p = PanProviderRegistry.Create(k, empty))
+                {
+                    Check("pan.new_created_" + k, p != null && p.Kind == k && !p.IsLoggedIn);
+                    Check("pan.new_note_" + k, !string.IsNullOrEmpty(p.Capabilities.Note));
+                }
+                Check("pan.new_hint_" + k, !string.IsNullOrEmpty(PanProviderRegistry.CredentialHint(k)));
+            }
+            Check("cred.token_kind", GeZi.Core.Accounts.CredentialPolicies.IsTokenKind(PanKind.PikPak)
+                  && GeZi.Core.Accounts.CredentialPolicies.IsTokenKind(PanKind.Aliyun)
+                  && !GeZi.Core.Accounts.CredentialPolicies.IsTokenKind(PanKind.C139)
+                  && !GeZi.Core.Accounts.CredentialPolicies.IsTokenKind(PanKind.Tianyi));
+            Check("budget.normalize8", GeZi.Core.Support.PanConnBudget.NormalizePanKind(7) == 7
+                  && GeZi.Core.Support.PanConnBudget.NormalizePanKind(8) == 0);
+            Check("budget.new_pans", GeZi.Core.Support.PanConnBudget.BudgetFor(4) == GeZi.Core.Support.PanConnBudget.C139
+                  && GeZi.Core.Support.PanConnBudget.BudgetFor(7) == GeZi.Core.Support.PanConnBudget.PikPak);
+            Check("route.provider_kind", GeZi.Core.Support.LinkRoutePolicy.IsProviderKind(PanKind.C139)
+                  && GeZi.Core.Support.LinkRoutePolicy.IsProviderKind(PanKind.PikPak));
+            Check("route.nosave", GeZi.Core.Support.LinkRoutePolicy.SupportsNoSaveDirectLink(PanKind.C139)
+                  && GeZi.Core.Support.LinkRoutePolicy.SupportsNoSaveDirectLink(PanKind.Ctfile)
+                  && !GeZi.Core.Support.LinkRoutePolicy.SupportsNoSaveDirectLink(PanKind.Tianyi)
+                  && !GeZi.Core.Support.LinkRoutePolicy.SupportsNoSaveDirectLink(PanKind.PikPak));
+            var policy = new GeZi.DownloadEngine.Planning.DownloadPolicy(
+                1, 3, 1, 0, 0, 0, 0, 32, 0, 1, false, true, "out", "parts", null);
+            Check("policy.new_defaults", policy.DefaultThreadsFor(PanKind.Ctfile) == 16
+                  && policy.DefaultThreadsFor(PanKind.C139) == 64
+                  && policy.DefaultThreadsFor(PanKind.Tianyi) == 32
+                  && policy.DefaultThreadsFor(PanKind.PikPak) == 32);
+            Check("heal.new_floors", GeZi.Core.Support.PanHealPolicy.FloorBpsFor((int)PanKind.Ctfile) == 256 * 1024
+                  && GeZi.Core.Support.PanHealPolicy.ReasonFor((int)PanKind.PikPak).Contains("PikPak"));
+            var bare139 = PanUrlParser.Parse("yun.139.com/w/i/AbC12345");
+            Check("parse.bare_139", bare139 != null && bare139.Kind == PanKind.C139);
+            var barepp = PanUrlParser.Parse("mypikpak.com/s/AbCd1234");
+            Check("parse.bare_pikpak", barepp != null && barepp.Kind == PanKind.PikPak);
         }
 
         private static void Check(string name, bool ok, string detail = null)
@@ -534,7 +699,7 @@ namespace GeZi.SelfTest
         private static void TestPanProviders()
         {
             var cred = new PanCredential();
-            Check("pan.registry_all", PanProviderRegistry.All.Length == 4);
+            Check("pan.registry_all", PanProviderRegistry.All.Length == 8);
 
             // 未登录建客户端不抛（UI 引导）
             using (var uc = (UcDriveClient)PanProviderRegistry.Create(PanKind.Uc, cred))

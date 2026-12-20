@@ -172,19 +172,10 @@ namespace GeZi
         private bool _panThumbAnimate;
 
 
-        /// <summary>当前登录账号的展示名（"夸克网盘" / "UC网盘" / "阿里云盘" / "迅雷云盘"）。</summary>
+        /// <summary>当前登录账号的展示名（八家统一走解析器的中文名表）。</summary>
         private string ActivePanDisplayName
         {
-            get
-            {
-                switch (_panAccount.ActiveKind)
-                {
-                    case PanKind.Uc: return "UC网盘";
-                    case PanKind.Aliyun: return "阿里云盘";
-                    case PanKind.Xunlei: return "迅雷云盘";
-                    default: return "夸克网盘";
-                }
-            }
+            get { return GeZi.Providers.Shared.PanUrlParser.DisplayNameOf(_panAccount.ActiveKind); }
         }
 
 
@@ -299,9 +290,9 @@ namespace GeZi
         {
             get
             {
-                // 阿里网盘下 Client 为 null。
+                // provider 通道各家（阿里/迅雷/139/城通/天翼/PikPak）直链不带 Cookie。
                 PanKind kind = DownloadPanKind;
-                if (kind == PanKind.Aliyun || kind == PanKind.Xunlei) return "";
+                if (GeZi.Core.Support.LinkRoutePolicy.IsProviderKind(kind)) return "";
                 // ⚠️用 ShareClient，非 _panAccount.Client。
                 var c = ShareMode ? ShareClient : _panAccount.Client;
                 return c != null ? c.CookieStr : "";
@@ -748,24 +739,26 @@ namespace GeZi
 
             // ⚠️旧版只认夸克/UC，升级后旧 Cookie 仍在，故这两家在前。
             {
-                // 启动先开那家：
+                // 启动先开那家（八家：合法范围直接取，越界回夸克）：
                 PanKind want = _settings.LastBrowsePanKind >= 0
+                        && _settings.LastBrowsePanKind <= (int)PanKind.PikPak
                     ? (PanKind)_settings.LastBrowsePanKind
-                    : (_settings.ActivePanKind == (int)PanKind.Uc ? PanKind.Uc
-                        : _settings.ActivePanKind == (int)PanKind.Aliyun ? PanKind.Aliyun
-                        : _settings.ActivePanKind == (int)PanKind.Xunlei ? PanKind.Xunlei
+                    : (_settings.ActivePanKind >= 0 && _settings.ActivePanKind <= (int)PanKind.PikPak
+                        ? (PanKind)_settings.ActivePanKind
                         : PanKind.Quark);
 
                 var order = new List<PanKind>
                 {
                     want,
                     PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
+                    PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak,
                 };
 
                 // 🚨2026-12-13：档案才是「记住的账号」；删档后配置 Cookie 仍在，界面仍「已登录+旧昵称」，实际已失效。
                 // 逐家校正：有凭证但本家无档案⇒清凭证、按未登录；同家尚有档案则不动。
                 bool archivesTrimmed = false;
-                foreach (var k in new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei })
+                foreach (var k in new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
+                    PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak })
                 {
                     try
                     {
@@ -789,6 +782,18 @@ namespace GeZi
                                 _settings.XunleiPanToken = "";
                                 _settings.XunleiWebRefreshToken = "";
                                 _settings.XunleiRefreshToken = "";
+                                break;
+                            case PanKind.C139:
+                                _settings.C139Cookie = "";
+                                break;
+                            case PanKind.Ctfile:
+                                _settings.CtfileCookie = "";
+                                break;
+                            case PanKind.Tianyi:
+                                _settings.TianyiCookie = "";
+                                break;
+                            case PanKind.PikPak:
+                                _settings.PikPakRefreshToken = "";
                                 break;
                         }
                         archivesTrimmed = true;
@@ -844,6 +849,20 @@ namespace GeZi
                                             : null));
                             }
                             break;
+                        case PanKind.C139:
+                            if (string.IsNullOrEmpty(c)) c = _settings.C139Cookie;
+                            break;
+                        case PanKind.Ctfile:
+                            if (string.IsNullOrEmpty(c)) c = _settings.CtfileCookie;
+                            break;
+                        case PanKind.Tianyi:
+                            if (string.IsNullOrEmpty(c)) c = _settings.TianyiCookie;
+                            break;
+                        case PanKind.PikPak:
+                            if (string.IsNullOrEmpty(c))
+                                c = string.IsNullOrEmpty(_settings.PikPakRefreshToken)
+                                    ? null : "pprt:" + _settings.PikPakRefreshToken;
+                            break;
                         default:
                             if (string.IsNullOrEmpty(c)) c = _settings.Cookie;
                             break;
@@ -865,7 +884,7 @@ namespace GeZi
                     UpdateAccountCard(string.IsNullOrEmpty(_settings.Who) ? null : _settings.Who, 0, 0);
                     LogDetail("正在校验登录态…");
                     // 续传前等它（EnsureClientForResumeAsync）。
-                    _panAccount.StartupLoginTask = pick == PanKind.Aliyun || pick == PanKind.Xunlei
+                    _panAccount.StartupLoginTask = GeZi.Core.Support.LinkRoutePolicy.IsProviderKind(pick)
                         ? ApplyProviderLoginAsync(pick, cred)
                         : ApplyLoginAsync(cred, pick);
 

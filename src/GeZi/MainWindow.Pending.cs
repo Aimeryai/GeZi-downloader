@@ -2070,8 +2070,11 @@ namespace GeZi
             IPanProvider provider = null;
             try
             {
-                provider = CreateProviderFor(kind);
-                if (!provider.IsLoggedIn)
+                // 阿里/迅雷走 CreateProviderFor；新四家凭证在 Settings 新字段，用注册表直接建。
+                provider = (kind == PanKind.Aliyun || kind == PanKind.Xunlei)
+                    ? CreateProviderFor(kind)
+                    : CreateExtendedPanProvider(kind);
+                if (provider == null || !provider.IsLoggedIn)
                 {
                     LogDetail(PanUrlParser.DisplayNameOf(kind)
                         + " 未配置凭证，无法为续传任务重新取链。请到设置里补上。");
@@ -2133,8 +2136,8 @@ namespace GeZi
         /// <summary>续传任务该带的下载 Cookie（按「这条任务来自哪家网盘」，不是当前登录账号）。</summary>
         private string PendingDownloadCookie(PanKind kind, QuarkClient quarkClient)
         {
-            // 阿里 / 迅雷：OSS 预签名直链不需要 Cookie，带了反而可能被判非法。
-            if (kind != PanKind.Quark && kind != PanKind.Uc)
+            // provider 通道（阿里/迅雷/移动/城通/天翼/PikPak）：预签名直链不需要 Cookie，带了反而可能被判非法。
+            if (LinkRoutePolicy.IsProviderKind(kind))
                 return "";
 
             // 夸克 / UC：优先用**同一家**活客户端的新鲜 Cookie。
@@ -2158,13 +2161,15 @@ namespace GeZi
             {
                 var kind = (PanKind)panKind;
 
-                // 🚨 2026-11-22：阿里/迅雷改用**真正的账号 id**（阿里 user_id / 迅雷 sub），
+                // 🚨 2026-11-22：令牌型（阿里/迅雷/PikPak）改用**真正的账号 id**（阿里 user_id / 迅雷 sub），
                 // 不能因为算不出身份就把任务判死（红线 14）。
-                if (kind == PanKind.Xunlei || kind == PanKind.Aliyun)
+                if (GeZi.Core.Accounts.CredentialPolicies.IsTokenKind(kind))
                 {
                     string aid = kind == PanKind.Aliyun
                         ? (_settings.AliyunUserId ?? "")
-                        : (_settings.XunleiWebSub ?? "");
+                        : kind == PanKind.Xunlei
+                            ? (_settings.XunleiWebSub ?? "")
+                            : "";   // PikPak 暂无可靠账号 id 字段：算不出就不判死
                     return string.IsNullOrEmpty(aid) ? "" : "aid:" + aid;
                 }
 
@@ -2219,8 +2224,11 @@ namespace GeZi
             IPanProvider provider = null;
             try
             {
-                provider = CreateProviderFor(kind);
-                if (!provider.IsLoggedIn)
+                // 阿里/迅雷走 CreateProviderFor；新四家凭证在 Settings 新字段，用注册表直接建。
+                provider = (kind == PanKind.Aliyun || kind == PanKind.Xunlei)
+                    ? CreateProviderFor(kind)
+                    : CreateExtendedPanProvider(kind);
+                if (provider == null || !provider.IsLoggedIn)
                 {
                     LogDetail(PanUrlParser.DisplayNameOf(kind)
                         + " 未配置凭证，无法为续传任务重新取链。请到设置里补上。");

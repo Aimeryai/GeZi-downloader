@@ -47,7 +47,9 @@ namespace GeZi.Core.Support
         /// <summary>这条网盘是不是「其他网盘」（协议独立、要走 provider）。</summary>
         public static bool IsProviderKind(PanKind kind)
         {
-            return kind == PanKind.Aliyun || kind == PanKind.Xunlei;
+            return kind == PanKind.Aliyun || kind == PanKind.Xunlei
+                || kind == PanKind.C139 || kind == PanKind.Ctfile
+                || kind == PanKind.Tianyi || kind == PanKind.PikPak;
         }
 
         /// <summary>同上，入参是任务里存的整数形态（PendingTask.PanKind）。</summary>
@@ -56,10 +58,12 @@ namespace GeZi.Core.Support
             return IsProviderKind((PanKind)panKindValue);
         }
 
-        /// <summary>这条网盘支不支持「免转存直链」（游客额度那条路）。</summary>
+        /// <summary>这条网盘支不支持「免转存直链」（游客额度那条路）。
+        /// 139 走 dlFromOutLinkV3、城通游客 webapi 直下，均免转存；天翼/PikPak 必须转存。</summary>
         public static bool SupportsNoSaveDirectLink(PanKind kind)
         {
-            return kind == PanKind.Quark || kind == PanKind.Uc;
+            return kind == PanKind.Quark || kind == PanKind.Uc
+                || kind == PanKind.C139 || kind == PanKind.Ctfile;
         }
 
         /// <summary>这条网盘属于哪条通道。</summary>

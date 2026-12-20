@@ -40,6 +40,10 @@ namespace GeZi
                     + " / UC " + p.ThreadsFor(PanKind.Uc)
                     + " / 阿里 " + p.ThreadsFor(PanKind.Aliyun)
                     + " / 迅雷 " + p.ThreadsFor(PanKind.Xunlei)
+                    + " / 移动 " + p.ThreadsFor(PanKind.C139)
+                    + " / 城通 " + p.ThreadsFor(PanKind.Ctfile)
+                    + " / 天翼 " + p.ThreadsFor(PanKind.Tianyi)
+                    + " / PikPak " + p.ThreadsFor(PanKind.PikPak)
                     + "，同时下载 " + p.ConcurrentTasks
                     + "，限速 " + (p.MaxTotalSpeedKb > 0 ? p.MaxTotalSpeedKb + " KB/s" : "不限")
                     + "，档位 " + GeZi.Core.Support.SpeedTier.Name(p.SpeedTier));
@@ -78,7 +82,12 @@ namespace GeZi
                 s.AutoClean,
                 s.OutDir ?? "",
                 s.PartsRoot ?? "",
-                s.PartsDirsKnown);
+                s.PartsDirsKnown,
+                // 新四家的单文件并发覆盖值（0=未配置→回落 DefaultThreadsFor）。
+                threadsC139: s.ThreadsC139,
+                threadsCtfile: s.ThreadsCtfile,
+                threadsTianyi: s.ThreadsTianyi,
+                threadsPikPak: s.ThreadsPikPak);
         }
     }
 }

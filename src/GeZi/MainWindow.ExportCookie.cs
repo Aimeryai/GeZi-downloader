@@ -65,16 +65,20 @@ namespace GeZi
             // ---------- 说明 ----------
             var tip = DialogChrome.Tip(
                 "勾选要导出的账号，点「导出」打成一个 zip。\n"
-                + "zip 里按网盘分四个文件夹：quark / uc / aliyun / xunlei。\n"
+                + "zip 里按网盘分八个文件夹：quark / uc / aliyun / xunlei / c139 / ctfile / tianyi / pikpak。\n"
                 + "⚠️ 这些文件等同于账号登录凭证，请勿分享给他人。", 0, 12);
             Grid.SetRow(tip, 0);
             root.Children.Add(tip);
 
-            // ---------- 四家 + 账号 ----------
+            // ---------- 八家 + 账号 ----------
             var groups = new List<ExportPanGroup>();
             var listPanel = new StackPanel { Orientation = Orientation.Vertical };
 
-            foreach (var kind in new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei })
+            foreach (var kind in new[]
+            {
+                PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
+                PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak,
+            })
             {
                 var g = new ExportPanGroup
                 {
@@ -399,6 +403,10 @@ namespace GeZi
                 case PanKind.Uc: return "uc";
                 case PanKind.Aliyun: return "aliyun";
                 case PanKind.Xunlei: return "xunlei";
+                case PanKind.C139: return "c139";
+                case PanKind.Ctfile: return "ctfile";
+                case PanKind.Tianyi: return "tianyi";
+                case PanKind.PikPak: return "pikpak";
                 default: return "";
             }
         }

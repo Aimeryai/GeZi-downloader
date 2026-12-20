@@ -255,7 +255,11 @@ namespace GeZi
                 return 0;
 
             var legacy = new List<LegacyAccount>();
-            foreach (PanKind kind in new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei })
+            foreach (PanKind kind in new[]
+            {
+                PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
+                PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak,
+            })
             {
                 List<AccountProfile> list;
                 try { list = AccountStore.LoadLegacyFromDisk(kind); }

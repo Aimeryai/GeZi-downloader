@@ -11,12 +11,16 @@ using System.Windows.Media;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 using GeZi.Core.Api;
+using GeZi.Core.Accounts;
 using GeZi.Core.Support;
 using GeZi.Providers;
 using GeZi.Providers.Quark;
 using GeZi.Providers.Uc;
 using GeZi.Providers.Aliyun;
 using GeZi.Providers.Xunlei;
+using GeZi.Providers.C139;
+using GeZi.Providers.Ctfile;
+using GeZi.Providers.Tianyi;
 using GeZi.Providers.Shared;
 using GeZi.Providers.Qr;
 
@@ -318,6 +322,12 @@ namespace GeZi
                 // 阿里：必须用 alipan.com 域。2024 年起官网主体迁到这里，
                 case PanKind.Aliyun: return "https://www.alipan.com/drive";
                 case PanKind.Xunlei: return "https://pan.xunlei.com/";
+                // 139：网页版入口（登录后 Cookie 落在 yun.139.com 域）。
+                case PanKind.C139: return "https://yun.139.com/w/";
+                // 城通：个人网盘后台（ctfile_session 在此域下发）。
+                case PanKind.Ctfile: return "https://my.ctfile.com/";
+                // 天翼：网页版入口（COOKIE_LOGIN_USER 在 cloud.189.cn 域）。
+                case PanKind.Tianyi: return "https://cloud.189.cn/web/";
                 default: return "https://pan.quark.cn/";
             }
         }
@@ -332,7 +342,8 @@ namespace GeZi
         /// <summary>阿里 / 迅雷是不是"令牌型"网盘 —— 它们的登录态**不在 Cookie 里**， 而是网页登录后写进 localStorage 的一个令牌（阿里是 OAuth 的 refresh_token，迅雷是 pan_to…</summary>
         private bool IsTokenKind
         {
-            get { return _kind == PanKind.Aliyun || _kind == PanKind.Xunlei; }
+            // 令牌型统一判据（阿里/迅雷/PikPak）；PikPak 实际走账密小窗，不会开本窗。
+            get { return CredentialPolicies.IsTokenKind(_kind); }
         }
 
         private async Task PollOnceAsync()
@@ -972,6 +983,29 @@ namespace GeZi
                         "https://pan.xunlei.com",
                         "https://api-pan.xunlei.com",
                     };
+                case PanKind.C139:
+                    // 139 登录态分散在移动云盘/彩云/和通行证三个域。
+                    return new[]
+                    {
+                        "https://mail.10086.cn",
+                        "https://caiyun.139.com",
+                        "https://yun.139.com",
+                    };
+                case PanKind.Ctfile:
+                    // 城通：.ctfile.com 全域（ctfile_session 由登录接口下发）。
+                    return new[]
+                    {
+                        "https://ctfile.com",
+                        "https://www.ctfile.com",
+                        "https://my.ctfile.com",
+                    };
+                case PanKind.Tianyi:
+                    // 天翼：.189.cn 全域（COOKIE_LOGIN_USER 在 cloud.189.cn）。
+                    return new[]
+                    {
+                        "https://189.cn",
+                        "https://cloud.189.cn",
+                    };
                 default:
                     return new[] { "https://pan.quark.cn" };
             }
@@ -988,6 +1022,17 @@ namespace GeZi
                     // 少了 __puus 就只是游客态，真实校验必然失败 —— 先在这里挡掉，
                     return cookie.IndexOf(UcConstants.CookiePus, StringComparison.Ordinal) >= 0
                         && cookie.IndexOf(QuarkConstants.LoginCookieKey, StringComparison.Ordinal) >= 0;
+                case PanKind.C139:
+                    // 139：authorization 或 auth_token 任一出现即算登录中间态完成。
+                    return cookie.IndexOf("authorization", StringComparison.OrdinalIgnoreCase) >= 0
+                        || cookie.IndexOf("auth_token", StringComparison.OrdinalIgnoreCase) >= 0;
+                case PanKind.Ctfile:
+                    // 城通：ctfile_session 是唯一的登录会话键。
+                    return cookie.IndexOf("ctfile_session", StringComparison.OrdinalIgnoreCase) >= 0;
+                case PanKind.Tianyi:
+                    // 天翼：COOKIE_LOGIN_USER / LOGIN_USER 任一出现即已登录。
+                    return cookie.IndexOf("COOKIE_LOGIN_USER", StringComparison.OrdinalIgnoreCase) >= 0
+                        || cookie.IndexOf("LOGIN_USER", StringComparison.OrdinalIgnoreCase) >= 0;
                 default:
                     // 其它网盘暂时只要求非空，交给真实校验判定
                     return cookie.Length > 20;
@@ -1038,6 +1083,12 @@ namespace GeZi
                     return UcConstants.CookiePus + " / " + UcConstants.CookiePuus;
                 case PanKind.Quark:
                     return UcConstants.CookiePus + " / " + QuarkConstants.LoginCookieKey;
+                case PanKind.C139:
+                    return "authorization / auth_token";
+                case PanKind.Ctfile:
+                    return "ctfile_session";
+                case PanKind.Tianyi:
+                    return "COOKIE_LOGIN_USER / LOGIN_USER";
                 default:
                     return "登录凭证";
             }
@@ -1056,6 +1107,27 @@ namespace GeZi
                     {
                         var (qok, qnick) = await q.ValidateAsync().ConfigureAwait(true);
                         return (qok, qok ? qnick : "", qok ? "" : "Cookie 校验未通过（可能未登录或已过期）");
+                    }
+                case PanKind.C139:
+                    using (var c139 = new C139Client(cookie))
+                    {
+                        var (ok139, nick139) = await c139.ValidateAsync().ConfigureAwait(true);
+                        return (ok139, ok139 ? nick139 : "",
+                            ok139 ? "" : (string.IsNullOrEmpty(c139.LastError) ? "Cookie 无效或已过期" : c139.LastError));
+                    }
+                case PanKind.Ctfile:
+                    using (var ct = new CtfileClient(cookie))
+                    {
+                        var (okct, nickct) = await ct.ValidateAsync().ConfigureAwait(true);
+                        return (okct, okct ? nickct : "",
+                            okct ? "" : (string.IsNullOrEmpty(ct.LastError) ? "Cookie 无效或已过期" : ct.LastError));
+                    }
+                case PanKind.Tianyi:
+                    using (var ty = new TianyiClient(cookie))
+                    {
+                        var (okty, nickty) = await ty.ValidateAsync().ConfigureAwait(true);
+                        return (okty, okty ? nickty : "",
+                            okty ? "" : (string.IsNullOrEmpty(ty.LastError) ? "Cookie 无效或已过期" : ty.LastError));
                     }
                 default:
                     // 其它网盘：先按"拿到 Cookie"接受（阿里/迅雷用的是 token 不是 Cookie，
@@ -1122,7 +1194,13 @@ namespace GeZi
                 ? "需要同时包含 __pus 与 __puus。获取方式：登录 drive.uc.cn → F12 → Application → Cookies → 复制整串。"
                 : kind == PanKind.Quark
                     ? "需要同时包含 __pus 与 __puus。获取方式：登录 pan.quark.cn → F12 → Application → Cookies → 复制整串。"
-                    : "请粘贴完整的凭证串。";
+                    : kind == PanKind.C139
+                        ? "需要包含 authorization 或 auth_token。获取方式：登录 yun.139.com → F12 → Application → Cookies → 复制整串。"
+                        : kind == PanKind.Ctfile
+                            ? "需要包含 ctfile_session。获取方式：登录 my.ctfile.com → F12 → Application → Cookies → 复制整串。"
+                            : kind == PanKind.Tianyi
+                                ? "需要包含 COOKIE_LOGIN_USER 或 LOGIN_USER。获取方式：登录 cloud.189.cn → F12 → Application → Cookies → 复制整串。"
+                                : "请粘贴完整的凭证串。";
 
             var body = new Grid { Margin = new Thickness(0, 10, 0, 0) };
             body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });

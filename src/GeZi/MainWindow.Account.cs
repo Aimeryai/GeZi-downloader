@@ -35,6 +35,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;   // RenderTargetBitmap（主题切换的双快照）
 using System.Windows.Threading;
 using GeZi.Core.Api;
+using GeZi.Core.Accounts;
 using GeZi.DownloadEngine;
 using GeZi.Core.Models;
 using GeZi.Core.Support;
@@ -53,6 +54,7 @@ using GeZi.Providers.Quark;
 using GeZi.Providers.Uc;
 using GeZi.Providers.Aliyun;
 using GeZi.Providers.Xunlei;
+using GeZi.Providers.PikPak;
 using GeZi.Providers.Shared;
 using GeZi.Providers.Qr;
 using ShapePath = System.Windows.Shapes.Path;   // 避免与 System.IO.Path 撞名
@@ -84,6 +86,9 @@ namespace GeZi
         private void PersistProviderToken()
         {
             if (_panAccount.OwnProvider == null)
+                return;
+            // 令牌型统一判据（阿里/迅雷/PikPak）；Cookie 型各家不走这里。
+            if (!CredentialPolicies.IsTokenKind(_panAccount.ActiveKind))
                 return;
             try
             {
@@ -125,6 +130,24 @@ namespace GeZi
                         LogDetail("迅雷 pan_token 已更新，已保存。");
                     }
                 }
+                else if (_panAccount.ActiveKind == PanKind.PikPak)
+                {
+                    // PikPak 设备指纹须与登录时一致；refresh_token 续期可能轮换，两者变了就落盘。
+                    var p = _panAccount.OwnProvider as PikPakClient;
+                    if (p == null)
+                        return;
+                    string dev = p.DeviceId ?? "";
+                    string rt = p.CurrentRefreshToken ?? "";
+                    bool devChanged = !string.IsNullOrEmpty(dev) && dev != _settings.PikPakDeviceId;
+                    bool rtChanged = !string.IsNullOrEmpty(rt) && rt != _settings.PikPakRefreshToken;
+                    if (devChanged || rtChanged)
+                    {
+                        if (devChanged) _settings.PikPakDeviceId = dev;
+                        if (rtChanged) _settings.PikPakRefreshToken = rt;
+                        SettingsStore.Save(_settings);
+                        LogDetail("PikPak 凭证已更新（设备指纹/refresh_token），已保存。");
+                    }
+                }
             }
             catch
             {
@@ -140,6 +163,9 @@ namespace GeZi
         /// </summary>
         private string OwnProviderToken()
         {
+            // 令牌型统一判据；Cookie 型各家没有「令牌原文」。
+            if (!CredentialPolicies.IsTokenKind(_panAccount.ActiveKind))
+                return "";
             try
             {
                 if (_panAccount.ActiveKind == PanKind.Aliyun)
@@ -151,6 +177,11 @@ namespace GeZi
                 {
                     var x = _panAccount.OwnProvider as XunleiClient;
                     return x == null ? "" : (x.PanToken ?? "");
+                }
+                if (_panAccount.ActiveKind == PanKind.PikPak)
+                {
+                    // PikPak 客户端未暴露运行中的 refresh_token，导出用配置里保存的那份。
+                    return _settings.PikPakRefreshToken ?? "";
                 }
             }
             catch
@@ -203,7 +234,17 @@ namespace GeZi
         private IPanProvider CreateProviderFor(PanKind kind)
         {
             // 夸克/UC同用Cookie但域异，混用错登录态⇒按kind分发。
-            var cred = new PanCredential
+            return AttachXunleiCaptcha(PanProviderRegistry.Create(kind, BuildCredential(kind)));
+        }
+
+
+        /// <summary>
+        /// 从配置组装八家通用的凭证集合（本文件私有，勿跨文件调用 Tasks.cs 的同构逻辑）。
+        /// 新四家：C139/城通/天翼走网页 Cookie，PikPak 走 pprt: refresh_token + 设备指纹。
+        /// </summary>
+        private PanCredential BuildCredential(PanKind kind)
+        {
+            return new PanCredential
             {
                 QuarkCookie = _settings.Cookie ?? "",
                 UcCookie = _settings.UcCookie ?? "",
@@ -218,8 +259,12 @@ namespace GeZi
                 DeviceId = !string.IsNullOrEmpty(_settings.XunleiWebDeviceId)
                     ? _settings.XunleiWebDeviceId
                     : (_settings.XunleiDeviceId ?? ""),
+                C139Cookie = _settings.C139Cookie ?? "",
+                CtfileCookie = _settings.CtfileCookie ?? "",
+                TianyiCookie = _settings.TianyiCookie ?? "",
+                PikPakRefreshToken = _settings.PikPakRefreshToken ?? "",
+                PikPakDeviceId = _settings.PikPakDeviceId ?? "",
             };
-            return AttachXunleiCaptcha(PanProviderRegistry.Create(kind, cred));
         }
 
 
@@ -322,13 +367,26 @@ namespace GeZi
         }
 
 
-        /// <summary>阿里 / 迅雷共用的"验证登录态"：校验输入框里的令牌并设为当前账号。</summary>
+        /// <summary>令牌型网盘共用的"验证登录态"：校验输入框里的令牌并设为当前账号。</summary>
         private async Task VerifyProviderLoginAsync(PanKind kind)
         {
-            var box = kind == PanKind.Aliyun ? AliyunTokenBox : XunleiTokenBox;
-            var btn = kind == PanKind.Aliyun ? AliyunVerifyBtn : XunleiVerifyBtn;
-            string token = box == null ? "" : (box.Text ?? "").Trim();
+            // 隐藏凭证框只有阿里/迅雷两家；PikPak 走账密小窗，没有粘贴框。
+            TextBox box;
+            Button btn;
+            switch (kind)
+            {
+                case PanKind.Aliyun: box = AliyunTokenBox; btn = AliyunVerifyBtn; break;
+                case PanKind.Xunlei: box = XunleiTokenBox; btn = XunleiVerifyBtn; break;
+                default: box = null; btn = null; break;
+            }
             string panName = PanUrlParser.DisplayNameOf(kind);
+            if (box == null)
+            {
+                AppDialog.Show(this, panName + " 请点「" + LoginEntryName + "」登录，不支持手动粘贴令牌。",
+                    "没有凭证", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            string token = (box.Text ?? "").Trim();
 
             if (string.IsNullOrEmpty(token))
             {
@@ -404,7 +462,7 @@ namespace GeZi
         // ----多网盘账号卡片（登录页）----
 
         /// <summary>
-        /// 刷新登录页四张网盘卡的状态（夸克 / UC / 阿里 / 迅雷）。
+        /// 刷新登录页八张网盘卡的状态（夸克 / UC / 阿里 / 迅雷 / 139 / 城通 / 天翼 / PikPak）。
         ///
         /// 三级语义（用户拍板）：
         ///   已登录     = 该网盘的客户端真实存在且是当前激活账号 → 绿
@@ -446,10 +504,31 @@ namespace GeZi
                     !string.IsNullOrWhiteSpace(_settings.XunleiPanToken), PanSignedIn(PanKind.Xunlei),
                     PanAccountName(PanKind.Xunlei),
                     "", SavedTip, LoginEntryName + "或粘贴令牌");
+
+                // 新四家：C139/城通/天翼为网页 Cookie，PikPak 为账密换 refresh_token。
+                ApplyPanCard(PanKind.C139, C139PanStatusText, C139PanHintText,
+                    !string.IsNullOrWhiteSpace(_settings.C139Cookie), PanSignedIn(PanKind.C139),
+                    PanAccountName(PanKind.C139),
+                    "", SavedTip, LoginEntryName);
+
+                ApplyPanCard(PanKind.Ctfile, CtfilePanStatusText, CtfilePanHintText,
+                    !string.IsNullOrWhiteSpace(_settings.CtfileCookie), PanSignedIn(PanKind.Ctfile),
+                    PanAccountName(PanKind.Ctfile),
+                    "", SavedTip, LoginEntryName);
+
+                ApplyPanCard(PanKind.Tianyi, TianyiPanStatusText, TianyiPanHintText,
+                    !string.IsNullOrWhiteSpace(_settings.TianyiCookie), PanSignedIn(PanKind.Tianyi),
+                    PanAccountName(PanKind.Tianyi),
+                    "", SavedTip, LoginEntryName);
+
+                ApplyPanCard(PanKind.PikPak, PikPakPanStatusText, PikPakPanHintText,
+                    !string.IsNullOrWhiteSpace(_settings.PikPakRefreshToken), PanSignedIn(PanKind.PikPak),
+                    PanAccountName(PanKind.PikPak),
+                    "", SavedTip, LoginEntryName);
             }
             catch
             {
-                // 四卡派生自登录态；失败由RefreshPanStateList重画。
+                // 各卡派生自登录态；失败由RefreshPanStateList重画。
             }
         }
 
@@ -822,7 +901,11 @@ namespace GeZi
 
                 if (allPans)
                 {
-                    foreach (var kind in new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei })
+                    foreach (var kind in new[]
+                    {
+                        PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
+                        PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak,
+                    })
                     {
                         var group = accounts.FindAll(x => x.PanKind == (int)kind);
                         if (group.Count == 0) continue;
@@ -1324,11 +1407,12 @@ namespace GeZi
                 switchBtn.IsEnabled = false;
                 switchBtn.Content = "切换中…";
                 // 按档案网盘登录，勿用ActiveKind（夸克Cookie交迅雷必败）。
-                // 🚨2026-10-28：须分流两入口；ApplyLoginAsync总new QuarkClient、只认夸克/UC，阿里/迅雷必败、刷「未登录」⇒切换点不动。
+                // 🚨2026-10-28：须分流两入口；ApplyLoginAsync总new QuarkClient、只认夸克/UC，provider系必败、刷「未登录」⇒切换点不动。
+                // provider 通道统一判据（除夸克/UC 外全走 ApplyProviderLoginAsync）。
                 PanKind accKind = (PanKind)acc.PanKind;
                 try
                 {
-                    if (accKind == PanKind.Aliyun || accKind == PanKind.Xunlei)
+                    if (LinkRoutePolicy.IsProviderKind(accKind))
                         await ApplyProviderLoginAsync(accKind, acc.Cookie, true);
                     else
                         await ApplyLoginAsync(acc.Cookie, accKind);
@@ -1380,6 +1464,13 @@ namespace GeZi
                                     _settings.AliyunDevicePrivateKey = "";
                                     break;
                                 case PanKind.Xunlei: _settings.XunleiPanToken = ""; break;
+                                case PanKind.C139: _settings.C139Cookie = ""; break;
+                                case PanKind.Ctfile: _settings.CtfileCookie = ""; break;
+                                case PanKind.Tianyi: _settings.TianyiCookie = ""; break;
+                                case PanKind.PikPak:
+                                    _settings.PikPakRefreshToken = "";
+                                    // 设备指纹是「这台机器」的标识，不是凭证，保留（同阿里设备身份的处理）。
+                                    break;
                                 default: _settings.Cookie = ""; break;
                             }
                             SettingsStore.Save(_settings);
@@ -1671,6 +1762,19 @@ namespace GeZi
                     break;
                 case PanKind.Xunlei:
                     _settings.XunleiPanToken = "";
+                    break;
+                case PanKind.C139:
+                    _settings.C139Cookie = "";
+                    break;
+                case PanKind.Ctfile:
+                    _settings.CtfileCookie = "";
+                    break;
+                case PanKind.Tianyi:
+                    _settings.TianyiCookie = "";
+                    break;
+                case PanKind.PikPak:
+                    _settings.PikPakRefreshToken = "";
+                    // 设备指纹不是凭证，登出不清（同阿里设备身份的处理）。
                     break;
                 default:
                     _settings.Cookie = "";
@@ -2131,18 +2235,19 @@ namespace GeZi
 
 
         /// <summary>
-        /// 校验并启用一个**阿里云盘 / 迅雷云盘**账号（自有网盘）。
+        /// 校验并启用一个 **provider 通道网盘**账号（阿里 / 迅雷 / 139 / 城通 / 天翼 / PikPak）。
         /// <para>
-        /// 与 <see cref="ApplyLoginAsync(string, PanKind)"/> 的区别：那两家不走
-        /// <see cref="QuarkClient"/>（协议完全不同），凭证也不是 Cookie 而是一个
-        /// 令牌（阿里是 refresh_token，迅雷是 pan_token）。所以这里单独一条路：
-        /// 建 provider → 校验 → 存凭证 → 换账号 → 拉容量与根目录。
+        /// 与 <see cref="ApplyLoginAsync(string, PanKind)"/> 的区别：这些家不走
+        /// <see cref="QuarkClient"/>（协议完全不同），凭证或是令牌（阿里 refresh_token、
+        /// 迅雷 pan_token、PikPak pprt:），或是各家自己的网页 Cookie（139 / 城通 / 天翼）。
+        /// 所以这里单独一条路：建 provider → 校验 → 存凭证 → 换账号 → 拉容量与根目录。
         /// </para>
         /// </summary>
-        /// <param name="kind">只接受 Aliyun / Xunlei。</param>
+        /// <param name="kind">接受全部 provider 通道网盘（阿里 / 迅雷 / 139 / 城通 / 天翼 / PikPak）。</param>
         /// <param name="credential">
         /// 阿里 = <c>rt:&lt;refresh_token&gt;</c> 或 <c>at:&lt;access_token&gt;</c>（可无前缀，按 refresh_token）；
-        /// 迅雷 = pan_token。
+        /// 迅雷 = pan_token；139 / 城通 / 天翼 = 网页 Cookie 整串；
+        /// PikPak = <c>pprt:&lt;refresh_token&gt;</c>（可无前缀）。
         /// </param>
         /// <param name="notifyFailure">
         /// 失败时是否弹窗告知原因。用户**主动点**「验证登录态」时为 true ——
@@ -2155,9 +2260,10 @@ namespace GeZi
         {
             // 2026-12-06启动分段计时（Detail）。
             var swLogin = Stopwatch.StartNew();
-            if (kind != PanKind.Aliyun && kind != PanKind.Xunlei)
+            // provider 通道统一判据：夸克/UC 走 ApplyLoginAsync，其余六家都走这里。
+            if (!LinkRoutePolicy.IsProviderKind(kind))
             {
-                Log("内部错误：ApplyProviderLoginAsync 只处理阿里/迅雷。");
+                Log("内部错误：ApplyProviderLoginAsync 只处理 provider 通道网盘（非夸克/UC）。");
                 return;
             }
 
@@ -2246,15 +2352,37 @@ namespace GeZi
                     }
                 }
 
-                provider = kind == PanKind.Aliyun
-                    ? (IPanProvider)(!string.IsNullOrEmpty(aliyunAt)
+                if (kind == PanKind.Aliyun)
+                {
+                    provider = !string.IsNullOrEmpty(aliyunAt)
                         ? new AliyunClient(null, null, null, aliyunAt,
                             _settings.AliyunDeviceId, _settings.AliyunDevicePrivateKey)
                         : new AliyunClient(aliyunRt, null, null, null,
-                            _settings.AliyunDeviceId, _settings.AliyunDevicePrivateKey))
-                    : (IPanProvider)AttachXunleiCaptcha(
+                            _settings.AliyunDeviceId, _settings.AliyunDevicePrivateKey);
+                }
+                else if (kind == PanKind.Xunlei)
+                {
+                    provider = AttachXunleiCaptcha(
                         new XunleiClient(xunleiToken, xunleiCaptcha, null, xunleiDeviceId,
                             null, _settings.XunleiRefreshToken, _settings.XunleiWebRefreshToken));
+                }
+                else
+                {
+                    // 新四家：注册表统一建客户端；本次传入的凭证优先于配置旧值
+                    // （账号列表「切换」直接交档案凭证，配置里可能还是别号的）。
+                    var cred = BuildCredential(kind);
+                    if (!string.IsNullOrEmpty(credential))
+                    {
+                        switch (kind)
+                        {
+                            case PanKind.C139: cred.C139Cookie = credential; break;
+                            case PanKind.Ctfile: cred.CtfileCookie = credential; break;
+                            case PanKind.Tianyi: cred.TianyiCookie = credential; break;
+                            case PanKind.PikPak: cred.PikPakRefreshToken = credential; break;
+                        }
+                    }
+                    provider = PanProviderRegistry.Create(kind, cred);
+                }
 
                 var (valid, nick) = await provider.ValidateAsync().ConfigureAwait(true);
                 // 2026-12-06打点：校验。
@@ -2429,23 +2557,46 @@ namespace GeZi
 
                 InvalidateAccountCaches();
 
-                // 阿里：refresh_token优先，否则access_token。
-                if (kind == PanKind.Aliyun)
+                // 登录成功写本家凭证字段；混存则别家凭证登本家必败。
+                switch (kind)
                 {
-                    _settings.AliyunRefreshToken = aliyunRt;
-                    _settings.AliyunAccessToken = aliyunAt;
-                    // 设备身份须落盘，否则每次启动如新设备登录、触发风控。
-                    var aliClient = provider as AliyunClient;
-                    if (aliClient != null)
-                    {
-                        if (!string.IsNullOrEmpty(aliClient.DeviceId))
-                            _settings.AliyunDeviceId = aliClient.DeviceId;
-                        if (!string.IsNullOrEmpty(aliClient.DevicePrivateKey))
-                            _settings.AliyunDevicePrivateKey = aliClient.DevicePrivateKey;
-                    }
+                    case PanKind.Aliyun:
+                        // 阿里：refresh_token优先，否则access_token。
+                        _settings.AliyunRefreshToken = aliyunRt;
+                        _settings.AliyunAccessToken = aliyunAt;
+                        // 设备身份须落盘，否则每次启动如新设备登录、触发风控。
+                        var aliClient = provider as AliyunClient;
+                        if (aliClient != null)
+                        {
+                            if (!string.IsNullOrEmpty(aliClient.DeviceId))
+                                _settings.AliyunDeviceId = aliClient.DeviceId;
+                            if (!string.IsNullOrEmpty(aliClient.DevicePrivateKey))
+                                _settings.AliyunDevicePrivateKey = aliClient.DevicePrivateKey;
+                        }
+                        break;
+                    case PanKind.Xunlei:
+                        _settings.XunleiPanToken = credential;
+                        break;
+                    case PanKind.C139:
+                        _settings.C139Cookie = credential;
+                        break;
+                    case PanKind.Ctfile:
+                        _settings.CtfileCookie = credential;
+                        break;
+                    case PanKind.Tianyi:
+                        _settings.TianyiCookie = credential;
+                        break;
+                    case PanKind.PikPak:
+                        // PikPak 统一存 pprt: 前缀串；设备指纹随登录落盘。
+                        _settings.PikPakRefreshToken =
+                            (credential ?? "").StartsWith("pprt:", StringComparison.Ordinal)
+                                ? credential
+                                : "pprt:" + (credential ?? "");
+                        var ppClient = provider as PikPakClient;
+                        if (ppClient != null && !string.IsNullOrEmpty(ppClient.DeviceId))
+                            _settings.PikPakDeviceId = ppClient.DeviceId;
+                        break;
                 }
-                else
-                    _settings.XunleiPanToken = credential;
                 _settings.ActivePanKind = (int)kind;
                 // 登录成功顺记「最后浏览」。
                 _settings.LastBrowsePanKind = (int)kind;
@@ -2629,7 +2780,11 @@ namespace GeZi
             // 2026-12-06：原仅OwnCapacityAsync()查激活家，余三家停留启动值；现四家并发刷。
             try
             {
-                var kinds = new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei };
+                var kinds = new[]
+                {
+                    PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
+                    PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak,
+                };
                 var tasks = new List<Task>();
                 foreach (var kind in kinds)
                 {

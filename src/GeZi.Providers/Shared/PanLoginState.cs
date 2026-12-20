@@ -185,6 +185,30 @@ namespace GeZi.Providers.Shared
             return Xunlei(PanLoginFailure.FromException(ex));
         }
 
+        /// <summary>移动 139：业务失效码集合见 C139Rules（04000005 是缺渠道头，不算失效）。</summary>
+        public static PanLoginState FromC139Exception(Exception ex)
+        {
+            return C139(PanLoginFailure.FromException(ex));
+        }
+
+        /// <summary>城通：401 才算失效；423 是分享密码错，不算。</summary>
+        public static PanLoginState FromCtfileException(Exception ex)
+        {
+            return Ctfile(PanLoginFailure.FromException(ex));
+        }
+
+        /// <summary>天翼：InvalidSessionKey 一类 + 401/3xx 算失效。</summary>
+        public static PanLoginState FromTianyiException(Exception ex)
+        {
+            return Tianyi(PanLoginFailure.FromException(ex));
+        }
+
+        /// <summary>PikPak：401/4126/unauthenticated/invalid_grant 算失效。</summary>
+        public static PanLoginState FromPikPakException(Exception ex)
+        {
+            return PikPak(PanLoginFailure.FromException(ex));
+        }
+
         /// <summary>夸克：ucpro 协议，401 / 业务 401 = 明确失效；412 = 风控，不算失效。</summary>
         public static PanLoginState Quark(PanLoginFailure failure)
         {
@@ -207,6 +231,51 @@ namespace GeZi.Providers.Shared
         public static PanLoginState Xunlei(PanLoginFailure failure)
         {
             return Classify(failure, "迅雷云盘", null);
+        }
+
+        // 移动 139 的业务失效码（wenxi 集合；04000005 刻意排除：缺渠道头不是失效）。
+        private static readonly string[] C139ExpiredCodes =
+        {
+            "401", "403", "1809111401", "200000401", "200000413", "1909011501",
+            "200050432", "1010010002", "200000415", "01000003", "01000002", "04510001",
+        };
+
+        // 天翼会话失效码（含官方拼写错误 AccessTokenHasExired）。
+        private static readonly string[] TianyiExpiredCodes =
+        {
+            "InvalidSessionKey", "CommonInvalidSessionKey", "SafeAccessLoginTimeout",
+            "InvalidAccessToken", "AccessTokenHasExpired", "AccessTokenHasExired",
+            "FamilyAccessTokenInvalid", "UserNotLogin", "InvalidDeviceStatus",
+        };
+
+        // PikPak 失效码/错误字。
+        private static readonly string[] PikPakExpiredCodes =
+        {
+            "4126", "unauthenticated", "invalid_grant", "invalid_refresh_token",
+        };
+
+        /// <summary>移动 139：业务失效码集合 + 401；9530/9188 是构造/密码错，不算失效。</summary>
+        public static PanLoginState C139(PanLoginFailure failure)
+        {
+            return Classify(failure, "中国移动云盘", C139ExpiredCodes);
+        }
+
+        /// <summary>城通：只看 401（HTTP 或业务码）。</summary>
+        public static PanLoginState Ctfile(PanLoginFailure failure)
+        {
+            return Classify(failure, "城通网盘", new[] { "401" });
+        }
+
+        /// <summary>天翼：会话失效码集合 + 401；3xx 在客户端已转成失效异常。</summary>
+        public static PanLoginState Tianyi(PanLoginFailure failure)
+        {
+            return Classify(failure, "天翼云盘", TianyiExpiredCodes);
+        }
+
+        /// <summary>PikPak：401 + OAuth 失效字。</summary>
+        public static PanLoginState PikPak(PanLoginFailure failure)
+        {
+            return Classify(failure, "PikPak", PikPakExpiredCodes);
         }
 
         private static PanLoginState Classify(PanLoginFailure f, string panName, string[] expiredCodes)

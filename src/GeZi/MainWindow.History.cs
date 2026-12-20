@@ -219,7 +219,7 @@ namespace GeZi
             {
                 if (string.IsNullOrEmpty(it.PwdId)) continue;
                 // 🚨 2026-11-15 去掉了「只探已经铺出来的行」的限制：
-                if (it.PanKind < (int)PanKind.Quark || it.PanKind > (int)PanKind.Xunlei) continue;
+                if (it.PanKind < (int)PanKind.Quark || it.PanKind > (int)PanKind.PikPak) continue;
 
                 // 缓存有效期 1 小时：结论已经落盘（ShareHistoryEntry.Validity / ValidityAt），
                 // 所以"本会话探过"和"上次运行探过"用同一套判断，不再需要单独的内存字典。
@@ -397,6 +397,18 @@ namespace GeZi
                                 _settings.XunleiDeviceId,
                                 null, _settings.XunleiRefreshToken, _settings.XunleiWebRefreshToken));
                     }
+                case PanKind.C139:
+                case PanKind.Tianyi:
+                case PanKind.PikPak:
+                    {
+                        // 需要登录态才能探：凭证空就不探（与阿里/迅雷同规矩）。
+                        // 凭证取 PanCredentialFor（账号库主账号优先），经注册表建 provider。
+                        if (string.IsNullOrWhiteSpace(PanCredentialFor(kind))) return null;
+                        return CreateExtendedPanProvider(kind);
+                    }
+                case PanKind.Ctfile:
+                    // 城通游客可探：Cookie 空也造一个。
+                    return CreateExtendedPanProvider(kind);
                 default:
                     return null;
             }
@@ -658,7 +670,7 @@ namespace GeZi
             HideHistoryPanel();
 
             // 原来那条链接指向某个子目录时，把 fid 也拼回去：OnParseClick 会把它当成
-            int historyKind = (it.PanKind >= (int)PanKind.Quark && it.PanKind <= (int)PanKind.Xunlei)
+            int historyKind = (it.PanKind >= (int)PanKind.Quark && it.PanKind <= (int)PanKind.PikPak)
                 ? it.PanKind : (int)PanKind.Quark;
             // 2026-12-05：原始链接优先。它是用户当时真正能打开的那条，
             // 拼出来的只是老记录的兜底。

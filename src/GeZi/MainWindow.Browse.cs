@@ -249,11 +249,9 @@ namespace GeZi
             if (ShareModeRadio != null && ShareModeRadio.IsChecked != true)
                 ShareModeRadio.IsChecked = true;
 
-            // 🚨UC跟夸克同链路：
+            // 🚨UC跟夸克同链路；其余六家协议独立，走 provider 解析。
             var otherPan = PanUrlParser.Parse(url);
-            if (otherPan != null
-                && otherPan.Kind != PanKind.Quark
-                && otherPan.Kind != PanKind.Uc)
+            if (otherPan != null && LinkRoutePolicy.IsProviderKind(otherPan.Kind))
             {
                 await ParseOtherPanAsync(otherPan, alreadyBusy).ConfigureAwait(true);
                 return;
@@ -383,17 +381,19 @@ namespace GeZi
         }
 
 
-        /// <summary>解析非夸克网盘（UC / 阿里 / 迅雷）的分享。</summary>
+        /// <summary>解析 provider 通道网盘（阿里/迅雷/移动/城通/天翼/PikPak）的分享。</summary>
         /// <param name="alreadyBusy">调用方已经把这个按钮切成忙态时传 true（口令解析那条路会先 busy 再回头调这里）， 否则 会因"已在忙 → 拒绝重入"直接返回，等于什么都没干。</param>
         private async Task ParseOtherPanAsync(PanShareRef shareRef, bool alreadyBusy = false)
         {
             string panName = PanUrlParser.DisplayNameOf(shareRef.Kind);
 
-            // ① 取凭证建客户端
+            // ① 取凭证建客户端（阿里/迅雷走 CreateProviderFor；新四家凭证在 Settings 新字段）
             IPanProvider provider;
             try
             {
-                provider = CreateProviderFor(shareRef.Kind);
+                provider = (shareRef.Kind == PanKind.Aliyun || shareRef.Kind == PanKind.Xunlei)
+                    ? CreateProviderFor(shareRef.Kind)
+                    : CreateExtendedPanProvider(shareRef.Kind);
             }
             catch (Exception ex)
             {
@@ -401,12 +401,12 @@ namespace GeZi
                 return;
             }
 
-            if (!provider.IsLoggedIn)
+            if (provider == null || !provider.IsLoggedIn)
             {
                 // 短期access_token已登录。
                 if (shareRef.Kind == PanKind.Aliyun)
                 {
-                    provider.Dispose();
+                    provider?.Dispose();
                     TryAutoRenewAliyunCredential("解析时缺少可用令牌");
                     Log("阿里云盘令牌已过期，正在后台自动续期；完成后请再点一次「解析」。");
                     return;
@@ -415,7 +415,7 @@ namespace GeZi
                 string hint = PanProviderRegistry.CredentialHint(shareRef.Kind);
                 Log(panName + "尚未配置登录凭证（需要：" + hint + "）。");
                 NoticeNeedLogin("还没登录" + panName + "，已切到登录页");
-                provider.Dispose();
+                provider?.Dispose();
                 return;
             }
 
@@ -505,6 +505,10 @@ namespace GeZi
             {
                 case PanKind.Aliyun: return "root";
                 case PanKind.Xunlei: return "";
+                case PanKind.C139: return "root";
+                case PanKind.Ctfile: return "d0";
+                case PanKind.Tianyi: return "-11";
+                case PanKind.PikPak: return "";
                 default: return "0";
             }
         }
@@ -699,6 +703,10 @@ namespace GeZi
                                 : (_settings.AliyunAccessToken ?? "");
                             break;
                         case PanKind.Xunlei: cred = _settings.XunleiPanToken ?? ""; break;
+                        case PanKind.C139: cred = _settings.C139Cookie ?? ""; break;
+                        case PanKind.Ctfile: cred = _settings.CtfileCookie ?? ""; break;
+                        case PanKind.Tianyi: cred = _settings.TianyiCookie ?? ""; break;
+                        case PanKind.PikPak: cred = _settings.PikPakRefreshToken ?? ""; break;
                         default: cred = _settings.Cookie ?? ""; break;
                     }
                 }

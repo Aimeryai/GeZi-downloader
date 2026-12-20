@@ -19,6 +19,14 @@ namespace GeZi.Core.Api
         Aliyun = 2,
         /// <summary>迅雷云盘（pan.xunlei.com）。</summary>
         Xunlei = 3,
+        /// <summary>中国移动云盘（yun.139.com / caiyun.139.com，前身和彩云）。</summary>
+        C139 = 4,
+        /// <summary>城通网盘（ctfile.com / ctfile.cn / 400gb.com 等域名族）。</summary>
+        Ctfile = 5,
+        /// <summary>天翼云盘（cloud.189.cn / api.cloud.189.cn）。</summary>
+        Tianyi = 6,
+        /// <summary>PikPak（mypikpak.com，境外接口）。</summary>
+        PikPak = 7,
     }
 
     /// <summary>从分享链接/文案里解析出来的引用。</summary>

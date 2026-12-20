@@ -14,7 +14,7 @@ namespace GeZi.Services
         /// <summary>一个待导出的账号。</summary>
         public sealed class Item
         {
-            /// <summary>网盘英文名，也是 zip 里的文件夹名（quark / uc / aliyun / xunlei）。</summary>
+            /// <summary>网盘英文名，也是 zip 里的文件夹名（quark / uc / aliyun / xunlei / c139 / ctfile / tianyi / pikpak）。</summary>
             public string Folder { get; set; } = "";
 
             /// <summary>账号展示名，用作文件名。</summary>
@@ -27,8 +27,12 @@ namespace GeZi.Services
             public System.Collections.Generic.IDictionary<string, string> Extra { get; set; }
         }
 
-        /// <summary>四个固定文件夹名，顺序即 zip 里的顺序。</summary>
-        public static readonly string[] Folders = { "quark", "uc", "aliyun", "xunlei" };
+        /// <summary>八个固定文件夹名，顺序即 zip 里的顺序。</summary>
+        public static readonly string[] Folders =
+        {
+            "quark", "uc", "aliyun", "xunlei",
+            "c139", "ctfile", "tianyi", "pikpak",
+        };
 
         /// <summary>写出 zip，返回最终路径。</summary>
         public static string Create(string zipPath, IList<Item> items)
@@ -45,7 +49,7 @@ namespace GeZi.Services
                 using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
                 using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
                 {
-                    // ① 先把四个文件夹建出来（ZipArchive 里"空目录"靠一个以 / 结尾的空条目表达）。
+                    // ① 先把八个文件夹建出来（ZipArchive 里"空目录"靠一个以 / 结尾的空条目表达）。
                     foreach (string folder in Folders)
                     {
                         string probe = folder + "/";
@@ -128,7 +132,7 @@ namespace GeZi.Services
             }
         }
 
-        /// <summary>把网盘标识归一到四个固定文件夹名；认不出返回空串（该条会被跳过）。</summary>
+        /// <summary>把网盘标识归一到八个固定文件夹名；认不出返回空串（该条会被跳过）。</summary>
         private static string NormalizeFolder(string raw)
         {
             if (string.IsNullOrWhiteSpace(raw)) return "";
@@ -141,6 +145,16 @@ namespace GeZi.Services
                 case "ali": return "aliyun";
                 case "xunlei":
                 case "xl": return "xunlei";
+                case "c139":
+                case "139":
+                case "caiyun": return "c139";
+                case "ctfile":
+                case "ct": return "ctfile";
+                case "tianyi":
+                case "189":
+                case "ty": return "tianyi";
+                case "pikpak":
+                case "pp": return "pikpak";
                 default: return "";
             }
         }
