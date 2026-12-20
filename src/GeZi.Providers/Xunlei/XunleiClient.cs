@@ -642,6 +642,9 @@ namespace GeZi.Providers.Xunlei
                 // 原来每次取链/换链都无条件再转存一份，迅雷遇同名会改名成 (1)(2)(3)…，
                 // 用户实测一个任务就堆出五份、白占十几 GB。
                 var existingByName = new Dictionary<string, string>(StringComparer.Ordinal);
+                // 只有名字的索引：续传记录往往没有 Size（旧记录甚至连 SavedFid 都没有），
+                // 这时按同名复用就行 —— 同一个中转文件夹里的同名文件就是同一份副本。
+                var existingByNameOnly = new Dictionary<string, string>(StringComparer.Ordinal);
                 try
                 {
                     var listing = await ListOwnDirAsync(tempFolderId, cancel).ConfigureAwait(false);
@@ -654,6 +657,8 @@ namespace GeZi.Providers.Xunlei
                             string key = e.Name + "|" + e.Size;
                             if (!existingByName.ContainsKey(key))
                                 existingByName[key] = e.Fid;
+                            if (!existingByNameOnly.ContainsKey(e.Name))
+                                existingByNameOnly[e.Name] = e.Fid;
                         }
                     }
                 }
@@ -675,7 +680,16 @@ namespace GeZi.Providers.Xunlei
                             // 由本任务删掉会让那边在途分片全部回源失败），只用于本次取链。
                             reused = true;
                             existingByName.Remove(lookup);
+                            existingByNameOnly.Remove(f.Name);
                             Diag("[迅雷] 复用中转副本，不再重复转存：" + f.Name);
+                        }
+                        else if (!string.IsNullOrEmpty(f.Name) && f.Size <= 0
+                                 && existingByNameOnly.TryGetValue(f.Name, out storedId))
+                        {
+                            // 续传记录没带大小：同名即同一份。
+                            reused = true;
+                            existingByNameOnly.Remove(f.Name);
+                            Diag("[迅雷] 复用同名中转副本（续传记录无大小），不再重复转存：" + f.Name);
                         }
                         if (string.IsNullOrEmpty(storedId))
                         {

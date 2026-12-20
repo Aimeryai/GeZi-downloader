@@ -1565,7 +1565,7 @@ namespace GeZi
                 else
                 {
                     var shr = await FetchShareLinkForPendingAsync((PanKind)p.PanKindValue,
-                        p.PwdId, p.Passcode, p.StartFid, p.Fid, p.Token, ct)
+                        p.PwdId, p.Passcode, p.StartFid, p.Fid, p.Token, ct, p.Name, p.Size)
                         .ConfigureAwait(false);
                     url = shr == null ? null : shr.Url;
                     if (string.IsNullOrEmpty(url) && shr != null)
@@ -2064,7 +2064,8 @@ namespace GeZi
 
 
         private async Task<RefreshedLink> FetchShareLinkForPendingAsync(PanKind kind, string shareId,
-            string passcode, string startFid, string fid, string token, CancellationToken ct)
+            string passcode, string startFid, string fid, string token, CancellationToken ct,
+            string name = null, long size = 0)
         {
             IPanProvider provider = null;
             try
@@ -2091,7 +2092,9 @@ namespace GeZi
 
                 var one = new List<PanFileEntry>
                 {
-                    new PanFileEntry { Fid = fid, Token = token ?? "" },
+                    // 名字/大小要带上：迅雷转存前会按「同名同大小」复用中转文件夹里的旧副本，
+                    // 不带就只能再转存一份（旧续传记录没有 SavedFid 时尤其明显）。
+                    new PanFileEntry { Fid = fid, Token = token ?? "", Name = name ?? "", Size = size },
                 };
 
                 var links = await provider.GetShareDownloadLinksAsync(shareRef, one, ct)

@@ -1318,37 +1318,6 @@ namespace GeZi
         }
 
 
-        /// <summary>设置页「立即清理中转文件」：清空迅雷网盘的 GeZi 中转文件夹。</summary>
-        private async void OnCleanStoredFilesClick(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                if (HasLiveTaskRows())
-                {
-                    AppDialog.Show(this,
-                        "还有任务在下载，先暂停或等它下完再清理。\n\n"
-                        + "中转文件正在被下载使用，现在删会让在途分片全部回源失败。",
-                        "清理中转文件", MessageBoxButton.OK, MessageBoxImage.Information);
-                    return;
-                }
-                var xunlei = ResolveProviderForCleanup(PanKind.Xunlei) as GeZi.Providers.Xunlei.XunleiClient;
-                if (xunlei == null)
-                {
-                    Log("迅雷没有可用的登录态，无法清理中转文件。");
-                    return;
-                }
-                int n = await xunlei.PurgeTempFolderAsync().ConfigureAwait(true);
-                Log(n > 0
-                    ? "已清理迅雷中转文件夹里的 " + n + " 个文件。"
-                    : "迅雷中转文件夹是空的，没有可清理的文件。");
-            }
-            catch (Exception ex)
-            {
-                Log("清理中转文件失败：" + ex.Message);
-            }
-        }
-
-
         /// <summary>
         /// 没有活任务时清空迅雷中转文件夹里的历史副本。
         /// <para>
