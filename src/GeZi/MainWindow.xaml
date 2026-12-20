@@ -2298,7 +2298,7 @@
                                     <Grid Margin="0,12,0,0">
                                     <!-- 2026-12-20（用户画线实测）：右卡比左卡长，这里上下 padding 各加 5px 把左卡补高。 -->
                                     <Border Style="{StaticResource SettingsCard}"
-                                            Padding="16,12" HorizontalAlignment="Stretch"
+                                            Padding="16,16" HorizontalAlignment="Stretch"
                                             x:Name="PlayerCardBorder">
                                         <!-- 🚨 2026-11-14：去掉 VerticalAlignment=Stretch 和 MinHeight=132。
                                              本卡在左列 Row 1（Height=*）里，Stretch 会把它撑到吃满剩余空间，
@@ -2346,8 +2346,8 @@
 
                                                     <!-- 路径 / 提示：一行灰字，超长省略号，全文看 ToolTip -->
                                                     <TextBlock x:Name="PlayerPathText"
-                                                               FontSize="11.5" Margin="16,6,0,0"
-                                                               TextTrimming="CharacterEllipsis"
+                                                               FontSize="11.5" Margin="16,14,0,0"
+                                                               TextWrapping="Wrap"
                                                                ToolTipService.ShowDuration="20000"
                                                                Foreground="{DynamicResource TextTertiaryBrush}"/>
                                                 </StackPanel>
