@@ -26,7 +26,7 @@ namespace GeZi.Providers.Qr
             /// <summary>解出的文本（含非链接内容，交给上层判断）。</summary>
             public string Text;
 
-            /// <summary>识别到的码制（如 QR_CODE、CODE_128）。</summary>
+            /// <summary>识别到的码制（目前恒为 QR_CODE）。</summary>
             public string Format;
 
             /// <summary>失败原因（成功时为空）。</summary>
@@ -36,11 +36,11 @@ namespace GeZi.Providers.Qr
             public string Attempt;
         }
 
-        /// <summary>允许的码制。默认收窄到场景相关的两类，避免把菜谱、产品条码等误识成结果。</summary>
+        /// <summary>允许的码制。只认二维码：裁剪版 ZXing 不含一维码解码器。</summary>
         private static readonly List<BarcodeFormat> Formats = new List<BarcodeFormat>
         {
+            // 裁剪版 ZXing 只带 QR 解码（见 tools/ZXingTrimmed/），加别的码制会让识别直接返回 null。
             BarcodeFormat.QR_CODE,
-            BarcodeFormat.CODE_128,   // 少数分享会以条码图给出
         };
 
         /// <summary>尝试的放大倍数（原图之外的额外轮次）。</summary>

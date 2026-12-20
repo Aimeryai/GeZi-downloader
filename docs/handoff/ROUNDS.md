@@ -1189,3 +1189,11 @@ FlushWrite → WriteCore` 抛 IOException —— **终结器里抛异常无法�
 - 实测：Rebuild **0 警告 0 错误**；自检 `SELFTEST_OK`；四网盘 TLS 探针全过（夸克 401、UC 401、阿里 404、迅雷 501，均为 HTTP 层应答，`VersionString=BoringSSL`）；发布包 4.32 → **3.00 MB（降 30.6%）**；部署 `GeZiTest\GeZiRelease` md5 一致、启动正常、账号库保留。
 
 **什么没验证**：登录态下的真实扫码/取链/下载（转存、分片、边下边播）未跑；阿里/迅雷的正式接口路径未逐一验证（只验 TLS 握手）；BoringSSL 静态 CRT 版在缺 VC 运行库的干净机器上的启动未测；28 万行注释精简后未逐文件人工复核语义。
+
+### 追加（同日）：ZXing 裁剪，只留 QR 解码
+
+- `tools/ZXingTrimmed/`：从上游 0.16.11（tag `v0.16.11.0`）复制 `common/`、`qrcode/decoder`、`qrcode/detector`、`multi/` 与 `BarcodeReader*` 等文件；`MultiFormatReader.cs` 改写为只调 `QRCodeReader`，OneD / Aztec / DataMatrix / MaxiCode / PDF417 / IMB 与全部 Writer 移除。
+- `zxing.dll` 532 KB → **134 KB（-75%）**；`QrDecoder.Formats` 同步收窄为只 `QR_CODE`（一维条码图分享不再支持，属已知取舍）。
+- 验证：裁剪工程 0 警告；主项目 Rebuild 0 警告 0 错误；`SELFTEST_OK`；探针用 qrcode 生成夸克/UC 分享链接二维码各一张，`DecodeFile` 均在第一轮「原图」命中（`fmt=QR_CODE`）；发布包 3.00 → **2.82 MB**；部署 md5 一致、启动正常。
+
+**什么没验证**：真实 App 截图与带干扰背景的二维码（只用生成的干净图）；界面扫码入口的点击路径；一维条码分享场景（已放弃）。

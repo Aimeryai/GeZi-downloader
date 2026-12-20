@@ -36,10 +36,12 @@
 - **作者**：Michael Jahn
 - **项目地址**：<https://github.com/micjahn/ZXing.Net/>
 - **许可证**：Apache License 2.0
-- **取用文件**：`lib/net48/zxing.dll` → 本仓库 `src/GeZi.Core/lib/ZXing/zxing.dll`（532 KB）
+- **取用文件**：上游 `lib/net48/zxing.dll`（532 KB）→ 本仓库 `src/GeZi.Providers/lib/ZXing/zxing.dll`（**134 KB，裁剪编译**）
 - **用途**：把图片中的二维码解码成文本（夸克分享有时只给二维码图片、不给链接）。
+- **修改说明**：只保留二维码解码路径——移除一维码（OneD）、Aztec、DataMatrix、MaxiCode、
+  PDF417、IMB 及全部 Writer/Encoder，并把 `MultiFormatReader` 改写为 QR 专用。
+  裁剪后的源码与构建方式见 `tools/ZXingTrimmed/` 与 `src/GeZi.Providers/lib/ZXing/README.md`。
 
-> 本项目**未修改** ZXing.Net 的源代码，仅以二进制程序集形式引用。
 > 该 DLL 以普通程序集引用（非 NuGet 包）随仓库分发，以保证「零 NuGet、可离线构建」。
 
 ---
