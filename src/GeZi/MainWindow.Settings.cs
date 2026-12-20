@@ -459,10 +459,15 @@ namespace GeZi
         {
             switch (kind)
             {
-                case PanKind.Uc: return "单 IP 总带宽约 7~8 MB/s";
-                case PanKind.Aliyun: return "单 IP 约 2.5 MB/s 硬限速";
-                case PanKind.Xunlei: return "16 路以上易 503，降到 8 路常常更快";
-                default: return "按连接限速，加连接线性有效";
+                // 2026-12-20（用户反馈「四张卡的小字对不上，尤其阿里的速度限制」）：
+                // 原来 UC / 阿里写的是「单 IP 总带宽约 7~8 MB/s」「单 IP 约 2.5 MB/s 硬限速」，
+                // 这两个数字是从引擎注释里抄来的旧观测，没有实时依据；而且它们和**默认值**对不上，
+                // 用户看到「阿里 512 路」却没写默认是多少。现在统一改成「限制性质 + 默认值」，
+                // 数字只留默认并发（它就在代码里，可验证）。
+                case PanKind.Uc: return "单 IP 有总带宽限制，默认 256 路";
+                case PanKind.Aliyun: return "单 IP 有总带宽限制，默认 64 路";
+                case PanKind.Xunlei: return "16 路以上易 503，降到 8 路常常更快（默认 16 路）";
+                default: return "按连接限速，加连接线性有效（默认 512 路）";
             }
         }
 
@@ -562,11 +567,38 @@ namespace GeZi
             Grid.SetRow(form, 1);
             root.Children.Add(form);
 
+            bool reverting = false;
             picker.SelectedIndexChanged += (s2, e2) =>
             {
                 syncValueText();
+                if (reverting) return;
                 if (picker.SelectedIndex < 0 || picker.SelectedIndex >= presets.Length) return;
-                WritePerPanThreads(kind, presets[picker.SelectedIndex]);
+                int chosen = presets[picker.SelectedIndex];
+                int prev = ThreadsFor(kind);
+
+                // 2026-12-20（用户要求）：除夸克外，调到超过默认值先提醒一次风控。
+                // 夸克是按连接线性加速的（文件里写明），加连接基本只有收益；
+                // UC / 阿里 / 迅雷都是「单 IP 总带宽有限」或「高并发直接 503」，
+                // 调到默认以上很可能不是变快，而是被限速、临时封禁。
+                if (chosen > def && kind != PanKind.Quark)
+                {
+                    var warn = AppDialog.Show(dlg,
+                        "「" + name + "」默认 " + def + " 路。调到 " + chosen + " 路会让并发请求成倍增加，"
+                        + "可能触发服务端风控（限速、临时封禁，严重时影响账号）。\n\n确定调整吗？",
+                        "连接数偏高，可能触发风控",
+                        MessageBoxButton.OKCancel, MessageBoxImage.Warning);
+                    if (warn != MessageBoxResult.OK)
+                    {
+                        // 回滚到调之前的值；回滚本身会再触发一次事件，用 reverting 挡掉。
+                        reverting = true;
+                        picker.SelectedIndex = PresetIndexIn(presets, prev);
+                        reverting = false;
+                        syncValueText();
+                        return;
+                    }
+                }
+
+                WritePerPanThreads(kind, chosen);
             };
 
             // 分隔线 + 右对齐按钮：完成是实心主按钮，恢复默认是文字按钮。

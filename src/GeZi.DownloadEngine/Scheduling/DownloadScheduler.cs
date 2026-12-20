@@ -464,6 +464,25 @@ namespace GeZi.DownloadEngine
         return svc.IsRangeDownloaded(from, to);
     }
 
+    /// <summary>
+    /// 边下边看（本地代理）：从 <paramref name="from"/> 起连续可读到哪（含）；一个字节都没有返回 <c>from - 1</c>。
+    ///
+    /// <para>
+    /// 2026-12-20：代理原来只问「整段能不能读」，读不了就等 10 秒再断开；
+    /// 而播放器要的文件头常常是「一段可读 + 后面是洞」。有了这个答案，
+    /// 代理可以先把已经下好的前缀返回，播放器再自己发下一个 Range，不必空等。
+    /// </para>
+    /// </summary>
+    public long ReadableEndFrom(string destPath, long from, long limit)
+    {
+        if (string.IsNullOrEmpty(destPath))
+            return from - 1;
+        DownloadService svc;
+        if (!_activeServices.TryGetValue(destPath, out svc) || svc == null)
+            return from - 1;
+        return svc.ReadableEndFrom(from, limit);
+    }
+
     /// <summary>边下边看：播放器正在读 <paramref name="offset"/>，把那一片提到队首。</summary>
     public void PointPlaybackAt(string destPath, long offset)
     {

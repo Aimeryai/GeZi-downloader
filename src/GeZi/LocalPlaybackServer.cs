@@ -86,6 +86,8 @@ namespace GeZi
             public string FilePath;
             /// <summary>[start, endInclusive] 这段数据现在能不能读。</summary>
             public Func<long, long, bool> IsReadable;
+            /// <summary>从 from 起连续可读到哪（含）；一个字节都没有返回 from-1。2026-12-20 新增。</summary>
+            public Func<long, long> ReadableEndFrom;
             /// <summary>文件是否已经下完（下完了就不必再等）。</summary>
             public Func<bool> IsFinished;
             /// <summary>播放器要读这段但还没下完：请把那一片提到队首。</summary>
@@ -103,6 +105,7 @@ namespace GeZi
         /// </summary>
         public static string Register(string filePath,
             Func<long, long, bool> isReadable,
+            Func<long, long> readableEndFrom,
             Func<bool> isFinished,
             Action<long, long> onNeed,
             Action<long> nudge,
@@ -127,6 +130,7 @@ namespace GeZi
                 {
                     FilePath = filePath,
                     IsReadable = isReadable,
+                    ReadableEndFrom = readableEndFrom,
                     IsFinished = isFinished,
                     OnNeed = onNeed,
                     Nudge = nudge,
@@ -312,6 +316,30 @@ namespace GeZi
             // 否则一个响应就把线程占死，拖动进度条之后新请求全排不上。
             if (end - start + 1 > MaxResponseBytes)
                 end = start + MaxResponseBytes - 1;
+
+            // 2026-12-20（「修复后还是慢」的真正原因）：能读多少先返回多少。
+            // 原来只要请求范围里有一处还没下到，整个响应就挂住等（最多 10 秒），
+            // 而分片 0 只交了 33 万字节、那条连接已经 0 B/s —— 播放器每次拿到的都是
+            // 「等 10 秒 → 连接被断」，永远跨不过文件头，无论等多久都不开播。
+            // 现在先按「当前连续可读长度」裁短响应：已经下好的前缀立刻给播放器，
+            // 它自己会接着发下一个 Range，一段一段往前推进，而不是空等。
+            bool noDataAtStart = false;
+            if (entry.ReadableEndFrom != null)
+            {
+                try
+                {
+                    long avail = entry.ReadableEndFrom(start);
+                    if (avail >= start && avail < end)
+                        end = avail;
+                    else if (avail < start)
+                        noDataAtStart = true;
+                }
+                catch
+                {
+                    // 查询失败就按原范围走（退回旧行为：能读就吐、读不了就等）。
+                }
+            }
+
             if (start > end || total <= 0)
             {
                 ctx.Response.StatusCode = 416;
@@ -341,7 +369,10 @@ namespace GeZi
                 long pos = start;
                 var buffer = new byte[64 * 1024];
                 var stream = resp.OutputStream;
-                var deadline = DateTime.UtcNow.AddSeconds(WaitSeconds);
+                // 2026-12-20：开头一个字节都没有时只等 2 秒（原来是 10 秒）。
+                // 分片卡死时那 10 秒就是「播放器永远在加载」——段内可读的部分上面已经直接返回了，
+                // 这里没有数据的请求就该快点失败，让播放器立刻重试，而不是挂满十秒。
+                var deadline = DateTime.UtcNow.AddSeconds(noDataAtStart ? 2 : WaitSeconds);
                 bool reportedWait = false;
                 bool nudged = false;
                 DateTime waitStart = DateTime.UtcNow;

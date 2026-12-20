@@ -3317,6 +3317,64 @@ public class DownloadService : AbstractDownloadService
     }
 
     /// <summary>
+    /// 从 <paramref name="from"/> 开始，连续可读到哪个偏移（含）；一个字节都读不到返回 <c>from - 1</c>。
+    ///
+    /// <para>
+    /// 2026-12-20（边下边看「还是慢」的真正原因）：代理原来只问「整段能不能读」，
+    /// 读不了就挂住等，等满 10 秒再断开让播放器重试。而播放器要的文件头常常是
+    /// 「一部分可读、再往后是洞」——于是每次请求都是「等 10 秒 → 连接被断」，
+    /// 永远跨不过文件头。有了这个「连续可读到哪」的答案，代理可以先把已下载的部分
+    /// 立刻返回给播放器，播放器自己再发下一个 Range，一个字节一个字节往前推进。
+    /// </para>
+    /// <para>
+    /// 用二分：<see cref="IsRangeDownloaded"/> 的第二个参数越小越容易为真，在 [from, maxEnd]
+    /// 上是单调的。单次 O(log n) 次区间判定，账本与分片表都是二分/线性扫描，代价很小。
+    /// </para>
+    /// </summary>
+    public long ReadableEndFrom(long from, long limit)
+    {
+        if (from < 0)
+            from = 0;
+
+        long total = Package != null ? Package.TotalFileSize : 0;
+        if (total <= 0)
+            return from - 1;
+
+        long maxEnd = Math.Min(from + Math.Max(limit, 0), total - 1);
+        if (maxEnd < from)
+            return from - 1;
+
+        long lo = from;
+        long hi = maxEnd;
+        long best = from - 1;
+        while (lo <= hi)
+        {
+            long mid = lo + ((hi - lo) >> 1);
+            bool ok;
+            try
+            {
+                ok = IsRangeDownloaded(from, mid);
+            }
+            catch
+            {
+                ok = false;
+            }
+
+            if (ok)
+            {
+                best = mid;
+                lo = mid + 1;
+            }
+            else
+            {
+                hi = mid - 1;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
     /// 分片还<b>没收满</b>时的兜底判据：<c>[from, to]</c> 这段字节有没有真的交给过落盘层。
     ///
     /// <para>
