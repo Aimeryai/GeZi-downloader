@@ -2365,10 +2365,6 @@
                                                 </StackPanel>
                                             </Grid>
 
-                                            <TextBlock Style="{StaticResource SettingsRowHint}"
-                                                       MaxWidth="9999" Margin="0,12,0,0"
-                                                       HorizontalAlignment="Left" TextWrapping="Wrap"
-                                                       Text="边下边看需要 VLC：装上后没下完也能看已缓存的部分。"/>
                                         </StackPanel>
                                     </Border>
                                     <!-- 2026-12-06（用户要求）：下载目录在机械盘上时的不可用态。
