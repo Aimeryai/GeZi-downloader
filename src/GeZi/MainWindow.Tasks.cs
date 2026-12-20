@@ -804,9 +804,14 @@ namespace GeZi
                     try { t.Job.CancelJob(); } catch { /* DeleteAndRemoveRequested 先于取消置位；取消信号失败由 ScheduleDeleteWatchdog 的 DeleteWaitTimeoutMs 兜底摘行，不会永久卡在「正在删除…」。 */ }
                     t.State = JobState.Cancelling;
 
-                    // 🚨 2026-11-22 用户要求：**行留着，直到任务真的停下**。
                     t.DeletePending = true;
                     ScheduleDeleteWatchdog(t);
+                    // 2026-12-20：行**立刻**摘掉，不再等引擎收尾。
+                    // 原来要求「行留着直到任务真的停下」（2026-11-22），实测删一个正在下载的任务要等 20 秒，
+                    // 用户看到的就是「点了删除没反应」。现在：行立即消失，取消与清理全部后台完成；
+                    // DeleteLocalFiles 自带 20 轮重试（每轮 250 ms），句柄晚释放也能删干净，
+                    // 实在被外部程序占住会登记为重启后删除，不会留下无声的残渣。
+                    FinishDelete(t);
                     continue;
                 }
 

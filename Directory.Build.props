@@ -27,7 +27,21 @@
     于是「本地 0 警告 0 错误」和「CI 红」可以同时成立 —— 典型的一次提交才发现的问题。
     只对 Release 生效：Debug 下探针与临时宿主允许有警告，CI 也只构建 Release。
   -->
-  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
-    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <!--
+    包版本锁定（2026-12-20 新增）。
+
+    原来仓库里没有 global.json、也没有 lock file：CI 钉 8.0.x、开发机是 10.0.x，
+    NuGet 解析的是「当天能拿到的最新满足版本」——同一次提交在两台机器上可能装到不同的包，
+    「CI 绿、本地红」或者反过来都没有可解释的原因。
+
+    这里让 restore 生成并遵守 packages.lock.json；CI 加 -p:RestoreLockedMode=true
+    即可在包版本漂移时直接失败，而不是悄悄装上新版。
+  -->
+  <PropertyGroup>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
 </Project>

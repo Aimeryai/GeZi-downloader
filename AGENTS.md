@@ -77,8 +77,8 @@ python tools/package_release.py --from-build --out artifacts
 
 ## 5. 现在最该知道的三件事
 
-1. **CI 是红的**：`tests/GeZi.SelfTest/Program.cs` 的 `disk.c_detected` 断言本机 `C:` 能识别 SSD/HDD，GitHub runner 返回 `Unknown`；"0 警告 0 错误 + 自测全过"的门禁因此失效。
-2. **构建不可复现**：没有 `global.json`、没有 lock file；CI 钉 SDK `8.0.x`，本机是 `10.0.401`。
-3. **部署逻辑一半在仓库外**：`deploy.py` / `package.py` 在 `C:\Users\dove\GeZiTest\`，不在版本控制里，换台机器就没人会部署了。
+1. **CI 门禁已修（2026-11-19，2026-12-20 复核）**：`disk.c_detected` 改成"探测不到就 SKIP"；main 分支最近两次运行（2026-12-06）都是 success。以后别把它改回硬断言。
+2. **构建已可复现（2026-12-20）**：`global.json` pin `8.0.100` + `rollForward: latestMajor`（本机 `10.0.404`、CI `8.0.x` 都能用）；`Directory.Build.props` 开了 `RestorePackagesWithLockFile`，6 个项目各有一份 `packages.lock.json`。CI 想更严就加 `-p:RestoreLockedMode=true`。
+3. **部署脚本已入库（2026-12-20）**：`tools/deploy.py --dst <目标目录>`（白名单复制 + 拉黑用户 config/state + Cookie 自检 + 清理过期 OpenSSL DLL）；`tools/package_release.py` 本来就在仓库里。
 
 细节见 `docs/handoff/STATE.md` 与 `ROUNDS.md`。

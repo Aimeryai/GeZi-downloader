@@ -1811,3 +1811,21 @@ play=0 | t=2s st=3 len=2836
 - 暂不删 `OpenSslChunkTransport` / `BlockingIoPool` / `OpenSslTls.OpenChunk`，等 UC 真机下载验证通过再清。
 
 **什么没验证**：UC 真机下载（需登录）；登录态 API（带 Cookie）；CDN 直链 Range 下载；如果 BoringSSL 整体退役，四家全部功能要重测。
+
+### 2026-12-20：合并后第二轮（删除提速 + 构建可复现 + 部署入库）
+
+- **删除提速（档 B）**：`ConcurrentStream.Dispose` 的写队列排空等待 30 秒 → **500 ms**（正常完成前
+  `DownloadService` 已在三处 `FlushAsync(force: true)` 排空并校验；取消路径的缓冲本来就该丢弃）；
+  `MainWindow.OnTaskDeleteLocal` 的活任务分支改为**立即 `FinishDelete` 摘行**，取消与清理全放后台，
+  `DeleteLocalFiles` 自带的 20 轮重试（每轮 250 ms）兜住句柄晚释放。
+- **构建可复现**：`global.json`（`8.0.100` + `rollForward: latestMajor`）、`Directory.Build.props` 开
+  `RestorePackagesWithLockFile`、6 个项目各一份 `packages.lock.json`。
+- **部署入库**：`tools/deploy.py --dst <目录>`（白名单复制、拉黑用户 config/state、Cookie 自检、
+  清 `libssl-3-x64.dll`/`libcrypto-3-x64.dll`）。
+- **修正 AGENTS.md 过期信息**：`disk.c_detected` 早在 2026-11-19 就改成 SKIP（main 12-06 两次 success）；
+  本机 SDK 实际是 `10.0.404`。
+
+**验证**：Rebuild 0 警告 0 错误；`SELFTEST_OK`（沙盒外）；zip **2,751,943 B（2.62 MB）**；部署 md5 一致。
+
+**什么没验证**：删除真实耗时（要真机删一个正在下载的任务）；删除后文件与分片是否真删干净；
+内置播放器画面；UC 真机下载；边下边看。
