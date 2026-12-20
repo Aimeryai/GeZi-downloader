@@ -28,6 +28,7 @@ using GeZi.DownloadEngine.Transport;
 using GeZi.DownloadEngine.Media;
 using GeZi.DownloadEngine.Resume;
 using GeZi.DownloadEngine.Planning;
+using GeZi.Core.Accounts;
 using GeZi.Core.Models;
 using GeZi.Core.Support;
 using GeZi.Providers;
@@ -39,6 +40,7 @@ using GeZi.Providers.Shared;
 using GeZi.Providers.Qr;
 
 using GeZi.Services;
+using GeZi.Services.Accounts;
 namespace GeZi.SelfTest
 {
     /// <summary>
@@ -125,6 +127,11 @@ namespace GeZi.SelfTest
         Run("resume_source_key", TestResumeSourceKey);
         Run("resume_source_key_rule", TestSourceKeyRule);
         Run("account_identity", TestAccountIdentity);
+        Run("litedb_net48", TestLiteDb);
+        Run("account_repository", TestAccountRepository);
+        Run("account_migration", TestAccountMigration);
+        Run("credential_policy", TestCredentialPolicies);
+        Run("secret_vault", TestSecretVault);
         Run("link_snapshot", TestLinkSnapshot);
         Run("resume_guard", TestResumeGuard);
         Run("resume_file_integrity", TestResumeFileIntegrity);
@@ -6817,6 +6824,224 @@ namespace GeZi.SelfTest
             if (string.IsNullOrEmpty(s))
                 return "-";
             return s.Length <= max ? s : s.Substring(0, max) + "…";
+        }
+
+        /// <summary>
+        /// LiteDB 在 net48 下的可用性（账号仓库的地基）。
+        /// 只断言三件事：能建库、能读写、关掉重开数据还在 —— 这也是账号档案最需要的三件事。
+        /// </summary>
+        private static void TestLiteDb()
+        {
+            string dbPath = Path.Combine(_tmp, "litedb-" + Guid.NewGuid().ToString("N") + ".db");
+            try
+            {
+                using (var db = new LiteDB.LiteDatabase(new LiteDB.ConnectionString
+                {
+                    Filename = dbPath,
+                    Connection = LiteDB.ConnectionType.Direct,
+                }))
+                {
+                    var col = db.GetCollection("accounts");
+                    var doc = new LiteDB.BsonDocument();
+                    // 账号仓库用字符串主键（网盘种类 + 账号 key），不用 ObjectId 自增。
+                    doc["_id"] = "k1";
+                    doc["Kind"] = 0;
+                    doc["Key"] = "k1";
+                    doc["Nick"] = "测试账号";
+                    var id = col.Insert(doc);
+                    Check("litedb_net48.insert", id.AsString == "k1", "id=" + id);
+
+                    var found = col.FindOne(LiteDB.Query.EQ("Key", "k1"));
+                    Check("litedb_net48.find", found != null && found["Nick"].AsString == "测试账号");
+                    Check("litedb_net48.count", col.Count() == 1);
+                }
+
+                using (var db = new LiteDB.LiteDatabase(dbPath))
+                {
+                    var col = db.GetCollection("accounts");
+                    var again = col.FindOne(LiteDB.Query.EQ("Key", "k1"));
+                    Check("litedb_net48.reopen", col.Count() == 1);
+                    Check("litedb_net48.reopen_value", again != null && again["Nick"].AsString == "测试账号");
+                    col.DeleteAll();
+                    Check("litedb_net48.delete", col.Count() == 0);
+                }
+            }
+            finally
+            {
+                try { if (File.Exists(dbPath)) File.Delete(dbPath); } catch { }
+                try { string log = dbPath + "-log"; if (File.Exists(log)) File.Delete(log); } catch { }
+            }
+        }
+
+        /// <summary>账号仓库：增删改查、主账号唯一、密钥随账号一起删、重开数据还在。</summary>
+        private static void TestAccountRepository()
+        {
+            string root = Path.Combine(_tmp, "acct-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var vault = new DpapiSecretVault(root);
+                string dbPath = Path.Combine(root, "accounts.db");
+                const string quarkCookie = "__uid=1001; __pus=aaa; __puus=bbb;";
+                const string ucCookie = "__uid=2002; __pus=ccc; __puus=ddd;";
+
+                using (var repo = new LiteDbAccountRepository(dbPath, vault))
+                {
+                    repo.Upsert(new AccountRecord
+                    {
+                        Key = "u1", Kind = PanKind.Quark, Nick = "甲", IsPrimary = true,
+                    }, quarkCookie);
+                    repo.Upsert(new AccountRecord
+                    {
+                        Key = "u2", Kind = PanKind.Quark, Nick = "乙",
+                    }, ucCookie);
+
+                    Check("account_repo.count", repo.Count == 2, "count=" + repo.Count);
+                    Check("account_repo.list", repo.List(PanKind.Quark).Count == 2);
+
+                    var primary = repo.FindPrimary(PanKind.Quark);
+                    Check("account_repo.primary", primary != null && primary.Key == "u1");
+                    Check("account_repo.secret", repo.ReadSecret(PanKind.Quark, "u1") == quarkCookie);
+
+                    var first = repo.Find(PanKind.Quark, "u1");
+                    Check("account_repo.identity", first != null && first.Identity == "uid:1001");
+
+                    repo.SetPrimary(PanKind.Quark, "u2");
+                    var switched = repo.FindPrimary(PanKind.Quark);
+                    Check("account_repo.primary_switch", switched != null && switched.Key == "u2");
+
+                    int primaries = 0;
+                    foreach (var r in repo.List(PanKind.Quark))
+                        if (r.IsPrimary) primaries++;
+                    Check("account_repo.primary_unique", primaries == 1, "primaries=" + primaries);
+
+                    repo.RotateSecret(PanKind.Quark, "u1", "__uid=1001; __pus=aaa; __puus=zzz;");
+                    string rotated = repo.ReadSecret(PanKind.Quark, "u1") ?? "";
+                    Check("account_repo.rotate", rotated.IndexOf("zzz", StringComparison.Ordinal) >= 0);
+
+                    repo.Remove(PanKind.Quark, "u1");
+                    Check("account_repo.remove", repo.Count == 1 && repo.Find(PanKind.Quark, "u1") == null);
+                    Check("account_repo.remove_secret", repo.ReadSecret(PanKind.Quark, "u1") == null);
+                }
+
+                using (var repo2 = new LiteDbAccountRepository(dbPath, vault))
+                {
+                    Check("account_repo.reopen", repo2.Count == 1 && repo2.Find(PanKind.Quark, "u2") != null);
+                    Check("account_repo.reopen_secret", repo2.ReadSecret(PanKind.Quark, "u2") == ucCookie);
+                }
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+
+        /// <summary>老档案迁移：幂等、保留主账号、密钥一起搬过去。</summary>
+        private static void TestAccountMigration()
+        {
+            string root = Path.Combine(_tmp, "mig-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var vault = new DpapiSecretVault(root);
+                using (var repo = new LiteDbAccountRepository(Path.Combine(root, "accounts.db"), vault))
+                {
+                    var legacy = new[]
+                    {
+                        new LegacyAccount
+                        {
+                            Kind = PanKind.Quark, Key = "a", Nick = "A",
+                            Secret = "__uid=1; __pus=x;", IsPrimary = true,
+                        },
+                        new LegacyAccount
+                        {
+                            Kind = PanKind.Quark, Key = "b", Nick = "B",
+                            Secret = "__uid=2; __pus=y;",
+                        },
+                    };
+
+                    int first = AccountMigration.Import(repo, legacy, DateTime.UtcNow);
+                    int second = AccountMigration.Import(repo, legacy, DateTime.UtcNow);
+
+                    Check("account_migration.idempotent", first == 2 && second == 2 && repo.Count == 2,
+                        "first=" + first + " second=" + second + " count=" + repo.Count);
+
+                    var primary = repo.FindPrimary(PanKind.Quark);
+                    Check("account_migration.primary", primary != null && primary.Key == "a");
+                    Check("account_migration.secret", repo.ReadSecret(PanKind.Quark, "b") == "__uid=2; __pus=y;");
+                }
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+
+        /// <summary>四家凭证策略：指纹必须是「同一个账号换几次登录都不变」。</summary>
+        private static void TestCredentialPolicies()
+        {
+            var quark = CredentialPolicies.For(PanKind.Quark);
+            const string c1 = "__uid=1001; __pus=aaa; __puus=1;";
+            const string c2 = "__puus=2; __pus=aaa; __uid=1001;";
+            Check("policy.quark.fingerprint_stable",
+                quark.Fingerprint(c1, null) == quark.Fingerprint(c2, null));
+            Check("policy.quark.fingerprint_uid", quark.Fingerprint(c1, null) == "uid:1001");
+            Check("policy.quark.alive", !quark.IsExpired(c1, DateTime.UtcNow));
+
+            var aliyun = CredentialPolicies.For(PanKind.Aliyun);
+            Check("policy.aliyun.at_expired", aliyun.IsExpired("at:xxx", DateTime.UtcNow));
+            Check("policy.aliyun.rt_alive", !aliyun.IsExpired("rt:xxx", DateTime.UtcNow));
+
+            var xunlei = CredentialPolicies.For(PanKind.Xunlei);
+            Check("policy.xunlei.sub", xunlei.AccountId("xlrec:at|rt|sub123|dev|cap") == "sub123");
+            Check("policy.xunlei.fingerprint",
+                xunlei.Fingerprint("xlrec:at|rt|sub123|dev|cap", null) == "aid:sub123");
+        }
+
+        /// <summary>保险箱：DPAPI 读写删、链式降级、凭据管理器的超长拒绝、引用名往返。</summary>
+        private static void TestSecretVault()
+        {
+            string root = Path.Combine(_tmp, "vault-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var dpapi = new DpapiSecretVault(root);
+                string reference = AccountRefs.For(PanKind.Quark, "账号 1");
+
+                Check("vault.dpapi.set", dpapi.Set(reference, "秘密值"));
+                string got;
+                Check("vault.dpapi.get", dpapi.TryGet(reference, out got) && got == "秘密值");
+                dpapi.Delete(reference);
+                Check("vault.dpapi.deleted", !dpapi.TryGet(reference, out got));
+
+                var refusing = new RefusingVault();
+                var chain = new ChainedSecretVault(new ISecretVault[] { refusing, dpapi });
+                Check("vault.chain.fallback", chain.Set(reference, "超长值"));
+                Check("vault.chain.read", chain.TryGet(reference, out got) && got == "超长值");
+                chain.Delete(reference);
+                Check("vault.chain.delete", !dpapi.TryGet(reference, out got));
+
+                // 只验证「超长会被拒绝」，不往用户真实的凭据管理器里写测试数据。
+                var credman = new WindowsCredentialVault();
+                Check("vault.credman.oversize_rejected",
+                    !credman.Set(reference, new string('x', 3000)));
+
+                PanKind backKind;
+                string backKey;
+                Check("account_refs.roundtrip",
+                    AccountRefs.TryParse(reference, out backKind, out backKey)
+                    && backKind == PanKind.Quark && backKey == "账号 1");
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+
+        /// <summary>永远放不下的保险箱后端（验证链式降级）。</summary>
+        private sealed class RefusingVault : ISecretVault
+        {
+            public string Name { get { return "refusing"; } }
+            public bool TryGet(string reference, out string secret) { secret = null; return false; }
+            public bool Set(string reference, string secret) { return false; }
+            public void Delete(string reference) { }
         }
 
         /// <summary>

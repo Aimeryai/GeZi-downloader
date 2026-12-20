@@ -279,6 +279,14 @@ namespace GeZi
                 _settings.AliyunRefreshToken = rt;
 
             SettingsStore.Save(_settings);
+
+            // 同步写回账号库：续期是后台行为，不能只改配置——否则账号列表里
+            // 切回这个账号时用的还是旧令牌（旧代码的真实故障点）。
+            string stored = !string.IsNullOrEmpty(at) ? "at:" + at : "rt:" + rt;
+            AccountMirror.MirrorSecret(PanKind.Aliyun, _settings.CurrentAccountKey,
+                GeZi.Core.Support.AccountIdentity.Fingerprint(stored, _settings.AliyunUserId),
+                stored);
+
             Log("阿里云盘新令牌已保存（当前账号保持不变）。");
         }
     }

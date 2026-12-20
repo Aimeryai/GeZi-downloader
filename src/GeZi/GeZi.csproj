@@ -135,6 +135,15 @@
       <HintPath>..\..\lib\net48\System.Numerics.Vectors.dll</HintPath>
       <Private>true</Private>
     </Reference>
+    <!--
+      账号仓库：单文件文档库（LiteDB 5.0.21，MIT）。
+      与上面几个一样二进制固化在 lib/net48/，不引 PackageReference ——
+      离线构建、打包白名单都不必额外配置。依赖只有 System.Buffers（已在上面引用）。
+    -->
+    <Reference Include="LiteDB">
+      <HintPath>..\..\lib\net48\LiteDB.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
   </ItemGroup>
 
 </Project>

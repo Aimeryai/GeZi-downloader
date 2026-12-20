@@ -1159,3 +1159,19 @@ FlushWrite → WriteCore` 抛 IOException —— **终结器里抛异常无法�
 **什么没验证**：真机杀进程后续传（P3-11 只做纯函数断言）；同路径双任务删除的实际界面表现；
 停滞换链的真机断网复现；链龄预换在真实排队下的取链次数。
 
+---
+
+## 2026-12-20 账号仓库落地（LiteDB：镜像写 + 读路径切换）
+
+**用户授权**：「很好开始做吧，直接完成全部当前内容」；要求不动一发牵全身、特别注意续传；改前先备份。
+
+- 备份：tag `backup-before-account-rewrite-20261220` + `GeZiTest\backup-before-account-rewrite-20261220.bundle`（verify 通过）。
+- 新增 `GeZi.Core/Accounts`（AccountRecord / ISecretVault / IAccountRepository / CredentialPolicy / AccountMigration）与 `GeZi.Application/Accounts`（LiteDbAccountRepository / DpapiSecretVault / WindowsCredentialVault / ChainedSecretVault）。
+- `lib/net48/LiteDB.dll`（510,464 B，取自 nupkg `lib/net45`，MIT）；System.Buffers 沿用已有引用；`package_release.py` 白名单已补。
+- `AccountStore`：Save/Remove/SetPrimary 镜像写库；LoadAll 改为「库优先，空/失败回退旧 XML」，新增 `LoadLegacyFromDisk` 供迁移；启动预热库并迁移旧档案（幂等）。
+- 续期回写：`PersistProviderToken`（阿里/迅雷）+ `SaveAliyunCredentialQuietly` 现在同写账号库（旧代码只写配置，是「切回旧档案必失败」的根因）；启动登录与 `PanCredentialFor` 改为「库主账号优先」。
+- 验证：Rebuild 0 错误（仅既有 MSB3836）；`SELFTEST_OK`（新增 21 条：litedb_net48 / account_repo / account_migration / credential_policy / secret_vault）。
+- 真机副本 `GeZiTest\acct-verify-20261220`：启动成功，`accounts.db` 2 条（百云 / 雨过晴），密钥可读（787 B），主账号=雨过晴，登录后无重复档案。
+
+**什么没验证**：四家真机登录/续期/切换/删除（用户机只有夸克档案）；阿里/迅雷续期落库；凭据管理器 2560 B 上限对真实令牌的降级；跨重启续传（state.json 当前无未完成任务）；干净机器解压运行。
+

@@ -112,7 +112,21 @@ namespace GeZi
                         changed = true;
                     }
                     if (changed)
+                    {
                         SettingsStore.Save(_settings);
+
+                        // 续期/轮换后把新凭证写回账号库 —— 旧代码缺的正是这一步，
+                        // 导致「从账号列表切回这个账号」拿到的是过期令牌（阿里 2 小时必踩）。
+                        string secret = a.IsShortLivedOnly && !string.IsNullOrEmpty(shortLived)
+                            ? "at:" + shortLived
+                            : "rt:" + cur;
+                        if (!string.IsNullOrEmpty(cur) || !string.IsNullOrEmpty(shortLived))
+                        {
+                            AccountMirror.MirrorSecret(PanKind.Aliyun, _settings.CurrentAccountKey,
+                                GeZi.Core.Support.AccountIdentity.Fingerprint(secret, _settings.AliyunUserId),
+                                secret);
+                        }
+                    }
                 }
                 else if (_panAccount.ActiveKind == PanKind.Xunlei)
                 {
@@ -125,6 +139,7 @@ namespace GeZi
                         _settings.XunleiPanToken = cur;
                         SettingsStore.Save(_settings);
                         LogDetail("迅雷 pan_token 已更新，已保存。");
+                        AccountMirror.MirrorSecret(PanKind.Xunlei, _settings.CurrentAccountKey, null, cur);
                     }
                 }
             }

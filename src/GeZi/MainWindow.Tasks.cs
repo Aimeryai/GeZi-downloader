@@ -2303,6 +2303,12 @@ namespace GeZi
         /// </summary>
         private string PanCredentialFor(PanKind kind)
         {
+            // 账号库优先：库里的主账号凭证就是「实际在用的那个账号」，
+            // 不会再出现「配置里是一套、账号列表里是另一套」。
+            string fromRepo = AccountMirror.PrimarySecret(kind);
+            if (!string.IsNullOrEmpty(fromRepo))
+                return fromRepo;
+
             switch (kind)
             {
                 case PanKind.Uc:

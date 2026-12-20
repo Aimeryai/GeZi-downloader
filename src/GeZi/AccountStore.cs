@@ -691,6 +691,10 @@ namespace GeZi
                     {
                         // 旧档案清理是迁移收尾；删不掉只会在根目录留一份过期文件，新档案已原子替换落盘
                     }
+
+                    // 第 2 步：镜像写账号库。旧 XML 仍是读路径；镜像失败只记日志，不影响本次登录。
+                    AccountMirror.MirrorUpsert((PanKind)panKind, key, p.Nick, cookie ?? "",
+                        stableId, p.IsPrimary);
                 }
                 catch (Exception ex)
                 {
@@ -881,6 +885,80 @@ namespace GeZi
         /// </para>
         /// </summary>
         public static List<AccountProfile> LoadAll(PanKind? only)
+        {
+            // 账号库优先：它是账号的单一真相源。库不可用 / 为空 / 读失败时回退旧 XML，
+            // 保证「升级首启」与「库损坏」两种情况下账号都不会凭空消失。
+            List<AccountProfile> fromRepo = LoadFromRepository(only);
+            if (fromRepo != null)
+                return fromRepo;
+
+            return LoadLegacyFromDisk(only);
+        }
+
+        /// <summary>
+        /// 把账号库记录转成旧的 <see cref="AccountProfile"/> 形状。
+        /// <para>
+        /// 保留旧形状是刻意的：调用方（账号列表、切换、续传兜底）有 11 个文件在用它，
+        /// 一次性全改就是「动一发牵全身」。等新库跑稳，再逐处换成 <c>AccountRecord</c>。
+        /// </para>
+        /// </summary>
+        private static List<AccountProfile> LoadFromRepository(PanKind? only)
+        {
+            var repo = AccountMirror.Repository;
+            if (repo == null || repo.Count == 0)
+                return null;
+
+            var list = new List<AccountProfile>();
+            try
+            {
+                IEnumerable<GeZi.Core.Accounts.AccountRecord> records = only.HasValue
+                    ? repo.List(only.Value)
+                    : repo.ListAll();
+
+                foreach (var r in records)
+                {
+                    if (r == null || string.IsNullOrEmpty(r.Key))
+                        continue;
+
+                    string secret = repo.ReadSecret(r.Kind, r.Key);
+                    list.Add(new AccountProfile
+                    {
+                        Key = r.Key,
+                        Nick = r.Nick,
+                        Cookie = secret ?? "",
+                        PanKind = (int)r.Kind,
+                        IsPrimary = r.IsPrimary,
+                        Remark = r.Remark,
+                        AvatarUrl = r.AvatarUrl,
+                        AccountId = r.AccountId,
+                        LastUsedUtc = r.LastUsedUtc,
+                        // 有引用但读不出（换机 / 凭据被清）：标出来，界面提示重新登录，
+                        // 而不是把它当成「本来就没凭证」。
+                        CredentialUnreadable = string.IsNullOrEmpty(secret) && !string.IsNullOrEmpty(r.SecretRef),
+                    });
+                }
+            }
+            catch
+            {
+                // 读库失败一律回退旧档案：账号列表变空比用旧数据难看得多。
+                return null;
+            }
+
+            if (list.Count == 0)
+                return null;
+
+            list.Sort((a, b) => b.LastUsedUtc.CompareTo(a.LastUsedUtc));
+            return list;
+        }
+
+        /// <summary>
+        /// 只读旧 XML 档案（首次迁移与回退用）。
+        /// <para>
+        /// 与 <see cref="LoadAll"/> 分开是为了让迁移器能拿到「旧数据」而不触发新库读取，
+        /// 否则首次迁移会自己读自己，永远搬不进去。
+        /// </para>
+        /// </summary>
+        internal static List<AccountProfile> LoadLegacyFromDisk(PanKind? only)
         {
             var list = new List<AccountProfile>();
             lock (Locker)
@@ -1155,6 +1233,11 @@ namespace GeZi
                     error = DescribeRemoveError(ex);
                     LogRemoveFailure(panKind, key, ex);
                 }
+                if (any)
+                {
+                    // 删档案的同时删账号库里的记录与密钥 —— 否则「档案删了、凭证还在」。
+                    AccountMirror.MirrorRemove((PanKind)panKind, key);
+                }
                 if (any && wasPrimary)
                 {
                     try { EnsurePrimaryForKind(panKind); }
@@ -1240,6 +1323,9 @@ namespace GeZi
                         o.IsPrimary = want;
                         WriteRaw(f, o);
                     }
+
+                    // 镜像：账号库的主账号标记跟着切。
+                    AccountMirror.MirrorSetPrimary((PanKind)panKind, key);
                 }
                 catch (Exception ex)
                 {

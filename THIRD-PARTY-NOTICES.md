@@ -19,9 +19,12 @@
 | [.NET Framework](#4-microsoft-组件) | 4.8 | 微软系统组件 | 应用运行时 | 目标框架（用户系统自带） |
 | [Microsoft VC++ 运行时](#4-microsoft-组件) | 14.x | 微软可再分发条款 | OpenSSL 的 C 运行时 | `src/GeZi.Core/lib/OpenSSL/vcruntime140*.dll` |
 | [Microsoft.Web.WebView2](#5-microsoftwebwebview2) | 1.0.3351.48 | MIT | 多网盘内嵌登录（UC 等） | `Microsoft.Web.WebView2.Core.dll`、`Microsoft.Web.WebView2.Wpf.dll`、`WebView2Loader.dll`（**不含 Runtime**） |
+| [LiteDB](#7-litedb) | 5.0.21 | MIT | 账号仓库（单文件文档库） | `lib/net48/LiteDB.dll`（随程序集分发） |
 
 > ⚠️ **本项目不再是「零 NuGet 依赖」**：2026-10 引入 `Microsoft.Web.WebView2`（唯一的 NuGet 包），
 > 用于多网盘内嵌登录。构建需要能还原该包。
+> 另有一个**二进制固化**组件 **LiteDB**（账号仓库，MIT），直接放在 `lib/net48/`，
+> 不参与 NuGet 还原，随程序集一起分发。
 > 运行时侧不打包：机器上没有 WebView2 Runtime 时，内嵌登录入口会自动降级，
 > 手动粘贴凭证的通道始终可用 —— 程序不会因此无法启动。
 
@@ -326,3 +329,46 @@
 > 本项目**未修改** WebView2 的源代码，仅以二进制程序集形式引用。
 
 **MIT 许可证要点**：允许商业使用、修改、分发，需保留版权声明与许可声明。
+
+---
+
+## 7. LiteDB
+
+- **许可证**：MIT
+- **版本**：5.0.21
+- **项目地址**：<https://github.com/litedb-org/LiteDB>
+- **NuGet**：<https://www.nuget.org/packages/LiteDB>
+- **版权**：Copyright (c) 2014-2022 Mauricio David
+- **用途**：账号仓库（账号元数据 + 密钥引用，单文件文档库）
+- **分发形式**：`lib/net48/LiteDB.dll`（取自包的 `lib/net45` 资产，**二进制固化，不走 PackageReference**）
+
+**依赖**：仅 `System.Buffers`（项目已在 `lib/net48/System.Buffers.dll` 固化引用，版本 4.6.x ≥ LiteDB 要求的 4.5.1）。
+
+> 本项目**未修改** LiteDB 的源代码，仅以二进制程序集形式引用。
+> 该 DLL 随发布包分发，用户无需联网下载。
+
+**MIT 许可证全文要点**：允许商业使用、修改、分发，需保留版权声明与许可声明。
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2014-2022 Mauricio David
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

@@ -78,6 +78,8 @@ H2_DEPENDENCIES = [
     "System.Memory.dll",
     "System.Numerics.Vectors.dll",
     "System.Runtime.CompilerServices.Unsafe.dll",
+    # 账号仓库（账号元数据 + 密钥引用）。二进制固化在 lib/net48，依赖只有 System.Buffers（已在上面）。
+    "LiteDB.dll",
 ]
 
 OPTIONAL_BINARIES = [

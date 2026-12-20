@@ -986,6 +986,13 @@ namespace GeZi
 
             // 加载完成后再提示未完成任务（此时窗口已就绪，弹窗才有 Owner）
             Loaded += (s, e) =>            {
+                // 账号库的日志接进主日志（初始化/迁移/镜像失败的可见入口）。
+                AccountMirror.Log = Log;
+
+                // 预热账号库：首次启动把旧档案迁进来（幂等），也让「库打不开」尽早出现在日志里，
+                // 而不是等用户点账号列表时才发现。
+                try { var unusedRepo = AccountMirror.Repository; } catch { }
+
                 // 🚨 小屏笔记本（1366×768，工作区约 728 高）上 XAML 里写死的
                 // Height=780 会超出屏幕 —— 底部状态栏和按钮被裁到屏幕外，用户够不到。
                 // 这里按工作区收一次：只在**装不下**时缩，正常屏幕尺寸完全不受影响。
@@ -1115,17 +1122,24 @@ namespace GeZi
                 foreach (var k in order)
                 {
                     if (!seen.Add(k)) continue;      // 去重（第一项可能与后面的重复）
-                    string c;
+                    // 账号库优先：库里这家网盘的主账号就是「上次真正在用的那个」。
+                    // 库不可用 / 没记录时，下面每个分支再回退旧配置。
+                    string c = AccountMirror.PrimarySecret(k);
                     switch (k)
                     {
-                        case PanKind.Uc: c = _settings.UcCookie; break;
+                        case PanKind.Uc:
+                            if (string.IsNullOrEmpty(c)) c = _settings.UcCookie;
+                            break;
                         case PanKind.Aliyun:
                             // 优先可续期的 refresh_token；网页只给过短期令牌时退回 access_token。
-                            c = !string.IsNullOrEmpty(_settings.AliyunRefreshToken)
-                                ? "rt:" + _settings.AliyunRefreshToken
-                                : (!string.IsNullOrEmpty(_settings.AliyunAccessToken)
-                                    ? "at:" + _settings.AliyunAccessToken
-                                    : null);
+                            if (string.IsNullOrEmpty(c))
+                            {
+                                c = !string.IsNullOrEmpty(_settings.AliyunRefreshToken)
+                                    ? "rt:" + _settings.AliyunRefreshToken
+                                    : (!string.IsNullOrEmpty(_settings.AliyunAccessToken)
+                                        ? "at:" + _settings.AliyunAccessToken
+                                        : null);
+                            }
                             break;
                         case PanKind.Xunlei:
                             // 🚨 2026-11-01 修复：原来只取 XunleiPanToken（两小时寿命的 access_token），
@@ -1133,15 +1147,20 @@ namespace GeZi
                             // 现在按"可用性"优先选：
                             //   ① XunleiPanToken（网页登录的打包记录 xlrec:，里面有 at+rt，最完整）；
                             //   ② 退而用 XunleiWebRefreshToken / XunleiRefreshToken 现换一张新的。
-                            c = !string.IsNullOrEmpty(_settings.XunleiPanToken)
-                                ? _settings.XunleiPanToken
-                                : (!string.IsNullOrEmpty(_settings.XunleiWebRefreshToken)
-                                    ? "xlrt:" + _settings.XunleiWebRefreshToken
-                                    : (!string.IsNullOrEmpty(_settings.XunleiRefreshToken)
-                                        ? "xlrt:" + _settings.XunleiRefreshToken
-                                        : null));
+                            if (string.IsNullOrEmpty(c))
+                            {
+                                c = !string.IsNullOrEmpty(_settings.XunleiPanToken)
+                                    ? _settings.XunleiPanToken
+                                    : (!string.IsNullOrEmpty(_settings.XunleiWebRefreshToken)
+                                        ? "xlrt:" + _settings.XunleiWebRefreshToken
+                                        : (!string.IsNullOrEmpty(_settings.XunleiRefreshToken)
+                                            ? "xlrt:" + _settings.XunleiRefreshToken
+                                            : null));
+                            }
                             break;
-                        default: c = _settings.Cookie; break;
+                        default:
+                            if (string.IsNullOrEmpty(c)) c = _settings.Cookie;
+                            break;
                     }
                     if (!string.IsNullOrEmpty(c))
                     {
