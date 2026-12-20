@@ -2296,8 +2296,9 @@
                                         </StackPanel>
                                     </Border>
                                     <Grid Margin="0,12,0,0">
+                                    <!-- 2026-12-20（用户）：这张卡比右列高，上下 padding 各减 5px 把高度降下来。 -->
                                     <Border Style="{StaticResource SettingsCard}"
-                                            HorizontalAlignment="Stretch">
+                                            Padding="16,9" HorizontalAlignment="Stretch">
                                         <!-- 🚨 2026-11-14：去掉 VerticalAlignment=Stretch 和 MinHeight=132。
                                              本卡在左列 Row 1（Height=*）里，Stretch 会把它撑到吃满剩余空间，
                                              而内容只有 120px 左右 → 卡片内部下方一大片空白（用户截图指出的问题）。
