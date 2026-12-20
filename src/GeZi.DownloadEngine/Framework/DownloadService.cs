@@ -3336,13 +3336,17 @@ public class DownloadService : AbstractDownloadService
         if (from < 0)
             from = 0;
 
+        // 2026-12-20（回归修复）：拿不到可靠答案时一律返回「全都能读」，不要返回 from-1。
+        // 代理把 from-1 理解成「一个字节都没有」→ 等超时 → 断开连接，
+        // 结果正在下载的文件点播放会直接弹「无法打开」。而旧行为（判据不确定就放行）
+        // 至少能让播放器打开已写好的部分。不确定 ≠ 没数据。
         long total = Package != null ? Package.TotalFileSize : 0;
         if (total <= 0)
-            return from - 1;
+            return long.MaxValue;
 
         long maxEnd = Math.Min(from + Math.Max(limit, 0), total - 1);
         if (maxEnd < from)
-            return from - 1;
+            return long.MaxValue;
 
         long lo = from;
         long hi = maxEnd;

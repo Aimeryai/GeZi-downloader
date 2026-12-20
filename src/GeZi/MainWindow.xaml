@@ -2297,12 +2297,12 @@
                                     </Border>
                                     <Grid Margin="0,12,0,0">
                                     <Border Style="{StaticResource SettingsCard}"
-                                            HorizontalAlignment="Stretch">
+                                            HorizontalAlignment="Stretch" MinHeight="150">
                                         <!-- 🚨 2026-11-14：去掉 VerticalAlignment=Stretch 和 MinHeight=132。
                                              本卡在左列 Row 1（Height=*）里，Stretch 会把它撑到吃满剩余空间，
                                              而内容只有 120px 左右 → 卡片内部下方一大片空白（用户截图指出的问题）。
                                              改成 Top 让卡片按内容高度收缩，空白落在卡片外而不是卡片内。 -->
-                                        <StackPanel x:Name="PlayerCardContent">
+                                        <StackPanel x:Name="PlayerCardContent" MinHeight="70">
                                             <!-- 标题行（与其它卡一致的图标+标题） -->
                                             <Grid Style="{StaticResource SettingsCardHeader}">
                                                 <StackPanel Orientation="Horizontal">
@@ -2322,7 +2322,7 @@
                                                  读起来是一坨、没有视觉重心。
                                                  新版：左侧状态徽章（圆点 + 结论）+ 下方一行灰字路径，
                                                  右侧竖排按钮 —— 一眼就知道「能用 / 不能用」，动作在右边。 -->
-                                            <Grid>
+                                            <Grid Margin="0,10,0,0">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*"/>
                                                     <ColumnDefinition Width="Auto"/>
@@ -2353,13 +2353,17 @@
                                                 <!-- 2026-12-20（用户：「排布太丑、内部下方的小字不要了」）：
                                                      两个按钮由竖排改成横排，卡片整体高度降下来，
                                                      右列也不会再被拉出下半段空白。 -->
+                                                <!-- 2026-12-20（用户：「俩大按键真丑」）：两个按钮统一成描边样式、
+                                                     同一高度同一内边距，字号降到 11.5，看起来是一组动作而不是一大一小。 -->
                                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                                     <Button x:Name="RecheckPlayerBtn" Content="重新检测"
                                                             Click="OnRecheckPlayer"
                                                             Style="{StaticResource SecondaryButton}"
+                                                            Height="30" Padding="14,0" FontSize="11.5"
                                                             Margin="0,0,8,0"/>
                                                     <Button x:Name="GetVlcBtn" Content="打开下载页" Click="OnGetVlc"
-                                                            Style="{StaticResource GhostButton}"
+                                                            Style="{StaticResource SecondaryButton}"
+                                                            Height="30" Padding="14,0" FontSize="11.5"
                                                             ToolTip="在浏览器里打开 VLC 官方下载页"/>
                                                 </StackPanel>
                                             </Grid>

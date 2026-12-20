@@ -323,7 +323,6 @@ namespace GeZi
             // 「等 10 秒 → 连接被断」，永远跨不过文件头，无论等多久都不开播。
             // 现在先按「当前连续可读长度」裁短响应：已经下好的前缀立刻给播放器，
             // 它自己会接着发下一个 Range，一段一段往前推进，而不是空等。
-            bool noDataAtStart = false;
             if (entry.ReadableEndFrom != null)
             {
                 try
@@ -331,8 +330,8 @@ namespace GeZi
                     long avail = entry.ReadableEndFrom(start);
                     if (avail >= start && avail < end)
                         end = avail;
-                    else if (avail < start)
-                        noDataAtStart = true;
+                    // avail < start：引擎说「这段还没有」——交给下面的等待循环按原节奏等，
+                    // 不在这里提前失败（判据可能还没建立起来，提前断开会让能播的文件打不开）。
                 }
                 catch
                 {
@@ -369,10 +368,7 @@ namespace GeZi
                 long pos = start;
                 var buffer = new byte[64 * 1024];
                 var stream = resp.OutputStream;
-                // 2026-12-20：开头一个字节都没有时只等 2 秒（原来是 10 秒）。
-                // 分片卡死时那 10 秒就是「播放器永远在加载」——段内可读的部分上面已经直接返回了，
-                // 这里没有数据的请求就该快点失败，让播放器立刻重试，而不是挂满十秒。
-                var deadline = DateTime.UtcNow.AddSeconds(noDataAtStart ? 2 : WaitSeconds);
+                var deadline = DateTime.UtcNow.AddSeconds(WaitSeconds);
                 bool reportedWait = false;
                 bool nudged = false;
                 DateTime waitStart = DateTime.UtcNow;

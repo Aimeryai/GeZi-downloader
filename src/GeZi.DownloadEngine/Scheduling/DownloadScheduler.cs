@@ -475,11 +475,13 @@ namespace GeZi.DownloadEngine
     /// </summary>
     public long ReadableEndFrom(string destPath, long from, long limit)
     {
+        // 任务已经不在下载（完成/取消/还没建服务）= 文件是完整可读的，返回 MaxValue 放行。
+        // 返回 from-1 会被代理当成「一个字节都没有」，反而把能播的文件挡掉。
         if (string.IsNullOrEmpty(destPath))
-            return from - 1;
+            return long.MaxValue;
         DownloadService svc;
         if (!_activeServices.TryGetValue(destPath, out svc) || svc == null)
-            return from - 1;
+            return long.MaxValue;
         return svc.ReadableEndFrom(from, limit);
     }
 

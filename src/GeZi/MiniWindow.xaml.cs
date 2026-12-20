@@ -69,14 +69,12 @@ namespace GeZi
                                       || t.State == JobState.Cancelling).ToList();
             int finished = _all.Count(t => t.State == JobState.Completed);
 
-            TitleText.Text = active.Count == 0 ? "鸽子下载" : ("下载中（" + active.Count + "）");
-            RemainText.Text = active.Count == 0 ? "—" : (active.Count + " 个");
-
-            // 「总进度」不写百分比，写**已完成数/总任务数**（用户要求）。
-            // 百分比在一批小文件上跳得很快、看不出还剩几个，计数才直观。
-            TotalPercentText.Text = _all.Count == 0
-                ? "—"
-                : (finished + "/" + _all.Count);
+            // 2026-12-20（用户给参考图，要求照做）：标题固定，统计改成四行纵排。
+            TitleText.Text = "鸽子下载 · 小窗";
+            DownloadingText.Text = active.Count.ToString();
+            CompletedText.Text = finished.ToString();
+            // 「剩余文件」= 还没完成的（含排队/暂停/下载中），比只数 active 更贴近「还剩几个」。
+            RemainText.Text = Math.Max(0, _all.Count - finished).ToString();
 
             if (active.Count == 0)
             {
@@ -98,7 +96,7 @@ namespace GeZi
             if (HideRequested != null) HideRequested();
         }
 
-        private void OnOpenMainClick(object sender, MouseButtonEventArgs e)
+        private void OnOpenMainClick(object sender, RoutedEventArgs e)
         {
             if (OpenMainRequested != null) OpenMainRequested();
         }

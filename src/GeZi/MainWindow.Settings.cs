@@ -583,9 +583,9 @@ namespace GeZi
                 if (chosen > def && kind != PanKind.Quark)
                 {
                     var warn = AppDialog.Show(dlg,
-                        "「" + name + "」默认 " + def + " 路。调到 " + chosen + " 路会让并发请求成倍增加，"
-                        + "可能触发服务端风控（限速、临时封禁，严重时影响账号）。\n\n确定调整吗？",
-                        "连接数偏高，可能触发风控",
+                        // 2026-12-20（用户：「提示这么多字有什么用，精简一点」）：压成一句。
+                        name + "默认 " + def + " 路，调到 " + chosen + " 路可能触发风控（限速或临时封禁）。确定吗？",
+                        "可能触发风控",
                         MessageBoxButton.OKCancel, MessageBoxImage.Warning);
                     if (warn != MessageBoxResult.OK)
                     {
