@@ -2268,11 +2268,24 @@ namespace GeZi
                             + " 登录态实测未通过（凭证可能已过期，解析时会用保存的凭证现建客户端）。");
 
                         // 🚨2026-12-06：启动不再自动开内嵌续期。
+                        // 2026-12-20 改回：先走**纯 HTTP** 自动续期（换 token，不开网页、不新增登录设备）。
+                        // 有防重入 + 30 秒去重 + 10 分钟失败冷却；失败仍保持「需续期」等用户点。
                         if (kind == PanKind.Aliyun || kind == PanKind.Xunlei)
                         {
                             _panAccount.PanNeedRenew.Add(kind);
                             LogDetail(PanUrlParser.DisplayNameOf(kind)
                                 + " 凭证失效，已在「当前状态」标为需续期（点右侧「续期」即可）");
+                            try
+                            {
+                                if (kind == PanKind.Xunlei)
+                                    TryAutoRenewXunleiCredential("启动校验未通过");
+                                else
+                                    TryAutoRenewAliyunCredential("启动校验未通过");
+                            }
+                            catch (Exception renewEx)
+                            {
+                                LogDetail("启动自动续期触发失败（仍可手动点续期）：" + renewEx.Message);
+                            }
                         }
                     }
                 }

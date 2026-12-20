@@ -1665,9 +1665,9 @@ namespace GeZi
                 case PanKind.Aliyun:
                     _settings.AliyunRefreshToken = "";
                     _settings.AliyunAccessToken = "";
-                    // 设备身份（device_id+secp256k1）须随登出清，否则误判已登录。
-                    _settings.AliyunDeviceId = "";
-                    _settings.AliyunDevicePrivateKey = "";
+                    // 🚨2026-12-20：设备身份（device_id + secp256k1）**登出时不清**。
+                    // 它不是凭证，而是「这台机器」的标识；清了下次登录就会被阿里当成新设备，
+                    // 十台上限很快耗尽。真正要清的是上面两行 token。
                     break;
                 case PanKind.Xunlei:
                     _settings.XunleiPanToken = "";
@@ -2253,7 +2253,8 @@ namespace GeZi
                         : new AliyunClient(aliyunRt, null, null, null,
                             _settings.AliyunDeviceId, _settings.AliyunDevicePrivateKey))
                     : (IPanProvider)AttachXunleiCaptcha(
-                        new XunleiClient(xunleiToken, xunleiCaptcha, null, xunleiDeviceId));
+                        new XunleiClient(xunleiToken, xunleiCaptcha, null, xunleiDeviceId,
+                            null, _settings.XunleiRefreshToken, _settings.XunleiWebRefreshToken));
 
                 var (valid, nick) = await provider.ValidateAsync().ConfigureAwait(true);
                 // 2026-12-06打点：校验。

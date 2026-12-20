@@ -119,8 +119,8 @@ namespace GeZi
         }
 
 
-        /// <summary>给迅雷 provider 挂上「网页取验证码」的钩子。</summary>
-        private static IPanProvider AttachXunleiCaptcha(IPanProvider provider)
+        /// <summary>给迅雷 provider 挂上「网页取验证码」与「请求层自动续期落盘」的钩子。</summary>
+        private IPanProvider AttachXunleiCaptcha(IPanProvider provider)
         {
             var xunlei = provider as XunleiClient;
             if (xunlei != null)
@@ -128,6 +128,30 @@ namespace GeZi
                 xunlei.CaptchaRefresher = XunleiCaptchaFetcher.FetchAsync;
                 // 2026-12-07：验证码换盾加 Detail 日志（client_id/device_id/拒发，掩码）。
                 XunleiClient.Log = msg => FileLog.Write(LogLevel.Detail, msg);
+                // 2026-12-20：请求层 401 自动续期成功后立刻落盘 ——
+                // refresh_token 单次有效，不存就会作废，下次启动反而要重新登录。
+                xunlei.TokenRenewed = (access, refresh, fromWeb) =>
+                {
+                    try
+                    {
+                        if (_settings == null)
+                            return;
+                        _settings.XunleiPanToken = access;
+                        if (!string.IsNullOrEmpty(refresh))
+                        {
+                            if (fromWeb)
+                                _settings.XunleiWebRefreshToken = refresh;
+                            else
+                                _settings.XunleiRefreshToken = refresh;
+                        }
+                        SettingsStore.Save(_settings);
+                        LogDetail("迅雷令牌已在请求中自动续期并保存");
+                    }
+                    catch (Exception ex)
+                    {
+                        LogDetail("迅雷自动续期落盘失败：" + ex.Message);
+                    }
+                };
             }
             return provider;
         }

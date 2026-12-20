@@ -86,8 +86,23 @@ namespace GeZi.Providers.Xunlei
         /// </summary>
         public Func<string, Task<(string captcha, string deviceId, string altDeviceId)>> CaptchaRefresher;
 
-        private readonly string _panToken;
+        private string _panToken;
         private string _captchaToken;
+
+        /// <summary>账号登录的 refresh_token（用于请求层 401 自动续期；没有则为空）。</summary>
+        private readonly string _refreshToken;
+
+        /// <summary>网页登录的 refresh_token（同上；与账号登录是两套 OAuth 客户端）。</summary>
+        private readonly string _webRefreshToken;
+
+        /// <summary>请求层自动续期只做一次：新 token 仍 401 就直接失败，避免风暴。</summary>
+        private bool _tokenRenewTried;
+
+        /// <summary>
+        /// 请求层自动续期成功后的回调：(新 access_token, 新 refresh_token, 是否来自网页登录)。
+        /// 宿主用它立刻落盘 —— refresh_token 单次有效，不存就会作废。
+        /// </summary>
+        public Action<string, string, bool> TokenRenewed { get; set; }
 
         /// <summary>
         /// 申请 captcha 的互斥闸门。
@@ -185,10 +200,13 @@ namespace GeZi.Providers.Xunlei
         /// 用来验证「遇到 captcha_required 自动换 token 重试」这条链路。
         /// </param>
         public XunleiClient(string panToken = null, string captchaToken = null, string apiBase = null,
-            string deviceId = null, string authBase = null)
+            string deviceId = null, string authBase = null,
+            string refreshToken = null, string webRefreshToken = null)
         {
             _panToken = panToken ?? "";
             _captchaToken = captchaToken ?? "";
+            _refreshToken = refreshToken ?? "";
+            _webRefreshToken = webRefreshToken ?? "";
             _apiBase = string.IsNullOrEmpty(apiBase) ? XunleiConstants.ApiBase : apiBase.TrimEnd('/');
             _authBase = string.IsNullOrEmpty(authBase) ? XunleiConstants.AuthBase : authBase.TrimEnd('/');
             // 实测：缺 device_id 报 "device_id is empty"。
@@ -1316,8 +1334,61 @@ namespace GeZi.Providers.Xunlei
         /// <c>captcha_required</c> / <c>captcha_invalid</c> 就申请新 token 再发一次
         /// （对齐 refs/YunX 的 panCallInternal）。
         /// </summary>
+        /// <summary>
+        /// 用 refresh_token 静默换一次 pan_token（纯 HTTP，不开网页、不新增登录设备）。
+        /// 成功返回 true，并通过 <see cref="TokenRenewed"/> 让宿主立刻落盘。
+        /// </summary>
+        private async Task<bool> TryRenewTokenAsync(CancellationToken cancel)
+        {
+            if (string.IsNullOrEmpty(_refreshToken) && string.IsNullOrEmpty(_webRefreshToken))
+                return false;
+            try
+            {
+                using (var svc = new XunleiLoginService(_deviceId))
+                {
+                    XunleiLoginResult r = null;
+                    bool fromWeb = false;
+                    if (!string.IsNullOrEmpty(_refreshToken))
+                        r = await svc.RefreshAsync(_refreshToken, cancel).ConfigureAwait(false);
+                    if ((r == null || !r.Ok) && !string.IsNullOrEmpty(_webRefreshToken))
+                    {
+                        r = await svc.RefreshWebAsync(_webRefreshToken, _deviceId, cancel)
+                            .ConfigureAwait(false);
+                        fromWeb = true;
+                    }
+                    if (r == null || !r.Ok || string.IsNullOrEmpty(r.AccessToken))
+                        return false;
+
+                    _panToken = r.AccessToken;
+                    if (!string.IsNullOrEmpty(svc.DeviceId))
+                        _deviceId = svc.DeviceId;
+                    var cb = TokenRenewed;
+                    if (cb != null)
+                    {
+                        try { cb(r.AccessToken, r.RefreshToken ?? "", fromWeb); }
+                        catch
+                        {
+                            // 宿主落盘失败不该让已经换到的新 token 作废，本次请求继续用。
+                        }
+                    }
+                    Diag("[迅雷] 请求遇 401，已用 refresh_token 自动续期");
+                    return true;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Diag("[迅雷] 自动续期失败：" + ex.Message);
+                return false;
+            }
+        }
+
+
         private async Task<object> SendWithCaptchaAsync(string url, Dictionary<string, string> query,
-            HttpMethod method, string jsonBody, CancellationToken cancel)
+            HttpMethod method, string jsonBody, CancellationToken cancel, bool allowTokenRenew = true)
         {
             // 2026-11-15 修：query 的 device_id 是构造时副本，换 _deviceId 不更新
             // ⇒ header 新、query 旧→device not match；每次换号须同改 query。
@@ -1341,7 +1412,23 @@ namespace GeZi.Providers.Xunlei
 
             string full = BuildUrl(url, query);
 
-            SendOutcome first = await SendOnceAsync(full, method, jsonBody, cancel).ConfigureAwait(false);
+            SendOutcome first;
+            try
+            {
+                first = await SendOnceAsync(full, method, jsonBody, cancel).ConfigureAwait(false);
+            }
+            catch (QuarkApiException ex) when (ex.HttpStatus == 401
+                                               && allowTokenRenew
+                                               && !_tokenRenewTried)
+            {
+                // 2026-12-20：token 过期不再让用户去点「续期」——先静默换一次再重发。
+                // 实例级只做一次：新 token 仍 401 说明 refresh_token 也废了，直接抛。
+                _tokenRenewTried = true;
+                if (!await TryRenewTokenAsync(cancel).ConfigureAwait(false))
+                    throw;
+                return await SendWithCaptchaAsync(url, query, method, jsonBody, cancel, false)
+                    .ConfigureAwait(false);
+            }
             if (!first.NeedsCaptcha)
                 return first.Payload;
 

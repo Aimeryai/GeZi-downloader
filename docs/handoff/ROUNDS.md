@@ -1879,3 +1879,22 @@ play=0 | t=2s st=3 len=2836
   已无头像、四家状态与实测一致。
 
 **什么没验证**：真实删一个当前账号后状态是否立刻变未登录；重新登录后是否立刻变已登录（都要本机账号操作）。
+
+### 2026-12-20（补）：阿里设备身份复用 + 迅雷无感续期
+
+- **阿里设备数膨胀**（用户实测后台出现多台）：① `EnsureDeviceSessionAsync` 生成设备身份后不落盘，
+  而登录流程写回的时机在会话创建之前（那时设备号还是空串）⇒ 每次启动都当新设备；
+  ② `DoLogout` 把 `AliyunDeviceId`/`AliyunDevicePrivateKey` 一起清掉 ⇒ 登出后重登必是新设备；
+  ③ 阿里自动续期走隐藏 WebView 网页登录 ⇒ 每续期一次后台多一条网页设备记录。
+  改法：新增 `AliyunClient.DeviceIdentityCreated` 静态回调，生成即由宿主落盘；登出只清 token 不清设备；
+  续期先用 `TrySilentRefreshAsync`（纯 HTTP 换 access_token），只有 refresh_token 也失效才退回网页。
+- **迅雷要手动续期**：自动续期逻辑（`MainWindow.XunleiRenew.cs`）其实早就写好且是纯 HTTP，
+  但 2026-12-06 把「启动校验失败时自动续期」关掉了，只标「需续期」等用户点。
+  改法：启动校验失败时重新触发 `TryAutoRenewXunleiCredential`（带防重入/30 秒去重/10 分钟冷却，
+  失败仍保留手动入口）；`XunleiClient` 增加请求层 401 自动续期：用 refresh_token 静默换一次并重发，
+  实例级只做一次，成功后回调宿主立刻落盘（refresh_token 单次有效）。
+- 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `3c231021…` 一致；启动日志无异常，
+  阿里自动登录/迅雷换盾流程正常。
+
+**什么没验证**：阿里设备数是否不再增长（需观察阿里官网「登录设备」）；迅雷 token 过期后
+是否真的无感续期（要等 2 小时或换一个过期账号）；401 自动续期分支未构造真实 401 触发。

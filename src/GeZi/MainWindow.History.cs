@@ -394,7 +394,8 @@ namespace GeZi
                         if (string.IsNullOrWhiteSpace(token)) return null;
                         return AttachXunleiCaptcha(
                             new XunleiClient(token, _settings.XunleiCaptchaToken, null,
-                                _settings.XunleiDeviceId));
+                                _settings.XunleiDeviceId,
+                                null, _settings.XunleiRefreshToken, _settings.XunleiWebRefreshToken));
                     }
                 default:
                     return null;

@@ -192,6 +192,16 @@ namespace GeZi.Providers.Aliyun
             get { return _avatarUrl ?? ""; }
         }
 
+        /// <summary>
+        /// 设备身份（device_id + 私钥）**首次生成**时的回调。
+        /// <para>
+        /// 2026-12-20：宿主用它把设备号立刻落盘。原来只在登录流程里写回，
+        /// 而那时会话还没建、设备号还是空串，等于永远存不下来 ——
+        /// 每次启动都当新设备登录，阿里「登录设备」页就越堆越多（一个账号只有 10 台）。
+        /// </para>
+        /// </summary>
+        public static Action<string, string> DeviceIdentityCreated { get; set; }
+
         /// <summary>当前 refresh_token（用于持久化；调用方负责加密）。</summary>
         /// <summary>当前短期 access_token（供界面/持久化读取，可能为空）。</summary>
         public string AccessToken
@@ -284,11 +294,34 @@ namespace GeZi.Providers.Aliyun
         // ---------------- 鉴权 ----------------
 
         /// <summary>用 refresh_token 换 access_token。</summary>
+        /// <summary>
+        /// 用 refresh_token 静默换一次 access_token（纯 HTTP，不开网页、不新增阿里后台的网页设备记录）。
+        /// 成功返回 true；没有 refresh_token 或换取失败返回 false。
+        /// </summary>
+        public async Task<bool> TrySilentRefreshAsync(CancellationToken cancel = default)
+        {
+            if (string.IsNullOrEmpty(_refreshToken))
+                return false;
+            try
+            {
+                await EnsureAccessTokenAsync(cancel).ConfigureAwait(false);
+                return !string.IsNullOrEmpty(_accessToken);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                // 换不到只代表 refresh_token 也失效了，交给调用方决定是否重新登录。
+                return false;
+            }
+        }
+
         public async Task EnsureAccessTokenAsync(CancellationToken cancel = default)
         {
             if (!string.IsNullOrEmpty(_accessToken) && DateTime.UtcNow < _accessTokenExpiresAt)
-                return;
-            if (string.IsNullOrEmpty(_refreshToken))
+                return;            if (string.IsNullOrEmpty(_refreshToken))
             {
                 // 只有短期 access_token 且已过期：没有续期凭据，只能请用户重登。
                 if (!string.IsNullOrEmpty(_webAccessToken))
@@ -504,10 +537,29 @@ namespace GeZi.Providers.Aliyun
 
             await EnsureAccessTokenAsync(cancel).ConfigureAwait(false);
 
+            bool identityCreated = false;
             if (string.IsNullOrEmpty(_devicePrivateKey))
+            {
                 _devicePrivateKey = AliyunSignature.NewPrivateKeyHex();
+                identityCreated = true;
+            }
             if (string.IsNullOrEmpty(_deviceId))
+            {
                 _deviceId = NewHexId();
+                identityCreated = true;
+            }
+
+            // 新生成的设备身份立刻交给宿主落盘：下次启动必须复用同一台设备，
+            // 否则每次登录都会在阿里后台新增一台（上限 10 台）。
+            var created = DeviceIdentityCreated;
+            if (identityCreated && created != null)
+            {
+                try { created(_deviceId, _devicePrivateKey); }
+                catch
+                {
+                    // 落盘失败只影响下次能否复用设备，不该阻断本次登录。
+                }
+            }
 
             // user_id 是签名摘要的一部分，必须先拿到
             if (string.IsNullOrEmpty(_userId))

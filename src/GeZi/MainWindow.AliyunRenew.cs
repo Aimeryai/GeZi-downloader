@@ -102,6 +102,40 @@ namespace GeZi
 
             try
             {
+                // 2026-12-20：先走纯 HTTP —— refresh_token 直接换 access_token。
+                // 网页登录每做一次，阿里后台就多一条登录设备记录（一个账号只有 10 台），
+                // 所以只有 refresh_token 也失效时才退回网页。
+                if (!string.IsNullOrEmpty(_settings.AliyunRefreshToken))
+                {
+                    try
+                    {
+                        using (var probe = new GeZi.Providers.Aliyun.AliyunClient(_settings.AliyunRefreshToken, null, null, null,
+                            _settings.AliyunDeviceId, _settings.AliyunDevicePrivateKey))
+                        {
+                            if (await probe.TrySilentRefreshAsync().ConfigureAwait(true)
+                                && !string.IsNullOrEmpty(probe.AccessToken))
+                            {
+                                // refresh_token 单次有效会轮换：必须把新的存下来，否则下一次就作废。
+                                string renewed = string.IsNullOrEmpty(probe.RefreshToken)
+                                    ? _settings.AliyunRefreshToken
+                                    : probe.RefreshToken;
+                                _settings.AliyunRefreshToken = renewed;
+                                try { SettingsStore.Save(_settings); } catch { /* 下面 ApplyProviderLoginAsync 落地时还会再存一次；这里失败不影响本次续期 */ }
+                                capturedToken = "rt:" + renewed;
+                                captured = true;
+                                LogDetail("阿里令牌已用 refresh_token 静默续期（未打开网页）");
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        LogDetail("阿里静默续期失败，改用网页续期：" + ex.Message);
+                    }
+                }
+
+                // refresh_token 也换不到才开网页。
+                if (!captured)
+                {
                 // WebLoginWindow 内部会：加载 https://www.alipan.com/drive（profile 已登录）
                 win = new WebLoginWindow(PanKind.Aliyun,
                     tok =>
@@ -128,6 +162,7 @@ namespace GeZi
                     // 窗口被关掉（用户强行关 / 内部出错）就没必要再等
                     if (win != null && !win.IsVisible)
                         break;
+                }
                 }
             }
             catch (Exception ex)

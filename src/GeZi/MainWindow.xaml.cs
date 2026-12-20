@@ -669,6 +669,26 @@ namespace GeZi
                 // 账号库日志接入主日志。
                 AccountMirror.Log = Log;
 
+                // 2026-12-20：阿里客户端首次生成设备身份时立刻落盘。
+                // 原来只在登录流程里写回，而那时会话还没建、设备号是空串，等于永远存不下来 ——
+                // 每次启动都当新设备登录，阿里「登录设备」页越堆越多（一个账号只有 10 台）。
+                GeZi.Providers.Aliyun.AliyunClient.DeviceIdentityCreated = (id, key) =>
+                {
+                    try
+                    {
+                        if (_settings == null)
+                            return;
+                        _settings.AliyunDeviceId = id;
+                        _settings.AliyunDevicePrivateKey = key;
+                        SettingsStore.Save(_settings);
+                        LogDetail("阿里设备身份已生成并保存：" + id + "（下次复用同一台）");
+                    }
+                    catch (Exception ex)
+                    {
+                        LogDetail("阿里设备身份落盘失败（下次可能新建设备）：" + ex.Message);
+                    }
+                };
+
                 // 预热账号库：迁旧档（幂等），失败入日志。
                 try { var unusedRepo = AccountMirror.Repository; } catch { }
 
