@@ -1047,7 +1047,10 @@ namespace GeZi
             }
             _loginUsed = used;
             _loginTotal = total;
-            RefreshPanStateList();
+            // 🚨2026-12-20：登录/登出/删号后必须**立刻**变状态。
+            // 这里原来不带 force，300ms 节流会把关键帧吞掉 ——
+            // 用户看到的就是「刚登录完还写凭证已保存」「删完账号还写已登录」。
+            RefreshPanStateList(force: true);
         }
 
 
@@ -1611,20 +1614,19 @@ namespace GeZi
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            // 有档案就显示圆形头像（取不到图回退网盘色块缩写）；没有档案仍是品牌色圆点。
-            FrameworkElement leading = acc != null
-                ? (FrameworkElement)BuildAccountAvatar(kind, acc)
-                : new Border
-                {
-                    Width = 8,
-                    Height = 8,
-                    CornerRadius = new CornerRadius(4),
-                    Background = PanTintBrush(kind),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(2, 0, 12, 0),
-                };
-            Grid.SetColumn(leading, 0);
-            grid.Children.Add(leading);
+            // 品牌色 8px 圆点。
+            // 2026-12-20 用户要求：「当前状态」卡不要头像，头像只留在「账号列表」弹窗里。
+            var dot = new Border
+            {
+                Width = 8,
+                Height = 8,
+                CornerRadius = new CornerRadius(4),
+                Background = PanTintBrush(kind),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(2, 0, 12, 0),
+            };
+            Grid.SetColumn(dot, 0);
+            grid.Children.Add(dot);
 
             // 首行：网盘名+状态胶囊
             var line1 = new StackPanel

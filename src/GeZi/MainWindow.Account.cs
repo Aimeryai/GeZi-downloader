@@ -1642,6 +1642,7 @@ namespace GeZi
         /// </remarks>
         private void DoLogout(string reason)
         {
+            PanKind loggedOutKind = _panAccount.ActiveKind;
             try { _panAccount.Client?.StopKeepAlive(); } catch { /* 登出先停心跳再 Dispose；StopKeepAlive 失败不影响紧接着的 Dispose，_panAccount.Client 随后置空，缓存与凭证也会继续清理。 */ }
             _panAccount.Client?.Dispose();
             _panAccount.Client = null;
@@ -1650,6 +1651,9 @@ namespace GeZi
             _panAccount.OwnProvider = null;
             // 缓存实例亦须销毁，否则复活已登出会话。
             DropCachedPan(_panAccount.ActiveKind);
+            // 🚨2026-12-20：登出/删号后仍显示「已登录」的根因 ——
+            // PanSignedIn 先看 PanLive（实测通过的缓存），登出只清客户端与凭证、不动 PanLive。
+            InvalidatePanLive(loggedOutKind);
             // 登出=换账号：直链/目录/导航快照皆废（InvalidateAccountCaches）。
             InvalidateAccountCaches();
             // 只清本家凭证：登出UC勿抹夸克Cookie。
