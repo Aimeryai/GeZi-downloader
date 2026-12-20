@@ -2302,7 +2302,7 @@
                                              本卡在左列 Row 1（Height=*）里，Stretch 会把它撑到吃满剩余空间，
                                              而内容只有 120px 左右 → 卡片内部下方一大片空白（用户截图指出的问题）。
                                              改成 Top 让卡片按内容高度收缩，空白落在卡片外而不是卡片内。 -->
-                                        <StackPanel x:Name="PlayerCardContent" MinHeight="70">
+                                        <StackPanel x:Name="PlayerCardContent" MinHeight="70" VerticalAlignment="Center">
                                             <!-- 标题行（与其它卡一致的图标+标题） -->
                                             <Grid Style="{StaticResource SettingsCardHeader}">
                                                 <StackPanel Orientation="Horizontal">

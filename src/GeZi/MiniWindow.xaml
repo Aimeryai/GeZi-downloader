@@ -40,8 +40,19 @@
                 <Image Source="/Resources/app.ico" Width="16" Height="16" Margin="16,0,0,0"
                        HorizontalAlignment="Left" VerticalAlignment="Center"
                        RenderOptions.BitmapScalingMode="HighQuality"/>
+                <Button Click="OnHideClick"
+                        shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                        AutomationProperties.Name="收起小窗"
+                        HorizontalAlignment="Right" VerticalAlignment="Center"
+                        Margin="0,0,6,0" Width="26" Height="26"
+                        Style="{StaticResource CaptionCloseButton}"
+                        ToolTip="收起小窗（程序继续在托盘运行）">
+                    <Path Data="{StaticResource IconClose}" Stretch="Uniform" Width="10" Height="10"
+                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.8"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                </Button>
                 <TextBlock x:Name="TitleText" Text="鸽子下载 · 小窗"
-                           Margin="38,0,16,0" VerticalAlignment="Center"
+                           Margin="38,0,38,0" VerticalAlignment="Center"
                            FontSize="11.5"
                            Foreground="{DynamicResource TextSecondaryBrush}"
                            TextTrimming="CharacterEllipsis"/>
