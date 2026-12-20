@@ -1942,12 +1942,12 @@ play=0 | t=2s st=3 len=2836
      `CleanupStoredForDestAsync`；
   ② `FinishBatchAsync` 无条件 `CleanupTransferredAsync` 清空本批新转存的 fid。
   于是失败/取消的任务下一次续传时没有副本可用，只能重新转存 —— 网盘里就会不断出现 (1)(2)(3)。
-- 改法：
-  ① 终态清理只在 `Completed` 时执行；失败/取消/跳过保留副本（用户还要续传）。
-     主动「删除任务」的清理走 `FinishDelete` 独立路径，不受影响。
-  ② `FinishBatchAsync`：批内有 失败/取消/暂停 的任务就跳过批末清理，并记日志说明原因。
+- 改法（按用户澄清修正）：**取消要删、失败要留**。
+  ① 终态清理在 `Completed` 与 `Cancelled` 时执行（用户明确「取消就该删转存」）；
+     `Failed`/`Skipped` 保留副本，续传直接复用。主动「删除任务」走 `FinishDelete` 独立路径。
+  ② `FinishBatchAsync`：批内有 失败/暂停 的任务才跳过批末清理（取消不在保留之列）。
   ③ 启动清扫：存在未完成记录时跳过 `SweepStaleStoredAsync` / 迅雷中转清扫，
      避免把续传要复用的副本当垃圾删掉。
-- 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `0971e62b…` 一致、包已生成。
+- 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `e7fc6392…` 一致。
 
 **什么没验证**：真机「取消 → 续传」是否只留一份；「删除任务」是否仍会清干净。

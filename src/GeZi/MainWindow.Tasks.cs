@@ -382,15 +382,14 @@ namespace GeZi
                 // 批末汇总仅日志；清理仍执行。
             }
 
-            // 2026-12-20：有未完成任务（失败/取消/暂停）就**保留**中转副本。
-            // 原来无条件清，导致续传时必须重新转存一份 —— 用户实测网盘里堆 (1)(2)(3)。
-            // 副本在「GeZi」中转文件夹里，不影响用户自己的文件；真正下完/删除任务时才清。
+            // 2026-12-20：有**失败/暂停**的任务就保留中转副本（续传要复用）。
+            // 主动取消不在保留之列 —— 用户明确要求取消时把转存删掉。
             bool keepForResume = false;
             foreach (var j in jobs)
             {
                 var t = FindTaskRow(j);
                 if (t == null) continue;
-                if (t.State == JobState.Failed || t.State == JobState.Cancelled || t.State == JobState.Paused)
+                if (t.State == JobState.Failed || t.State == JobState.Paused)
                 {
                     keepForResume = true;
                     break;
@@ -613,11 +612,11 @@ namespace GeZi
                 // 仅「真正跑起来过」才记——刚点即取消/失败，
                 RecordAdvisorSample(item, u.State == JobState.Completed);
 
-                // 阿里/迅雷取链前须转存。**只有真正下完才删**：
-                // 失败/取消/跳过的任务用户还会续传，副本留着才能直接复用 ——
-                // 原来所有终态都删，于是每次续传都得重新转存一份（用户实测网盘里堆 (1)(2)(3)）。
-                // 用户主动「删除任务」的清理走 FinishDelete 那条独立路径，不受这里影响。
-                if (u.State == JobState.Completed)
+                // 阿里/迅雷取链前须转存。什么时候删：
+                // · 下完了 → 删；
+                // · 用户**主动取消** → 删（他明确要求：取消就是不下了，副本没用了）；
+                // · 失败 → **保留**，用户续传时直接复用（原来连失败也删，续传才被迫重新转存）。
+                if (u.State == JobState.Completed || u.State == JobState.Cancelled)
                 {
                     string destForCleanup = item.Job.Dest;
                     Dispatcher.BeginInvoke(new Action(async () =>
