@@ -2008,3 +2008,26 @@ play=0 | t=2s st=3 len=2836
 - 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `9c0fccaab5f80b540b18365fbb6edd20` 一致。
 
 **什么没验证**：真机首帧是否明显变快；全屏四边是否真的无缝；Popup 能否盖在 `WindowsFormsHost` 之上（若被遮挡要改独立透明窗口）。
+
+### 2026-12-20（补）：全屏白边 / 控制栏半透明 / Esc 提示 / 首帧重开循环
+
+- **全屏四边露白（根因）**：窗口带 `WS_THICKFRAME`（WindowChrome 的调整边框），
+  `SetWindowPos` 到屏幕尺寸后系统按非客户区把客户区挤小 → 四边露桌面。
+  改 `PinToMonitor()`：按 `MonitorFromWindow` + `GetMonitorInfo` 取**当前显示器**的
+  `rcMonitor`（物理像素），样式换成 `WS_POPUP`（去掉 CAPTION/THICKFRAME/MINMAX/SYSMENU），
+  再按 rcMonitor 钉尺寸；布局跑完再钉一次。任何分辨率、任何缩放比、副屏都按该屏自己的矩形算。
+  退出全屏整份还原原样式并 `SWP_FRAMECHANGED`。
+- **控制栏选中态纯白**：`GhostButton` 的 hover 铺 `SurfaceAltBrush`（近白实底）。
+  新增 `PlayerOverlayButton`（hover `#33FFFFFF`、按下 `#59FFFFFF`），控制栏进浮层时
+  整组按钮换样式，退出换回。
+- **Esc 提示**：全屏进入时顶部浮层「按 Esc 退出全屏」，3 秒淡出（B 站式）。
+- **首帧：真因是重开循环**（日志 21:00:58~21:02:30 每 15 秒重开一次播放窗口）：
+  libvlc 要读索引区（本例 4.66 GB 处），那片被慢连接占着 → 代理 10 秒超时断开 →
+  libvlc 重开、容器头重新解析 → 再超时，永远出不来。
+  改：① 代理等待 10→30 秒；② `NudgeChunkAt` 换链额度用尽后**重置计数继续换链**
+  （只在播放器主动 Nudge 时触发，普通下载不受影响）；③ libvlc 加 `--http-reconnect`。
+- 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `129906fb2ed94fff6d0cd99503dee76f` 一致。
+
+**什么没验证**：真机全屏四边是否真的无缝（多显示器 / 125% / 150% 缩放未测）；
+控制栏 Popup 能否盖住 `WindowsFormsHost`；首帧是否真的不再重开循环
+（要真机看日志里「播放窗口：已加载 … 开始打开」是否只出现一次）。

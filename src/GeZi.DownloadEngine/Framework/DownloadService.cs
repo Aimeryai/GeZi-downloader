@@ -3069,7 +3069,14 @@ public class DownloadService : AbstractDownloadService
 
         // 换链额度尽（此 Range 被限速，换哪条都慢）：登记「请切片」，让 PreemptRound 以更小下限摊剩余区间。
         if (target.SpeedReconnectCount >= Options.MaxSpeedReconnects)
+        {
+            // 🚨 2026-12-20：播放器等的是「这一片」，额度用完就干等是错的 ——
+            // 慢链是 CDN 按 Range 限速，换到别的节点可能立刻变快。重置计数继续换链，
+            // 同时登记切片让 PreemptRound 把剩余区间摊给更多连接并行抢。
+            // 只在播放器主动 Nudge 时走到这里（每 2 秒一次），不会变成普通下载的无限重连。
+            target.SpeedReconnectCount = 0;
             Interlocked.Exchange(ref _playbackSplitOffset, offset);
+        }
 
         _logger?.LogDebug("边下边看：播放器卡在 " + offset + "，已为该分片换链");
     }

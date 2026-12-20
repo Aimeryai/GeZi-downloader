@@ -323,6 +323,9 @@ namespace GeZi
                 "--network-caching=300",
                 "--file-caching=300",
                 "--avcodec-hw=any",
+                // 本地代理在索引区还没下到时会让请求挂着（最长 30 秒），
+                // 让 VLC 自己也别因为读超时把整条流断掉重来。
+                "--http-reconnect",
             };
 
             List<IntPtr> strings = new List<IntPtr>();

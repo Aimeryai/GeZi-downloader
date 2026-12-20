@@ -12,6 +12,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -83,6 +84,10 @@ namespace GeZi
         private Popup _fsControlPopup;    // 全屏控制栏的浮层宿主（独立 HWND，才能盖住画面）
         private Grid _controlBarParent;   // 控制栏原来的父 Grid（退出全屏放回去）
         private Brush _controlBarBackground; // 控制栏原背景（浮层期间换成半透明黑）
+        private readonly Dictionary<Button, Style> _controlBarButtonStyles =
+            new Dictionary<Button, Style>();  // 控制栏按钮原样式（浮层期间换成半透明 hover）
+        private Popup _fsHintPopup;          // 全屏进入时顶部「按 Esc 退出」提示
+        private DispatcherTimer _fsHintTimer;
         private bool _spinnerRunning;    // 转圈动画是否已在跑（重复 BeginAnimation 会让它每次回到 0 度）
         private bool _started;
         private bool _boosting;
@@ -290,6 +295,53 @@ namespace GeZi
         [DllImport("user32.dll")]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter,
             int X, int Y, int cx, int cy, uint uFlags);
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+        private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
+
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+        private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfo lpmi);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativeRect
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MonitorInfo
+        {
+            public int cbSize;
+            public NativeRect rcMonitor;
+            public NativeRect rcWork;
+            public uint dwFlags;
+        }
+
+        private const int GwlStyle = -16;
+        private const long WsCaption = 0x00C00000L;
+        private const long WsThickFrame = 0x00040000L;
+        private const long WsMinimizeBox = 0x00020000L;
+        private const long WsMaximizeBox = 0x00010000L;
+        private const long WsSysMenu = 0x00080000L;
+        private const long WsBorder = 0x00800000L;
+        private const long WsDlgFrame = 0x00400000L;
+        private const long WsPopup = 0x80000000L;
+        private const uint MonitorDefaultToNearest = 0x00000002;
+        private const uint SwpNoSize = 0x0001;
+        private const uint SwpNoMove = 0x0002;
+        private const uint SwpNoZOrder = 0x0004;
+
+        /// <summary>进全屏前的窗口样式（<c>GWL_STYLE</c> 原值），退出全屏时整份还原。</summary>
+        private long _styleBeforeFullScreen;
 
         private static readonly IntPtr HwndTopmost = new IntPtr(-1);
         private const uint SwpShowWindow = 0x0040;
@@ -821,26 +873,40 @@ namespace GeZi
                 Height = screen.Height;
                 Topmost = true;
 
-                // 逻辑单位铺满后按物理像素再钉一次：否则舍入误差会在四边留 1 px 缝。
-                try
+                PinToMonitor();
+                // WPF 的 Left/Width 是异步落到 Win32 的，布局跑完再钉一次，免得被覆盖回去；
+                // 提示条要等窗口真落到屏幕上再定位。
+                Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    IntPtr hwnd = new WindowInteropHelper(this).Handle;
-                    WinForms.Screen px = WinForms.Screen.FromHandle(hwnd);
-                    System.Drawing.Rectangle b = px.Bounds;
-                    SetWindowPos(hwnd, HwndTopmost, b.Left, b.Top, b.Width, b.Height,
-                        SwpShowWindow | SwpFrameChanged);
-                }
-                catch
-                {
-                    // 系统层面的兜底失败不影响全屏本身：逻辑单位已经把窗口放到屏幕上，
-                    // 最坏结果就是回到「四边有 1 px 缝」的旧表现。
-                }
+                    PinToMonitor();
+                    ShowFullScreenHint();
+                }), DispatcherPriority.Loaded);
             }
             else
             {
                 _fullScreen = false;
                 _fullScreenBar = false;
                 Topmost = false;
+
+                if (_fsHintPopup != null)
+                    _fsHintPopup.IsOpen = false;
+
+                // 还原进全屏前的窗口样式（去掉 WS_POPUP，恢复标题栏/调整边框）。
+                try
+                {
+                    IntPtr hwnd = new WindowInteropHelper(this).Handle;
+                    if (hwnd != IntPtr.Zero && _styleBeforeFullScreen != 0)
+                    {
+                        SetWindowLongPtr(hwnd, GwlStyle, new IntPtr(_styleBeforeFullScreen));
+                        _styleBeforeFullScreen = 0;
+                        SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
+                            SwpNoMove | SwpNoSize | SwpNoZOrder | SwpFrameChanged);
+                    }
+                }
+                catch
+                {
+                    // 还原样式失败只影响边框交互，播放不受影响；下次打开播放器会重新构建窗口。
+                }
 
                 Chrome.CaptionHeight = 44;
                 Chrome.ResizeBorderThickness = new Thickness(6);
@@ -877,6 +943,162 @@ namespace GeZi
         }
 
         /// <summary>
+        /// 把窗口钉到它所在显示器的整块屏幕（含任务栏区）。
+        ///
+        /// <para>
+        /// 只设 WPF 的 Left/Top/Width/Height 不够：窗口带 <c>WS_THICKFRAME</c>
+        /// （WindowChrome 的调整边框）时，系统按非客户区把客户区挤小 —— 用户看到的就是
+        /// 四边露一圈桌面。这里先摘掉标题栏/调整边框换成 <c>WS_POPUP</c>，再按
+        /// <c>rcMonitor</c>（物理像素）钉尺寸；任何分辨率、任何缩放比、副屏都按
+        /// 该显示器自己的矩形算，不依赖某台机器的具体数值。
+        /// </para>
+        /// </summary>
+        private void PinToMonitor()
+        {
+            try
+            {
+                IntPtr hwnd = new WindowInteropHelper(this).Handle;
+                if (hwnd == IntPtr.Zero)
+                    return;
+
+                IntPtr monitor = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
+                var mi = new MonitorInfo();
+                mi.cbSize = Marshal.SizeOf(typeof(MonitorInfo));
+                if (!GetMonitorInfo(monitor, ref mi))
+                    return;
+
+                if (_styleBeforeFullScreen == 0)
+                    _styleBeforeFullScreen = GetWindowLongPtr(hwnd, GwlStyle).ToInt64();
+
+                long style = _styleBeforeFullScreen
+                             & ~(WsCaption | WsThickFrame | WsMinimizeBox | WsMaximizeBox
+                                 | WsSysMenu | WsBorder | WsDlgFrame);
+                style |= WsPopup;
+                SetWindowLongPtr(hwnd, GwlStyle, new IntPtr(style));
+
+                int width = mi.rcMonitor.Right - mi.rcMonitor.Left;
+                int height = mi.rcMonitor.Bottom - mi.rcMonitor.Top;
+                SetWindowPos(hwnd, HwndTopmost, mi.rcMonitor.Left, mi.rcMonitor.Top,
+                    width, height, SwpShowWindow | SwpFrameChanged);
+            }
+            catch
+            {
+                // 系统调用失败时退回 WPF 自己的 Left/Width 摆放：最坏是四边留 1 px。
+            }
+        }
+
+        /// <summary>
+        /// 控制栏在浮层里时把按钮换成半透明 hover 样式；退出浮层再换回来。
+        /// 不换的话 hover 会铺出近白实底，压在画面上像一块白板（用户直接点出来过）。
+        /// </summary>
+        private void SwapControlBarButtonStyles(bool overlay)
+        {
+            if (!overlay)
+            {
+                foreach (var kv in _controlBarButtonStyles)
+                {
+                    if (kv.Key != null)
+                        kv.Key.Style = kv.Value;
+                }
+                _controlBarButtonStyles.Clear();
+                return;
+            }
+
+            Style style = FindResource("PlayerOverlayButton") as Style;
+            if (style == null)
+                return;
+
+            foreach (Button button in FindButtons(ControlBar))
+            {
+                if (!_controlBarButtonStyles.ContainsKey(button))
+                    _controlBarButtonStyles[button] = button.Style;
+                button.Style = style;
+            }
+        }
+
+        /// <summary>按逻辑树找按钮：Popup 里的控件在打开前还没有可视子树，只能用逻辑树。</summary>
+        private static IEnumerable<Button> FindButtons(DependencyObject root)
+        {
+            if (root == null)
+                yield break;
+
+            foreach (object child in LogicalTreeHelper.GetChildren(root))
+            {
+                Button button = child as Button;
+                if (button != null)
+                    yield return button;
+
+                DependencyObject dep = child as DependencyObject;
+                if (dep == null)
+                    continue;
+
+                foreach (Button nested in FindButtons(dep))
+                    yield return nested;
+            }
+        }
+
+        /// <summary>全屏进入时在顶部闪一条「按 Esc 退出全屏」（B 站式），3 秒后自动收起。</summary>
+        private void ShowFullScreenHint()
+        {
+            try
+            {
+                if (_fsHintPopup == null)
+                {
+                    var border = new Border
+                    {
+                        Background = new SolidColorBrush(Color.FromArgb(0xCC, 0x00, 0x00, 0x00)),
+                        CornerRadius = new CornerRadius(6),
+                        Padding = new Thickness(16, 9, 16, 9),
+                        Child = new TextBlock
+                        {
+                            Text = "按 Esc 退出全屏",
+                            Foreground = Brushes.White,
+                            FontSize = 12,
+                        },
+                    };
+                    _fsHintPopup = new Popup
+                    {
+                        Child = border,
+                        Placement = PlacementMode.Absolute,
+                        StaysOpen = true,
+                        AllowsTransparency = true,
+                        PopupAnimation = PopupAnimation.Fade,
+                    };
+                }
+
+                var host = _fsHintPopup.Child as FrameworkElement;
+                if (host == null)
+                    return;
+
+                host.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                Size size = host.DesiredSize;
+
+                double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+                Point top = VideoArea.PointToScreen(new Point(VideoArea.ActualWidth / 2, 0));
+                _fsHintPopup.HorizontalOffset = top.X / scale - size.Width / 2;
+                _fsHintPopup.VerticalOffset = top.Y / scale + 24;
+                _fsHintPopup.IsOpen = true;
+
+                if (_fsHintTimer == null)
+                {
+                    _fsHintTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+                    _fsHintTimer.Tick += (s, a) =>
+                    {
+                        _fsHintTimer.Stop();
+                        if (_fsHintPopup != null)
+                            _fsHintPopup.IsOpen = false;
+                    };
+                }
+                _fsHintTimer.Stop();
+                _fsHintTimer.Start();
+            }
+            catch
+            {
+                // 提示只是锦上添花：定位失败就不显示，不影响全屏本身。
+            }
+        }
+
+        /// <summary>
         /// 全屏时把控制栏挪进 Popup：画面宿主是 WindowsFormsHost（原生子窗口），
         /// WPF 元素压不到它上面，只有 Popup（独立 HWND）能浮在画面上；
         /// 挪出去之后视频区不再被控制栏压扁，控制栏也不再用不透明底色顶住视频。
@@ -893,6 +1115,7 @@ namespace GeZi
 
             ControlBar.Background = new SolidColorBrush(Color.FromArgb(0xB3, 0x00, 0x00, 0x00));
             ControlBar.BorderThickness = new Thickness(0);
+            SwapControlBarButtonStyles(true);
 
             _fsControlPopup = new Popup
             {
@@ -922,6 +1145,7 @@ namespace GeZi
 
             ControlBar.Background = _controlBarBackground;
             ControlBar.BorderThickness = new Thickness(0, 1, 0, 0);
+            SwapControlBarButtonStyles(false);
             _controlBarParent = null;
             _controlBarBackground = null;
         }
