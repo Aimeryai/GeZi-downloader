@@ -382,6 +382,26 @@ namespace GeZi
                 // 批末汇总仅日志；清理仍执行。
             }
 
+            // 2026-12-20：有未完成任务（失败/取消/暂停）就**保留**中转副本。
+            // 原来无条件清，导致续传时必须重新转存一份 —— 用户实测网盘里堆 (1)(2)(3)。
+            // 副本在「GeZi」中转文件夹里，不影响用户自己的文件；真正下完/删除任务时才清。
+            bool keepForResume = false;
+            foreach (var j in jobs)
+            {
+                var t = FindTaskRow(j);
+                if (t == null) continue;
+                if (t.State == JobState.Failed || t.State == JobState.Cancelled || t.State == JobState.Paused)
+                {
+                    keepForResume = true;
+                    break;
+                }
+            }
+            if (keepForResume)
+            {
+                LogDetail("有未完成任务，保留网盘中转副本以便续传（下完或删除任务时再清）。");
+                return;
+            }
+
             await CleanupTransferredAsync().ConfigureAwait(true);
         }
 
@@ -593,12 +613,18 @@ namespace GeZi
                 // 仅「真正跑起来过」才记——刚点即取消/失败，
                 RecordAdvisorSample(item, u.State == JobState.Completed);
 
-                // 阿里/迅雷取链前须转存，终态删；中途删会 503。
-                string destForCleanup = item.Job.Dest;
-                Dispatcher.BeginInvoke(new Action(async () =>
+                // 阿里/迅雷取链前须转存。**只有真正下完才删**：
+                // 失败/取消/跳过的任务用户还会续传，副本留着才能直接复用 ——
+                // 原来所有终态都删，于是每次续传都得重新转存一份（用户实测网盘里堆 (1)(2)(3)）。
+                // 用户主动「删除任务」的清理走 FinishDelete 那条独立路径，不受这里影响。
+                if (u.State == JobState.Completed)
                 {
-                    await CleanupStoredForDestAsync(destForCleanup);
-                }));
+                    string destForCleanup = item.Job.Dest;
+                    Dispatcher.BeginInvoke(new Action(async () =>
+                    {
+                        await CleanupStoredForDestAsync(destForCleanup);
+                    }));
+                }
             }
 
             // ---- 未完成记录：仅状态变化时同步 ----
@@ -1035,6 +1061,24 @@ namespace GeZi
             if (IsLoggedInAny)
                 Dispatcher.BeginInvoke(new Action(async () =>
                 {
+                    // 2026-12-20：有未完成任务就**不清扫**。
+                    // 中转副本正是续传要复用的那份，清掉等于逼下次续传重新转存。
+                    bool hasPending;
+                    try
+                    {
+                        var pend = HistoryStore.GetPending();
+                        hasPending = pend != null && pend.Count > 0;
+                    }
+                    catch
+                    {
+                        // 读不出就按「有」处理：宁可不清理，也不要删掉可能还在用的副本。
+                        hasPending = true;
+                    }
+                    if (hasPending)
+                    {
+                        LogDetail("存在未完成任务，跳过启动清扫（保留网盘中转副本以便续传复用）");
+                        return;
+                    }
                     await SweepStaleStoredAsync();
                     // 迅雷中转文件夹：旧版重复转存留下的 (1)(2)(3) 在这里一次清掉（无活任务才清）。
                     await SweepXunleiTempFolderAsync();
