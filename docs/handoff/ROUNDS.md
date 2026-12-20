@@ -2066,6 +2066,7 @@ play=0 | t=2s st=3 len=2836
 - 改法：抽出 `SetCornerPreference(int)`；`ToggleFullScreen` 进全屏设 `DWMWCP_DONOTROUND(1)`，退出还原 `ROUND(2)`。
   兜底路径 `PinToMonitor` 也被覆盖（进全屏入口先设）。
 - 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`。备份 tag `backup-before-f1-corner-20261220` +
-  bundle `C:\Users\dove\GeZiTest\backups\gezi-32efc05-20261220.bundle`（verify 通过）。**尚未部署**。
+  bundle `C:\Users\dove\GeZiTest\backups\gezi-32efc05-20261220.bundle`（verify 通过）。
+  已部署 `tools/deploy.py`（35 文件，config/state 保护），部署区 exe md5 `d77b7c9aeb6f6811c94f2399e918837b` = bin。
 
 **什么没验证**：真机全屏四角是否严丝合缝（Win11 各 build DWM 行为有差异）；退出全屏后圆角是否恢复；Win10 无此属性、静默失败路径未测。
