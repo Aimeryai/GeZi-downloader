@@ -1,17 +1,4 @@
 ﻿// GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-//
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Text.RegularExpressions;
@@ -49,32 +36,18 @@ namespace GeZi.Core.Support
         private const int MinSecretLength = 8;
 
         // ---- 查询串里的签名类参数：name=value（名字后面必须紧跟 = ） ----
-        //
-        // ⚠️ 用 @"(?<name>...)=..." 而不是裸词匹配：
-        //    "signature"、"design"、"signed" 里都含 sign，裸匹配会把它们打成 ***。
-        //    这里要求「前面不是字母数字」+「参数名后紧跟 = 」才算。
         private static readonly Regex QuerySecret = new Regex(
             @"(?<![A-Za-z0-9])" +
             @"(?<name>Signature|sign|st|auth_key|authkey|token|access_token|refresh_token|" +
             @"pan_token|__puus|__pus|ckey|expires_key|" +
             // 2026-12-07：设备号与验证码 token 也按凭证处理（保留前 4 位）。
-            //   诊断包现在带落盘详细日志，里面会有 deviceid=、captcha_token= ——
-            //   设备号能跨会话关联到同一台机器，captcha 在有效期内可直接冒用，
-            //   两者都不该原样进包。前 4 位足够判断「两份设备号是否同一个」。
             @"deviceid|device_id|x-captcha-token|captcha_token|captcha-token" +
             // 冒号后允许一个空格：日志里的请求头写法是 `x-captcha-token: xxxx`
             @")[=:]\s*(?<value>[^&\s""'<>]{4,})",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         // ---- 单字母参数 e：只在查询串语境里算参数（前面必须是 ? 或 &） ----
-        //
         // 🚨 2026-11-22 修的真 bug：原来把裸 `e` 混在上面的名字表里，于是
-        // `E:\CUSTOM\重力异想世界 重制版.part1.rar` 被当成
-        // 「参数名 E + 分隔符 : + 值 \CUSTOM\重力异想世界」→ 打码成 `E=\CUS***`。
-        // 后果不是「看着别扭」：日志里**每一个盘符路径**都会被吃掉一段，
-        // 排查时看到的是 `未能找到路径“E=\CUS*** 重制版.part1.rar”的一部分`，
-        // 真实路径全丢了 —— 实测就是这样误导了一整轮分析。
-        // 盘符后面跟的一定是 `\` 或 `/`，而真正的 e 参数一定跟着 `?` 或 `&`。
         private static readonly Regex QueryExpirySecret = new Regex(
             @"(?<=[?&])e=(?<value>[^&\s""'<>]{4,})",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -85,9 +58,6 @@ namespace GeZi.Core.Support
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         // ---- 明显是令牌的独立串（很长且像 base64/jwt） ----
-        //
-        // jwt 三段式 eyJ...；或 32 位以上十六进制/字母数字混合。
-        // ⚠️ 只打码「不像正常句子」的串：要求整串无空格且长度够。
         private static readonly Regex JwtSecret = new Regex(
             @"\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{4,}",
             RegexOptions.Compiled);
@@ -127,9 +97,7 @@ namespace GeZi.Core.Support
         {
             if (string.IsNullOrEmpty(v)) return v;
 
-            // 已经打过码的**一律原样返回**，保证幂等。
             // ⚠️ 为什么不能只看 StartsWith("***")：打好码之后形如 `abcd***`，
-            //    第二次进来它会先被 MaskValue 当成新值（长度 7 < 8）再打一次 → 前 4 位丢了。
             if (v.IndexOf(Mask, StringComparison.Ordinal) >= 0) return v;
 
             if (v.Length < MinSecretLength) return Mask;

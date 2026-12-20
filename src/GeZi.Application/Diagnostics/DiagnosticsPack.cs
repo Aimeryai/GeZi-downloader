@@ -49,11 +49,7 @@ namespace GeZi.Services
                             string.IsNullOrEmpty(runtimeLog) ? "(无运行日志)" : runtimeLog),
                     };
                     // 🚨 2026-12-07：**详细日志（GeZi.log）必须进包**。
-                    //   之前只带界面日志 runtime.log，而真正定位问题的那几行（验证码刷新失败原因、
-                    //   换链决策、落盘细节）只写在落盘日志里 —— 用户把包发过来，我们还得回头再去要日志，
-                    //   而报告问题的人往往联系不上第二次。
-                    //   两条硬约束同时成立：① 诊断包必须自足；② 隐私不能因此外泄 ——
-                    //   这里同样过 PackRedactor 深度脱敏（路径中间层、邮箱、手机号、IP、签名 token 全抹）。
+                    // 之前只带界面日志 runtime.log，而真正定位问题的那几行（验证码刷新失败原因、
                     if (!string.IsNullOrEmpty(detailLog))
                     {
                         entries.Add(new KeyValuePair<string, string>("detail.log", detailLog));
