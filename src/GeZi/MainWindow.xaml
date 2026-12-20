@@ -2358,11 +2358,11 @@
                                                     <Button x:Name="RecheckPlayerBtn" Content="重新检测"
                                                             Click="OnRecheckPlayer"
                                                             Style="{StaticResource SecondaryButton}"
-                                                            Height="30" Padding="14,0" FontSize="11.5"
-                                                            Margin="0,0,8,0"/>
+                                                            Height="27" Padding="10,0" FontSize="11"
+                                                            Margin="0,0,6,0"/>
                                                     <Button x:Name="GetVlcBtn" Content="打开下载页" Click="OnGetVlc"
                                                             Style="{StaticResource SecondaryButton}"
-                                                            Height="30" Padding="14,0" FontSize="11.5"
+                                                            Height="27" Padding="10,0" FontSize="11"
                                                             ToolTip="在浏览器里打开 VLC 官方下载页"/>
                                                 </StackPanel>
                                             </Grid>
