@@ -523,7 +523,7 @@ def main() -> int:
     zip_path = os.path.join(out_dir, package_name + ".zip")
     tmp_zip = zip_path + ".tmp"
     prefix = TOP_LEVEL_DIR + "/"
-    with zipfile.ZipFile(tmp_zip, "w", zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(tmp_zip, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         # 先写一条显式的目录条目，让包内结构与用户验收过的那份完全一致
         z.writestr(prefix, b"")
         for name in ordered:

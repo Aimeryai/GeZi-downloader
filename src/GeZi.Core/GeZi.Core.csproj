@@ -63,7 +63,8 @@
     <!-- BoringSSL（2026-12-20 起，取代 OpenSSL 3.5.7）：
          pan.quark.cn / pc-api.uc.cn 前置 ALB 按 TLS ClientHello 扩展大小过滤，
          SChannel、BouncyCastle、老版 OpenSSL 一律被 RST；BoringSSL 能过，
-         且体积 3.0MB（OpenSSL 9.6MB）。见 Support/OpenSslTls.cs。
+         且体积 2.59MB（OpenSSL 9.6MB；精确 .def 导出，构建见 tools/boringssl/）。
+         见 Support/OpenSslTls.cs。
 
          ⚠️ DLL 必须落到输出根目录（DllImport 只找 exe 同目录）；x64 专用。
          ⚠️ 静态 CRT 构建：只依赖 KERNEL32/WS2_32，不带 VC 运行库。

@@ -1197,3 +1197,15 @@ FlushWrite → WriteCore` 抛 IOException —— **终结器里抛异常无法�
 - 验证：裁剪工程 0 警告；主项目 Rebuild 0 警告 0 错误；`SELFTEST_OK`；探针用 qrcode 生成夸克/UC 分享链接二维码各一张，`DecodeFile` 均在第一轮「原图」命中（`fmt=QR_CODE`）；发布包 3.00 → **2.82 MB**；部署 md5 一致、启动正常。
 
 **什么没验证**：真实 App 截图与带干扰背景的二维码（只用生成的干净图）；界面扫码入口的点击路径；一维条码分享场景（已放弃）。
+
+### 追加（同日）：BoringSSL 精确导出，zip 2.82 → 2.60 MB
+
+- 发现：`CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS=ON` 让 ssl 导出 3728 / crypto 导出 6283 个符号，`/OPT:REF` 无法裁剪。
+- 改为显式 `.def`（ssl 16、crypto 351）：`ssl.dll` 951 KB → **575 KB**，`crypto.dll` 2.39 MB → **1.92 MB**，原生合计 -22.7%。
+- 新增 `tools/boringssl/`：`ssl.def`、`crypto.def`、`gen-defs.py`（可从 `OpenSslTls.cs` + 全导出版 ssl.dll 重新生成，实测产出一致）、`README.md`（构建参数与升级流程）。
+- `package_release.py` 的 zip 改用 `compresslevel=9`（无损，-70 KB）。
+- 实测否掉：LTCG（产物反而 +0.45 MB）、`OPENSSL_SMALL`（再省 226 KB 但禁用优化路径，未采纳）。
+- 发布 zip 2.82 → **2.60 MB**（相对原始 4.32 MB 降 **39.8%**）；四网盘 TLS 探针在新 DLL 上重跑 401/401/404/501 全部正常。
+- 日志文案：删掉突兀的「就绪。」前缀（`MainWindow.xaml.cs:844`）。
+
+**什么没验证**：`.def` 裁剪后的完整业务链（登录/取链/分片下载/边下边播只验了 TLS 握手）；`.def` 与 BoringSSL 升级后的兼容性（升级时要重跑 `gen-defs.py`）。
