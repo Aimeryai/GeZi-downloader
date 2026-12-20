@@ -1036,6 +1036,8 @@ namespace GeZi
                 Dispatcher.BeginInvoke(new Action(async () =>
                 {
                     await SweepStaleStoredAsync();
+                    // 迅雷中转文件夹：旧版重复转存留下的 (1)(2)(3) 在这里一次清掉（无活任务才清）。
+                    await SweepXunleiTempFolderAsync();
                 }));
             _loginNick = nick ?? "";
             // 🚨昵称须记到本家槽位。

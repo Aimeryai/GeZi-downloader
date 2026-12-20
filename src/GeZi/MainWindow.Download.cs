@@ -1921,6 +1921,33 @@ namespace GeZi
 
                 try
                 {
+                    // 2026-12-20：先拿**已经转存过的那份**取新直链。
+                    // 换链又走一次「转存」会在网盘里多出一份 (1)(2)…，用户实测一个任务堆了五份。
+                    string savedFid = item.SavedFid;
+                    if (string.IsNullOrEmpty(savedFid) && item.StoredIds != null && item.StoredIds.Count > 0)
+                        savedFid = item.StoredIds[item.StoredIds.Count - 1];
+                    if (!string.IsNullOrEmpty(savedFid))
+                    {
+                        try
+                        {
+                            var own = await OwnLinksForKindAsync(kind, new List<PanFileEntry>
+                            {
+                                new PanFileEntry { Fid = savedFid, Token = "" },
+                            }).ConfigureAwait(false);
+                            var hitOwn = LinkPick.FirstUsable(own == null ? null : own.ToList());
+                            if (hitOwn != null && !string.IsNullOrEmpty(hitOwn.DownloadUrl))
+                            {
+                                LinkCacheForAccount.Put(item.Fid, hitOwn.DownloadUrl);
+                                LogDetail("换链复用已转存副本（未重复转存）：" + item.Name);
+                                return hitOwn.DownloadUrl;
+                            }
+                        }
+                        catch (Exception ownEx)
+                        {
+                            LogDetail("用已转存副本换链失败，改走重新转存：" + ownEx.Message);
+                        }
+                    }
+
                     var oneTarget = new List<LinkTarget>
                     {
                         new LinkTarget { Fid = item.Fid, Name = item.Name, Token = item.Token ?? "" },
@@ -1933,6 +1960,8 @@ namespace GeZi
                     {
                         // 再转存→记下并落盘，终态删。
                         NoteStored(item, kind, hit2.StoredId);
+                        if (!string.IsNullOrEmpty(hit2.StoredId))
+                            item.SavedFid = hit2.StoredId;
                         LinkCacheForAccount.Put(item.Fid, hit2.DownloadUrl);
                         return hit2.DownloadUrl;
                     }

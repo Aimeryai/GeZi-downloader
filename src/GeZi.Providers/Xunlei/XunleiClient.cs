@@ -638,18 +638,57 @@ namespace GeZi.Providers.Xunlei
             {
                 tempFolderId = await EnsureTempFolderAsync(cancel).ConfigureAwait(false);
 
+                // 2026-12-20：转存前先看中转文件夹里有没有**同名同大小**的副本。
+                // 原来每次取链/换链都无条件再转存一份，迅雷遇同名会改名成 (1)(2)(3)…，
+                // 用户实测一个任务就堆出五份、白占十几 GB。
+                var existingByName = new Dictionary<string, string>(StringComparer.Ordinal);
+                try
+                {
+                    var listing = await ListOwnDirAsync(tempFolderId, cancel).ConfigureAwait(false);
+                    if (listing != null)
+                    {
+                        foreach (var e in listing)
+                        {
+                            if (e == null || string.IsNullOrEmpty(e.Fid) || string.IsNullOrEmpty(e.Name))
+                                continue;
+                            string key = e.Name + "|" + e.Size;
+                            if (!existingByName.ContainsKey(key))
+                                existingByName[key] = e.Fid;
+                        }
+                    }
+                }
+                catch
+                {
+                    // 列不出就当没有：退回「无条件转存」，最坏多一份残留，不影响下载。
+                }
+
                 foreach (var f in pending)
                 {
                     try
                     {
-                        string storedId = await RestoreShareFileAsync(shareRef, pct, f, tempFolderId,
-                            cancel).ConfigureAwait(false);
+                        bool reused = false;
+                        string storedId = null;
+                        string lookup = (f.Name ?? "") + "|" + (f.Size > 0 ? f.Size : 0);
+                        if (!string.IsNullOrEmpty(f.Name) && existingByName.TryGetValue(lookup, out storedId))
+                        {
+                            // 复用已有副本：**不**登记到 StoredId（它可能正被别的任务使用，
+                            // 由本任务删掉会让那边在途分片全部回源失败），只用于本次取链。
+                            reused = true;
+                            existingByName.Remove(lookup);
+                            Diag("[迅雷] 复用中转副本，不再重复转存：" + f.Name);
+                        }
+                        if (string.IsNullOrEmpty(storedId))
+                        {
+                            storedId = await RestoreShareFileAsync(shareRef, pct, f, tempFolderId,
+                                cancel).ConfigureAwait(false);
+                            if (!string.IsNullOrEmpty(storedId))
+                                trash.Add(storedId);
+                        }
                         if (string.IsNullOrEmpty(storedId))
                         {
                             lastErr = string.Format("「{0}」转存后未返回文件 ID", f.Name);
                             continue;
                         }
-                        trash.Add(storedId);
 
                         var res = await FetchFileDetailAsync(storedId, cancel).ConfigureAwait(false);
 
@@ -669,10 +708,11 @@ namespace GeZi.Providers.Xunlei
                             Md5 = f.Md5 ?? PanJson.AsString(PanJson.Get(res, "hash")),
                             Sha1 = f.Sha1,
                             Sha256 = f.Sha256,
-                            // 此 id 归调用方，下载结束由 CleanupStoredAsync 删。
-                            StoredId = storedId,
+                            // 复用的副本不归本任务清理（可能还有别的任务在用）。
+                            StoredId = reused ? null : storedId,
                         });
-                        handedOffIds.Add(storedId);
+                        if (!reused)
+                            handedOffIds.Add(storedId);
                     }
                     catch (OperationCanceledException)
                     {
@@ -891,6 +931,61 @@ namespace GeZi.Providers.Xunlei
             catch (Exception ex)
             {
                 _lastError = "清理转存临时文件失败：" + ex.Message;
+            }
+        }
+
+        /// <summary>
+        /// 清空「为取直链而转存」的临时文件夹（<c>GeZi</c>），返回删掉的文件数。
+        /// <para>
+        /// 只用于**没有活任务**时的历史残留清理：旧版每次取链/换链都无条件转存，
+        /// 迅雷遇同名自动改名成 <c>(1)(2)(3)…</c>，一个任务能在网盘里堆五份。
+        /// 正在下载的任务可能还用着里面的文件，调用方必须先确认列表里没有活任务。
+        /// </para>
+        /// </summary>
+        public async Task<int> PurgeTempFolderAsync(CancellationToken cancel = default)
+        {
+            string tempId;
+            try
+            {
+                tempId = await FindRootFolderAsync(XunleiConstants.TempFolderName, cancel)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _lastError = "查找迅雷中转文件夹失败：" + ex.Message;
+                return 0;
+            }
+            if (string.IsNullOrEmpty(tempId))
+                return 0;
+
+            try
+            {
+                var listing = await ListOwnDirAsync(tempId, cancel).ConfigureAwait(false);
+                if (listing == null || listing.Count == 0)
+                    return 0;
+                var ids = new List<string>();
+                foreach (var e in listing)
+                {
+                    if (e != null && !string.IsNullOrEmpty(e.Fid) && !e.IsDir)
+                        ids.Add(e.Fid);
+                }
+                if (ids.Count == 0)
+                    return 0;
+                await BatchDeleteAsync(ids, cancel).ConfigureAwait(false);
+                return ids.Count;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _lastError = "清空迅雷中转文件夹失败：" + ex.Message;
+                return 0;
             }
         }
         /// <summary>

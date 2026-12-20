@@ -1318,6 +1318,34 @@ namespace GeZi
         }
 
 
+        /// <summary>
+        /// 没有活任务时清空迅雷中转文件夹里的历史副本。
+        /// <para>
+        /// 旧版每次取链/换链都无条件再转存一份，迅雷遇同名自动改名成 (1)(2)(3)…，
+        /// 用户实测一个任务能在网盘里堆五份、白占十几 GB。
+        /// 有活任务时里面的文件可能正被下载，绝不能动。
+        /// </para>
+        /// </summary>
+        private async Task SweepXunleiTempFolderAsync()
+        {
+            try
+            {
+                if (HasLiveTaskRows())
+                    return;
+                var xunlei = ResolveProviderForCleanup(PanKind.Xunlei) as GeZi.Providers.Xunlei.XunleiClient;
+                if (xunlei == null)
+                    return;
+                int n = await xunlei.PurgeTempFolderAsync().ConfigureAwait(true);
+                if (n > 0)
+                    LogDetail("已清理迅雷中转文件夹里的 " + n + " 个历史副本");
+            }
+            catch (Exception ex)
+            {
+                LogDetail("清理迅雷中转文件夹失败：" + ex.Message);
+            }
+        }
+
+
         /// <summary>任务列表里是否还有活任务（下载中 / 排队 / 暂停 / 取消中）。</summary>
         private bool HasLiveTaskRows()
         {
