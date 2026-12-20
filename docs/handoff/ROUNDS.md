@@ -1965,3 +1965,17 @@ play=0 | t=2s st=3 len=2836
 - 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `be61befd…` 一致。
 
 **什么没验证**：真机续传一次后网盘只剩一份；阿里首次下载反复重试是否仍会多份（阿里无跨任务查重）。
+
+### 2026-12-20（补）：完成不删转存 + 当前状态行「清理中转」图标
+
+- **续传任务完成却不删转存**：续传走 `CommitResumedJobs`，不经过 `StartDownloadFromItems`，
+  所以没有 `dest→DownloadItem` 登记；终态 `CleanupStoredForDestAsync(dest)` 找不到条目就静默返回，
+  用户看到「下载完成了，网盘里的 (1)(2)(3) 还在」。
+  改法：终态清理时额外读 `job.Pending.SavedFid`，**仅当 `FromShare` 且是阿里/迅雷**时
+  走新增的 `CleanupStoredIdsAsync(kind, [savedFid])` 补删；自有网盘任务绝不走这条（防误删用户文件）。
+- **当前状态行**：切换按钮左边新增垃圾桶图标，点开先确认再清理该家网盘中转文件。
+  迅雷走 `PurgeTempFolderAsync`；夸克/UC/阿里没有固定中转文件夹（副本按 id 精确删），点了只解释不动作。
+  有活任务时拒绝清理并说明原因。
+- 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `79482fdc…` 一致、包已生成。
+
+**什么没验证**：真机点图标清理这 7 份；续传任务完成时 SavedFid 补删是否真的删干净。

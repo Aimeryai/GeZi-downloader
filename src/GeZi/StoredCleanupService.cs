@@ -163,6 +163,54 @@ namespace GeZi
                 SaveStoredJournal();
         }
 
+        /// <summary>
+        /// 按网盘 + id 直接清理转存副本（不依赖 dest→item 登记）。
+        /// 续传任务没有 DownloadItem，完成时只能靠任务里记的 <c>SavedFid</c> 走这条路。
+        /// </summary>
+        public async Task CleanupStoredIdsAsync(PanKind kind, IList<string> storedIds)
+        {
+            if (storedIds == null || storedIds.Count == 0)
+                return;
+            var ids = new List<string>();
+            foreach (var id in storedIds)
+            {
+                if (!string.IsNullOrEmpty(id) && !ids.Contains(id))
+                    ids.Add(id);
+            }
+            if (ids.Count == 0)
+                return;
+
+            LoadStoredJournal();
+            foreach (string id in ids)
+                _storedJournal.Remove(StoredRecord(kind, id));
+            SaveStoredJournal();
+
+            if (!_host.AutoClean)
+            {
+                _host.LogDetail("已保留网盘转存文件 " + ids.Count + " 个（"
+                    + PanUrlParser.DisplayNameOf(kind) + "，可在设置里关闭自动清理）");
+                return;
+            }
+
+            IPanProvider provider = _host.ResolveProvider(kind);
+            if (provider == null)
+            {
+                _host.LogDetail("临时转存清理跳过（" + PanUrlParser.DisplayNameOf(kind) + " 无可用客户端）");
+                return;
+            }
+
+            try
+            {
+                await provider.CleanupStoredAsync(ids).ConfigureAwait(true);
+                _host.LogDetail("已清理临时转存 " + ids.Count + " 项（"
+                    + PanUrlParser.DisplayNameOf(kind) + "）");
+            }
+            catch (Exception ex)
+            {
+                _host.LogDetail("临时转存清理失败（" + PanUrlParser.DisplayNameOf(kind) + "）: " + ex.Message);
+            }
+        }
+
         /// <summary>任务终态清理入口：按目标路径找到对应条目并清理它的临时转存。</summary>
         public async Task CleanupStoredForDestAsync(string dest)
         {

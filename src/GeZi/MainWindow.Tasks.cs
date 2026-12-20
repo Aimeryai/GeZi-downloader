@@ -619,9 +619,21 @@ namespace GeZi
                 if (u.State == JobState.Completed || u.State == JobState.Cancelled)
                 {
                     string destForCleanup = item.Job.Dest;
+                    // 🚨2026-12-20：续传任务不经过 StartDownloadFromItems，没有 dest→item 登记，
+                    // 只靠 CleanupStoredForDestAsync 会「找不到条目」静默不删 ——
+                    // 用户看到的就是「下载完成了，网盘里的转存还在」。这里按任务里记的 SavedFid 补一刀。
+                    var pend = item.Job.Pending;
+                    string savedFid = pend == null ? null : pend.SavedFid;
+                    PanKind savedKind = pend == null ? PanKind.Quark : (PanKind)pend.PanKind;
+                    // 只对「分享下载」补删：自有网盘任务里的 SavedFid 可能是历史残留，
+                    // 照删会误删用户自己网盘里的文件。
+                    bool savedProvider = pend != null && pend.FromShare
+                        && (savedKind == PanKind.Aliyun || savedKind == PanKind.Xunlei);
                     Dispatcher.BeginInvoke(new Action(async () =>
                     {
                         await CleanupStoredForDestAsync(destForCleanup);
+                        if (savedProvider && !string.IsNullOrEmpty(savedFid))
+                            await CleanupStoredByKindAsync(savedKind, new[] { savedFid });
                     }));
                 }
             }
@@ -1803,6 +1815,44 @@ namespace GeZi
                     VerticalAlignment = VerticalAlignment.Center,
                 };
 
+                // 2026-12-20：切换左边加一个「清理中转文件」图标，点开先确认再清。
+                {
+                    var cleanBtn = new Button
+                    {
+                        Width = 26,
+                        Height = 24,
+                        Padding = new Thickness(0),
+                        Margin = new Thickness(0, 0, 6, 0),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Tag = kind.ToString(),
+                        ToolTip = "清理这家网盘里由本程序转存的中转文件（不动你自己的文件）",
+                    };
+                    var cleanStyle = TryFindResource("GhostButton") as Style;
+                    if (cleanStyle != null)
+                        cleanBtn.Style = cleanStyle;
+                    var trashIcon = TryFindResource("IconTrash") as Geometry;
+                    if (trashIcon != null)
+                    {
+                        cleanBtn.Content = new System.Windows.Shapes.Path
+                        {
+                            Data = trashIcon,
+                            Stretch = Stretch.Uniform,
+                            Width = 12,
+                            Height = 12,
+                            Stroke = (Brush)(TryFindResource("TextSecondaryBrush")
+                                ?? new SolidColorBrush(Color.FromRgb(0x88, 0x88, 0x88))),
+                            StrokeThickness = 1.4,
+                            Fill = Brushes.Transparent,
+                        };
+                    }
+                    else
+                    {
+                        cleanBtn.Content = "清";
+                    }
+                    cleanBtn.Click += OnPanCleanupClick;
+                    actions.Children.Add(cleanBtn);
+                }
+
                 if (needRenew && canRenew)
                 {
                     var renewStyle = TryFindResource("GhostButton") as Style;
@@ -1856,6 +1906,60 @@ namespace GeZi
 
 
         /// <summary>「当前状态」里那家网盘的「续期」按钮。</summary>
+        /// <summary>「当前状态」行左侧的清理图标：确认后清掉这家网盘里由本程序转存的中转文件。</summary>
+        private async void OnPanCleanupClick(object sender, RoutedEventArgs e)
+        {
+            var fe = sender as FrameworkElement;
+            PanKind kind;
+            if (fe == null || !Enum.TryParse(fe.Tag as string, true, out kind))
+                return;
+
+            string name = PanUrlParser.DisplayNameOf(kind);
+            if (HasLiveTaskRows())
+            {
+                AppDialog.Show(this,
+                    "还有任务在下载，先暂停或等它下完再清理。\n\n"
+                    + "中转文件正在被下载使用，现在删会让在途分片全部回源失败。",
+                    "清理" + name + "中转文件", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var r = AppDialog.Show(this,
+                "确定清理「" + name + "」里由鸽子下载产生的中转文件吗？\n\n"
+                + "只删本程序为取直链而转存的副本，不会动你自己网盘里的文件。",
+                "清理中转文件", MessageBoxButton.OKCancel, MessageBoxImage.Question);
+            if (r != MessageBoxResult.OK)
+                return;
+
+            try
+            {
+                if (kind == PanKind.Xunlei)
+                {
+                    var x = ResolveProviderForCleanup(kind) as GeZi.Providers.Xunlei.XunleiClient;
+                    if (x == null)
+                    {
+                        Log(name + " 没有可用的登录态，无法清理中转文件。");
+                        return;
+                    }
+                    int n = await x.PurgeTempFolderAsync().ConfigureAwait(true);
+                    Log(n > 0
+                        ? "已清理 " + name + " 的 " + n + " 个中转文件。"
+                        : name + " 没有需要清理的中转文件。");
+                }
+                else
+                {
+                    // 夸克/UC/阿里没有固定的「中转文件夹」：副本由任务终态按 id 精确删除，
+                    // 这里不乱猜，避免把用户自己的文件扫进去。
+                    Log(name + " 的中转副本随任务结束自动删除，没有可一键清空的固定文件夹。");
+                }
+            }
+            catch (Exception ex)
+            {
+                Log("清理 " + name + " 中转文件失败：" + ex.Message);
+            }
+        }
+
+
         private void OnPanRenewClick(object sender, RoutedEventArgs e)
         {
             var fe = sender as FrameworkElement;
