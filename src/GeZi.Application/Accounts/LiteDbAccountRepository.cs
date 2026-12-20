@@ -373,6 +373,11 @@ namespace GeZi.Services.Accounts
                 return default(DateTime);
 
             DateTime t = v.AsDateTime;
+            // LiteDB 读出来的若是本地时间（Kind=Local），必须先换回 UTC 再标 Kind；
+            // 直接 SpecifyKind(Utc) 会让界面再 ToLocalTime 一次，时间凭空多出一个时区
+            //（实测：19:39 登录的账号显示成次日 03:39）。
+            if (t.Kind == DateTimeKind.Local)
+                return t.ToUniversalTime();
             return t.Kind == DateTimeKind.Utc ? t : DateTime.SpecifyKind(t, DateTimeKind.Utc);
         }
     }

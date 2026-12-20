@@ -1246,33 +1246,91 @@ namespace GeZi
 
         private async Task CleanupTransferredAsync()
         {
-            List<string> fids;
+            List<string> records;
             lock (_cleanupLock)
             {
                 if (_pendingCleanupFids.Count == 0)
                     return;
-                fids = new List<string>(_pendingCleanupFids);
+                records = new List<string>(_pendingCleanupFids);
                 _pendingCleanupFids.Clear();
             }
             if (!_settings.AutoClean)
             {
-                LogDetail("已保留网盘转存文件 " + fids.Count + " 个（可在设置里关闭自动清理）");
+                LogDetail("已保留网盘转存文件 " + records.Count + " 个（可在设置里关闭自动清理）");
                 return;
             }
-            if (_panAccount.Client == null)
-                return;
-            // 阿里/迅雷须转存取直链；两条路都看_settings.AutoClean。
-            if (!OwnIsQuarkLike)
-                return;
+
+            // 2026-12-20：按**归属网盘**分组清理。记录形如 "kind|fid"；
+            // 旧格式（纯 fid）按当前激活网盘兜底 —— 原来一律用 _panAccount.Client，
+            // 下 UC 分享时激活着夸克就会拿夸克的会话去删 UC 的 fid。
+            var byKind = new Dictionary<PanKind, List<string>>();
+            foreach (var rec in records)
+            {
+                int sep = rec.IndexOf('|');
+                PanKind kind = _panAccount.ActiveKind;
+                string fid = rec;
+                if (sep > 0)
+                {
+                    int k;
+                    if (int.TryParse(rec.Substring(0, sep), out k) && Enum.IsDefined(typeof(PanKind), k))
+                        kind = (PanKind)k;
+                    fid = rec.Substring(sep + 1);
+                }
+                if (string.IsNullOrEmpty(fid))
+                    continue;
+                List<string> list;
+                if (!byKind.TryGetValue(kind, out list))
+                {
+                    list = new List<string>();
+                    byKind[kind] = list;
+                }
+                list.Add(fid);
+            }
+
+            var retry = new List<string>();
+            foreach (var kv in byKind)
+            {
+                try
+                {
+                    QuarkClient client = ClientForKind(kv.Key);
+                    if (client == null)
+                    {
+                        // 没登录就留着，下次登录后再试；不能静默丢。
+                        LogDetail("转存文件暂未清理（" + PanUrlParser.DisplayNameOf(kv.Key) + " 当前没有可用登录态）");
+                        foreach (var f in kv.Value) retry.Add((int)kv.Key + "|" + f);
+                        continue;
+                    }
+                    await client.DeleteAsync(kv.Value);
+                    await client.PurgeRecycleAsync(kv.Value);
+                    LogDetail("已清理网盘转存文件 " + kv.Value.Count + " 个（"
+                        + PanUrlParser.DisplayNameOf(kv.Key) + "）");
+                }
+                catch (Exception ex)
+                {
+                    LogDetail("清理转存文件失败（不影响下载）: " + ex.Message);
+                }
+            }
+            if (retry.Count > 0)
+            {
+                lock (_cleanupLock)
+                    _pendingCleanupFids.AddRange(retry);
+            }
+        }
+
+
+        /// <summary>任务列表里是否还有活任务（下载中 / 排队 / 暂停 / 取消中）。</summary>
+        private bool HasLiveTaskRows()
+        {
             try
             {
-                await _panAccount.Client.DeleteAsync(fids);
-                await _panAccount.Client.PurgeRecycleAsync(fids);
-                LogDetail("已清理网盘转存文件 " + fids.Count + " 个");
+                return _tasks.Any(t => t != null && (
+                    t.State == JobState.Downloading || t.State == JobState.Queued
+                    || t.State == JobState.Paused || t.State == JobState.Cancelling));
             }
-            catch (Exception ex)
+            catch
             {
-                LogDetail("清理转存文件失败（不影响下载）: " + ex.Message);
+                // 列表遍历失败时保守拦一下，宁可多问一句也不误关正在写的文件。
+                return _batchRunning;
             }
         }
 

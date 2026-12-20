@@ -67,9 +67,14 @@ namespace GeZi
             }
         }
 
-        /// <summary>写入或覆盖一个账号（ 为空时只更新元数据）。</summary>
+        /// <summary>写入或覆盖一个账号（secret 为空时只更新元数据）。</summary>
+        /// <remarks>
+        /// 2026-12-20：原来不写头像与备注，账号库里的这两列永远是空串；
+        /// 而界面「账号列表」读的是账号库优先，于是头像一直退回色块、备注也显示不出来。
+        /// 传 null 表示「沿用库里已有的值」，避免只改昵称时把头像抹掉。
+        /// </remarks>
         public static void MirrorUpsert(PanKind kind, string key, string nick, string secret,
-            string accountId, bool isPrimary)
+            string accountId, bool isPrimary, string avatarUrl = null, string remark = null)
         {
             if (string.IsNullOrEmpty(key))
                 return;
@@ -95,6 +100,10 @@ namespace GeZi
                     CreatedUtc = existing != null ? existing.CreatedUtc : DateTime.UtcNow,
                     LastUsedUtc = DateTime.UtcNow,
                     State = AccountState.Ok,
+                    AvatarUrl = !string.IsNullOrEmpty(avatarUrl)
+                        ? avatarUrl
+                        : (existing != null ? existing.AvatarUrl : ""),
+                    Remark = remark ?? (existing != null ? existing.Remark : ""),
                 };
 
                 repo.Upsert(record, secret);
@@ -149,6 +158,54 @@ namespace GeZi
             catch (Exception ex)
             {
                 Report("镜像设主账号失败（旧存储不受影响）", ex);
+            }
+        }
+
+        /// <summary>只更新账号库里的头像 URL（登录/刷新拿到新头像时调用）。</summary>
+        public static void MirrorSetAvatar(PanKind kind, string key, string avatarUrl)
+        {
+            if (string.IsNullOrEmpty(key))
+                return;
+
+            var repo = Ensure();
+            if (repo == null)
+                return;
+
+            try
+            {
+                AccountRecord record = repo.Find(kind, key);
+                if (record == null || string.Equals(record.AvatarUrl, avatarUrl, StringComparison.Ordinal))
+                    return;
+                record.AvatarUrl = avatarUrl ?? "";
+                repo.Upsert(record, null);
+            }
+            catch (Exception ex)
+            {
+                Report("镜像写头像失败（旧存储不受影响）", ex);
+            }
+        }
+
+        /// <summary>只更新账号库里的备注名（改名按钮调用）。</summary>
+        public static void MirrorSetRemark(PanKind kind, string key, string remark)
+        {
+            if (string.IsNullOrEmpty(key))
+                return;
+
+            var repo = Ensure();
+            if (repo == null)
+                return;
+
+            try
+            {
+                AccountRecord record = repo.Find(kind, key);
+                if (record == null || string.Equals(record.Remark, remark, StringComparison.Ordinal))
+                    return;
+                record.Remark = remark ?? "";
+                repo.Upsert(record, null);
+            }
+            catch (Exception ex)
+            {
+                Report("镜像写备注失败（旧存储不受影响）", ex);
             }
         }
 

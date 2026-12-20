@@ -212,10 +212,23 @@ namespace GeZi.Providers.Quark
             }
         }
 
-        /// <summary>夸克分享**免转存**即可取链，不会在用户网盘里留下副本 —— 这里无事可做。</summary>
-        public Task CleanupStoredAsync(IList<string> storedIds, CancellationToken cancel = default(CancellationToken))
+        /// <summary>
+        /// 清理为取链而转存的中转副本。
+        /// <para>
+        /// 2026-12-20：原实现是空方法，但已登录时夸克分享下载走「转存→取直链」，
+        /// 中转文件夹里是有副本的；空实现让删任务/批末清理对夸克完全失效。
+        /// </para>
+        /// </summary>
+        public async Task CleanupStoredAsync(IList<string> storedIds, CancellationToken cancel = default(CancellationToken))
         {
-            return Task.FromResult(0);
+            if (storedIds == null || storedIds.Count == 0)
+                return;
+            await _client.DeleteAsync(storedIds).ConfigureAwait(false);
+            try { await _client.PurgeRecycleAsync(storedIds).ConfigureAwait(false); }
+            catch
+            {
+                // 第一步（进回收站）已经成功；清空回收站失败只让文件暂留回收站，不能影响任务收尾。
+            }
         }
 
         /// <summary>轻量探测分享是否还有效：**只换 stoken**，不列目录。</summary>

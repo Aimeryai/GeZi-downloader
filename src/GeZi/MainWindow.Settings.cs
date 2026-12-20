@@ -245,8 +245,14 @@ namespace GeZi
                 if (newFids.Count > 0)
                 {
                     // 🚨 转存**一旦成功就立刻登记待清理** —— 不能像原来那样等到本批循环
+                    // 2026-12-20：连归属网盘一起记（"kind|fid"）。只记 fid 时批末清理
+                    // 只能拿「当前激活」的客户端去删，下 UC 分享时激活着夸克就删错了家。
                     lock (_cleanupLock)
-                        _pendingCleanupFids.AddRange(newFids);
+                    {
+                        int cleanupKind = (int)_share.Kind;
+                        foreach (var f in newFids)
+                            _pendingCleanupFids.Add(cleanupKind + "|" + f);
+                    }
 
                     ct.ThrowIfCancellationRequested();
 
@@ -290,7 +296,8 @@ namespace GeZi
                     {
                         DownloadLink link;
                         if (urlOf.TryGetValue(newFids[j], out link))
-                            items.Add(new DownloadItem
+                        {
+                            var savedItem = new DownloadItem
                             {
                                 Name = batch[j].Name, Size = batch[j].Size, Url = link.DownloadUrl, RelDir = batch[j].RelDir,
                                 Md5 = link.Md5, Sha1 = link.Sha1, Sha256 = link.Sha256,
@@ -302,7 +309,12 @@ namespace GeZi
                                 // 🚨 2026-11-22：转存后仍是"这家网盘"的任务，换链要用对客户端
                                 PanKind = _share.Kind,
                                 AccountKey = ComputeAccountTag((int)_share.Kind),
-                            });
+                            };
+                            // 2026-12-20：转存副本登记到**任务**（并落盘崩溃恢复日志），
+                            // 删任务时 CleanupStoredForDestAsync 才找得到它。
+                            NoteStored(savedItem, _share.Kind, newFids[j]);
+                            items.Add(savedItem);
+                        }
                         else
                             LogDetail("无直链: " + batch[j].Name);
                     }

@@ -837,10 +837,19 @@ namespace GeZi.Providers.Uc
             return string.Format("{0} 接口返回 HTTP {1}：{2}", who, status, Truncate(text, 200));
         }
 
-        /// <summary>UC 分享**免转存**即可取链，不会在用户网盘里留下任何副本 —— 所以这里无事可做。</summary>
-        public Task CleanupStoredAsync(IList<string> storedIds, CancellationToken cancel = default(CancellationToken))
+        /// <summary>
+        /// 清理为取链而转存的中转副本。
+        /// <para>
+        /// 2026-12-20：原实现是空方法，注释写「UC 分享免转存、不留副本」——
+        /// 这句只在未登录/强制免转存时成立：已登录时下载走「转存→取直链」，
+        /// 中转文件夹里确实有副本，删任务时必须真的删掉。
+        /// </para>
+        /// </summary>
+        public async Task CleanupStoredAsync(IList<string> storedIds, CancellationToken cancel = default(CancellationToken))
         {
-            return Task.FromResult(0);
+            if (storedIds == null || storedIds.Count == 0)
+                return;
+            await DeleteFilesAsync(storedIds, cancel).ConfigureAwait(false);
         }
 
         /// <summary>删除用户网盘里的文件。UC 与夸克同源，复用同一套 recycle/remove 接口。</summary>

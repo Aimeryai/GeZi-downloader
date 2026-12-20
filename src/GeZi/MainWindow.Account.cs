@@ -851,11 +851,14 @@ namespace GeZi
             rebuild();
 
             var loginBtn = DialogChrome.PrimaryButton("登录新账号");
+            var exportBtn = DialogChrome.SecondaryButton("导出清单");
             var closeBtn = DialogChrome.SecondaryButton("关闭");
-            var btns = DialogChrome.ButtonRow(loginBtn, closeBtn);
+            var btns = DialogChrome.ButtonRow(loginBtn, exportBtn, closeBtn);
             btns.Margin = new Thickness(0, 16, 0, 0);
             Grid.SetRow(btns, 2);
             root.Children.Add(btns);
+
+            exportBtn.Click += (s, ev) => ExportAccountList();
 
             loginBtn.Click += (s, ev) =>
             {
@@ -975,6 +978,96 @@ namespace GeZi
         /// <param name="curKey">当前登录账号的 Key（来自 <see cref="AppSettings.CurrentAccountKey"/>）。</param>
         /// <param name="showPan">是否在副标题里带上网盘名（「全部账号」视图才需要）。</param>
         /// <summary>
+        /// 导出账号清单（**不含 Cookie / 令牌**，可以安全地贴给别人排查）。
+        /// 换机器时账号库用 DPAPI 加密解不开，这份清单至少能看出原来有哪些账号。
+        /// </summary>
+        private void ExportAccountList()
+        {
+            try
+            {
+                var all = AccountStore.LoadAll();
+                var sb = new StringBuilder();
+                sb.AppendLine("鸽子下载 账号清单（不含密码/凭证，可安全分享）");
+                sb.AppendLine("导出时间：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+                sb.AppendLine();
+                foreach (var a in all)
+                {
+                    if (a == null)
+                        continue;
+                    string id = string.IsNullOrEmpty(a.AccountId) ? a.Key : a.AccountId;
+                    sb.AppendLine("[" + PanUrlParser.DisplayNameOf((PanKind)a.PanKind) + "] "
+                        + a.Caption
+                        + "  ID=" + (id ?? "")
+                        + (a.IsPrimary ? "  (主账号)" : "")
+                        + "  上次登录=" + (a.LastUsedUtc > DateTime.MinValue
+                            ? a.LastUsedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+                            : "从未"));
+                }
+                string dir = Path.GetDirectoryName(SettingsStore.FilePath);
+                if (string.IsNullOrEmpty(dir))
+                    dir = AppDomain.CurrentDomain.BaseDirectory;
+                string path = Path.Combine(dir, "accounts-export.txt");
+                File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
+                Log("账号清单已导出（不含凭证）：" + path);
+            }
+            catch (Exception ex)
+            {
+                Log("导出账号清单失败：" + ex.Message);
+            }
+        }
+
+
+        /// <summary>从本地缓存文件解码头像；失败保持色块（由 catch / ImageFailed 兜住）。</summary>
+        private static void SetAccountAvatarSource(Image img, TextBlock shortName, string path)
+        {
+            try
+            {
+                var bmp = new System.Windows.Media.Imaging.BitmapImage();
+                bmp.BeginInit();
+                bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                bmp.UriSource = new Uri(path, UriKind.Absolute);
+                bmp.EndInit();
+                img.Source = bmp;
+                img.Visibility = Visibility.Visible;
+                shortName.Visibility = Visibility.Collapsed;
+            }
+            catch
+            {
+                // 缓存文件损坏/格式不识：保持色块缩写，下次重建会重新下载。
+            }
+        }
+
+
+        /// <summary>同家网盘存在同名（昵称相同、Key 不同）账号时，返回「ID 后四位」用于区分；否则空串。</summary>
+        private static string SameNameIdHint(PanKind kind, AccountProfile acc)
+        {
+            try
+            {
+                string nick = acc.Nick ?? "";
+                if (string.IsNullOrEmpty(nick))
+                    return "";
+                var list = AccountStore.LoadAll(kind);
+                foreach (var x in list)
+                {
+                    if (x == null || string.Equals(x.Key, acc.Key, StringComparison.Ordinal))
+                        continue;
+                    if (!string.Equals(x.Nick ?? "", nick, StringComparison.Ordinal))
+                        continue;
+                    string k = acc.Key ?? "";
+                    if (k.Length > 4)
+                        k = k.Substring(k.Length - 4);
+                    return "ID " + k;
+                }
+            }
+            catch
+            {
+                // 读档失败就不加尾号：列表照常显示，只是少了区分信息。
+            }
+            return "";
+        }
+
+
+        /// <summary>
         /// 账号行左边的头像：有 <see cref="AccountProfile.AvatarUrl"/> 就显示圆形头像，
         /// 没有、或图片加载失败（网络/URL 失效）就回退成网盘色块 + 缩写 —— 列表永远有东西可看。
         /// <para>
@@ -999,25 +1092,36 @@ namespace GeZi
 
             if (acc != null && !string.IsNullOrEmpty(acc.AvatarUrl))
             {
-                try
+                string url = acc.AvatarUrl;
+                var img = new Image { Stretch = Stretch.UniformToFill, Visibility = Visibility.Collapsed };
+                img.ImageFailed += (s2, e2) =>
                 {
-                    var bmp = new System.Windows.Media.Imaging.BitmapImage();
-                    bmp.BeginInit();
-                    bmp.UriSource = new Uri(acc.AvatarUrl, UriKind.Absolute);
-                    bmp.EndInit();
+                    img.Visibility = Visibility.Collapsed;
+                    shortName.Visibility = Visibility.Visible;
+                    // 静默回退会让人以为「这家没头像」；留一条详细日志能分清是 URL 失效还是网络问题。
+                    LogDetail("账号头像加载失败，回退色块：" + url);
+                };
+                inner.Children.Add(img);
 
-                    var img = new Image { Stretch = Stretch.UniformToFill, Source = bmp };
-                    img.ImageFailed += (s2, e2) =>
-                    {
-                        img.Visibility = Visibility.Collapsed;
-                        shortName.Visibility = Visibility.Visible;
-                    };
-                    shortName.Visibility = Visibility.Collapsed;
-                    inner.Children.Add(img);
-                }
-                catch
+                string cached = AccountAvatarCache.PathFor(url);
+                if (!string.IsNullOrEmpty(cached) && File.Exists(cached))
                 {
-                    // URL非法等：色块+缩写。
+                    SetAccountAvatarSource(img, shortName, cached);
+                }
+                else
+                {
+                    // 🚨2026-12-20：外链直接交给 BitmapImage 时，它用 .NET 默认 UA 去拉，
+                    // 图床按 UA 返回占位图（实测解码出来只有 1×1），列表就永远看不到头像。
+                    // 先显示色块，后台按浏览器 UA 下到本地缓存，成功后再贴图。
+                    AccountAvatarCache.EnsureAsync(url, path =>
+                    {
+                        if (string.IsNullOrEmpty(path))
+                            return;
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            SetAccountAvatarSource(img, shortName, path);
+                        }));
+                    });
                 }
             }
 
@@ -1130,8 +1234,14 @@ namespace GeZi
             else if (isCurrent) sub = "主账号";   // 「使用中」已经在名字旁边了，这里不重复
             else if (isPrimary) sub = "主账号";   // 这家网盘下次切过去就用它
             else if (acc.LastUsedUtc > DateTime.MinValue)
-                sub = "最近使用 " + acc.LastUsedUtc.ToLocalTime().ToString("MM-dd HH:mm");
+                sub = "上次登录 " + acc.LastUsedUtc.ToLocalTime().ToString("MM-dd HH:mm");
             else sub = "本机已保存";
+
+            // 2026-12-20：同家同名不同号时补「ID 后四位」——否则两行长得一模一样，
+            // 用户不点改名根本分不清哪个是哪个。
+            string sameNameHint = SameNameIdHint(kind, acc);
+            if (!string.IsNullOrEmpty(sameNameHint))
+                sub = sameNameHint + " · " + sub;
             // 有备注并显昵称。
             if (!string.IsNullOrEmpty(acc.Remark) && !string.IsNullOrEmpty(acc.Nick))
                 sub = acc.Nick + "  ·  " + sub;

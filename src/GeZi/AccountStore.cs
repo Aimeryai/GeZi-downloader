@@ -297,6 +297,8 @@ namespace GeZi
                         fs.Flush(true);
                     }
                     File.Replace(tmp, path, null);
+                    // 账号库优先读取，这里不同步就永远读不到头像。
+                    AccountMirror.MirrorSetAvatar((PanKind)panKind, key, avatarUrl);
                 }
                 catch (Exception ex) { WriteAccountErrorLog(panKind, key, "更新头像", ex); }
             }
@@ -559,7 +561,7 @@ namespace GeZi
 
                     // 第 2 步：镜像写账号库（旧 XML 仍为读路径）；失败只记日志。
                     AccountMirror.MirrorUpsert((PanKind)panKind, key, p.Nick, cookie ?? "",
-                        stableId, p.IsPrimary);
+                        stableId, p.IsPrimary, p.AvatarUrl, p.Remark);
                 }
                 catch (Exception ex)
                 {
@@ -705,6 +707,34 @@ namespace GeZi
                         continue;
 
                     string secret = repo.ReadSecret(r.Kind, r.Key);
+                    string avatar = r.AvatarUrl ?? "";
+                    string remark = r.Remark ?? "";
+                    // 2026-12-20：早先 MirrorUpsert 没写头像/备注，库里这两列是空的；
+                    // 读的时候从同 key 的 XML 补一次并写回库，老账号也能立刻显示出头像。
+                    if (string.IsNullOrEmpty(avatar) || string.IsNullOrEmpty(remark))
+                    {
+                        try
+                        {
+                            var disk = LoadRaw(ProfilePath((int)r.Kind, r.Key));
+                            if (disk != null)
+                            {
+                                if (string.IsNullOrEmpty(avatar) && !string.IsNullOrEmpty(disk.AvatarUrl))
+                                {
+                                    avatar = disk.AvatarUrl;
+                                    AccountMirror.MirrorSetAvatar(r.Kind, r.Key, avatar);
+                                }
+                                if (string.IsNullOrEmpty(remark) && !string.IsNullOrEmpty(disk.Remark))
+                                {
+                                    remark = disk.Remark;
+                                    AccountMirror.MirrorSetRemark(r.Kind, r.Key, remark);
+                                }
+                            }
+                        }
+                        catch
+                        {
+                            // 回填只影响列表观感；读失败就保持空值，绝不影响账号本身。
+                        }
+                    }
                     list.Add(new AccountProfile
                     {
                         Key = r.Key,
@@ -712,8 +742,8 @@ namespace GeZi
                         Cookie = secret ?? "",
                         PanKind = (int)r.Kind,
                         IsPrimary = r.IsPrimary,
-                        Remark = r.Remark,
-                        AvatarUrl = r.AvatarUrl,
+                        Remark = remark,
+                        AvatarUrl = avatar,
                         AccountId = r.AccountId,
                         LastUsedUtc = r.LastUsedUtc,
                         // 有引用读不出（换机/凭据清）：标记并提示重登，
@@ -1159,6 +1189,8 @@ namespace GeZi
                         return false;
                     p.Remark = (remark ?? "").Trim();
                     WriteRaw(path, p);
+                    // 账号库优先读取，备注同样要镜像过去。
+                    AccountMirror.MirrorSetRemark((PanKind)panKind, key, p.Remark);
                     return true;
                 }
                 catch (Exception ex)

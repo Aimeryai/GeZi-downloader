@@ -1844,3 +1844,23 @@ play=0 | t=2s st=3 len=2836
 
 **同类缺口（未修，待拍板）**：设置页手动粘贴凭证后只点「保存」不点「验证登录态」，四家都只写配置不建档，
 重启会被启动校正清掉。
+
+### 2026-12-20：转存清理 / 退出判据 / 账号头像与同名区分
+
+- **转存不删（夸克+UC）**：已登录时下载走「转存→取直链」，但 `SaveAndGetItemsAsync` 只把 fid 塞进内存
+  `_pendingCleanupFids`、没 `NoteStored` 到任务，删任务时 `CleanupStoredForDestAsync` 找不到东西；
+  批末清理又用「当前激活」客户端并 `OwnIsQuarkLike` 早退。现改为：每项 `NoteStored`（含崩溃恢复日志）、
+  待清理记录带网盘前缀、按归属网盘取客户端删；`UcDriveClient` / `QuarkProviderAdapter` 的
+  `CleanupStoredAsync` 由空实现改为真删。
+- **退出误报「还有下载任务正在运行」**：判据从 `_batchRunning`（整批是否返回）改为 `HasLiveTaskRows()`
+  （列表里还有 下载中/排队/暂停/取消中）。
+- **账号头像**：`MirrorUpsert` 从不写 `AvatarUrl`/`Remark`，而列表读账号库优先 ⇒ 永远退回色块。
+  现补写镜像 + 读库时从 XML 回填；新增 `AccountAvatarCache`（浏览器 UA/Referer 下到本地缓存再解码，
+  外链直给 `BitmapImage` 实测只解出 1×1）。「当前状态」列表也换成圆形头像。
+- **同名账号**：同家同名不同号时副标题补「ID 后四位」；账号列表加「导出清单」（不含凭证）。
+- **时间显示**：LiteDB 读出的本地时间被 `SpecifyKind(Utc)` 后界面再加 8 小时，`Time()` 改为先 `ToUniversalTime()`。
+- 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `e92cb4c4…` 一致；真机截图确认「当前状态」与
+  「账号列表」均显示头像、导出清单内容正确。
+
+**什么没验证**：删正在下载的任务是否真把云端中转副本删掉（要真跑一次 UC 分享下载）；退出不再误提示
+（要下载中删任务再退出）；同名区分（本机没有同名账号可看）。

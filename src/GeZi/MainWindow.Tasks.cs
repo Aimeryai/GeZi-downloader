@@ -1611,18 +1611,20 @@ namespace GeZi
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            // 品牌色 8px 圆点。
-            var dot = new Border
-            {
-                Width = 8,
-                Height = 8,
-                CornerRadius = new CornerRadius(4),
-                Background = PanTintBrush(kind),
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(2, 0, 12, 0),
-            };
-            Grid.SetColumn(dot, 0);
-            grid.Children.Add(dot);
+            // 有档案就显示圆形头像（取不到图回退网盘色块缩写）；没有档案仍是品牌色圆点。
+            FrameworkElement leading = acc != null
+                ? (FrameworkElement)BuildAccountAvatar(kind, acc)
+                : new Border
+                {
+                    Width = 8,
+                    Height = 8,
+                    CornerRadius = new CornerRadius(4),
+                    Background = PanTintBrush(kind),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(2, 0, 12, 0),
+                };
+            Grid.SetColumn(leading, 0);
+            grid.Children.Add(leading);
 
             // 首行：网盘名+状态胶囊
             var line1 = new StackPanel
