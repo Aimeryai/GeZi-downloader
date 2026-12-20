@@ -282,20 +282,6 @@ namespace GeZi.DownloadEngine
         public int HddMaxConcurrency { get; set; } = 128;
 
         // ==================== 同路径互斥 ====================
-        //
-        // 移植自 Python 版 core 的 `_dwlock` / `_active_dests`（core L2807 / L4843）。
-        //
-        // 为什么必须有：共写模式下，两个下载器会各自 seek 到不同偏移写**同一个文件**。
-        // 典型触发场景是"删完重下"——旧任务还没真正退出，新任务已经起来了，
-        // 两组 worker 交叉写同一文件 → 进度错乱、文件损坏。
-        // **这不是体验问题，是数据安全问题。**
-        //
-        // 语义与 Python 版一致：冲突时**跳过**（不排队等待），把原因回给 UI。
-        // key 用绝对路径；Windows 下路径大小写不敏感，故用 OrdinalIgnoreCase。
-        // 值放 task 的 job 引用（2026-12-20）：只放 byte 时无法判断「占位的主人是不是已经被用户删了」。
-        // 用户删掉一个正在下载的文件后，取消收尾要等分片线程退出（可达十几秒），
-        // 这段时间里重新下载同一文件会撞上旧占位，报「已跳过：同一文件正在下载中」——
-        // 明明已经删了却下不了。带着 job 引用就能认出「占位的主人已请求删除」，让新任务接手。
         private static readonly ConcurrentDictionary<string, DownloadJob> _activeDests =
             new ConcurrentDictionary<string, DownloadJob>(StringComparer.OrdinalIgnoreCase);
 
@@ -464,15 +450,7 @@ namespace GeZi.DownloadEngine
         return svc.IsRangeDownloaded(from, to);
     }
 
-    /// <summary>
-    /// 边下边看（本地代理）：从 <paramref name="from"/> 起连续可读到哪（含）；一个字节都没有返回 <c>from - 1</c>。
-    ///
-    /// <para>
-    /// 2026-12-20：代理原来只问「整段能不能读」，读不了就等 10 秒再断开；
-    /// 而播放器要的文件头常常是「一段可读 + 后面是洞」。有了这个答案，
-    /// 代理可以先把已经下好的前缀返回，播放器再自己发下一个 Range，不必空等。
-    /// </para>
-    /// </summary>
+    // / <summary>
     public long ReadableEndFrom(string destPath, long from, long limit)
     {
         // 任务已经不在下载（完成/取消/还没建服务）= 文件是完整可读的，返回 MaxValue 放行。
@@ -601,7 +579,6 @@ namespace GeZi.DownloadEngine
             {
                 if (!_activeDests.TryAdd(destKey, job))
                 {
-                    // 2026-12-20：占位还在，但它的主人可能已经被用户删除（正在收尾）。
                     // 用户已经删了文件、又点了重新下载，这里必须放行，不能报「同一文件正在下载中」。
                     DownloadJob holder;
                     bool stale = _activeDests.TryGetValue(destKey, out holder)

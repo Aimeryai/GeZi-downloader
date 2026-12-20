@@ -24,10 +24,35 @@ namespace GeZi
             public bool Recommended; // 保留字段（现在恒为 true，只探测 VLC）
         }
 
-        /// <summary>探测 VLC。没找到返回 null。</summary>
+        // 2026-12-20：任务行每次绑定 CanPlay 都会问「有没有播放器」，而 FindVlc 要查注册表
+        // 和各盘安装目录 —— 上百个任务行会把 UI 线程拖住。这里缓存第一次的结果，
+        // 用户点「重新检测」或新装 VLC 后由 Invalidate 清掉重探。
+        private static readonly object CacheGate = new object();
+        private static bool _cached;
+        private static Player _value;
+
+        /// <summary>探测 VLC（结果缓存）。没找到返回 null。</summary>
         public static Player Find()
         {
-            return FindVlc();
+            lock (CacheGate)
+            {
+                if (!_cached)
+                {
+                    _value = FindVlc();
+                    _cached = true;
+                }
+                return _value;
+            }
+        }
+
+        /// <summary>清掉缓存，下次 Find 重新探测（用户装了 VLC 之后点「重新检测」用）。</summary>
+        public static void Invalidate()
+        {
+            lock (CacheGate)
+            {
+                _cached = false;
+                _value = null;
+            }
         }
 
         /// <summary>VLC —— 唯一支持的播放器：格式全，且以 FileShare.ReadWrite 打开文件。</summary>

@@ -54,7 +54,6 @@ namespace GeZi
         {
             try
             {
-                // 2026-12-20：Cancelling 不算「下载中」——用户点了删除，这条任务正在收尾，
                 // 仍把它算进汇总就会出现「删完了日志还在报『下载中：1 个任务（0 个在跑）』」。
                 var active = _tasks.Where(t => t.State == JobState.Downloading
                                             || t.State == JobState.Queued
@@ -520,6 +519,19 @@ namespace GeZi
                 }
 
                 item.State = u.State;
+
+                // 2026-12-20：磁盘写满只写日志用户看不到，这里补一次弹窗。
+                if (u.State == JobState.Failed && !item.SpaceWarned && !string.IsNullOrEmpty(u.Error)
+                    && (u.Error.IndexOf("not enough space", StringComparison.OrdinalIgnoreCase) >= 0
+                        || u.Error.IndexOf("disk full", StringComparison.OrdinalIgnoreCase) >= 0))
+                {
+                    item.SpaceWarned = true;
+                    AppDialog.Show(this,
+                        "磁盘空间不足，写入失败。换一个空间够的下载目录后点「重试下载」即可继续，已下部分不会重下。",
+                        "磁盘空间不足",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+
                 // 走到终态/被恢复时清掉暂停标志，避免它一直挂着影响后续状态显示
                 if (u.State != JobState.Paused)
                     item.PauseRequested = false;
@@ -806,11 +818,7 @@ namespace GeZi
 
                     t.DeletePending = true;
                     ScheduleDeleteWatchdog(t);
-                    // 2026-12-20：行**立刻**摘掉，不再等引擎收尾。
                     // 原来要求「行留着直到任务真的停下」（2026-11-22），实测删一个正在下载的任务要等 20 秒，
-                    // 用户看到的就是「点了删除没反应」。现在：行立即消失，取消与清理全部后台完成；
-                    // DeleteLocalFiles 自带 20 轮重试（每轮 250 ms），句柄晚释放也能删干净，
-                    // 实在被外部程序占住会登记为重启后删除，不会留下无声的残渣。
                     FinishDelete(t);
                     continue;
                 }

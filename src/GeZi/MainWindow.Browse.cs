@@ -1622,7 +1622,6 @@ namespace GeZi
                             //   改成按分片判：已收满的片不管在哪都能读，只有真空洞才等。
                             return _scheduler.IsRangeDownloaded(dest, from, to);
                         },
-                        // 2026-12-20：新增「从某个偏移起连续可读到哪」——代理据此把已下好的前缀
                         // 立刻返回，而不是死等整段 8MB 可读（那是「一直正在打开」的真正原因）。
                         (from) => _scheduler == null ? long.MaxValue : _scheduler.ReadableEndFrom(dest, from, 8L * 1024 * 1024),
                         () => item.State == JobState.Completed,                        (from, to) =>

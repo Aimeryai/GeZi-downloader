@@ -3316,30 +3316,13 @@ public class DownloadService : AbstractDownloadService
         return covered > to;
     }
 
-    /// <summary>
-    /// 从 <paramref name="from"/> 开始，连续可读到哪个偏移（含）；一个字节都读不到返回 <c>from - 1</c>。
-    ///
-    /// <para>
-    /// 2026-12-20（边下边看「还是慢」的真正原因）：代理原来只问「整段能不能读」，
-    /// 读不了就挂住等，等满 10 秒再断开让播放器重试。而播放器要的文件头常常是
-    /// 「一部分可读、再往后是洞」——于是每次请求都是「等 10 秒 → 连接被断」，
-    /// 永远跨不过文件头。有了这个「连续可读到哪」的答案，代理可以先把已下载的部分
-    /// 立刻返回给播放器，播放器自己再发下一个 Range，一个字节一个字节往前推进。
-    /// </para>
-    /// <para>
-    /// 用二分：<see cref="IsRangeDownloaded"/> 的第二个参数越小越容易为真，在 [from, maxEnd]
-    /// 上是单调的。单次 O(log n) 次区间判定，账本与分片表都是二分/线性扫描，代价很小。
-    /// </para>
-    /// </summary>
+    // / <summary>
     public long ReadableEndFrom(long from, long limit)
     {
         if (from < 0)
             from = 0;
 
-        // 2026-12-20（回归修复）：拿不到可靠答案时一律返回「全都能读」，不要返回 from-1。
         // 代理把 from-1 理解成「一个字节都没有」→ 等超时 → 断开连接，
-        // 结果正在下载的文件点播放会直接弹「无法打开」。而旧行为（判据不确定就放行）
-        // 至少能让播放器打开已写好的部分。不确定 ≠ 没数据。
         long total = Package != null ? Package.TotalFileSize : 0;
         if (total <= 0)
             return long.MaxValue;

@@ -459,11 +459,7 @@ namespace GeZi
         {
             switch (kind)
             {
-                // 2026-12-20（用户反馈「四张卡的小字对不上，尤其阿里的速度限制」）：
                 // 原来 UC / 阿里写的是「单 IP 总带宽约 7~8 MB/s」「单 IP 约 2.5 MB/s 硬限速」，
-                // 这两个数字是从引擎注释里抄来的旧观测，没有实时依据；而且它们和**默认值**对不上，
-                // 用户看到「阿里 512 路」却没写默认是多少。现在统一改成「限制性质 + 默认值」，
-                // 数字只留默认并发（它就在代码里，可验证）。
                 case PanKind.Uc: return "单 IP 有总带宽限制，默认 256 路";
                 case PanKind.Aliyun: return "单 IP 有总带宽限制，默认 64 路";
                 case PanKind.Xunlei: return "16 路以上易 503，降到 8 路常常更快（默认 16 路）";
@@ -576,10 +572,7 @@ namespace GeZi
                 int chosen = presets[picker.SelectedIndex];
                 int prev = ThreadsFor(kind);
 
-                // 2026-12-20（用户要求）：除夸克外，调到超过默认值先提醒一次风控。
                 // 夸克是按连接线性加速的（文件里写明），加连接基本只有收益；
-                // UC / 阿里 / 迅雷都是「单 IP 总带宽有限」或「高并发直接 503」，
-                // 调到默认以上很可能不是变快，而是被限速、临时封禁。
                 if (chosen > def && kind != PanKind.Quark)
                 {
                     var warn = AppDialog.Show(dlg,

@@ -345,6 +345,11 @@ namespace GeZi
             if (!BeginBusy(RecheckPlayerBtn, "检测中")) return;
             try
             {
+                // 用户可能刚装/刚卸 VLC：清掉探测缓存再找，并让任务行的「播放」按钮跟着变。
+                PlayerLocator.Invalidate();
+                LibVlc.Invalidate();
+                try { foreach (var t in _tasks) t.RaiseCanPlayChanged(); } catch { }
+
                 PlayerLocator.Player p;
                 try
                 {

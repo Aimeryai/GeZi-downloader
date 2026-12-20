@@ -2350,11 +2350,8 @@
                                                                Foreground="{DynamicResource TextTertiaryBrush}"/>
                                                 </StackPanel>
 
-                                                <!-- 2026-12-20（用户：「排布太丑、内部下方的小字不要了」）：
-                                                     两个按钮由竖排改成横排，卡片整体高度降下来，
-                                                     右列也不会再被拉出下半段空白。 -->
-                                                <!-- 2026-12-20（用户：「俩大按键真丑」）：两个按钮统一成描边样式、
-                                                     同一高度同一内边距，字号降到 11.5，看起来是一组动作而不是一大一小。 -->
+                                                <!-- 两个按钮由竖排改成横排，卡片整体高度降下来， 右列也不会再被拉出下半段空白。 -->
+                                                <!-- 同一高度同一内边距，字号降到 11.5，看起来是一组动作而不是一大一小。 -->
                                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                                     <Button x:Name="RecheckPlayerBtn" Content="重新检测"
                                                             Click="OnRecheckPlayer"
@@ -2404,9 +2401,7 @@
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
-                                            <!-- 2026-12-20（用户：「右方窗口与后台卡片被拉长，下方出现没有文字的空白」）：
-                                                 原来是 *，右列总高被外层行高撑满，多出来的空白全塞进最后一张卡内部。
-                                                 改成 Auto：卡片按自身内容收高，页面多余的留白落在卡片外。 -->
+                                            <!-- 原来是 *，右列总高被外层行高撑满，多出来的空白全塞进最后一张卡内部。 改成 Auto：卡片按自身内容收高，页面多余的留白落在卡片外。 -->
                                             <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
                                     <!-- ② 存储（从左列第 2 张 → 仍是左列，与「网络与下载」同列配平） -->

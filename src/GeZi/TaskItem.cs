@@ -204,6 +204,12 @@ namespace GeZi
                 if (State != JobState.Completed && IsHddTarget)
                     return false;
 
+                // 2026-12-20（用户：「没检测到 VLC 的时候本来就没有播放按钮」）：
+                // 播放只有两条路 —— 内置窗口（要 libvlc）或外部 VLC。两样都没有时点「播放」
+                // 只会弹一句「无法打开」，所以入口直接收起。
+                if (!LibVlc.Available && PlayerLocator.Find() == null)
+                    return false;
+
                 return true;
             }
         }
@@ -507,5 +513,11 @@ namespace GeZi
 
         public event PropertyChangedEventHandler PropertyChanged;
         private void OnChanged(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
+        /// <summary>播放器装了/卸了之后刷新「播放」按钮的可见性。</summary>
+        internal void RaiseCanPlayChanged() => OnChanged(nameof(CanPlay));
+
+        /// <summary>磁盘写满已经弹过提示，别每秒弹一次。</summary>
+        public bool SpaceWarned { get; set; }
     }
 }

@@ -525,11 +525,7 @@ public class ConcurrentStream : TaskStateManagement, IDisposable
         {
             _disposed = true;
 
-            // 2026-12-20：这里原来等 **30 秒** 排空写队列，是「删一个正在下载的文件要等 20 秒」
             // 的直接原因。正常完成路径在 MarkCompleted 之前已经 FlushAsync(force: true) 排空并校验过
-            // （DownloadService.cs 的收尾三处都调了）；取消/删除路径的缓冲本来就要丢弃。
-            // 所以这里只留 500 ms 给「已经在飞的那一片」写完，超时就关流 ——
-            // 未落盘的数据由 FlushAsync 的失败判定与内容校验兜住，不靠这一等。
             try
             {
                 _inputBuffer.WaitToComplete().Wait(TimeSpan.FromMilliseconds(500));

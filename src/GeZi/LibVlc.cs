@@ -186,6 +186,16 @@ namespace GeZi
         private FnAudioGetMute _getMute;
 
         /// <summary>本机是否能用内嵌播放器（已经从 libvlc.dll 里取到全部函数）。</summary>
+        /// <summary>清掉「已经探测过」的标记，下次 Available 重新找 libvlc（用户新装 VLC 后用）。</summary>
+        public static void Invalidate()
+        {
+            lock (LoadGate)
+            {
+                _loadTried = false;
+                _libPath = null;
+            }
+        }
+
         public static bool Available
         {
             get

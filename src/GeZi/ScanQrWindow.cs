@@ -134,9 +134,7 @@ namespace GeZi
             // 只做描边、不铺底色 —— 上一版那个巨大实线空框正是"丑"的来源。
             var dashed = new System.Windows.Shapes.Rectangle
             {
-                // 2026-12-20（用户：「虚线围成的正方形太大了，缩小一点，窗口本身不要动」）：
                 // 原来它跟着 Grid 撑满整个内容区。这里给一个固定上限并居中，
-                // 虚线框就缩成一块投放区，窗口尺寸与布局其余部分都不变。
                 MaxWidth = 300,
                 MaxHeight = 230,
                 HorizontalAlignment = HorizontalAlignment.Center,

@@ -282,9 +282,7 @@ namespace GeZi
             }
         }
 
-        // 2026-12-20（用户反馈「全屏后四边有极细空隙能看到桌面」）：
         // Left/Top/Width/Height 是**逻辑单位**，换算回物理像素时 (.5 之类) 被系统舍入，
-        // 窗口就比屏幕小 0~1 px。全屏直接用 SetWindowPos 按屏幕物理像素铺满。
         [DllImport("user32.dll")]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter,
             int X, int Y, int cx, int cy, uint uFlags);
@@ -438,9 +436,7 @@ namespace GeZi
 
             if (busy)
             {
-                // 2026-12-20（用户反馈「转圈一卡一顿」）：每次 SetStatus 都 BeginAnimation 会
                 // **换掉**旧动画，角度从 0 重新开始。VLC 的 Opening/Buffering/Playing 事件很密，
-                // 一次打开会重启动画十几次，看上去就是转一圈卡一下。已经在转就不要再启动。
                 if (_spinnerRunning) return;
                 _spinnerRunning = true;
                 var anim = new DoubleAnimation(0, 360, new Duration(TimeSpan.FromSeconds(1.1)))
@@ -517,7 +513,6 @@ namespace GeZi
                 if (_singleClick != null)
                     _singleClick.Stop();
 
-                // 2026-12-20（用户要求，B 站式）：全屏下单击**不暂停**，只切换控制栏显隐。
                 // 原来全屏点画面直接暂停 —— 用户想看一眼进度条就变成暂停了。
                 if (_fullScreen)
                 {

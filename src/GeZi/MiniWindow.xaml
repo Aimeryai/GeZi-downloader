@@ -28,9 +28,7 @@
                             UseAeroCaptionButtons="False"/>
     </shell:WindowChrome.WindowChrome>
 
-    <!-- 2026-12-20（用户给了参考图，要求「一模一样」）：整块重排。
-         标题行 + 四行纵排统计（下载中 / 已完成 / 剩余文件 / 总速度）+ 底部描边按钮。
-         原版是三列挤在一个灰底块里、底部是一行纯文字，与参考图差得远。 -->
+    <!-- 标题行 + 四行纵排统计（下载中 / 已完成 / 剩余文件 / 总速度）+ 底部描边按钮。 原版是三列挤在一个灰底块里、底部是一行纯文字，与参考图差得远。 -->
     <Border x:Name="RootCard"
             Background="{DynamicResource SurfaceBrush}"
             BorderBrush="{DynamicResource BorderBrushSoft}"
