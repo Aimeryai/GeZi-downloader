@@ -248,11 +248,24 @@ namespace GeZi
                 }
                 else
                 {
-                    // 首次打开：贴到工作区右下角，不挡中间
+                    // 2026-12-20：首次打开贴工作区右下角，与屏幕边缘各留 16px。
+                    // 原来写死 -360/-260，右边实际空了 88px，而且窗口高度变了就对不齐。
                     var wa = SystemParameters.WorkArea;
                     _mini.WindowStartupLocation = WindowStartupLocation.Manual;
-                    _mini.Left = wa.Right - 360;
-                    _mini.Top = wa.Bottom - 260;
+                    _mini.Left = wa.Right - 288;
+                    _mini.Top = wa.Bottom - 300;
+                    _mini.SizeToContent = SizeToContent.Height;
+                    // Show 之后才知道真实高度（SizeToContent），再对齐一次底边。
+                    _mini.ContentRendered += (s2, e2) =>
+                    {
+                        try
+                        {
+                            var area = SystemParameters.WorkArea;
+                            _mini.Left = area.Right - _mini.ActualWidth - 16;
+                            _mini.Top = area.Bottom - _mini.ActualHeight - 16;
+                        }
+                        catch { }
+                    };
                 }
                 _miniLeft = _mini.Left;
                 _miniTop = _mini.Top;

@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="鸽子下载 · 小窗"
-        Width="272"
+        Width="252"
         WindowStyle="None"
         Background="{DynamicResource SurfaceBrush}"
         ShowInTaskbar="False"
@@ -36,30 +36,24 @@
         <StackPanel>
             <!-- 标题栏：左侧小折线（向下的 chevron）+ 标题；整条可拖动 -->
             <Grid x:Name="TitleBar" Height="40" Background="Transparent">
-                <Path Data="{StaticResource IconChevronRight}" Stretch="Uniform"
-                      Width="7" Height="11" Margin="16,0,0,0"
-                      HorizontalAlignment="Left" VerticalAlignment="Center"
-                      RenderTransformOrigin="0.5,0.5"
-                      Stroke="{DynamicResource TextTertiaryBrush}" StrokeThickness="1.8"
-                      StrokeStartLineCap="Round" StrokeEndLineCap="Round">
-                    <Path.RenderTransform>
-                        <RotateTransform Angle="90"/>
-                    </Path.RenderTransform>
-                </Path>
+                <!-- 2026-12-20（用户）：小窗左上角要放软件图标，不是向下的箭头。 -->
+                <Image Source="/Resources/app.ico" Width="16" Height="16" Margin="16,0,0,0"
+                       HorizontalAlignment="Left" VerticalAlignment="Center"
+                       RenderOptions.BitmapScalingMode="HighQuality"/>
                 <TextBlock x:Name="TitleText" Text="鸽子下载 · 小窗"
-                           Margin="34,0,16,0" VerticalAlignment="Center"
-                           FontSize="12"
+                           Margin="38,0,16,0" VerticalAlignment="Center"
+                           FontSize="11.5"
                            Foreground="{DynamicResource TextSecondaryBrush}"
                            TextTrimming="CharacterEllipsis"/>
             </Grid>
 
             <!-- 四行统计 -->
-            <Grid Margin="18,2,18,0">
+            <Grid Margin="16,2,16,0">
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="32"/>
+                    <RowDefinition Height="32"/>
+                    <RowDefinition Height="32"/>
                     <RowDefinition Height="40"/>
-                    <RowDefinition Height="40"/>
-                    <RowDefinition Height="40"/>
-                    <RowDefinition Height="48"/>
                 </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -67,10 +61,10 @@
                 </Grid.ColumnDefinitions>
 
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="下载中"
-                           VerticalAlignment="Center" FontSize="13"
+                           VerticalAlignment="Center" FontSize="12"
                            Foreground="{DynamicResource TextPrimaryBrush}"/>
                 <TextBlock x:Name="DownloadingText" Grid.Row="0" Grid.Column="1" Text="0"
-                           VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold"
+                           VerticalAlignment="Center" FontSize="14.5" FontWeight="SemiBold"
                            Foreground="#3B82F6" Style="{StaticResource NumericText}"/>
 
                 <TextBlock Grid.Row="1" Grid.Column="0" Text="已完成"
@@ -91,7 +85,7 @@
                            VerticalAlignment="Center" FontSize="13"
                            Foreground="{DynamicResource TextPrimaryBrush}"/>
                 <TextBlock x:Name="TotalSpeedText" Grid.Row="3" Grid.Column="1" Text="—"
-                           VerticalAlignment="Center" FontSize="20" FontWeight="Bold"
+                           VerticalAlignment="Center" FontSize="17" FontWeight="Bold"
                            Foreground="{DynamicResource TextPrimaryBrush}" Style="{StaticResource NumericText}"/>
             </Grid>
 
@@ -99,7 +93,7 @@
             <Button Content="打开主窗口" Click="OnOpenMainClick"
                     Style="{StaticResource SecondaryButton}"
                     shell:WindowChrome.IsHitTestVisibleInChrome="True"
-                    Height="38" Margin="18,14,18,18"
+                    Height="32" FontSize="12" Margin="16,12,16,16"
                     AutomationProperties.Name="打开主窗口"/>
         </StackPanel>
     </Border>
