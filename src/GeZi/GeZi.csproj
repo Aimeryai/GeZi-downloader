@@ -26,6 +26,12 @@
     -->
     <PlatformTarget>x64</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
+    <!--
+      绑定重定向全部手工写在 app.config（package_release.py 的 check_binding_targets 会硬校验）。
+      SDK 自动生成会与手工条目冲突（System.Memory 报 MSB3836，随 SDK 10.0.404 出现），故关掉。
+    -->
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);MSB3276</MSBuildWarningsAsMessages>
     <Product>鸽子下载</Product>
     <AssemblyTitle>鸽子下载</AssemblyTitle>
     <Version>2.4.5</Version>
@@ -133,6 +139,15 @@
     </Reference>
     <Reference Include="System.Numerics.Vectors">
       <HintPath>..\..\lib\net48\System.Numerics.Vectors.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <!--
+      账号仓库：单文件文档库（LiteDB 5.0.21，MIT）。
+      与上面几个一样二进制固化在 lib/net48/，不引 PackageReference ——
+      离线构建、打包白名单都不必额外配置。依赖只有 System.Buffers（已在上面引用）。
+    -->
+    <Reference Include="LiteDB">
+      <HintPath>..\..\lib\net48\LiteDB.dll</HintPath>
       <Private>true</Private>
     </Reference>
   </ItemGroup>

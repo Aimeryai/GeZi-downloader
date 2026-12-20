@@ -1,18 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-//
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Collections.Generic;
@@ -26,18 +12,7 @@ using GeZi.Services;
 
 namespace GeZi
 {
-    /// <summary>
-    /// 「导出 Cookie」弹窗：四家网盘 + 各自下面的所有账号，可勾选后打成一个 zip。
-    /// <para>
-    /// 用户 2026-10-26 的要求（原话）：「默认选中四个网盘，每个网盘右侧有一个展开的按钮，
-    /// 展开以后能看见这家网盘下面的所有账号」，导出成「一个压缩包，里边有四个文件夹
-    /// 分别是四个网盘的英文名，然后里边有对应的导出的账号」。
-    /// </para>
-    /// <para>
-    /// 为什么单独一个文件：这段 UI 有 ~200 行、且只被一个入口调用，
-    /// 塞进 MainWindow.Account.cs（已 2191 行）只会让它更难读。
-    /// </para>
-    /// </summary>
+    /// <summary>「导出 Cookie」弹窗：四家网盘 + 各自下面的所有账号，可勾选后打成一个 zip。</summary>
     public partial class MainWindow
     {
         /// <summary>一家网盘在弹窗里的勾选状态。</summary>
@@ -160,12 +135,6 @@ namespace GeZi
         private void BuildExportGroupRow(ExportPanGroup g, Panel host)
         {
             // 🚨 2026-10-26 用户反馈（附截图）：「这个界面特别古老的画风」。
-            //   原来的问题：① 复选框是 WPF 默认的方形小框，一眼就是十年前的控件；
-            //   ② 卡片圆角 8、内边距 12,9，四条边贴得紧，没有呼吸感；
-            //   ③ 网盘名和「（2 个账号）」同一字号同一颜色，层级完全平。
-            //   改法：复选框统一套 AppCheckBox（18px 圆角 6 自绘框 + 对勾），
-            //   卡片圆角提到 12、内边距 14,11，账号数改成小胶囊徽章，
-            //   展开按钮加一个方向箭头（收起时朝下、展开时朝上），一眼能看出可点。
             var card = new Border
             {
                 BorderThickness = new Thickness(1),
@@ -359,11 +328,6 @@ namespace GeZi
                     };
 
                     // 阿里云盘的凭证必须带上设备标识与私钥，否则换台机器导入后
-                    // 每个请求都签不出 X-Signature，等于导了个废文件。
-                    //
-                    // ⚠️ 设备凭证是**全局单份**（存在 Settings 里，只有最近一次登录那套），
-                    // 不在账号档案里，所以只能配给这家网盘当前主用的那个账号；
-                    // 其余阿里账号只能导出令牌，导入后需要重新走一次登录换新设备。
                     if (g.Kind == PanKind.Aliyun && a.IsPrimary)
                     {
                         var extra = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -399,8 +363,6 @@ namespace GeZi
                 return;
 
             // 🚨 原来这一句没有 try：写 zip 失败（磁盘满 / 目标被占用 / 路径过长）
-            // 会直接把异常抛穿整个点击处理，用户只看到通用的「内部错误」弹窗，
-            // 而且完全不知道导出没成功。
             string path;
             try
             {

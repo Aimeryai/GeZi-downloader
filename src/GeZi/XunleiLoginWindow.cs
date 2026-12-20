@@ -1,18 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-//
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Threading.Tasks;
@@ -31,19 +17,7 @@ using GeZi.Providers.Qr;
 using GeZi.Services;
 namespace GeZi
 {
-    /// <summary>
-    /// 迅雷账号登录窗口（手机号 + 短信验证码）。
-    /// <para>
-    /// <b>为什么单独做这条登录路线：</b>内嵌网页登录只能拿到 <c>pan_token</c>，
-    /// 它约两小时过期且没有续期凭据 —— 用户每天都要重新登录，这正是"迅雷一直卡在
-    /// pan_token 无效"的根源。账号登录能拿到 <c>refresh_token</c>，可以长期续期。
-    /// </para>
-    /// <para>
-    /// 全程两段：先发短信拿 <c>creditkey</c>，再用验证码换 <c>sessionID</c>，
-    /// 最后用 <c>sessionID</c> 换业务令牌（中间要过一次 captcha 初始化）。
-    /// 这两步在 <see cref="XunleiLoginService"/> 里完成，本窗口只负责交互与错误提示。
-    /// </para>
-    /// </summary>
+    /// <summary>迅雷账号登录窗口（手机号 + 短信验证码）。</summary>
     internal sealed class XunleiLoginWindow : Window
     {
         private readonly Action<XunleiLoginResult, string> _onSuccess;

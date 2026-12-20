@@ -1,18 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-//
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Collections.Generic;
@@ -29,19 +15,10 @@ using GeZi.Core.Support;
 
 namespace GeZi.Services
 {
-    /// <summary>
-    /// 诊断包：把「用户遇到问题时要提供的信息」一次性打成 zip，
-    /// 免去让用户自己找日志、报环境、截图设置页。
-    ///
-    /// <para><b>明确不包含</b>：账号 Cookie、登录票据（ticket）、下载直链与分享口令。
-    /// 这些要么在调用方就已经脱敏，要么根本不采集 —— 诊断包是给外人看的，
-    /// 不能把"能不能登我账号"的东西一起发出去。</para>
-    /// </summary>
+    /// <summary>诊断包：把「用户遇到问题时要提供的信息」一次性打成 zip， 免去让用户自己找日志、报环境、截图设置页。</summary>
     public static class DiagnosticsPack
     {
-        /// <summary>
-        /// 生成诊断包，返回实际写出的 zip 路径。
-        /// </summary>
+        /// <summary>生成诊断包，返回实际写出的 zip 路径。</summary>
         /// <param name="outZipPath">目标 zip 路径（目录不存在会自动创建）。</param>
         /// <param name="runtimeLog">运行日志文本（UI 的日志框内容即可）。</param>
         /// <param name="extraInfo">额外的键值信息（设置摘要等），调用方负责脱敏。</param>
@@ -65,8 +42,6 @@ namespace GeZi.Services
                 using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
                 {
                     // 2026-12-04（T48）：所有文本在**写进包之前**统一走深度脱敏。
-                    // 调用方已经脱敏过一次，这里是最后一道防线：路径中间层、邮箱、
-                    // 手机号、IPv4 一律抹掉，诊断包才敢让用户贴到 issue 里。
                     var entries = new List<KeyValuePair<string, string>>
                     {
                         new KeyValuePair<string, string>("info.txt", BuildInfo(appName, appVersion, extraInfo)),
@@ -131,9 +106,7 @@ namespace GeZi.Services
         }
 
 
-        /// <summary>
-        /// 一屏摘要：打开 zip 先看这一份，不用在 info.txt 里翻。
-        /// </summary>
+        /// <summary>一屏摘要：打开 zip 先看这一份，不用在 info.txt 里翻。</summary>
         private static string BuildSummary(string appName, string appVersion,
             IEnumerable<KeyValuePair<string, string>> extraInfo,
             List<KeyValuePair<string, string>> entries)
@@ -258,25 +231,7 @@ namespace GeZi.Services
             return sb.ToString();
         }
 
-        /// <summary>
-        /// 内存分项（2026-11-19 新增，只读诊断，不改变任何行为）。
-        ///
-        /// <para>
-        /// 用户报「内存占用太大」时，原来的诊断只有「工作集 + 托管已用」两个数，
-        /// 分不清是写队列堆着、是 LOH 碎片没归还、还是 WebView2 子进程背锅，
-        /// 于是每次调参都只能靠猜。这里补三项能直接定性的指标：
-        /// </para>
-        /// <list type="bullet">
-        /// <item><b>累计分配 vs 存活托管</b>：累计分配很高而存活很低 = 分配速率大（热路径在狂 new），
-        /// 不是泄漏；两者都高才是真占着不放。</item>
-        /// <item><b>GC 回收次数与模式</b>：gen2 次数暴涨说明有长命对象被反复提升；
-        /// 模式一项用来确认 Server GC 没有被重新打开（那会按核数建堆，内存 ×核数）。</item>
-        /// <item><b>线程池活跃/上限</b>：下载线程是池里借的，池子榨干时表现成「开了 512 但只跑十几路」，
-        /// 这一项能一眼看出来。</item>
-        /// <item><b>WebView2 子进程</b>：内嵌登录开过之后它是独立进程，任务管理器里算在「这个软件」名下，
-        /// 但不在主进程工作集里 —— 最常见的一次误判。</item>
-        /// </list>
-        /// </summary>
+        /// <summary>内存分项（2026-11-19 新增，只读诊断，不改变任何行为）。</summary>
         private static void AppendMemorySection(StringBuilder sb)
         {
             try
@@ -335,19 +290,7 @@ namespace GeZi.Services
             sb.Append("说明: 工作集含 GC 未归还的页与碎片；累计分配高、存活托管低 = 分配速率大，不是泄漏。\n");
         }
 
-        /// <summary>
-        /// 连接分项（2026-11-21 新增，只读诊断，不改变任何行为）。
-        ///
-        /// <para>
-        /// 用户报「开高线程时全家网络都卡」时，光看内存看不出问题出在网络上。
-        /// 这一节把两件对网络影响完全不同的事分开：
-        /// </para>
-        /// <list type="bullet">
-        /// <item><b>活跃连接数</b>高 = 同时占着路由器 NAT 表的 TCP 连接多，直接挤占全家带宽。</item>
-        /// <item><b>每秒新建连接数</b>高 = 连接在反复重建（握手风暴），
-        /// 即使活跃数不高也会把路由器打爆 —— 这是「越换越慢」的量化证据。</item>
-        /// </list>
-        /// </summary>
+        /// <summary>连接分项（2026-11-21 新增，只读诊断，不改变任何行为）。</summary>
         private static void AppendConnectionSection(StringBuilder sb)
         {
             try

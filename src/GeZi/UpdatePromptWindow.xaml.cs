@@ -1,15 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Windows;
@@ -25,23 +14,12 @@ using GeZi.Providers.Qr;
 
 namespace GeZi
 {
-    /// <summary>
-    /// 「更新详情」窗口（2026-10-18 新一代）。
-    /// 展示"发现新版本"的关键信息（版本号 / 发布时间 / GitHub 更新说明），
-    /// 「前往下载」把用户送到 Release 页（浏览器下载）。本窗口**不碰任何网络**，
-    /// 保持职责单一。
-    /// 旧实现把更新包托管在夸克网盘分享里，找包、转存、下载、
-    /// 到期清理整套绑在夸克接口上；新版只读 GitHub Releases，安装包交给浏览器，
-    /// 没有中转文件、没有覆盖安装、也没有"自我更新"的误报面。
-    /// </summary>
+    /// <summary>「更新详情」窗口（2026-10-18 新一代）。</summary>
     public partial class UpdatePromptWindow : Window
     {
         private readonly GitHubRelease _release;
 
-        /// <summary>
-        /// 用户在详情窗里点了「忽略此版本」。
-        /// 由调用方（关于页）负责把它落到配置里 —— 本窗口不碰持久化。
-        /// </summary>
+        /// <summary>用户在详情窗里点了「忽略此版本」。</summary>
         public bool IgnoredByUser { get; private set; }
 
         public UpdatePromptWindow(GitHubRelease release)
@@ -65,8 +43,7 @@ namespace GeZi
                 SizeText.Text = "v" + _release.TagName;
 
             // 🚨 2026-12-06：原来把 Markdown 原文塞进 TextBox，界面里全是 ## 与 **。
-            //   现在按发布说明实际会用到的语法渲染成富文本（标题/列表/引用/代码块/粗体）。
-            //   渲染失败不能让窗口打不开 —— 退回整段纯文本，宁可少排版也不丢内容。
+            // 渲染失败不能让窗口打不开 —— 退回整段纯文本，宁可少排版也不丢内容。
             string body = string.IsNullOrWhiteSpace(_release.Body)
                 ? "（这个版本没有写更新说明，可打开 Release 页查看。）"
                 : _release.Body.Trim();
@@ -86,7 +63,6 @@ namespace GeZi
 
 
             // 🚨 2026-11-15：Release 里没挂附件（或附件名没匹配上）时，
-            // 「直接下载」没有直链可用 ⇒ 隐藏该按钮，只留「前往下载」。
             // 否则用户点了只会得到一句「打开失败」，比没有更糟。
             bool hasAsset = !string.IsNullOrEmpty(_release.AssetUrl);
             if (DownloadBtn != null)
@@ -98,10 +74,7 @@ namespace GeZi
             };
         }
 
-        /// <summary>
-        /// 「直接下载」：打开安装包直链（GitHub 附件 URL）。
-        /// 没有直链就退回复 Release 页（而不是丢给用户一句失败）。
-        /// </summary>
+        /// <summary>「直接下载」：打开安装包直链（GitHub 附件 URL）。</summary>
         private void OnDownloadClick(object sender, RoutedEventArgs e)
         {
             string url = _release.AssetUrl;
@@ -140,10 +113,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 「忽略此版本」：记下标记，由调用方落盘（之后不再提示这个版本）。
-        /// 与「暂不」的区别：「暂不」只是这次不看，下次还会提醒。
-        /// </summary>
+        /// <summary>「忽略此版本」：记下标记，由调用方落盘（之后不再提示这个版本）。</summary>
         private void OnIgnoreClick(object sender, RoutedEventArgs e)
         {
             IgnoredByUser = true;

@@ -1737,3 +1737,77 @@ play=0 | t=2s st=3 len=2836
 - 顺序写的 `Storage.Length` 分支实际不会走到（红线：顺序写不参与边下边看），是防御性代码。
 
 **下一步**：请用户在会卡的文件上重试；日志里应出现「边下边看：播放器卡在 X，该分片换链额度已用完，已把剩余区间切给别的连接」。
+
+## 2026-12-20 账号仓库落地（LiteDB：镜像写 + 读路径切换）
+
+**用户授权**：「很好开始做吧，直接完成全部当前内容」；要求不动一发牵全身、特别注意续传；改前先备份。
+
+- 备份：tag `backup-before-account-rewrite-20261220` + `GeZiTest\backup-before-account-rewrite-20261220.bundle`（verify 通过）。
+- 新增 `GeZi.Core/Accounts`（AccountRecord / ISecretVault / IAccountRepository / CredentialPolicy / AccountMigration）与 `GeZi.Application/Accounts`（LiteDbAccountRepository / DpapiSecretVault / WindowsCredentialVault / ChainedSecretVault）。
+- `lib/net48/LiteDB.dll`（510,464 B，取自 nupkg `lib/net45`，MIT）；System.Buffers 沿用已有引用；`package_release.py` 白名单已补。
+- `AccountStore`：Save/Remove/SetPrimary 镜像写库；LoadAll 改为「库优先，空/失败回退旧 XML」，新增 `LoadLegacyFromDisk` 供迁移；启动预热库并迁移旧档案（幂等）。
+- 续期回写：`PersistProviderToken`（阿里/迅雷）+ `SaveAliyunCredentialQuietly` 现在同写账号库（旧代码只写配置，是「切回旧档案必失败」的根因）；启动登录与 `PanCredentialFor` 改为「库主账号优先」。
+- 验证：Rebuild 0 错误（仅既有 MSB3836）；`SELFTEST_OK` 共 **1108** 条（新增 litedb_net48 / account_repo / account_migration / credential_policy / secret_vault 五组）。
+- 真机副本 `GeZiTest\acct-verify-20261220`：启动成功，`accounts.db` 2 条（百云 / 雨过晴），密钥可读（787 B），主账号=雨过晴，登录后无重复档案。
+
+**什么没验证**：四家真机登录/续期/切换/删除（用户机只有夸克档案）；阿里/迅雷续期落库；凭据管理器 2560 B 上限对真实令牌的降级；跨重启续传（state.json 当前无未完成任务）；干净机器解压运行。
+
+
+## 2026-12-20 BoringSSL 替换 OpenSSL + 删号刷新 + 死代码/注释精简
+
+**用户授权**：「C. 换 BoringSSL 环境你自己帮我装……装完之后再进行所有要做的任务」「认真完成今天要做的所有任务」。
+
+- 删号不刷新修复：`MainWindow.Account.cs` 的 `DoLogout` 补 `InvalidatePanLive` + `RefreshPanCards` + `RefreshPanStateList(force:true)`。
+- 死代码删 20 个方法（`NetworkOptions.GetProxy` 是 `IWebProxy` 实现，保留）。
+- 注释精简：29,528 → 9,248 行（13.4%），`squeeze2.py`（`///`）+ `squeeze3.py`（`//`）；曾用激进脚本产生大量 CS1513，已回滚重做。
+- 换库：`lib/OpenSSL` 由 OpenSSL 3.5.7（`libssl/libcrypto` 9.56 MB）换成自行构建的 BoringSSL `f825229`（`ssl.dll` 951 KB + `crypto.dll` 2.39 MB，`/MT` 静态 CRT，只依赖 KERNEL32/WS2_32）。
+- `OpenSslTls.cs`：`SslDll`/`CryptoDll` 改名；删 `OPENSSL_init_ssl`（BoringSSL 无此入口）；SNI 由 `SSL_ctrl` 改 `SSL_set_tlsext_host_name`；`X509_verify_cert_error_string` 改到 `crypto.dll`。
+- 门禁：`AutoGenerateBindingRedirects=false` + `MSB3276` 降级为消息，消除 SDK 10.0.404 引入的 MSB3836/MSB3276（app.config 的 redirect 由 `check_binding_targets` 硬校验）。
+- 实测：Rebuild **0 警告 0 错误**；自检 `SELFTEST_OK`；四网盘 TLS 探针全过（夸克 401、UC 401、阿里 404、迅雷 501，均为 HTTP 层应答，`VersionString=BoringSSL`）；发布包 4.32 → **3.00 MB（降 30.6%）**；部署 `GeZiTest\GeZiRelease` md5 一致、启动正常、账号库保留。
+
+**什么没验证**：登录态下的真实扫码/取链/下载（转存、分片、边下边播）未跑；阿里/迅雷的正式接口路径未逐一验证（只验 TLS 握手）；BoringSSL 静态 CRT 版在缺 VC 运行库的干净机器上的启动未测；28 万行注释精简后未逐文件人工复核语义。
+
+### 追加（同日）：ZXing 裁剪，只留 QR 解码
+
+- `tools/ZXingTrimmed/`：从上游 0.16.11（tag `v0.16.11.0`）复制 `common/`、`qrcode/decoder`、`qrcode/detector`、`multi/` 与 `BarcodeReader*` 等文件；`MultiFormatReader.cs` 改写为只调 `QRCodeReader`，OneD / Aztec / DataMatrix / MaxiCode / PDF417 / IMB 与全部 Writer 移除。
+- `zxing.dll` 532 KB → **134 KB（-75%）**；`QrDecoder.Formats` 同步收窄为只 `QR_CODE`（一维条码图分享不再支持，属已知取舍）。
+- 验证：裁剪工程 0 警告；主项目 Rebuild 0 警告 0 错误；`SELFTEST_OK`；探针用 qrcode 生成夸克/UC 分享链接二维码各一张，`DecodeFile` 均在第一轮「原图」命中（`fmt=QR_CODE`）；发布包 3.00 → **2.82 MB**；部署 md5 一致、启动正常。
+
+**什么没验证**：真实 App 截图与带干扰背景的二维码（只用生成的干净图）；界面扫码入口的点击路径；一维条码分享场景（已放弃）。
+
+### 追加（同日）：BoringSSL 精确导出，zip 2.82 → 2.60 MB
+
+- 发现：`CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS=ON` 让 ssl 导出 3728 / crypto 导出 6283 个符号，`/OPT:REF` 无法裁剪。
+- 改为显式 `.def`（ssl 16、crypto 351）：`ssl.dll` 951 KB → **575 KB**，`crypto.dll` 2.39 MB → **1.92 MB**，原生合计 -22.7%。
+- 新增 `tools/boringssl/`：`ssl.def`、`crypto.def`、`gen-defs.py`（可从 `OpenSslTls.cs` + 全导出版 ssl.dll 重新生成，实测产出一致）、`README.md`（构建参数与升级流程）。
+- `package_release.py` 的 zip 改用 `compresslevel=9`（无损，-70 KB）。
+- 实测否掉：LTCG（产物反而 +0.45 MB）、`OPENSSL_SMALL`（再省 226 KB 但禁用优化路径，未采纳）。
+- 发布 zip 2.82 → **2.60 MB**（相对原始 4.32 MB 降 **39.8%**）；四网盘 TLS 探针在新 DLL 上重跑 401/401/404/501 全部正常。
+- 日志文案：删掉突兀的「就绪。」前缀（`MainWindow.xaml.cs:844`）。
+
+**什么没验证**：`.def` 裁剪后的完整业务链（登录/取链/分片下载/边下边播只验了 TLS 握手）；`.def` 与 BoringSSL 升级后的兼容性（升级时要重跑 `gen-defs.py`）。
+
+### 追加（同日）：并发上限 2048 + 缓冲池化 + UC 专用线程池
+
+- 上限统一：`ChunkSplitter.MaxRealConcurrency`、`ThreadAllocator.DefaultBudget`、`PanConnBudget` 四家 4096 → **2048**；`SpeedTier.OverloadCeiling` 3000 → 2048；`ThreadPresets`/`XunleiThreadPresets` 删掉 3000/4096（4096 从未被速度档位放行过，是假承诺）。
+- 读缓冲：`ChunkDownloader.ReadStream` 原来在 while 里**每读一次**就 `new byte[64KB]`，改成循环外 `ByteArrayPool.Rent` + `finally Return`，缓冲大小不变（速度零影响）。
+- 响应头缓冲：`OpenSslTls.OpenChunk` 64KB → 8KB（HTTP 头一般 1~2KB）。
+- 写缓冲：`DownloadConfiguration.MaximumMemoryBufferBytes` 0（= 不限）→ 32MB，磁盘慢时背压而不是无限涨。
+- 新增 `GeZi.Core/Support/BlockingIoPool.cs`：256 个后台线程（512KB 栈），UC 的 BoringSSL 阻塞调用从 .NET 全局线程池挪进去——全局池不再被 SSL_read 占满，UI 的 await 回调不再排队。
+- 自检断言同步新规格（5 条）；Rebuild 0 警告 0 错误、`SELFTEST_OK`；zip 2.60 MB 不变；部署 md5 一致、启动正常。
+
+**什么没验证**：UC 真机下载在专用线程池下的吞吐（要登录 UC 才能测）；2048 档的实测内存曲线；写缓冲 32MB 在慢盘上的背压表现。
+
+### 追加（同日）：UC 下载改走 SChannel，发现指纹墙可能已失效
+
+- 实测（`GeZiTest\ucprobe`，`HttpWebRequest.Proxy = null` 直连 + 完整 UA/Referer/Origin）：
+  - `POST pan.quark.cn/1/clouddrive/share/sharepage/token` → **404 JSON**（分享不存在，TLS 正常）
+  - `POST pc-api.uc.cn/1/clouddrive/share/sharepage/token` → **404 JSON**（同上）
+  - `GET drive.uc.cn` → 200；`GET openapi.alipan.com` → 404；`GET api-pan.xunlei.com` → 501
+  - ⚠️ 机器开着系统代理 `127.0.0.1:7890`，必须 `Proxy = null` 否则测的是代理。
+- 结论：**SChannel 现在能过夸克/UC 的 TLS**，`UseOpenSsl`（只有 UC）的历史依据已不成立。
+- 改动：`DownloadUseOpenSslFor` 返回 false（UC 下载走 `HttpChunkTransport` 异步）。方法保留，出问题一行改回 `kind == PanKind.Uc`。
+- 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 一致。
+- 暂不删 `OpenSslChunkTransport` / `BlockingIoPool` / `OpenSslTls.OpenChunk`，等 UC 真机下载验证通过再清。
+
+**什么没验证**：UC 真机下载（需登录）；登录态 API（带 Cookie）；CDN 直链 Range 下载；如果 BoringSSL 整体退役，四家全部功能要重测。

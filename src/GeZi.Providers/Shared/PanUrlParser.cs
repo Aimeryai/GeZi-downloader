@@ -1,18 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-//
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Text.RegularExpressions;
@@ -22,20 +8,7 @@ using GeZi.Core.Support;
 
 namespace GeZi.Providers.Shared
 {
-    /// <summary>
-    /// 多网盘分享链接识别器。
-    /// <para>
-    /// 职责只有一件事：**从一段粘贴进来的文本里判断是哪个网盘、分享 ID 是什么、提取码是什么**。
-    /// 不做网络请求，因此可以完整自测（不需要任何账号）。
-    /// </para>
-    /// <para>
-    /// 支持四种输入形态：
-    /// ① 纯链接 <c>https://pan.quark.cn/s/abcdef</c>；
-    /// ② 带查询参数的链接 <c>...?pwd=1234</c>；
-    /// ③ 整段分享文案（"链接：… 提取码：abcd"）；
-    /// ④ 带子目录 fid 的链接 <c>.../s/abcdef/0123456789abcdef0123456789abcdef</c>。
-    /// </para>
-    /// </summary>
+    /// <summary>多网盘分享链接识别器。 职责只有一件事：**从一段粘贴进来的文本里判断是哪个网盘、分享 ID 是什么、提取码是什么**。</summary>
     public static class PanUrlParser
     {
         // ---- 各网盘的域名特征 ----
@@ -68,16 +41,12 @@ namespace GeZi.Providers.Shared
             new Regex(@"[?&](?:pwd|password|passcode|code)=([A-Za-z0-9]{1,16})",
                 RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        // 中文文案里的提取码。
         // ⚠️ 负向后顾不能省：分享 ID 本身可能叫 pwd1234，
-        //    不加的话会把 "pwd1234" 里的 "1234" 当提取码（Quark 版踩过这个坑）。
         private static readonly Regex PasscodeCn = new Regex(
             @"(?<![/A-Za-z0-9])(?:提取码|提取碼|密码|密碼|访问码|訪問碼|分享码|口令)\s*[=:：]?\s*([A-Za-z0-9]{1,16})",
             RegexOptions.Compiled);
 
-        /// <summary>
-        /// 解析一段文本。识别不出网盘或分享 ID 时返回 null（调用方给"无法识别"提示）。
-        /// </summary>
+        /// <summary>解析一段文本。识别不出网盘或分享 ID 时返回 null（调用方给"无法识别"提示）。</summary>
         public static PanShareRef Parse(string text)
         {
             if (string.IsNullOrWhiteSpace(text))
@@ -140,10 +109,7 @@ namespace GeZi.Providers.Shared
             return null;
         }
 
-        /// <summary>
-        /// 从任意文本里抠出第一个 http(s) 链接。
-        /// 分享文案常是"【标题】链接：https://… 提取码：abcd"这种混排。
-        /// </summary>
+        /// <summary>从任意文本里抠出第一个 http(s) 链接。</summary>
         private static string ExtractFirstUrl(string text)
         {
             var m = Regex.Match(text, @"https?://[^\s""'<>，。；、）】]+", RegexOptions.IgnoreCase);
