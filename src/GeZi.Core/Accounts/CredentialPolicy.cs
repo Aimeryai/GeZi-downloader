@@ -1,18 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-//
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using GeZi.Core.Api;
@@ -20,10 +6,7 @@ using GeZi.Core.Support;
 
 namespace GeZi.Core.Accounts
 {
-    /// <summary>
-    /// 凭证的语义类型。旧代码把三种语义塞进同一个 <c>Cookie</c> 字段，
-    /// 于是每条路径都要写 <c>if (阿里 || 迅雷)</c> —— 这个枚举就是把那些特判收口。
-    /// </summary>
+    /// <summary>凭证的语义类型。旧代码把三种语义塞进同一个 Cookie 字段， 于是每条路径都要写 if (阿里 || 迅雷) —— 这个枚举就是把那些特判收口。</summary>
     public enum CredentialKind
     {
         /// <summary>Cookie 串（夸克 / UC）。</summary>
@@ -36,13 +19,7 @@ namespace GeZi.Core.Accounts
         OpaqueBundle = 2,
     }
 
-    /// <summary>
-    /// 一家网盘的凭证策略：只回答「这是谁」「过期没有」两个问题，不碰网络。
-    /// <para>
-    /// 续期本身（阿里要开 WebView2、迅雷要换 refresh_token）仍留在宿主层 ——
-    /// 那是 UI 编排，不是账号身份。
-    /// </para>
-    /// </summary>
+    /// <summary>一家网盘的凭证策略：只回答「这是谁」「过期没有」两个问题，不碰网络。</summary>
     public interface ICredentialPolicy
     {
         PanKind Kind { get; }
@@ -52,19 +29,10 @@ namespace GeZi.Core.Accounts
         /// <summary>凭证里的账号 id；取不到返回 null（不代表没登录）。</summary>
         string AccountId(string secret);
 
-        /// <summary>
-        /// 账号指纹。**统一委托** <see cref="AccountIdentity.Fingerprint"/>，
-        /// 保证与续传侧的 <c>AccountTag</c> 是同一套格式。
-        /// </summary>
+        /// <summary>账号指纹。**统一委托** ， 保证与续传侧的 AccountTag 是同一套格式。</summary>
         string Fingerprint(string secret, string accountId);
 
-        /// <summary>
-        /// 凭证是否已经确定不可用。
-        /// <para>
-        /// 🚨 宁可返回 false，也不要猜：判死会让用户被要求重新登录，
-        /// 而实际上可能只是服务端临时抖动（红线 14：永远不判死）。
-        /// </para>
-        /// </summary>
+        /// <summary>凭证是否已经确定不可用。</summary>
         bool IsExpired(string secret, DateTime nowUtc);
     }
 
@@ -88,10 +56,7 @@ namespace GeZi.Core.Accounts
         }
     }
 
-    /// <summary>
-    /// 夸克 / UC：Cookie 串。两者同属 ucpro 后端，凭证形态完全一样，
-    /// 只有网盘域名和请求头不同 —— 所以是同一个策略的两个实例。
-    /// </summary>
+    /// <summary>夸克 / UC：Cookie 串。</summary>
     internal sealed class QuarkLikeCredentialPolicy : ICredentialPolicy
     {
         public QuarkLikeCredentialPolicy(PanKind kind)
@@ -124,7 +89,7 @@ namespace GeZi.Core.Accounts
         }
     }
 
-    /// <summary>阿里云盘：<c>rt:</c>（可续期）或 <c>at:</c>（短期令牌）。</summary>
+    /// <summary>阿里云盘：rt:（可续期）或 at:（短期令牌）。</summary>
     internal sealed class AliyunCredentialPolicy : ICredentialPolicy
     {
         public PanKind Kind
@@ -158,7 +123,7 @@ namespace GeZi.Core.Accounts
         }
     }
 
-    /// <summary>迅雷云盘：<c>xlrec:</c> 打包串或 <c>xlrt:</c> refresh_token。</summary>
+    /// <summary>迅雷云盘：xlrec: 打包串或 xlrt: refresh_token。</summary>
     internal sealed class XunleiCredentialPolicy : ICredentialPolicy
     {
         public PanKind Kind

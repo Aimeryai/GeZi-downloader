@@ -1,19 +1,6 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 // ---- 本文件是 MainWindow 的 partial 之一（代码规范化拆分，2026-10-24） ----
-// 成员按功能归组，全部成员声明在同一 partial 类里，作用域与拆分前完全一致。
-// 职责：设置读写、启动项、代理
 
 using System;
 using System.Collections.Generic;
@@ -64,40 +51,16 @@ namespace GeZi
     {
 
         // ---------------- 窗口圆角 ----------------
-        // WPF 自己没法给顶层窗口加圆角（除非开 AllowsTransparency，那会关掉硬件加速、
-        // 影响最大化行为，对一个持续刷新的下载界面不划算）。
-        // Windows 11 的 DWM 提供了原生圆角，一次调用即可，且由系统裁剪内容、不留锯齿。
 
-        /// <summary>
-        /// 给窗口加系统级圆角（实现在 <see cref="DialogChrome.ApplyRoundedCorners"/>，
-        /// 小窗共用同一份）。Win11 生效；Win10 上静默忽略 —— 圆角只是观感，
-        /// 不该因为它让程序出问题，也**不写日志**（成功是常态，写进日志只是噪音）。
-        /// </summary>
+        /// <summary>给窗口加系统级圆角（实现在 ， 小窗共用同一份）。</summary>
         private void ApplyWindowRoundedCorners()
         {
             DialogChrome.ApplyRoundedCorners(this);
         }
 
 
-        /// <summary>
-        /// 设置页「跟随系统代理」开关（2026-10-11 新增）。
-        /// 走独立处理器而不是 <see cref="OnSettingChanged"/>（同 <see cref="OnClipboardAutoParseChanged"/>
-        /// 的理由）：这个开关只写一个核心层静态标志，不需要重建下载调度器 ——
-        /// 为它重建调度器反而会打断在途任务。
-        /// ⚠️ 静态开关只影响**此后新建**的连接：已发起的请求不会改道，
-        ///    所以日志里要跟用户讲清楚"重新开始下载 / 重新登录后生效"。
-        /// </summary>
-        /// <summary>
-        /// 链接池换链加速开关（2026-12-05）。
-        /// <para>
-        /// 只改 <c>AltLinks</c>（3 = 开 / 1 = 关），**不动** <c>LinkRefresher</c> ——
-        /// 直链失效时的自动换链是另一条路，关闭链接池后照样工作。
-        /// </para>
-        /// <para>
-        /// 🚨 必须清零 <c>_altLinksUnavailable</c>：它在一次会话里「拿不到多链就永久放弃」，
-        /// 用户重新打开开关时要给它一次重新尝试的机会。
-        /// </para>
-        /// </summary>
+        /// <summary>设置页「跟随系统代理」开关（2026-10-11 新增）。</summary>
+        /// <summary>链接池换链加速开关（2026-12-05）。</summary>
         private void OnLinkPoolChanged(object sender, RoutedEventArgs e)
         {
             if (_applyingSettings) return;
@@ -139,9 +102,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 滑到底部时继续加载：缓冲里还有没露的直接露，取完了才去要下一页。
-        /// </summary>
+        /// <summary>滑到底部时继续加载：缓冲里还有没露的直接露，取完了才去要下一页。</summary>
         private async void LoadMoreItems()
         {
             if (_dirLoadingMore || _curDir == null) return;
@@ -184,7 +145,6 @@ namespace GeZi
             CancellationToken ct = default(CancellationToken))
         {
             ct.ThrowIfCancellationRequested();
-            // 重解析分享所需的上下文。
             // ⚠️ 必须在**任何 await 之前**取快照：下载准备期间用户可能双击进别的目录，
             // _pathList 会变（提取码同理，下载器回调更不能回头读 PassBox）。
             string shareDir = CurrentShareRelDir();
@@ -276,9 +236,7 @@ namespace GeZi
                 }
                 catch (Exception ex)
                 {
-                    // 2026-12-05：不再「整批跳过」—— 把这批记下来，循环结束后走免转存兜底。
                     // 原来转到一半失败（接口抖动、同名冲突、额度）这一批 50 个文件就没了，
-                    // 而夸克/UC 分享本来就有免转存直链，用户完全不必重来。
                     Log("转存失败: " + ex.Message);
                     failedBatches.Add(batch);
                     continue;
@@ -287,18 +245,11 @@ namespace GeZi
                 if (newFids.Count > 0)
                 {
                     // 🚨 转存**一旦成功就立刻登记待清理** —— 不能像原来那样等到本批循环
-                    // 末尾再加：中途若被「终止入队」打断（下面的 ThrowIfCancellationRequested
-                    // 或取链抛取消），就会漏登记，网盘里留下**孤儿中转文件**。
-                    // （这类"删除漏登记"是本项目栽过的坑，宁可提前登记。）
                     lock (_cleanupLock)
                         _pendingCleanupFids.AddRange(newFids);
 
                     ct.ThrowIfCancellationRequested();
 
-                    // 懒校验（2026-10-24 修「点下载要等 5~6 秒」）。
-                    // 转存接口返回的 save_as_top_fids 就是转存后的新 fid，可以直接取链。
-                    // 原实现先 ListDirAsync 校验一遍，但列表排序是 file_type:asc（文件夹优先），
-                    // 中转文件夹里旧文件夹一多，刚转存的文件就排不进前 50 条 -> 永远命中不了
                     // -> 白跑满 6 轮（0+1+1.5+2+2.5+3 = 10 秒）。改成只在取链失败时才回头校验。
                     var targets = new List<LinkTarget>();
                     for (int j = 0; j < newFids.Count; j++)
@@ -310,8 +261,7 @@ namespace GeZi
                         });
                     }
                     // 🚨 transit: true —— 这些 fid 在「转存用的中转文件夹」里，
-                    //    归属**当前分享那一家**（夸克或 UC）的账号，必须用 TransitClient 取链。
-                    //    用 _panAccount.Client 会在「登录迅雷、下 UC 分享」时拿错客户端 → 取链全失败。
+                    // 归属**当前分享那一家**（夸克或 UC）的账号，必须用 TransitClient 取链。
                     var urlOf = await FetchUrlsWithRetryAsync(targets, fromShare: false, ct: ct, transit: true);
 
                     if (urlOf.Count == 0)
@@ -408,13 +358,8 @@ namespace GeZi
             try
             {
                 // 🚨 2026-11-07：全局并发下拉已从设置页删除（只留「四网盘分别设置」按钮）。
-                //    这里不再回填任何全局线程控件；_settings.Threads 保留作为老配置回落基准，
-                //    由下方「四网盘分别设置」弹窗按各家上限给出具体值。
                 HddThreadsBox.SelectedIndex = HddPresetToIndex(_settings.HddMaxConcurrency);
-                // 2026-11-02：并发数改成下拉，索引 = 值 - 1。
-                // 2026-12-05：下拉从 1~6 收到 1~3（固态盘上限 3；机械盘运行期强制 1）。
                 // 下拉必须显示**真正生效**的值：机械盘上无论配置写的是几，实际只跑 1 个，
-                // 还显示 3 就是在展示一个并不存在的选项。
                 RefreshConcurrentBoxForDisk();
                 OutDirBox.Text = _settings.OutDir;
                 // 启动回填不算「改目录」：先记下来，之后发现变化才弹磁盘检测
@@ -423,10 +368,6 @@ namespace GeZi
                 // 严格校验（默认关 = 快速校验）
                 StrictVerifyCheck.IsChecked = _settings.StrictVerify;
                 // 2026-11-01（用户拍板方案 B）：设置页「分片/缓存根目录」输入框已整块删除，
-                // 这里不再回填任何控件。
-                // ⚠️ 不要顺手把 PartsRoot 也清空 —— 老配置里它可能指向一个真实存在的老分片目录，
-                //    AllPartsRoots() 还要靠它去扫历史 .qparts 残留（见 MainWindow.Download.cs）。
-                // 2026-11-22：落盘方式已下架（恒共写），设置页没有对应控件了。
                 SyncMaxTotalSpeedBox();
                 CloseActionBox.SelectedIndex = (int)_settings.OnCloseButton;
                 // 剪贴板自动解析（默认开）。注意这里**只回填控件**：真正的注册在窗口句柄
@@ -458,9 +399,7 @@ namespace GeZi
                             ? "at:" + _settings.AliyunAccessToken
                             : "");
                     XunleiTokenBox.Text = _settings.XunleiPanToken ?? "";
-                    // ⚠️ 不再回填 x-captcha-token：登录页已删掉那个输入框
-                    //    （XunleiClient.InitCaptchaAsync() 会自动申请，见 AGENTS.md 10.3）。
-                    //    _settings.XunleiCaptchaToken 字段保留，只作为自动申请失败时的历史兜底。
+                    // _settings.XunleiCaptchaToken 字段保留，只作为自动申请失败时的历史兜底。
                 }
                 catch
                 {
@@ -472,10 +411,6 @@ namespace GeZi
                 // 四张网盘卡的状态（已登录 / 凭证已保存 / 未登录）
                 RefreshPanCards();
                 // 🚨 2026-11-08 修「未登录冷启动时『当前状态』卡下面四行不显示」：
-                //    RefreshPanStateList 原来只在登录动作(SyncLoginPageState)/验证结束/
-                //    主题切换/阿里续期这几条路径被调，未登录冷启动时没有任何一条会触发它，
-                //    导致 PanStateList 一直是空 —— 四行网盘状态(未登录+切换)根本不渲染。
-                //    这里在启动回填设置时补一次，保证任何时候「当前状态」卡都画满四行。
                 RefreshPanStateList();
             }
             finally
@@ -493,10 +428,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 点四段网盘选择器的某一段：该段自己反色（RadioButton 模板），
-        /// 然后打开**这一家**的连接数弹窗。只决定「要调哪家」，不改变任何下载行为。
-        /// </summary>
+        /// <summary>点四段网盘选择器的某一段：该段自己反色（RadioButton 模板）， 然后打开**这一家**的连接数弹窗。</summary>
         private void OnPerPanSegmentChecked(object sender, RoutedEventArgs e)
         {
             if (_applyingSettings) return;
@@ -534,14 +466,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 单家网盘连接数弹窗（2026-12-05 完全重做，四家共用）。
-        /// <para>
-        /// 脱离旧样式：白底窗口、不用灰底+白卡的三层结构；表单改成「标签在上、控件在下」
-        /// （Fluent 2 / Material 3 的 field 布局）；底部右对齐，主按钮实心、次按钮文字。
-        /// 旧版三处硬伤（无主次按钮、说明重复、三栏挤两行）一并消失。
-        /// </para>
-        /// </summary>
+        /// <summary>单家网盘连接数弹窗（2026-12-05 完全重做，四家共用）。</summary>
         private void OpenPerPanThreadsDialog(PanKind kind)
         {
             string name = PanThreadsNameOf(kind);
@@ -582,8 +507,6 @@ namespace GeZi
 
             var form = new StackPanel { Margin = new Thickness(0, 20, 0, 0) };
 
-            // 2026-12-06（用户要求）：标签行右侧显示当前值与「默认」标记 ——
-            // 横向滚轮里选项只放数字，单位与默认标记得有地方说清楚，
             // 否则「512」与「512 条（默认）」的信息就丢了。
             var labelRow = new Grid();
             labelRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -626,8 +549,6 @@ namespace GeZi
             syncValueText();
 
             // 2026-12-05 用户要求：把那句话放成下拉框的辅助说明（helper text）。
-            // 不是塞在按钮行左边的空白里 —— 那是“没地方放了”的样子。
-            // 表单里“输入框 → 一行小字说明”是现代界面的固定语法：字跟着它解释的控件。
             var boxTip = new TextBlock
             {
                 Text = "并非线程越多越快，大多时用默认即可",
@@ -691,8 +612,6 @@ namespace GeZi
             };
 
             // 2026-12-06（用户要求）：弹窗开着的时候，电脑的 ← / → 就能调档位 ——
-            // 即使焦点落在「完成」「恢复默认」上也要能调。方向键在按钮上没有默认行为，
-            // 所以在 Window 的 PreviewKeyDown 里统一转给选择器；焦点在它自己身上时也走同一条路。
             dlg.PreviewKeyDown += (s2, e2) =>
             {
                 if (picker.HandleNavigationKey(e2.Key)) e2.Handled = true;
@@ -704,61 +623,6 @@ namespace GeZi
             dlg.ShowDialog();
         }
 
-        /// <summary>往卡片里加一行「网盘名 + 简短说明 + 下拉」三栏（现代简约）。</summary>
-        private void AddPerPanRow(StackPanel parent, Dictionary<PanKind, ComboBox> boxes,
-            int[] presets, PanKind kind, string label, string hint)
-        {
-            var line = new Grid { Margin = new Thickness(0, 0, 0, 14) };
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(132) });
-
-            var name = new TextBlock
-            {
-                Text = label,
-                FontSize = 13,
-                FontWeight = FontWeights.SemiBold,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            name.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
-            Grid.SetColumn(name, 0);
-            line.Children.Add(name);
-
-            var desc = new TextBlock
-            {
-                Text = hint,
-                FontSize = 11.5,
-                TextWrapping = TextWrapping.Wrap,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 10, 0),
-            };
-            desc.SetResourceReference(TextBlock.ForegroundProperty, "TextTertiaryBrush");
-            Grid.SetColumn(desc, 1);
-            line.Children.Add(desc);
-
-            var box = new ComboBox
-            {
-                Height = 34,
-                Style = TryFindResource("AppComboBox") as Style,
-                ItemContainerStyle = TryFindResource("AppComboBoxItem") as Style,
-                ToolTip = hint,
-            };
-            // 🚨 2026-11-07：不再加「跟随全局」这一项 —— 设置页的全局并发下拉已删，
-            //    四家直接显示各自当前生效的默认线程数（按各家服务端上限取好）。
-            // 🚨 2026-11-08：候选档位由调用方按速度档位的天花板过滤后传进来。
-            //    等于「默认值」的那一档额外标上 (默认)，让用户一眼知道哪个是默认。
-            int def = DefaultThreadsFor(kind);
-            foreach (int v in presets)
-                box.Items.Add(new ComboBoxItem
-                {
-                    Content = v == def ? v.ToString() + " 条 (默认)" : v.ToString() + " 条"
-                });
-            Grid.SetColumn(box, 2);
-            line.Children.Add(box);
-
-            boxes[kind] = box;
-            parent.Children.Add(line);
-        }
 
         /// <summary>写一个网盘的线程覆盖值并即时落盘 + 重建调度器。</summary>
         private void WritePerPanThreads(PanKind kind, int value)
@@ -774,21 +638,8 @@ namespace GeZi
         }
 
 
-        // ======================= 速度档位：标准 / 输出 / 超载（2026-11-08） =======================
-        // 用户原话：「默认是标准,往右又可以选输出,再选就是超载.原本标准是滑块是白色
-        // 到输出时变为金色到超载时变为红色.标准模式就是让线程只能选择到最高512,
-        // 输出模式可以最高到2048.超载模式最高可选...4096」。
-        //
         // 🚨 语义是「**天花板**」不是「预设值」：
-        //    档位只决定「最多能开多少连接」，实际并发仍由「线程设置」里四家各自的值决定
-        //    （ThreadsFor / DefaultThreadsFor → MaxParallelFor → SpeedTier.Ceiling）。
-        //    缩进那个滑块只是表达当前档位的颜色，本身不控制任何东西。
-        //
         // 🚨 颜色绝不能直接拿主题画刷：主题画刷是共享实例，可能已被 Freeze，
-        //    对冻结画刷做 ColorAnimation 会抛 InvalidOperationException。
-        //    所以这里一律 new SolidColorBrush，并对它做动画。
-        // 2026-12-06：标准档的底色已抽成主题资源 SpeedStandardThumbColor（见 Colors.*.xaml），
-        // 不再在这里写死 —— 写死就得等代码回调才能跟换肤，换肤动画中间会露旧色。
         private static readonly Color SpeedBoostColor = Color.FromRgb(0xD4, 0xA0, 0x17);      // 金
         private static readonly Color SpeedOverloadColor = Color.FromRgb(0xD9, 0x3F, 0x3F);   // 红
 
@@ -810,7 +661,6 @@ namespace GeZi
 
             // 切到更低档位时，四家里**已经配得比新天花板还高**的值必须夹下来，
             // 否则用户会以为「我选了标准，怎么还跑 4096」。
-            // ⚠️ 只夹 > ceiling 的；0 表示「未单独配置」，必须原样保留（0 走回落基准）。
             int ceiling = SpeedTier.Ceiling(tier);
             bool clamped = false;
             if (_settings.ThreadsQuark > ceiling) { _settings.ThreadsQuark = ceiling; clamped = true; }
@@ -833,16 +683,7 @@ namespace GeZi
                     SpeedTier.Name(tier), ceiling));
         }
 
-        /// <summary>
-        /// 把当前档位画到滑块上（首次赋值不做动画）。
-        /// <para>
-        /// 2026-12-06（用户反馈）：“标准”档不再由代码赋固定颜色，而是**绑主题资源**
-        /// <c>SpeedStandardThumbBrush</c>。原来颜色在代码里算，换肤要等
-        /// <c>PlayThemeReveal</c> 的回调才重计 —— 扩散动画那 400ms 里还是旧颜色，
-        /// 深色界面中间一块白就是这么来的（链接池开关直接绑 SurfaceBrush，
-        /// 所以它丝滑）。现在两者机制一致：主题字典一换，滑块立刻跟上。
-        /// </para>
-        /// </summary>
+        /// <summary>把当前档位画到滑块上（首次赋值不做动画）。</summary>
         private void ApplySpeedTierVisual(bool animate)
         {
             if (SpeedThumb == null) return;
@@ -946,8 +787,6 @@ namespace GeZi
             _settings.MaxTotalSpeedKb = MaxTotalSpeedPresets[idx];
 
             // 🚨 2026-12-04（审计发现）：这里原来**只改内存** —— 既不落盘，也不走
-            // ApplySettings，于是「改完全局限速直接关程序」= 改动丢失，
-            // 下次启动又是旧值（用户视角：限速开关坏了）。
             // 其余设置项都走 ApplySettings → SettingsStore.Save，这里必须自己补。
             try
             {
@@ -987,23 +826,10 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 上一次提示过介质判定的下载目录；null = 还没有记录（启动回填阶段不弹窗）。
-        /// </summary>
+        /// <summary>上一次提示过介质判定的下载目录；null = 还没有记录（启动回填阶段不弹窗）。</summary>
         private string _lastDiskHintDir;
 
-        /// <summary>
-        /// 下载目录变了就告诉用户「这块盘是什么」（用户 2026-11-22 要求）。
-        ///
-        /// <para>
-        /// 2026-11-22：落盘方式下架后，这个弹窗只报介质，不再提顺序写/共写，
-        /// 也不再问「要不要按介质改成另一个」—— 已经没有可选项了。
-        /// </para>
-        /// <para>
-        /// 只在**目录真的变了**的时候弹：设置页里改并发、粘凭证都不触发；
-        /// 启动回填时 <c>_lastDiskHintDir</c> 还没值，只记下不弹，免得每次开机糊一脸。
-        /// </para>
-        /// </summary>
+        /// <summary>下载目录变了就告诉用户「这块盘是什么」（用户 2026-11-22 要求）。</summary>
         private void HintDiskMediaIfOutDirChanged()
         {
             string dir = _settings?.OutDir;
@@ -1021,8 +847,6 @@ namespace GeZi
 
                 AppDialog.Show(this,
                     // 2026-12-04（T52）：原来这里写「落盘方式：共写（先按大小预分配，再分段写入）」——
-                    // 落盘方式早就下架成恒共写、设置页也没有对应控件了，
-                    // 这句话会让人以为「是不是有个模式我没设」。改成说明「不需要选」。
                     "下载目录已改为：" + dir + Environment.NewLine
                         + "检测到：" + media + Environment.NewLine
                         + "写入方式：自动，按文件大小分段写入（不需要选择模式）。",
@@ -1035,7 +859,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>在一组候选档位里找与 <paramref name="value"/> 最接近的下标。</summary>
+        /// <summary>在一组候选档位里找与 最接近的下标。</summary>
         private static int PresetIndexIn(int[] presets, int value)
         {
             if (presets == null || presets.Length == 0) return 0;
@@ -1054,18 +878,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 设置改为**即时生效**，不再有「保存设置」按钮。
-        /// 各控件的触发时机（见 MainWindow.xaml 的事件绑定）：
-        ///   · ComboBox  → SelectionChanged（选中即生效）
-        ///   · CheckBox  → Click（勾选即生效）
-        ///   · TextBox   → LostFocus（移开焦点才生效）+ KeyDown 回车立刻生效
-        /// 为什么文本框不用 TextChanged：每敲一个字符都会 RecreateScheduler()，
-        /// 正在下载时反复重建调度器代价很大，而且中间态（如 "1" → "12"）会被
-        /// 当成有效值落盘。用 LostFocus 是最稳的折中。
-        /// _applyingSettings 是重入保护：LoadSettingsToUi() 里给控件赋值同样会
-        /// 触发 SelectionChanged/Click，若不挡住会在启动时把默认值写回覆盖用户配置。
-        /// </summary>
+        /// <summary>设置改为**即时生效**，不再有「保存设置」按钮。</summary>
         private void OnSettingChanged(object sender, RoutedEventArgs e)
         {
             if (_applyingSettings) return;
@@ -1073,14 +886,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 按当前下载目录的盘型刷新「同时下载任务数」下拉：显示**生效值**（机械盘 = 1），
-        /// 机械盘上直接禁用，并把原因写进 ToolTip。
-        ///
-        /// 2026-12-05 用户要求：下拉里不能出现「配置写 3、实际只跑 1」这种对不上的状态。
-        /// 注意配置值本身不回写（见 ApplySettings 里的注释）—— 用户换回固态盘时，
-        /// 原来的 3 还在。
-        /// </summary>
+        /// <summary>按当前下载目录的盘型刷新「同时下载任务数」下拉：显示**生效值**（机械盘 = 1）， 机械盘上直接禁用，并把原因写进 ToolTip。</summary>
         private void RefreshConcurrentBoxForDisk()
         {
             bool prev = _applyingSettings;
@@ -1120,9 +926,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 机械盘上「同时下载任务数」被锁在 1：下拉可以展开，但选完会被改回去。
-        /// </summary>
+        /// <summary>机械盘上「同时下载任务数」被锁在 1：下拉可以展开，但选完会被改回去。</summary>
         private bool IsConcurrentLockedToHdd()
         {
             try
@@ -1138,10 +942,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 把「机械盘连接上限」的字节档位映射成下拉框索引（取最接近的档）。
-        /// 老配置文件里没有这个字段时会被 Settings.Load 补成 128，这里再兜一次。
-        /// </summary>
+        /// <summary>把「机械盘连接上限」的字节档位映射成下拉框索引（取最接近的档）。</summary>
         private static int HddPresetToIndex(int threads)
         {
             int best = 3, bestDiff = int.MaxValue;
@@ -1164,10 +965,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 从界面读取全部设置项 → 落盘 → 重建调度器。
-        /// 由 OnSettingChanged / OnSettingKeyDown 调用；没有"保存"按钮了。
-        /// </summary>
+        /// <summary>从界面读取全部设置项 → 落盘 → 重建调度器。</summary>
         private void ApplySettings()
         {
             try
@@ -1176,16 +974,10 @@ namespace GeZi
                 int conc = ConcurrentBox.SelectedIndex >= 0 ? ConcurrentBox.SelectedIndex + 1 : 3;
 
                 // 🚨 2026-11-07：**不再写 `_settings.Threads`**。
-                //   全局并发下拉已删除，并发数唯一来源是 per-pan 的 ThreadsFor(PanKind)。
-                //   这里原来有 `_settings.Threads = SelectedThreads();`，
-                //   它会把这个只该当「回落基准」的字段回写成"当前生效值"，
-                //   导致 per-pan 调高永远被压回基准（夸克设 512 无效的真因之一）。
 
                 if (conc < 1) conc = 1;
                 if (conc > 3) conc = 3;   // 2026-12-05 用户要求：上限从 6 收到 3
-                // 机械盘上这个下拉是禁用的、显示的是强制值 1 —— 不要把 1 反写进配置，
                 // 否则用户以后把下载目录换回固态盘，会发现并发莫名其妙变成了 1。
-                // （用户要的是「下拉里显示生效值」，不是「把用户的选择改掉」。）
                 bool concHdd = false;
                 try
                 {
@@ -1200,12 +992,8 @@ namespace GeZi
                 if (!concHdd) _settings.ConcurrentTasks = conc;
 
                 // ⚠️ 必须规范化：用户手输的可能是 `C:/a/b`（正斜杠），
-                // 而 Path.Combine 拼文件名时用 `\` → 会得到混合斜杠路径，
-                // 外部播放器（VLC）会把它当 URL 协议头而打不开（2026-10-04 实测）。
                 _settings.OutDir = NormalizeDir(OutDirBox.Text);
                 // 🚨 用户把输入框清空 → 存成空串 → 之后 Path.Combine("", 子目录) 是相对路径，
-                // 会落到进程当前工作目录（用户会以为「文件不见了」）。
-                // 这里直接补回系统下载目录，别把空值写进配置。
                 if (string.IsNullOrEmpty(_settings.OutDir))
                 {
                     _settings.OutDir = Path.Combine(Util.GetDownloadsFolder(), "鸽子下载");
@@ -1214,11 +1002,6 @@ namespace GeZi
                 _settings.AutoClean = AutoCleanCheck.IsChecked == true;
                 _settings.StrictVerify = StrictVerifyCheck.IsChecked == true;
                 // 2026-11-01（方案 B）：输入框已删除，这里不再取值、不再改写 PartsRoot，
-                // 也不再调 RegisterPartsDirHistory（没有入口能再改它，记历史已无意义）。
-                // 2026-11-22：落盘方式已下架（恒共写），设置页没有控件可反推，
-                // 老配置里的 StorageMode/StorageModeExplicit 原样保留（反序列化兼容），
-                // 但不再参与任何决策（见 DiskMedia.StorageModeForPath）。
-                // 机械盘连接上限：用户自己选档位（32~256）。固态盘任务不受影响。
                 int hddIdx = HddThreadsBox.SelectedIndex;
                 if (hddIdx < 0 || hddIdx >= HddThreadPresets.Length) hddIdx = 2;   // 默认 32（数组第 3 项，2026-12-04 拍板）
                 _settings.HddMaxConcurrency = HddThreadPresets[hddIdx];

@@ -1,18 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-//
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Collections.Generic;
@@ -23,18 +9,7 @@ using LiteDB;
 
 namespace GeZi.Services.Accounts
 {
-    /// <summary>
-    /// 账号仓库的 LiteDB 实现：元数据进 <c>accounts.db</c>，密钥进 <see cref="ISecretVault"/>。
-    /// <para>
-    /// 为什么不用 XML/JSON 平铺：
-    /// 账号数量虽然小，但「主账号唯一」「续期只改密钥」「删账号连密钥删」都是**多步写**，
-    /// 平铺文件没有事务，写一半被杀就会留下半截状态。LiteDB 的单文件事务正好覆盖这三种操作。
-    /// </para>
-    /// <para>
-    /// 连接模式固定 <c>Direct</c>（独占）：本程序是单实例，独占更快；
-    /// 多开时第二个实例会打不开库，调用方降级到旧存储即可（不会崩）。
-    /// </para>
-    /// </summary>
+    /// <summary>账号仓库的 LiteDB 实现：元数据进 accounts.db，密钥进 。</summary>
     public sealed class LiteDbAccountRepository : IAccountRepository, IDisposable
     {
         private const string CollectionName = "accounts";

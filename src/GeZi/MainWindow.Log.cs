@@ -1,19 +1,6 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 // ---- 本文件是 MainWindow 的 partial 之一（代码规范化拆分，2026-10-24） ----
-// 成员按功能归组，全部成员声明在同一 partial 类里，作用域与拆分前完全一致。
-// 职责：日志、诊断、提示、忙态
 
 using System;
 using System.Collections.Generic;
@@ -63,15 +50,7 @@ namespace GeZi
 {
     public partial class MainWindow : Window
     {
-        /// <summary>
-        /// 🚨 2026-11-07：引擎侧重复日志抑制器。
-        /// 取消一次下载会灌进上百条「分片 N 发生致命错误 / 连接被关闭」，
-        /// 每 2 秒一轮的「整体限速中」「下载中…」也会刷屏。
-        /// 做法：按「去掉数字与分片 ID 后的模板」归并，同一模板 8 秒内只出 1 条，
-        /// 其余累计；窗口到期时补一条「（同类 N 条已合并）」。
-        /// ⚠️ 只作用于 LogFromWorker（专业级引擎日志）；日常级 Log() 一条不拦，
-        ///    任务完成/失败/删除结果等核心信息永远完整保留。
-        /// </summary>
+        /// <summary>🚨 2026-11-07：引擎侧重复日志抑制器。</summary>
         private readonly Dictionary<string, int> _logDupCount = new Dictionary<string, int>();
         private readonly Dictionary<string, DateTime> _logDupSince = new Dictionary<string, DateTime>();
 
@@ -105,23 +84,10 @@ namespace GeZi
                 || msg.IndexOf("连接租约", StringComparison.Ordinal) >= 0;
         }
 
-        /// <summary>
-        /// 日志**入队**，不直接写控件 —— 由 <see cref="_logFlushTimer"/> 攒批刷入 LogBox。
-        /// 为什么要攒批：原实现是每条日志一次
-        /// `LogBox.AppendText(...) + ScrollToEnd()`，而 ScrollToEnd 会触发布局重算；
-        /// 且每条都要切一次 UI 线程。512 并发时日志量不小，等于持续往**单线程的 UI**
-        /// 上灌小任务 —— 界面就会卡。
-        /// 参考 Python Flet 版：它用 `_process_q` 消息泵攒批刷 UI。
-        /// 入队（ConcurrentQueue）本身线程安全，所以下载线程可直接调用。
-        /// 日常级：与用户操作直接相关的结果/失败（登录、解析、入队、
-        /// 完成、报错）。默认显示；专业级见 <see cref="LogDetail"/>。
-        /// </summary>
+        /// <summary>日志**入队**，不直接写控件 —— 由 攒批刷入 LogBox。</summary>
         private void Log(string msg)
         {
             // 🚨 2026-11-07：只抑制**明确的高频过程类**日常日志（白名单），
-            //    用户操作结果、任务结果一条都不合并。
-            //    反复切网盘时「目录加载完成 / 已切换到 X」能刷几十行，
-            //    反复切主题时「外观已切换」同理 —— 这些不是核心信息。
             if (IsDuplicateCandidate(msg))
             {
                 string key = "ui:" + LogDupKey(msg);
@@ -130,8 +96,6 @@ namespace GeZi
                 lock (_logDupGate)
                 {
                     // 2026-12-04 优化：去重字典只增不减，key 含文件名/路径，
-                    // 批量下几千个文件会留下几万个 key 永不释放。超限整体清空一次，
-                    // 代价只是「合并计数从头开始」，用户无感。
                     if (_logDupSince.Count > MaxDupKeys)
                     {
                         _logDupSince.Clear();
@@ -168,76 +132,29 @@ namespace GeZi
             EnqueueLog(msg, detail: false);
         }
 
-        /// <summary>
-        /// **诊断级**：只进诊断包（GeZi.log），「简单」和「详细」两个视图都不显示。
-        /// <para>
-        /// 判据落在**文本前缀**上，因为引擎日志进来时只有字符串（级别在
-        /// <c>ActionLogger</c> 那侧已经折进 <c>[警告]</c> / <c>[调试]</c> 标签里）。
-        /// 这几类是实测最吵的：分片慢连接换连、掉队重连、读取超时重试、
-        /// h2 通道档位、连接租约、续传命中扫描 —— 一条大文件能刷出上千行，
-        /// 用户点开「详细」就以为程序一直在出错。
-        /// </para>
-        /// </summary>
+        /// <summary>**诊断级**：只进诊断包（GeZi.log），「简单」和「详细」两个视图都不显示。</summary>
         private static bool IsDiagnosticOnly(string msg)
         {
             // 2026-12-05：判据搬到 GeZi.Core.Support.LogClassify —— 这里只留转发。
-            // 搬走的理由：这套前缀规则原来在 WPF 类里，自检引用不到，等于永远没人测；
-            // 而它一旦写错，日志就静默换档（用户看到的是「详细里没有我要的行」）。
             return GeZi.Core.Support.LogClassify.IsDiagnosticOnly(msg);
         }
 
 
-        /// <summary>
-        /// 只有 White-list 之外的内容参与合并 —— 结果性信息（完成/删除/校验）重复也每条都留。
-        /// 2026-11-22 从「7 类 UI 白名单」改成**所有日常级都参与**：
-        /// 实测「自动登录 72 次 / 登录成功 78 次 / 阻止休眠 56 次 / 已加入队列 71 次」
-        /// 全落在简单视图里，用户看到的日志就像程序一直在重复做同一件事。
-        /// </summary>
+        /// <summary>只有 White-list 之外的内容参与合并 —— 结果性信息（完成/删除/校验）重复也每条都留。</summary>
         private static bool IsDuplicateCandidate(string msg)
         {
             return !string.IsNullOrEmpty(msg) && !LogDupExempt(msg);
         }
 
 
-        /// <summary>
-        /// 专业级日志：过程细节与内部状态（目录加载/缓存命中、连接分配、转存清理、
-        /// 内部等待、界面小故障…）。只在「详细」打开时显示。
-        /// 用户原话：「没有点击详细之前日志是很简单的，只有一些必要的信息，
-        /// 日常使用必要的信息」。把过程性噪音挪到这里，默认视图只留结果。
-        /// </summary>
+        /// <summary>专业级日志：过程细节与内部状态（目录加载/缓存命中、连接分配、转存清理、 内部等待、界面小故障…）。</summary>
         private void LogDetail(string msg)
         {
             EnqueueLog(msg, detail: true);
         }
 
 
-        /// <summary>
-        /// 这个网盘**当前允许**的并发天花板。
-        ///
-        /// <para>
-        /// 🚨🚨 2026-11-08 改造：不再按网盘硬编码 16 / 64 / 256 / 0，
-        /// 而是由设置页的三档速度档位（<see cref="GeZi.Core.Support.SpeedTier"/>）统一决定，
-        /// 再与引擎物理上限 <see cref="ChunkSplitter.MaxRealConcurrency"/> 取 min：
-        /// <list type="bullet">
-        /// <item><b>标准</b>（滑块白色）= 512</item>
-        /// <item><b>输出</b>（滑块金色）= 2048</item>
-        /// <item><b>超载</b>（滑块红色）= 4096</item>
-        /// </list>
-        /// </para>
-        ///
-        /// <para>
-        /// ⚠️ 原来是四家各一个常量（迅雷 16 / 阿里 64 / UC 256 / 夸克 0 不限），
-        /// 那是 2026-10 的实测结论，现在用户要求做成可在界面上切换的三档，
-        /// 所以挪到档位里。**要恢复按网盘区分**，就把下面的 return 换回那个 switch
-        /// （原始依据：迅雷单 IP 封 16 条再多 503、阿里单 IP 约 2.5~2.7 MB/s、
-        /// UC 单 IP 7~8 MB/s 超 256 掉到 13 KB/s，见 AGENTS.md 第四节）。
-        /// </para>
-        ///
-        /// <para>
-        /// 🚨 必须是**实例方法**（要读 <c>_settings.SpeedTier</c>），原来那个是 static。
-        /// 调用点只有 <see cref="ThreadsFor"/> 与 <see cref="DefaultThreadsFor"/>，都已同步。
-        /// </para>
-        /// </summary>
+        /// <summary>这个网盘**当前允许**的并发天花板。</summary>
         private int MaxParallelFor(PanKind kind)
         {
             // 2026-12-05：判据搬进 DownloadPolicy（可断言），这里只转发。
@@ -245,105 +162,45 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 2026-11-05：这个网盘**实际**可用的并发连接数。
-        ///
-        /// <para>
-        /// 优先级：用户在「四网盘分别设置」里填的值 → 全局 <c>Threads</c> →
-        /// 服务端硬上限 <see cref="MaxParallelFor"/>。
-        /// </para>
-        /// <para>
-        /// ⚠️ 硬上限**永远保留**：迅雷 16 / 阿里 64 / UC 256 是实测 503 / 掉速阈值，
-        /// 用户配到 512 也只按 16 跑，否则等于让用户一键把下载搞挂。
-        /// per-pan 值为 0 表示「没有单独覆盖、回落到默认基准」，是老配置升级后的默认状态。
-        /// </para>
-        /// <para>
-        /// 🚨 2026-11-07：内部拆出 <see cref="DefaultThreadsFor"/> 供弹窗「恢复默认」用，
-        ///    本方法行为与拆分前逐字等价（覆盖值优先、否则走默认基准、都叠加上限）。
-        /// </para>
-        /// </summary>
+        /// <summary>2026-11-05：这个网盘**实际**可用的并发连接数。</summary>
         private int ThreadsFor(PanKind kind)
         {
             return UiPolicy.ThreadsFor(kind);
         }
 
-        /// <summary>
-        /// 全场总速上限（字节/秒）。0 = 不限速。
-        /// <para>
-        /// 设置页存的是 KB/s，这里换成引擎要的字节/秒。
-        /// 引擎的 <c>MaximumBytesPerSecond</c> 把 &lt;=0 归成 long.MaxValue，
-        /// 所以 0 直接透传即可。
-        /// </para>
-        /// </summary>
+        /// <summary>全场总速上限（字节/秒）。</summary>
         private long TotalSpeedCapBytes
         {
             get { return UiPolicy.TotalSpeedCapBytes; }
         }
 
-        /// <summary>
-        /// 🚨 2026-11-07：这个网盘的**默认**并发连接数（不看 per-pan 覆盖）。
-        /// 🚨🚨 2026-11-08：默认值改为按网盘各定一档（用户拍板）：
-        /// 夸克 512 / UC 256 / 阿里 64 / 迅雷 16 —— 不再统一读全局 <c>Threads</c>。
-        /// 依据是各家服务端实测拐点：夸克按连接限速加连接线性有效、UC 单 IP 7~8 MB/s 超 256 掉速、
-        /// 阿里单 IP 约 2.5~2.7 MB/s、迅雷单 IP 封 16 条再多 503。
-        /// 设置页全局下拉已删、弹窗不再有「跟随全局」项 —— 用这个直接把默认数字显示出来，
-        /// 也用作「恢复默认」按钮的目标值。最后仍叠加档位天花板 <see cref="MaxParallelFor"/>。
-        /// </summary>
+        /// <summary>🚨 2026-11-07：这个网盘的**默认**并发连接数（不看 per-pan 覆盖）。</summary>
         private int DefaultThreadsFor(PanKind kind)
         {
             return UiPolicy.DefaultThreadsFor(kind);
         }
 
-        /// <summary>读取某网盘单独配置的 per-pan 覆盖值；0 = 无覆盖（回落默认基准）。仍被 <see cref="ThreadsFor"/> 使用。</summary>
+        /// <summary>读取某网盘单独配置的 per-pan 覆盖值；0 = 无覆盖（回落默认基准）。</summary>
         private int ThreadsOverrideFor(PanKind kind)
         {
             return UiPolicy.ThreadsOverrideFor(kind);
         }
 
-        /// <summary>
-        /// 每个网盘的「慢连接」绝对下限（字节/秒）。0 = 用引擎默认值（16 KB/s）。
-        ///
-        /// <para>
-        /// 🚨🚨 2026-11-05 新增（P2）。原来四家共用一个 16 KB/s 的绝对下限，
-        /// 但四家的限流方式完全不同，同一个数字必然有一边判错：
-        /// </para>
-        /// <list type="bullet">
-        /// <item><b>夸克 = 16 KB/s</b>：按连接限速，单连接 40~80 KB/s。
-        /// 低于 16 KB/s 就真的是半死连接，换一条立刻变快，判据不用改。</item>
-        /// <item><b>UC = 8 KB/s</b>：单 IP 总带宽 7~8 MB/s。256 路摊下来每路约 30 KB/s，
-        /// 但并发一旦超过 256 就掉到 13 KB/s —— 16 KB/s 会把**全部连接**判成慢，
-        /// 触发重连风暴（实测 378 连接 4.85 MB/s，砍到 256 反而 7.07 MB/s）。</item>
-        /// <item><b>阿里 = 8 KB/s</b>：单 IP 约 2.5~2.7 MB/s。用户日志里 151 次慢重连
-        /// 的实测速度全部聚集在 10221~12269 B/s —— 正好卡在 16 KB/s 下方，
-        /// 于是每条连接每 10 秒被判一次慢、重连、回来还是 10 KB/s，
-        /// 带宽全烧在 TCP 握手和 HTTP 请求头上。降到 8 KB/s 后只抓真正的半死连接。</item>
-        /// <item><b>迅雷 = 16 KB/s</b>：并发封 16，单连接实测 60~800 KB/s，阈值不用降。</item>
-        /// </list>
-        /// <para>
-        /// ⚠️ 这只是**绝对下限**。真正生效的阈值 = <c>max(本值, 平均单连接速度 × 0.5)</c>，
-        /// 相对阈值负责抓「掉队的个别连接」，绝对下限只负责抓「彻底半死的连接」。
-        /// </para>
-        /// </summary>
+        /// <summary>每个网盘的「慢连接」绝对下限（字节/秒）。</summary>
         private static long SlowFloorFor(PanKind kind)
         {
             return DownloadPolicy.SlowFloorFor(kind);
         }
 
 
-        /// <summary>
-        /// 引擎调试日志落盘的每秒上限。200 条/秒 ≈ 20KB/s 上限，
-        /// 对机械盘可忽略，又能保住「出事前最后几秒发生了什么」。
-        /// </summary>
+        /// <summary>引擎调试日志落盘的每秒上限。</summary>
         private const int DebugLogPerSecond = 200;
 
         private int _debugLogSecond;
         private int _debugLogCount;
         private int _debugLogDropped;
 
-        /// <summary>
-        /// 把引擎的 [调试] 级日志写进 GeZi.log（不进界面），并做硬限流。
-        /// 丢弃的条数在下一秒补一条汇总，避免「看起来什么都没发生」。
-        /// </summary>
+        /// <summary>把引擎的 [调试] 级日志写进 GeZi.log（不进界面），并做硬限流。</summary>
         private void AppendEngineDebugToDisk(string msg)
         {
             try
@@ -376,24 +233,11 @@ namespace GeZi
             }
         }
 
-        /// <summary>来自下载工作线程的日志。入队线程安全，无需再切 UI 线程。</summary>
+        /// <summary>来自下载工作线程的日志。</summary>
         private void LogFromWorker(string msg)
         {
             // 🚨 引擎的「调试」级日志一律不进界面。
-            // 实测教训：bezzad 的 ChunkDownloader 原本每个 4KB 缓冲打 3 条 debug，
-            // 256 连接下每秒上万条 —— 它们全是 detail=true，会把 _logAll 撑爆，
-            // TrimLogLines 一砍就把「解析成功/开始下载/下载完成」这些正常日志
-            // 全部挤出窗口，于是「简化」视图变空白、只剩「详细」里满屏英文。
-            // 逐包级别的追踪没有诊断价值（要看也是看分片级的），直接丢弃。
             // ⚠️ 2026-11-06：级别标签已中文化，判据必须跟着改成 [调试]；
-            //    同时保留 [debug] 兜底，兼容旧版引擎 DLL 打出来的老格式日志。
-            // 2026-12-04（诊断增强）：这两类**不进界面，但必须落盘**。
-            //   🚨 原来这里是直接 return —— 于是引擎的分片级/续传级调试日志
-            //   （续传命中扫描、连接租约、h2 档位、换链判定）在 GeZi.log 里**一行都没有**，
-            //   用户发来的诊断包永远缺最细的那一层，排查只能靠猜。
-            //   界面仍然不显示（那是用户的明确要求）：只写 GeZi.log + 诊断包。
-            //   ⚠️ 必须限流：bezzad 引擎每 4KB 缓冲打 3 条，256 连接下每秒上万条 ——
-            //      不限流会把 4MB 的日志文件几秒写满，反而把有用的行挤掉。
             if (msg != null && (msg.StartsWith("[调试]", StringComparison.Ordinal)
                                 || msg.StartsWith("[debug]", StringComparison.Ordinal)))
             {
@@ -402,8 +246,6 @@ namespace GeZi
             }
 
             // 🚨 2026-11-07：重复抑制（只作用于引擎专业级日志，核心结果永不拦）。
-            //   同一模板 8 秒内只出 1 条，窗口到期补一条「（同类 N 条已合并）」。
-            //   这样「取消一次下载灌 200 条分片错误」变成 1~2 行，核心信息仍在。
             if (!LogDupExempt(msg))
             {
                 string key = LogDupKey(msg);
@@ -448,23 +290,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 把攒下的日志一次性刷进 LogBox（由定时器在 UI 线程上调用）。
-        /// <para>
-        /// 🚨🚨 2026-11-07 四修 —— 「日志一多界面就卡」的**最后一层也是最大一层**根因：
-        /// 本方法原来**无条件**把文本 <c>AppendText</c> 进 <see cref="LogBox"/>。
-        /// 但用户在下载时根本不看日志页（日志在「任务」页最下方），
-        /// 而 TextBox 带 <c>TextWrapping="Wrap"</c> 时每次 AppendText 都要把
-        /// **已存在的全部文本重新测量、重新折行** —— 2000 行就是每 200ms 一次全量折行，
-        /// 一天下来是 43 万次。界面自然会越用越卡，且和日志"多不多"无关，只和"多久"有关。
-        /// </para>
-        /// <para>
-        /// 正解：**界面不在看日志时，一个字都不碰控件**。日志照常进队列、
-        /// 照常进内存历史 <see cref="_logAll"/>（切「详细」要能补显），只是不刷 UI，
-        /// 同时记一个 <see cref="_logViewDirty"/>。等用户真的切到日志页，
-        /// 一次性 <see cref="RebuildLogBox"/> 把整屏拼好 —— 一次赋值、一次折行。
-        /// </para>
-        /// </summary>
+        /// <summary>把攒下的日志一次性刷进 LogBox（由定时器在 UI 线程上调用）。</summary>
         private void FlushLogs()
         {
             // 🚨 不能只判队列空：上一轮可能已经 dirty 但队列空了，
@@ -491,8 +317,6 @@ namespace GeZi
             bool trimmed = TrimLogLines();
 
             // 🚨 2026-11-22：增量 AppendText 会让 LogBox 的行数无限长下去，
-            //   而 LogBox 是 Wrap TextBox —— 行数越多，后面每一帧的折行越贵。
-            //   累积到一定条数就整体重建一次（重建走 LogVisibleMaxLines 上限，行数回到 800）。
             if (!_logViewDirty && _logAll.Count - _logRenderedCount >= 200)
                 _logViewDirty = true;
 
@@ -520,18 +344,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 日志框此刻是否**真的在屏幕上被人看着**。
-        /// <para>
-        /// 三个条件缺一不可：日志框可见（页签没被切走时 TabItem 内容会被 Collapsed，
-        /// 于是 <c>IsVisible</c> 自动为 false）、窗口不是最小化、窗口有句柄。
-        /// </para>
-        /// <para>
-        /// ⚠️ 一律用 <c>IsVisible</c> 而不是自己比 <c>Tabs.SelectedIndex == 1</c>：
-        /// 索引与侧栏一一对应这件事只在 <see cref="OnTabsSelectionChanged"/> 那里维护，
-        /// 在这里再硬编码一个魔数，将来加页签必然错位。
-        /// </para>
-        /// </summary>
+        /// <summary>日志框此刻是否**真的在屏幕上被人看着**。</summary>
         private bool IsLogViewOnScreen()
         {
             try
@@ -549,35 +362,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 日志超过 <see cref="LogMaxLines"/> 时，从头部砍掉多余的整行。
-        /// <para>
-        /// 🚨🚨 2026-11-07 三修（用户第三次报「日志多了界面就卡」，前两次都改错了地方）：
-        /// 真正的卡顿源**不是**切档位，而是这里 —— 原来 <c>int cut = _logAll.Count - LogMaxLines;</c>
-        /// 每次只砍**超出的那几条**（通常 1~5），但紧跟着无条件 <see cref="RebuildLogBox"/>。
-        /// 而本方法是 <see cref="FlushLogs"/> 每次都调的，<see cref="FlushLogs"/> 又是
-        /// <b>每 200ms</b> 一次的定时器回调 —— 于是日志一旦累积到满额，
-        /// 就变成「每秒 5 次 × 2000 行全量拼串 + 全量赋值 + 全量折行」，
-        /// 而且会**永远持续下去**（因为 `_logAll` 再也退不回上限以下）。
-        /// 实测这就是「用久了越来越卡、日志一多就卡死」的成因。
-        /// </para>
-        /// <para>
-        /// 正解：**批量腾位置**。触发重建时一次砍到 <c>LogMaxLines - TrimSweep</c>，
-        /// 于是下一次重建要等累计 <see cref="TrimSweep"/> 条新日志 ——
-        /// 重建频率从「每 200ms」降到「每几百条日志」，日常使用基本无感。
-        /// 代价是 LogBox 里最多会短暂多出 <see cref="TrimSweep"/> 行，不影响可读性。
-        /// </para>
-        /// <para>
-        /// ⚠️ 不能靠「降低 <see cref="LogMaxLines"/>」来解决：那只是把每次重建的成本
-        /// 降一点，频率问题原封不动，日志少了也照样每 200ms 重建。
-        /// </para>
-        /// <para>
-        /// 🚨 本方法**只做纯内存裁剪，绝不碰控件**，返回「行列表是否变了」。
-        /// 要不要重建 LogBox 由调用方决定 —— 因为调用方才知道日志框此刻在不在屏幕上
-        /// （见 <c>FlushLogs</c>）：没人在看的时候重建纯属白烧 CPU，
-        /// 这也是「日志多了界面卡」的另一大来源。
-        /// </para>
-        /// </summary>
+        /// <summary>日志超过 时，从头部砍掉多余的整行。</summary>
         /// <returns>true = 确实砍掉了行（视图需要重建）；false = 没动。</returns>
         private bool TrimLogLines()
         {
@@ -601,40 +386,13 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 按当前模式（<see cref="_logVerbose"/>）重建 LogBox 文本。
-        /// <para>
-        /// 🚨🚨 2026-11-07 定稿（用户两轮都报「切换简要/详细卡顿」）：
-        /// 11-04 曾改成「清空 + 分段 AppendText」想做流式显示，但 LogBox 是
-        /// <c>TextWrapping="Wrap"</c> —— 每调一次 AppendText，WPF 都要把已存在的
-        /// 全部文本重新折行/量算，5 段 = 5 次全量折行，2000 行时 O(n²) 反而更卡。
-        /// </para>
-        /// <para>
-        /// 正解：内存里一次拼好整个字符串，**一次**赋给 <c>LogBox.Text</c>，
-        /// 只触发一次布局/折行；内容没变就不重复赋值。这么做的代价是切换时
-        /// 一次性完成（2000 行约几十毫秒），换来的是不再反复折行造成假死。
-        /// 实时新增日志仍走 <see cref="FlushLogs"/> 的增量 AppendText（每次只有几行，
-        /// 折行成本可忽略），两者互不冲突。
-        /// </para>
-        /// </summary>
+        /// <summary>按当前模式（）重建 LogBox 文本。</summary>
         private void RebuildLogBox()
         {
             try
             {
                 // 🚨🚨 2026-11-07 再修「切换简要/详细还是卡」：
-                //   上一版（11-04）改成「清空 + 分段 AppendText」以为能流式显示，
-                //   但 LogBox 是 TextWrapping="Wrap" —— **每调一次 AppendText，
-                //   WPF 都要把已存在的全部文本重新折行/量算一遍**，5 段就是 5 次全量折行，
-                //   2000 行时是 O(n²)，反而比一次性赋值更卡（用户实测仍卡）。
-                //   正解：先在内存里拼好整个字符串，**一次**赋给 LogBox.Text，
-                //   只触发一次布局/折行；再 ScrollToEnd。
                 // 🚨🚨 2026-11-22 修「切到详细卡两秒、切回简单不卡」（用户实测）：
-                //   两个方向走的是同一个函数，差别全在**渲染行数**：
-                //   详细档把 2000 行 [详] 全部上屏，简单档只剩一百多行。
-                //   LogBox 是 TextWrapping="Wrap" 的 TextBox，一次赋 2000 行要
-                //   逐行按栏宽折行排版，两秒就是这么来的（诊断包实测：简单 87 行 / 详细 1079 行）。
-                //   正解：**按可见行数截断**，详细档也最多渲染最近 LogVisibleMaxLines 行。
-                //   完整的详细历史仍在 GeZi.log 和诊断包里，界面只留看得完的那一段。
                 var visible = new List<LogLine>(LogVisibleMaxLines);
                 int omitted = 0;
                 for (int i = _logAll.Count - 1; i >= 0; i--)
@@ -671,19 +429,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 启动时把 <c>GeZi.log</c> 的尾部灌回 <see cref="_logAll"/>，让「上次关掉前的日志」还在。
-        /// <para>
-        /// 2026-10-26 用户诉求「日志与下载记录持久化，退出重进不丢」。
-        /// 落盘格式里每条**详**级行带 <c>[详] </c> 前缀（见 <see cref="EnqueueLog"/>），
-        /// 这里按前缀还原 <see cref="LogLine.Detail"/> —— 否则恢复回来的详细日志
-        /// 在「简要」档位下会全部显出来。
-        /// </para>
-        /// <para>
-        /// ⚠️ 恢复的行前面插一条分隔，让用户一眼看出哪些是上次的。
-        /// ⚠️ 只填 <see cref="_logAll"/>，最后统一 <see cref="RebuildLogBox"/>。
-        /// </para>
-        /// </summary>
+        /// <summary>启动时把 GeZi.log 的尾部灌回 ，让「上次关掉前的日志」还在。</summary>
         private void RestoreLogFromDisk()
         {
             try
@@ -698,9 +444,6 @@ namespace GeZi
                 {
                     if (string.IsNullOrEmpty(raw)) continue;
                     // 🚨 2026-11-22：诊断级历史**不回填**。
-                    //   原来把文件里最近 2000 行全塞进界面，于是用户一启动就看见
-                    //   昨天几百条分片重试 —— 「怎么一直在出错」的印象就是这么来的。
-                    //   要看历史就去看 GeZi.log / 诊断包，界面只留该给用户看的。
                     if (raw.StartsWith("[诊] ", StringComparison.Ordinal))
                         continue;
                     bool detail = raw.StartsWith("[详] ", StringComparison.Ordinal);
@@ -721,14 +464,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 日志档位分段控件（简要 / 详细）切换。
-        /// <para>
-        /// 2026-10-26 从单个「详细」开关按钮改成两段式 —— 用户反馈
-        /// 「日志的详细和简约感觉不是太明确」。原来的按钮要按下才知道自己是哪种，
-        /// 现在当前档位由白底滑块直接表达（和「分享链接 / 我的网盘」同一套控件）。
-        /// </para>
-        /// </summary>
+        /// <summary>日志档位分段控件（简要 / 详细）切换。</summary>
         private void OnLogLevelChanged(object sender, RoutedEventArgs e)
         {
             // 两个 RadioButton 共用这一个处理器，只认「详细」那个是否选中。
@@ -739,10 +475,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 导出诊断包：运行日志 + 环境信息 + 设置摘要（已脱敏）。
-        /// 明确不含 Cookie、登录票据与下载直链 —— 用户可以放心把它贴到 issue 里。
-        /// </summary>
+        /// <summary>导出诊断包：运行日志 + 环境信息 + 设置摘要（已脱敏）。</summary>
         private void OnExportDiagnosticsPack(object sender, RoutedEventArgs e)
         {
             try
@@ -762,10 +495,6 @@ namespace GeZi
                 try
                 {
                     // 🚨 用**全量历史** `_logAll`，不能用 `LogBox.Text`（2026-11-01 修）。
-                    //    LogBox 是「当前档位过滤后」的视图：用户停在「简要」时，
-                    //    专业级行一条都不在里面，导出的诊断包会缺一大半内容 ——
-                    //    这正是用户说的「日志里显示的东西不够全面」。
-                    //    全量导出时给专业级行补上 [详] 前缀，和 GeZi.log 的落盘格式保持一致。
                     var logSb = new StringBuilder();
                     for (int i = 0; i < _logAll.Count; i++)
                     {
@@ -814,8 +543,6 @@ namespace GeZi
                             ThreadsFor(PanKind.Aliyun), ThreadsFor(PanKind.Xunlei))),
                     new KeyValuePair<string, string>("同时下载任务数", EffectiveConcurrentTasks().ToString()),
                     // 2026-12-04（T54）：把这几个「当前生效值」写进诊断包。
-                    // 之前调限速/慢连接判据只能靠猜：诊断包里只有并发数，没有限速和下限，
-                    // 用户说「限速没生效」「慢连接乱重连」时无法从现场数据判断。
                     new KeyValuePair<string, string>("全场限速",
                         _settings.MaxTotalSpeedKb > 0 ? (_settings.MaxTotalSpeedKb + " KB/s") : "不限"),
                     new KeyValuePair<string, string>("慢连接下限（夸克/UC/阿里/迅雷）",
@@ -827,8 +554,6 @@ namespace GeZi
                     new KeyValuePair<string, string>("机械盘并发上限", _settings.HddMaxConcurrency.ToString()),
                     new KeyValuePair<string, string>("下载目录", _settings.OutDir ?? ""),
                     // 2026-11-22：介质判定与生效的落盘方式写进诊断包。
-                    // 上次掉盘事故里日志一条 [落盘] 都没有，事后完全看不出这块盘被判成了什么 ——
-                    // 现在无论日志有没有打出来，info.txt 里都有结论。
                     new KeyValuePair<string, string>("下载目录磁盘介质", DescribeOutDirMedia()),
                     new KeyValuePair<string, string>("落盘方式", DescribeStorageModeChoice()),
                     // 2026-11-01（方案 B）：设置页的分片根目录输入框已删除，
@@ -846,9 +571,6 @@ namespace GeZi
                 };
 
                 // 🚨 2026-10-26：原来这里只有「已登录 是/否」一行，是**单网盘时代**的写法。
-                //    现在四家各自独立登录、还各有多账号，出问题时根本看不出是哪一家的哪一环。
-                //    补上：当前在用哪家、四家各自的登录/凭证/账号数。
-                //    ⚠️ 只写「有没有、几个」，绝不写 Cookie / token 本身。
                 info.Add(new KeyValuePair<string, string>("当前网盘",
                     IsLoggedInAny ? PanUrlParser.DisplayNameOf(_panAccount.ActiveKind) : "(未登录)"));
                 info.Add(new KeyValuePair<string, string>("当前模式", ShareMode ? "分享链接" : "我的网盘"));
@@ -872,8 +594,6 @@ namespace GeZi
                 }
 
                 // 2026-12-04：现场快照。用户报「卡/慢/内存高」时，光有日志文本看不出当时的状态，
-                // 这里补三样：资源曲线的一行、最近的慢操作、以及**值得看的任务现场**
-                // （下载中却没速度、有错误、卡在暂停/取消的任务，最多 30 条）。
                 info.Add(new KeyValuePair<string, string>("资源快照", DiagProbe.DescribeResources()));
                 string slow = DiagProbe.DescribeRecentSlowOps();
                 info.Add(new KeyValuePair<string, string>("最近慢操作",
@@ -920,14 +640,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 诊断包用：下载目录的磁盘介质一句话（含 USB 总线判定）。
-        /// <para>
-        /// 2026-11-22 加：上次掉盘事故里，日志里一条 <c>[落盘]</c> 都没有，
-        /// 事后完全看不出那块盘被判成了什么（是机械、固态，还是走的 USB）。
-        /// 现在不管日志有没有打出来，info.txt 里都有结论。
-        /// </para>
-        /// </summary>
+        /// <summary>诊断包用：下载目录的磁盘介质一句话（含 USB 总线判定）。</summary>
         private string DescribeOutDirMedia()
         {
             try
@@ -945,9 +658,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 诊断包用：落盘方式当前是「自动」还是「用户固定」、以及最终会走哪个。
-        /// </summary>
+        /// <summary>诊断包用：落盘方式当前是「自动」还是「用户固定」、以及最终会走哪个。</summary>
         private string DescribeStorageModeChoice()
         {
             try
@@ -962,9 +673,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 把「会等网络 / 扫磁盘」的按钮统一置灰，避免请求期间被重复触发。
-        /// </summary>
+        /// <summary>把「会等网络 / 扫磁盘」的按钮统一置灰，避免请求期间被重复触发。</summary>
         /// <remarks>
         /// ⚠️ 会**跳过正在显示加载态的按钮** —— 那些按钮由 <see cref="BeginBusy"/> 自己管，
         /// 它们要保持原色（加载态要看得清），不能被这里按成 0.45 透明度的"禁用"样子。
@@ -987,16 +696,14 @@ namespace GeZi
         private readonly Dictionary<Button, object> _busySavedContent = new Dictionary<Button, object>();
 
 
-        /// <summary>取一个计时基准，配合 <see cref="EndBusyAsync"/> 用。</summary>
+        /// <summary>取一个计时基准，配合 用。</summary>
         private static long BusyClock()
         {
             return DiagClock.GetTimestamp();
         }
 
 
-        /// <summary>
-        /// 把按钮切成「加载中」：内容换成 小转圈 + 短文案，并阻止重复点击。
-        /// </summary>
+        /// <summary>把按钮切成「加载中」：内容换成 小转圈 + 短文案，并阻止重复点击。</summary>
         /// <returns>false = 该按钮已在加载中，本次点击应**直接丢弃**。</returns>
         /// <remarks>
         /// ⚠️ 这里**故意不动 IsEnabled**：按钮样式在 IsEnabled=False 时会把底色压到
@@ -1010,14 +717,8 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 把按钮切成「加载中」（可终止版）。
-        /// </summary>
-        /// <param name="cancelable">
-        /// true = **保持按钮可点**，用于"入队"这类可能长时间卡住的流程 ——
-        /// 再点一次即触发终止（见 <see cref="RequestCancelEnqueue"/>）。
-        /// 普通加载态（解析 / 取直链 / 刷新）传 false，仍需 <c>IsHitTestVisible=false</c> 防重入。
-        /// </param>
+        /// <summary>把按钮切成「加载中」（可终止版）。</summary>
+        /// <param name="cancelable">true = **保持按钮可点**，用于"入队"这类可能长时间卡住的流程 —— 再点一次即触发终止（见 ）。</param>
         private bool BeginBusy(Button btn, string busyText, bool cancelable)
         {
             if (btn == null) return true;                 // 没有按钮就只当普通执行
@@ -1035,7 +736,7 @@ namespace GeZi
         }
 
 
-        /// <summary>退出加载态、还原按钮内容（并保证加载态至少显示了 <see cref="MinBusyMs"/>）。</summary>
+        /// <summary>退出加载态、还原按钮内容（并保证加载态至少显示了 ）。</summary>
         private async Task EndBusyAsync(Button btn, long startedTicks)
         {
             if (btn == null) return;
@@ -1054,17 +755,14 @@ namespace GeZi
         }
 
 
-        /// <summary>造一个"小转圈"（缺口圆弧 + 无限旋转）。Stroke 由调用方设置。</summary>
+        /// <summary>造一个"小转圈"（缺口圆弧 + 无限旋转）。</summary>
         private static ShapePath MakeSpinner()
         {
             return UiBusy.MakeSpinner();
         }
 
 
-        /// <summary>
-        /// 窗口不可见（藏在托盘）时用托盘气泡报一句；窗口可见时不弹 ——
-        /// 界面上本来就能看到结果，再弹气泡是重复打扰。
-        /// </summary>
+        /// <summary>窗口不可见（藏在托盘）时用托盘气泡报一句；窗口可见时不弹 —— 界面上本来就能看到结果，再弹气泡是重复打扰。</summary>
         private void NotifyIfHidden(string title, string text)
         {
             try
@@ -1118,18 +816,6 @@ namespace GeZi
         {
             if (snap == null) return;
             // 必须先封送到 UI 线程，否则后面整段都是白干。
-            // `Diagnostics` 是裸 `Action<T>`：下载引擎在**自己的主循环线程**里
-            // 直接调用它（每 5 秒一次）。这和进度回调不一样 —— 那个走 `IProgress<T>`，
-            // WPF 的 `Progress<T>` 会自动捕获 SynchronizationContext 并封送回 UI 线程。
-            // 而下面要写 TaskItem 的属性（ActiveConnections / WorkerCount），setter 会触发
-            // PropertyChanged → WPF 绑定引擎 → **只有创建绑定目标的那个线程（UI 线程）能碰它**。
-            // 在下载线程里调就抛「调用线程无法访问此对象」，然后被本方法外层 try 的
-            // `catch { }` 静默吞掉 ⇒ 任务行的「连接车道」永远不更新。
-            // 用户实测症状（2026-10-15）：内核日志和**诊断面板**都有「活跃/总连接」数字，
-            // 唯独任务行那条空着 —— 因为 `_diagLatest` 是 ConcurrentDictionary、写在异常之前，
-            // 只有"写 TaskItem"这一跳断掉。速度/进度一直正常，正因为它们走 IProgress。
-            // ⚠️ 这是 `3cfd4ae`（Ketch 式「连接车道」）引入时就带着的缺陷：在它之前
-            //    OnDiagnostics 只写线程安全的字典，从不碰任何 UI 对象。
             if (!Dispatcher.CheckAccess())
             {
                 Dispatcher.BeginInvoke(new Action<DiagnosticsSnapshot>(OnDiagnostics), snap);
@@ -1140,15 +826,7 @@ namespace GeZi
                 string key = string.IsNullOrEmpty(snap.Name) ? "(未命名)" : snap.Name;
                 _diagLatest[key] = snap;
 
-                // 把连接数喂给任务行，驱动 Ketch 式「连接车道」。
                 // 匹配键必须用**目标文件完整路径**，不能用文件名。
-                //   旧写法 `t.Name == snap.Name` 拿的是"网盘原始文件名"对"落盘文件名"，
-                //   而落盘名经过 SanitizeFileName + UniquePath 加工，经常不等：
-                //     · 同名文件已存在 → 加 ` (1)` 后缀（实测用户 32 条历史里有 2 条如此）
-                //     · 含 \ / : * ? " < > | → 被替换成 `_`
-                //   对不上 ⇒ 车道永远不亮（20 格全灰、没有 "12/16 连接" 文字）。
-                //   完整路径在并发任务之间天然唯一（DownloadScheduler 的同路径互斥也用它当 key）。
-                //   名字匹配保留为兜底，不破坏任何原本能工作的场景。
                 TaskItem hit = null;
                 foreach (var t in _tasks)
                 {
@@ -1183,9 +861,6 @@ namespace GeZi
 
 
         // 2026-11-02（用户拍板）：诊断面板 UI 已整体删除。
-        // 数据采集（_diagLatest / OnDiagnostics / DiagnosticsSnapshot）保留在引擎侧，
-        // 随「打包诊断」一起导出；这里不再有独立窗口。
-        // ⚠️ 别把 _diagLatest 一起删 —— 那是排障能力的根，删了以后再也看不到实时连接数。
 
 
 
@@ -1200,20 +875,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 下载目录在机械盘上时，把播放器卡整块做「不可用」处理。
-        /// <para>
-        /// 2026-12-06（用户要求）：机械盘上边下边看在物理层面就不成立 ——
-        /// 随机读取磁头在写入的同时跳来跳去，读到的是碎片。
-        /// 但像素图的片子已经在下了，卡片还在那里显示「VLC 已就绪」就是误导。
-        /// 现在整卡模糊降淡、盖一层毛玻璃，中间浮一个圆形感叹号和一行结论。
-        /// </para>
-        /// <para>
-        /// 判据用 <c>DiskMedia.DetectForPath</c>（它优先返回 <c>--force-hdd</c> 的强制值，
-        /// 所以诊断开关天然生效）。下载目录为空时用 <c>EffectiveOutDir()</c>
-        /// 的兜底值，避免「没填路径就以为是固态盘」。
-        /// </para>
-        /// </summary>
+        /// <summary>下载目录在机械盘上时，把播放器卡整块做「不可用」处理。</summary>
         private void RefreshPlayerHddMask()
         {
             if (PlayerHddVeil == null || PlayerHddHint == null || PlayerCardContent == null) return;
@@ -1318,19 +980,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 把 <see cref="SetQrStatus"/> 传入的色值字符串解析成**跟随主题**的画刷。
-        /// 调用方写的是硬编码十六进制（`#333` / `#C0392B`…），
-        /// 其中 `#333`（近黑）在**深色主题下会完全看不见** —— 而这是登录页的状态提示，
-        /// 用户看不到就不知道"到底在等什么"。所以这里把"色值"当作**语义标签**，
-        /// 原样映射到主题令牌：
-        ///   · `#333`             → TextSecondaryBrush（中性进行中）
-        ///   · `#1B6FB8`（蓝）     → PrimaryBrush（需要用户操作的提示）
-        ///   · `#C0392B`（红）     → DangerBrush
-        ///   · `#2E7D32`（绿）     → SuccessBrush
-        /// 未知色值走 <paramref name="colorHex"/> 原样解析（保持向后兼容），
-        /// 解析失败再退回正文色，绝不出现"看不见的字"。
-        /// </summary>
+        /// <summary>把 传入的色值字符串解析成**跟随主题**的画刷。</summary>
         private System.Windows.Media.Brush ResolveStatusBrush(string colorHex)
         {
             string token = null;
@@ -1365,11 +1015,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 按文案与颜色推断该用哪个状态图标。语义优先于颜色：
-        /// 「正在/等待/…」→ 时钟（中性进行中）；「成功/已确认」→ 绿对勾；
-        /// 其余带错误色的 → 红叉；都不匹配才退回中性信息圈。
-        /// </summary>
+        /// <summary>按文案与颜色推断该用哪个状态图标。</summary>
         private static System.Windows.Media.Geometry PickStatusIcon(
             string text, string colorHex, out System.Windows.Media.Brush brush)
         {

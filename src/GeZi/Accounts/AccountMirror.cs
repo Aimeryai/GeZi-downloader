@@ -1,18 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-//
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Collections.Generic;
@@ -24,18 +10,7 @@ using GeZi.Services.Accounts;
 
 namespace GeZi
 {
-    /// <summary>
-    /// 账号仓库在宿主侧的入口：初始化、首次迁移、以及旧存储的镜像写。
-    /// <para>
-    /// 🚨 第 2 步刻意**只写不读**：旧 XML / 配置仍然是读路径，所有调用方一行不用改。
-    /// 等新库在真机上跑过一轮、确认迁移数据完整，再把读路径切过来（第 3 步）。
-    /// 这样任何一步出问题都能原地退回，不会「改一处、崩一片」。
-    /// </para>
-    /// <para>
-    /// 初始化失败（库被占用 / 文件损坏 / 目录不可写）时返回 null，宿主继续用旧存储 ——
-    /// 账号是产品的地基，不能因为新存储起不来就让用户登不上。
-    /// </para>
-    /// </summary>
+    /// <summary>账号仓库在宿主侧的入口：初始化、首次迁移、以及旧存储的镜像写。</summary>
     internal static class AccountMirror
     {
         private static readonly object Gate = new object();
@@ -70,13 +45,7 @@ namespace GeZi
             get { return _initError; }
         }
 
-        /// <summary>
-        /// 取某家网盘**主账号**的凭证原文；库不可用 / 没有主账号 / 密钥读不出时返回 null。
-        /// <para>
-        /// 这是「当前生效凭证」的新入口：启动自动登录、账号列表高亮、续传兜底都走它，
-        /// 不再各自去 <c>Settings.Cookie</c> / <c>AliyunRefreshToken</c> 里猜。
-        /// </para>
-        /// </summary>
+        /// <summary>取某家网盘**主账号**的凭证原文；库不可用 / 没有主账号 / 密钥读不出时返回 null。</summary>
         public static string PrimarySecret(PanKind kind)
         {
             var repo = Ensure();
@@ -98,7 +67,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>写入或覆盖一个账号（<paramref name="secret"/> 为空时只更新元数据）。</summary>
+        /// <summary>写入或覆盖一个账号（ 为空时只更新元数据）。</summary>
         public static void MirrorUpsert(PanKind kind, string key, string nick, string secret,
             string accountId, bool isPrimary)
         {
@@ -183,14 +152,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 续期/轮换后把新密钥写回账号记录 —— **这正是旧代码缺的那一步**。
-        /// <para>
-        /// 旧路径里 <c>PersistProviderToken</c> / <c>SaveAliyunCredentialQuietly</c> 只写配置，
-        /// 不回写档案，于是同一账号在列表里切回来时拿到的是过期凭证。
-        /// 现在按 Key 优先、指纹兜底找到记录并轮换密钥。
-        /// </para>
-        /// </summary>
+        /// <summary>续期/轮换后把新密钥写回账号记录 —— **这正是旧代码缺的那一步**。</summary>
         public static void MirrorSecret(PanKind kind, string key, string identity, string secret)
         {
             if (string.IsNullOrEmpty(secret))

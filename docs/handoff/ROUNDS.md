@@ -1175,3 +1175,17 @@ FlushWrite → WriteCore` 抛 IOException —— **终结器里抛异常无法�
 
 **什么没验证**：四家真机登录/续期/切换/删除（用户机只有夸克档案）；阿里/迅雷续期落库；凭据管理器 2560 B 上限对真实令牌的降级；跨重启续传（state.json 当前无未完成任务）；干净机器解压运行。
 
+
+## 2026-12-20 BoringSSL 替换 OpenSSL + 删号刷新 + 死代码/注释精简
+
+**用户授权**：「C. 换 BoringSSL 环境你自己帮我装……装完之后再进行所有要做的任务」「认真完成今天要做的所有任务」。
+
+- 删号不刷新修复：`MainWindow.Account.cs` 的 `DoLogout` 补 `InvalidatePanLive` + `RefreshPanCards` + `RefreshPanStateList(force:true)`。
+- 死代码删 20 个方法（`NetworkOptions.GetProxy` 是 `IWebProxy` 实现，保留）。
+- 注释精简：29,528 → 9,248 行（13.4%），`squeeze2.py`（`///`）+ `squeeze3.py`（`//`）；曾用激进脚本产生大量 CS1513，已回滚重做。
+- 换库：`lib/OpenSSL` 由 OpenSSL 3.5.7（`libssl/libcrypto` 9.56 MB）换成自行构建的 BoringSSL `f825229`（`ssl.dll` 951 KB + `crypto.dll` 2.39 MB，`/MT` 静态 CRT，只依赖 KERNEL32/WS2_32）。
+- `OpenSslTls.cs`：`SslDll`/`CryptoDll` 改名；删 `OPENSSL_init_ssl`（BoringSSL 无此入口）；SNI 由 `SSL_ctrl` 改 `SSL_set_tlsext_host_name`；`X509_verify_cert_error_string` 改到 `crypto.dll`。
+- 门禁：`AutoGenerateBindingRedirects=false` + `MSB3276` 降级为消息，消除 SDK 10.0.404 引入的 MSB3836/MSB3276（app.config 的 redirect 由 `check_binding_targets` 硬校验）。
+- 实测：Rebuild **0 警告 0 错误**；自检 `SELFTEST_OK`；四网盘 TLS 探针全过（夸克 401、UC 401、阿里 404、迅雷 501，均为 HTTP 层应答，`VersionString=BoringSSL`）；发布包 4.32 → **3.00 MB（降 30.6%）**；部署 `GeZiTest\GeZiRelease` md5 一致、启动正常、账号库保留。
+
+**什么没验证**：登录态下的真实扫码/取链/下载（转存、分片、边下边播）未跑；阿里/迅雷的正式接口路径未逐一验证（只验 TLS 握手）；BoringSSL 静态 CRT 版在缺 VC 运行库的干净机器上的启动未测；28 万行注释精简后未逐文件人工复核语义。

@@ -1,19 +1,6 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 // ---- 本文件是 MainWindow 的 partial 之一（代码规范化拆分，2026-10-24） ----
-// 成员按功能归组，全部成员声明在同一 partial 类里，作用域与拆分前完全一致。
-// 职责：二维码扫码登录、网页登录、验证码
 
 using System;
 using System.Collections.Generic;
@@ -62,11 +49,7 @@ namespace GeZi
     public partial class MainWindow : Window
     {
 
-        /// <summary>
-        /// 「识别二维码」——夸克分享有时只给二维码图片、不给链接。
-        /// 打开扫码窗口，用户用「Ctrl+V 粘贴截图 / 选文件 / 拖拽」任一方式给图，
-        /// 解出的文本会走 <see cref="ApplyScannedText"/> 自动填进链接框。
-        /// </summary>
+        /// <summary>「识别二维码」——夸克分享有时只给二维码图片、不给链接。</summary>
         private void OnScanQrClick(object sender, RoutedEventArgs e)
         {
             try
@@ -84,12 +67,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 把识别出来的文本落到界面上。
-        /// 识别结果不保证是链接（可能是提取码文案、口令、
-        /// 甚至一张无关的码）。所以这里先判断：像链接就填进去并自动解析，不像就原样填进
-        /// 链接框、让用户自己看一眼再决定 —— 悄悄丢弃或强行解析都不合适。
-        /// </summary>
+        /// <summary>把识别出来的文本落到界面上。</summary>
         private void ApplyScannedText(string text)
         {
             if (string.IsNullOrWhiteSpace(text)) return;
@@ -141,16 +119,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 给迅雷 provider 挂上「网页取验证码」的钩子。
-        /// <para>
-        /// 迅雷的 captcha 盾按 client_id 分体系：网页签发的 pan_token 必须配
-        /// 网页签发的 captcha，用 App 体系申请的会被判 client_id not match。
-        /// 钩子由 <see cref="XunleiCaptchaFetcher"/> 实现（开一个隐藏 WebView2
-        /// 让网页自己生成，再读 localStorage）。
-        /// </para>
-        /// <para>非迅雷 provider 原样返回，调用方不必判断类型。</para>
-        /// </summary>
+        /// <summary>给迅雷 provider 挂上「网页取验证码」的钩子。</summary>
         private static IPanProvider AttachXunleiCaptcha(IPanProvider provider)
         {
             var xunlei = provider as XunleiClient;
@@ -162,18 +131,8 @@ namespace GeZi
 
         // ---------------- 多网盘内嵌登录（WebView2） ----------------
 
-        /// <summary>
-        /// UC 内嵌登录：开 WebView2 窗口加载官方登录页，登录成功后自动把 Cookie 填回输入框。
-        /// <para>
-        /// 三层降级的第一层就在这里：<see cref="WebView2Runtime.IsInstalled"/> 为 false 时
-        /// 按钮会被禁用（见 <see cref="RefreshUcRuntimeStatus"/>），但手动粘贴框始终可用。
-        /// </para>
-        /// </summary>
-        /// <summary>
-        /// 「缺少 WebView2 运行时」的统一提示。
-        /// 原来三处各写一份几乎一样的文案（UC / 夸克 / 阿里迅雷），只有中间一句不同；
-        /// 收成一处，改文案不用再改三遍。
-        /// </summary>
+        /// <summary>UC 内嵌登录：开 WebView2 窗口加载官方登录页，登录成功后自动把 Cookie 填回输入框。</summary>
+        /// <summary>「缺少 WebView2 运行时」的统一提示。</summary>
         private void ShowWebView2Missing(string fallbackHint)
         {
             AppDialog.Show(this,
@@ -219,35 +178,10 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 夸克内嵌登录：与 UC 同一套 WebView2 方案。
-        /// <para>
-        /// 为什么夸克也需要它：扫码登录依赖**手机端**完成确认 —— 手机夸克 App 必须在
-        /// 登录态、且 H5 桥（account.getUserInfo）可用，否则 App 侧会直接显示
-        /// 「登录请求已过期」（实测该文案的触发条件很宽：只要
-        /// loginWithKpsAndQrcodeToken 返回非 2000000 就显示，见 b.quark.cn 的
-        /// loginconfirm bundle）。这不是二维码本身的问题，本机无从修复，只能给一条
-        /// 不依赖手机的兜底路径 —— 内嵌浏览器登录后直接读 Cookie，与 YunX / wenxi
-        /// 的做法一致，成功率不受 App 环境影响。
-        /// </para>
-        /// </summary>
+        /// <summary>夸克内嵌登录：与 UC 同一套 WebView2 方案。</summary>
         // ==================== 登录方式菜单 / 注册账号（2026-11-02） ====================
-        // 用户要求：
-        //   ① 夸克卡的「扫码登录 + 内嵌登录」合并为一个「登录账号」，点开二选一；
-        //   ② 空出的位置放「注册账号」；
-        //   ③ 注册提供两种方式：
-        //        a) 软件内 WebView2 注册 —— 注册完**自动登录**（复用凭证捕获逻辑）；
-        //        b) 打开系统浏览器 —— 方便用户以后自己用浏览器访问网盘。
 
-        /// <summary>
-        /// 统一的「打开内嵌登录窗口登新账号」入口（账号列表等处调用）。
-        /// <para>
-        /// 🚨 2026-11-03：原来账号列表的「去登录新账号」只弹一句提示，
-        /// 让用户自己去找卡片按钮 —— 而按钮文案早就改名了，用户根本找不到。
-        /// 现在四处入口（UC / 阿里 / 迅雷 / 夸克）统一走这里。
-        /// </para>
-        /// <para>一律 <c>clearSessionOnStart: true</c>：用户明确要登新账号。</para>
-        /// </summary>
+        /// <summary>统一的「打开内嵌登录窗口登新账号」入口（账号列表等处调用）。</summary>
         private void OpenWebLoginForNewAccount(PanKind kind)
         {
             switch (kind)
@@ -299,10 +233,7 @@ namespace GeZi
             });
         }
 
-        /// <summary>
-        /// 在按钮下方弹一个轻量选择菜单（ContextMenu），而不是整块对话框。
-        /// <para>用户点哪一项就执行对应的 Action；菜单本身不持有任何状态。</para>
-        /// </summary>
+        /// <summary>在按钮下方弹一个轻量选择菜单（ContextMenu），而不是整块对话框。</summary>
         private void ShowChoiceMenu(object sender, Tuple<string, Action>[] items)
         {
             var fe = sender as FrameworkElement;
@@ -310,12 +241,6 @@ namespace GeZi
                 return;
 
             // 🚨🚨 2026-11-03 重做（用户报「菜单左边一大片空白、文字太长」）：
-            //   原来用原生 ContextMenu + MenuItem —— 而 MenuItem 的默认模板
-            //   **硬编码了一个图标列**（约 24~28px），即使没有 Icon 也保留这个宽度。
-            //   这就是左边那片空白的来源。改样式要重写整个 ControlTemplate，
-            //   成本比自绘高，所以这里改成 Popup + Border + Button。
-            //   顺带：文案全部精简（AGENTS.md 二十·文案规范：
-            //   「按钮/标题已表达过的话，正文里不许再写一遍」）。
             var pop = new System.Windows.Controls.Primitives.Popup
             {
                 PlacementTarget = fe,
@@ -371,16 +296,7 @@ namespace GeZi
             pop.IsOpen = true;
         }
 
-        /// <summary>
-        /// 打开内嵌窗口做**注册**（不是登录）。
-        /// <para>
-        /// 🚨 关键点：这里**不需要**新写「注册成功后自动登录」的逻辑 ——
-        /// <see cref="WebLoginWindow"/> 捕获的是 **Cookie / 令牌的变化**，不是「点了登录按钮」。
-        /// 所以用户在窗口里注册完、处于登录态后，捕获回调会**自动触发**，
-        /// 走的还是和登录完全相同的那条落地路径（校验 → 保存 → 保活 → 存档）。
-        /// </para>
-        /// <para>与登录的唯一区别：窗口打开时落在**首页**而不是深链登录页。</para>
-        /// </summary>
+        /// <summary>打开内嵌窗口做**注册**（不是登录）。</summary>
         private void OpenWebLoginForRegister(PanKind kind)
         {
             if (!WebView2Runtime.IsInstalled)
@@ -422,13 +338,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 用系统默认浏览器打开注册页。
-        /// <para>
-        /// ⚠️ **不尝试从浏览器抓 Cookie** —— 跨进程读浏览器 Cookie 属于敏感操作，
-        /// 各浏览器加密方式不同、技术上不可靠，也不合适。这里只负责把用户送到正确的地方。
-        /// </para>
-        /// </summary>
+        /// <summary>用系统默认浏览器打开注册页。</summary>
         private void OpenRegisterInBrowser(PanKind kind)
         {
             string url = RegisterUrlFor(kind);
@@ -450,22 +360,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 各家网盘的**注册页地址**（2026-11-04 用户提供）。
-        /// <para>
-        /// 🚨 用户要求：除阿里外，三个网盘的「注册账号」——
-        /// 无论选「软件内注册」还是「浏览器打开」——都必须打开**下面这几个指定链接**，
-        /// 而不是各网盘的首页。
-        /// </para>
-        /// <para>
-        /// 阿里保持原样（用户没提供链接，且阿里的注册在首页走手机号流程即可）。
-        /// </para>
-        /// <para>
-        /// ⚠️ 三处共用本方法：<see cref="OpenWebLoginForRegister"/>（内嵌窗口）、
-        /// <see cref="OpenRegisterInBrowser"/>（系统浏览器），以及日志里打印的地址。
-        /// 改这里就是改全部，不要在各处各写一份。
-        /// </para>
-        /// </summary>
+        /// <summary>各家网盘的**注册页地址**（2026-11-04 用户提供）。</summary>
         internal static string RegisterUrlFor(PanKind kind)
         {
             switch (kind)
@@ -533,14 +428,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 阿里 / 迅雷共用的内嵌登录入口。
-        /// <para>
-        /// 与 UC 那家的区别：这两家的登录态是 localStorage 里的令牌，
-        /// <see cref="WebLoginWindow"/> 内部已经按 kind 切成"读令牌"模式，
-        /// 这里只负责把拿到的令牌回填到输入框并立刻落地成当前账号。
-        /// </para>
-        /// </summary>
+        /// <summary>阿里 / 迅雷共用的内嵌登录入口。</summary>
         private void OpenProviderWebLogin(PanKind kind)
         {
             if (!WebView2Runtime.IsInstalled)
@@ -555,8 +443,6 @@ namespace GeZi
                     token =>
                     {
                         // 迅雷内嵌登录返回的是打包记录（access_token + refresh_token +
-                        // sub + device_id + captcha_token），先把 refresh_token 那几个
-                        // 存下来，输入框里只显示 access_token —— 用户看到的就是一个令牌。
                         string shown = kind == PanKind.Xunlei ? ConsumeXunleiRecord(token) : token;
                         var box = kind == PanKind.Aliyun ? AliyunTokenBox : XunleiTokenBox;
                         if (box != null)
@@ -635,11 +521,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 把要算大小的目录**追加**进队列（已在缓存里的直接填上）。
-        /// 原来是"每调一次就取消上一轮、只算这次给的目录"，
-        /// 而分页之后目录是**一批批露出来**的 —— 那样每露一批就会把上一批没算完的丢掉。
-        /// </summary>
+        /// <summary>把要算大小的目录**追加**进队列（已在缓存里的直接填上）。</summary>
         private void QueueDirSizeScan(IList<ShareFileItem> dirs)
         {
             if (dirs == null || dirs.Count == 0) return;
@@ -669,30 +551,11 @@ namespace GeZi
 
         // ---------------- 扫码登录弹窗 ----------------
 
-        /// <summary>
-        /// 扫码登录窗口。null = 还没开过、或已经被用户关掉。
-        /// <para>
-        /// 登录页原来把二维码、状态、按钮全铺在左列，光二维码就占 264×264，
-        /// 把「多网盘账号」四卡挤到下面、整页一大半是二维码框（用户明确要求改掉）。
-        /// 现在扫码是**夸克卡上的一个按钮**，点了才弹窗，登录页只留四卡 + 状态 + 导入。
-        /// </para>
-        /// </summary>
+        /// <summary>扫码登录窗口。null = 还没开过、或已经被用户关掉。</summary>
         private QrLoginWindow _qrWin;
 
 
-        /// <summary>
-        /// 取（必要时新建并显示）扫码登录窗口。
-        /// <para>
-        /// ⚠️ 用 <see cref="Window.Show"/> 而不是 <c>ShowDialog</c>：扫码要等用户在手机上确认，
-        /// 可能持续几分钟。<c>ShowDialog</c> 会再起一层消息循环、把主窗口完全锁死，
-        /// 用户连「换个网盘登录」或「先去看看别的」都做不到。非模态 + <c>Owner</c> 关联，
-        /// 既能盖在主窗口之上，又不冻结主界面。
-        /// </para>
-        /// <para>
-        /// ⚠️ 窗口关闭必须把 <see cref="_qrFlowCts"/> 取消掉：否则用户关窗后
-        /// 轮询还在后台每 2 秒打一次夸克接口，直到 180 秒超时才停。
-        /// </para>
-        /// </summary>
+        /// <summary>取（必要时新建并显示）扫码登录窗口。</summary>
         private QrLoginWindow EnsureQrWindow()
         {
             if (_qrWin != null) return _qrWin;
@@ -722,11 +585,7 @@ namespace GeZi
             var win = EnsureQrWindow();
             if (win == null) return;
 
-            // 弹窗里只有一个「刷新二维码」按钮：取码与重取都是同一个动作，
-            // 点它永远是「重新取一张」。
             // 🚨 先取消上一次还没结束的流程（可能是正在等扫码的轮询）。
-            //    取消后旧流程会在 OperationCanceledException 处静默退出，
-            //    不会再改状态文字、也不会把新二维码收起来。
             var cts = new CancellationTokenSource();
             var prevFlow = _qrFlowCts;
             _qrFlowCts = cts;
@@ -740,9 +599,6 @@ namespace GeZi
             SetQrStatus("正在获取二维码…", "#333");
 
             // ⚠️ 这里**故意不用** BeginBusy 给按钮加转圈：
-            //    按钮在主窗口的夸克卡上，而二维码在弹窗里，用户看的是弹窗；
-            //    后面的轮询是「等用户拿手机扫码」，可能持续几分钟，那不是"加载"。
-            //    弹窗内的两个按钮已经禁用，状态条也写了「正在获取二维码…」，够了。
             try
             {
                 using (var svc = new LoginQrService())
@@ -786,8 +642,6 @@ namespace GeZi
                     });
 
                     // 超时与 token 的真实有效期对齐：实测 token 在 ~180 秒后变成
-                    // 50004002（Token Not Found），早先设 300 秒会让界面在最后 2 分钟里
-                    // 一直等一个已经失效的码。
                     var poll = await svc.PollForTicketWithStatusAsync(token, 180, status, cts.Token);
                     if (poll.Stage == QrLoginStage.Expired)
                     {
@@ -820,7 +674,6 @@ namespace GeZi
             }
             catch (OperationCanceledException)
             {
-                // 被「刷新」/「获取二维码」顶掉了：静默退出。
                 // 界面状态归新的那一次流程管，这里**绝不能**去改状态文字或收二维码，
                 // 否则会把用户刚拿到的新码盖掉。
             }
@@ -840,11 +693,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 更新状态提示文本（含颜色与图标），并确保提示框可见。
-        /// colorHex 仍是调用方给的十六进制色（保持原有调用点不动），但**图标**按语义挑：
-        /// 不再无脑用黄三角 —— 「正在等待扫码」是正常流程，配警告图标会让人以为出错了。
-        /// </summary>
+        /// <summary>更新状态提示文本（含颜色与图标），并确保提示框可见。</summary>
         private void SetQrStatus(string text, string colorHex)
         {
             var win = _qrWin;
@@ -868,8 +717,6 @@ namespace GeZi
             try
             {
                 // 位图分辨率参考值。⚠️ 不要求与屏幕上的实际显示尺寸完全相等 ——
-                // 弹窗里是 Stretch=Uniform，会自动缩放；这里只要给一个「够清晰、
-                // 又不会被 NearestNeighbor 放大成糊块」的整数模块尺寸就行。
                 int side = 264;
                 var probe = QrEncoder.Encode(content);
                 int modules = probe.GetLength(0) + 8;   // 含静默区

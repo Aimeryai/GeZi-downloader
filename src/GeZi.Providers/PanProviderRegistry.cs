@@ -1,18 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-//
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Collections.Generic;
@@ -29,41 +15,22 @@ namespace GeZi.Providers
     /// <summary>创建一个网盘客户端的凭证集合。</summary>
     public sealed class PanCredential
     {
-        /// <summary>
-        /// 夸克 Cookie（<c>.quark.cn</c> 域）。
-        /// <para>
-        /// ⚠️ 与 <see cref="UcCookie"/> 是**两个不同的值**：夸克与 UC 的登录态
-        /// 虽然都叫 <c>__puus</c>，但域不同、值也不同，混用会拿错账号。
-        /// 早前这里只有一个 <c>Cookie</c> 字段，调用方得自己按网盘挑 —— 那是个隐患，
-        /// 所以拆成两个显式字段，让类型系统帮忙挡住。
-        /// </para>
-        /// </summary>
+        /// <summary>夸克 Cookie（.quark.cn 域）。</summary>
         public string QuarkCookie { get; set; } = "";
 
-        /// <summary>UC 网盘 Cookie（<c>.uc.cn</c> 域，含 <c>__puus</c>）。</summary>
+        /// <summary>UC 网盘 Cookie（.uc.cn 域，含 __puus）。</summary>
         public string UcCookie { get; set; } = "";
 
         /// <summary>阿里云盘用 refresh_token。</summary>
         public string RefreshToken { get; set; } = "";
 
-        /// <summary>
-        /// 阿里云盘网页登录拿到的 access_token（与 <see cref="RefreshToken"/> 互斥）。
-        /// <para>
-        /// 🚨 这个字段必须传：新版阿里把 refresh_token 存在服务端 session，
-        /// 网页登录只能拿到约 2 小时有效的 access_token。早前这里漏了它，
-        /// 于是「网页登录成功后解析分享仍然失败」—— 客户端拿到空 refresh_token
-        /// 就判自己没登录。
-        /// </para>
-        /// </summary>
+        /// <summary>阿里云盘网页登录拿到的 access_token（与 互斥）。</summary>
         public string AccessToken { get; set; } = "";
 
-        /// <summary>
-        /// 阿里云盘的设备 ID（设备签名用）。与 <see cref="DevicePrivateKey"/> 成对。
-        /// 取链/列目录都要签名，缺了会被拒。
-        /// </summary>
+        /// <summary>阿里云盘的设备 ID（设备签名用）。</summary>
         public string AliyunDeviceId { get; set; } = "";
 
-        /// <summary>阿里云盘的设备私钥（64 hex secp256k1），与 <see cref="AliyunDeviceId"/> 成对。</summary>
+        /// <summary>阿里云盘的设备私钥（64 hex secp256k1），与 成对。</summary>
         public string AliyunDevicePrivateKey { get; set; } = "";
 
         /// <summary>迅雷云盘用 pan_token（Authorization: Bearer）。</summary>
@@ -72,15 +39,7 @@ namespace GeZi.Providers
         /// <summary>迅雷云盘的极验验证码 token（x-captcha-token）。</summary>
         public string CaptchaToken { get; set; } = "";
 
-        /// <summary>
-        /// 迅雷云盘的设备标识（<c>X-Device-Id</c>）。
-        /// <para>
-        /// 必须与**签发 token 的那台设备**一致：网页登录时它来自 Cookie 里的
-        /// <c>deviceid=div101.&lt;32位&gt;</c>，账号登录时由 <c>devicesign</c> 推导。
-        /// 留空会让客户端退回随机 GUID，服务端判"设备不匹配" → HTTP 400
-        /// <c>captcha_required</c>（表现为"登录态无效"）。
-        /// </para>
-        /// </summary>
+        /// <summary>迅雷云盘的设备标识（X-Device-Id）。</summary>
         public string DeviceId { get; set; } = "";
 
         public bool HasAny
@@ -96,13 +55,7 @@ namespace GeZi.Providers
         }
     }
 
-    /// <summary>
-    /// 网盘客户端注册表：把"网盘种类"映射到"具体实现"，并集中声明能力。
-    /// <para>
-    /// 上层（UI）只需要 <see cref="Create"/> 拿到 <see cref="IPanProvider"/>，
-    /// 不需要知道背后是夸克、UC、阿里还是迅雷 —— 新增网盘时只改这一个文件。
-    /// </para>
-    /// </summary>
+    /// <summary>网盘客户端注册表：把"网盘种类"映射到"具体实现"，并集中声明能力。</summary>
     public static class PanProviderRegistry
     {
         /// <summary>所有支持的网盘（顺序即 UI 展示顺序）。</summary>
@@ -111,10 +64,7 @@ namespace GeZi.Providers
             PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
         };
 
-        /// <summary>
-        /// 创建指定网盘的客户端。凭证不足时不抛异常 —— 客户端自己会报告
-        /// <see cref="IPanProvider.IsLoggedIn"/> 为 false，由 UI 引导登录。
-        /// </summary>
+        /// <summary>创建指定网盘的客户端。凭证不足时不抛异常 —— 客户端自己会报告 为 false，由 UI 引导登录。</summary>
         public static IPanProvider Create(PanKind kind, PanCredential cred)
         {
             if (cred == null)

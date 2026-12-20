@@ -1,18 +1,4 @@
 ﻿// GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-//
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Collections.Generic;
@@ -43,19 +29,13 @@ using GeZi.Services;
 using GeZi.Services.Accounts;
 namespace GeZi.SelfTest
 {
-    /// <summary>
-    /// 零 NuGet 自测宿主：纯控制台断言 + 退出码。
-    /// 覆盖不依赖网络/UI 的核心逻辑，能在 CI 与本地快速回归。
-    /// </summary>
+    /// <summary>零 NuGet 自测宿主：纯控制台断言 + 退出码。</summary>
     internal static class Program
     {
         private static int _failed;
         private static string _tmp;
 
-        /// <summary>
-        /// 可写的临时根目录。受限沙箱或 CI 里 %TEMP% 可能不可写，
-        /// 因此回退到当前工作目录；两处都失败才退回当前目录本身。
-        /// </summary>
+        /// <summary>可写的临时根目录。受限沙箱或 CI 里 %TEMP% 可能不可写， 因此回退到当前工作目录；两处都失败才退回当前目录本身。</summary>
         private static string CreateTempRoot()
         {
             foreach (string baseDir in new[] { Path.GetTempPath(), Environment.CurrentDirectory })
@@ -326,8 +306,6 @@ namespace GeZi.SelfTest
                     SecretProtector.UnprotectField(SecretProtector.ProtectField("field")) == "field");
 
                 // 记忆化（2026-12-04）：state.json 每次保存要对 N 个任务的 4 个字段做 DPAPI 往返，
-                // 2000 个任务就是 1.6 万次 —— 一次保存几百毫秒，全在 UI 线程上。
-                // 这里验证「同一明文两次加密得到同一密文」（可复用）与往返仍正确。
                 SecretProtector.ClearFieldCache();
                 string field1 = SecretProtector.ProtectField("memo-plain-明文");
                 string field2 = SecretProtector.ProtectField("memo-plain-明文");
@@ -397,8 +375,6 @@ namespace GeZi.SelfTest
                 Check("diag.includes_settings", hasSetting);
 
                 // 2026-11-19：内存分项必须真的进诊断包。
-                // 用户报「内存占用太大」时，没有这几项就分不清是写队列堆着、LOH 碎片没归还、
-                // 还是 WebView2 子进程背锅 —— 每次调参都只能靠猜。
                 Check("diag.memory_allocated", infoText.IndexOf("累计分配", StringComparison.Ordinal) >= 0);
                 Check("diag.memory_gc", infoText.IndexOf("GC 回收次数", StringComparison.Ordinal) >= 0);
                 Check("diag.memory_threadpool", infoText.IndexOf("线程池: 活跃 worker", StringComparison.Ordinal) >= 0);
@@ -450,10 +426,7 @@ namespace GeZi.SelfTest
             }
         }
 
-        /// <summary>
-        /// 多网盘分享链接识别。这部分不需要任何账号，是新增网盘能力里
-        /// 唯一能"离线证明正确"的环节，所以覆盖要扎实。
-        /// </summary>
+        /// <summary>多网盘分享链接识别。这部分不需要任何账号，是新增网盘能力里 唯一能"离线证明正确"的环节，所以覆盖要扎实。</summary>
         private static void TestPanUrlParser()
         {
             // 四个网盘各认一次
@@ -513,13 +486,7 @@ namespace GeZi.SelfTest
                 && PanUrlParser.DisplayNameOf(PanKind.Xunlei) == "迅雷云盘");
         }
 
-        /// <summary>
-        /// 三个新网盘客户端的离线可验证部分：实例创建、能力声明、未登录判定、
-        /// 以及"缺凭证时给出可操作提示而不是静默失败"。
-        /// <para>
-        /// ⚠️ 真实取链需要账号，不在这里测 —— 自测只覆盖"不需要网络就能证明"的部分。
-        /// </para>
-        /// </summary>
+        /// <summary>三个新网盘客户端的离线可验证部分：实例创建、能力声明、未登录判定、 以及"缺凭证时给出可操作提示而不是静默失败"。</summary>
         private static void TestPanProviders()
         {
             var cred = new PanCredential();
@@ -581,8 +548,7 @@ namespace GeZi.SelfTest
                 Check("pan.caps_" + kind, cap != null && !string.IsNullOrEmpty(cap.Note));
             }
 
-            // ⚠️ 夸克与 UC 的 Cookie 是**两个不同的值**（域不同、值不同），
-            //    绝不能互相顶替 —— 混用会拿错登录态，表现为"明明登录了却说未登录"。
+            // 绝不能互相顶替 —— 混用会拿错登录态，表现为"明明登录了却说未登录"。
             // 注意 Cookie 必须是 `name=value` 形态，否则解析器会丢弃（这里顺带验证这点）。
             var both = new PanCredential
             {
@@ -608,11 +574,7 @@ namespace GeZi.SelfTest
                 Check("pan.invalid_cookie_rejected", !bad.IsLoggedIn);
         }
 
-        /// <summary>
-        /// 多网盘条目 ↔ 界面条目的字段搬运。
-        /// 这是"多网盘"与"现有 UI"之间唯一的接缝，映射错一个字段，
-        /// 表现就是「文件夹点不进去」或「取链说令牌无效」，很难从现象反推。
-        /// </summary>
+        /// <summary>多网盘条目 ↔ 界面条目的字段搬运。</summary>
         private static void TestPanEntryMapper()
         {
             var pan = new PanFileEntry
@@ -659,14 +621,7 @@ namespace GeZi.SelfTest
                 && roundTrip.IsDir == pan.IsDir);
         }
 
-        /// <summary>
-        /// UC 契约测试：验证「取 CSRF → 换 stoken → 列目录 → 免转存取直链」整条链路的
-        /// **请求构造**与**响应解析**。
-        /// <para>
-        /// 不需要账号 —— 本地 mock 服务器扮演 UC 后端。
-        /// 这能钉住最容易错的地方：<c>x-csrf-token</c> 头、接口路径、JSON 字段名。
-        /// </para>
-        /// </summary>
+        /// <summary>UC 契约测试：验证「取 CSRF → 换 stoken → 列目录 → 免转存取直链」整条链路的 **请求构造**与**响应解析**。</summary>
         private static void TestUcContract()
         {
             // 实测结论：pc-api.uc.cn 的业务接口不需要 CSRF。
@@ -776,10 +731,7 @@ namespace GeZi.SelfTest
             }
         }
 
-        /// <summary>
-        /// 阿里云盘契约测试：refresh_token → share_token → 列目录 → 免转存取直链。
-        /// 重点验证 <c>x-share-token</c> 头与 <c>get_share_link_download_url</c> 的字段。
-        /// </summary>
+        /// <summary>阿里云盘契约测试：refresh_token → share_token → 列目录 → 免转存取直链。</summary>
         private static void TestAliyunContract()
         {
             using (var server = new MockHttpServer(req =>
@@ -868,15 +820,7 @@ namespace GeZi.SelfTest
             }
         }
 
-        /// <summary>
-        /// 迅雷 captcha 自动重试测试。
-        /// <para>
-        /// 场景：第一次请求服务端回 <c>captcha_required</c>（真实环境常见），
-        /// 客户端应自动 <c>POST /v1/shield/captcha/init</c> 换一个新 token 再发一次，
-        /// 第二次成功。这条链路是「迅雷登录/取链总是 400」的根治点，
-        /// 必须用 mock 锁住，否则以后重构很容易把它弄丢。
-        /// </para>
-        /// </summary>
+        /// <summary>迅雷 captcha 自动重试测试。</summary>
         private static void TestXunleiCaptchaRetry()
         {
             int panCalls = 0;
@@ -929,10 +873,7 @@ namespace GeZi.SelfTest
             }
         }
 
-        /// <summary>
-        /// 迅雷契约测试：验证 <c>x-captcha-token</c> 与 <c>Authorization</c> 头，
-        /// 以及从 <c>web_content_link</c> / <c>medias[].link.url</c> 两处取直链的能力。
-        /// </summary>
+        /// <summary>迅雷契约测试：验证 x-captcha-token 与 Authorization 头， 以及从 web_content_link / medias[].link.url 两处取直链的能力。</summary>
         private static void TestXunleiContract()
         {
             using (var server = new MockHttpServer(req =>
@@ -1024,8 +965,6 @@ namespace GeZi.SelfTest
                 var reqs = server.Requests;
 
                 // 带凭证的请求必须有 Authorization + x-captcha-token
-                // ⚠️ 只挑 **GET** 的分享列表请求：转存是 POST /drive/v1/share/restore，
-                //    参数在 body 里，拿它去断言 query 会误判。
                 var shareReq = reqs.Find(r => r.Path.Contains("/drive/v1/share")
                     && string.Equals(r.Method, "GET", StringComparison.OrdinalIgnoreCase));
                 Check("xl.req_auth", shareReq != null
@@ -1063,9 +1002,7 @@ namespace GeZi.SelfTest
                     reqs.Exists(r => r.Path.Contains("/drive/v1/files/n1")));
 
                 // 🚨 转存出来的副本**不能在这里删**：直链走 CDN 回源，源文件一删，
-                //    在途分片全部回源失败 → 服务端 503 洪泛 + 速度掉到 1 MB/s 以下。
-                //    正确做法是把 id 通过 DownloadLink.StoredId 交给调用方，
-                //    等下载任务进入终态再统一清理。
+                // 在途分片全部回源失败 → 服务端 503 洪泛 + 速度掉到 1 MB/s 以下。
                 Check("xl.no_cleanup_on_fetch",
                     !reqs.Exists(r => r.Path.Contains("batchDelete")
                         && string.Equals(r.Method, "POST", StringComparison.OrdinalIgnoreCase)),
@@ -1081,10 +1018,7 @@ namespace GeZi.SelfTest
             }
         }
 
-        /// <summary>
-        /// WebView2 运行时检测：只验证「检测本身不抛异常、返回值自洽」。
-        /// 装没装取决于机器，不做绝对断言 —— 但要保证任何情况下都不会把程序搞崩。
-        /// </summary>
+        /// <summary>WebView2 运行时检测：只验证「检测本身不抛异常、返回值自洽」。</summary>
         private static void TestWebView2Runtime()
         {
             string version;
@@ -1142,14 +1076,7 @@ namespace GeZi.SelfTest
             Check("wv2.cleanup_null_safe", cleanupOk);
         }
 
-        /// <summary>
-        /// UC Cookie 的判定：与 wenxi 的 auth.dart 一致 ——
-        /// **只看 __pus 与 __puus 是否都存在且非空，不做网络请求**。
-        /// <para>
-        /// 早前这里要求 account/info 的 data 非空，导致已登录用户被误判
-        /// （实测截图：网页显示「UC网盘用户」，程序却说 data 为空）。
-        /// </para>
-        /// </summary>
+        /// <summary>UC Cookie 的判定：与 wenxi 的 auth.dart 一致 —— **只看 __pus 与 __puus 是否都存在且非空，不做网络请求**。</summary>
         private static void TestUcCookiePlausible()
         {
             Check("uccookie.both_present",
@@ -1181,14 +1108,7 @@ namespace GeZi.SelfTest
                 UcDriveClient.LooksLikeCompleteUcCookie("__pus=a; __puus=b; __pugs=c"));
         }
 
-        /// <summary>
-        /// 四家登录态统一分类（T66）。
-        /// <para>
-        /// 钉死一条判据：**只有服务端明确说凭据无效（401 / 明确业务码）才算 Expired**。
-        /// 网络超时、5xx、429、风控 412、验证码一律 Unknown/NetworkUnreachable ——
-        /// 历史上就是把这些都报成"登录已失效"，用户才会被反复要求重新扫码。
-        /// </para>
-        /// </summary>
+        /// <summary>四家登录态统一分类（T66）。</summary>
         private static void TestPanLoginState()
         {
             var ok = PanLoginState.Ok("张三");
@@ -1285,14 +1205,7 @@ namespace GeZi.SelfTest
             Check("loginstate.guard_allows_login", guardAllowed);
         }
 
-        /// <summary>
-        /// 阿里云盘设备签名自检。
-        /// <para>
-        /// 为什么必须自测：签名错了服务端只回一句 InvalidDeviceSession，
-        /// 无法从错误信息反推是 r/s 算错、recovery id 算错还是公钥编码错。
-        /// 这里一次性把「公钥推导 → 签名 → 公钥验签 → recovery 反推公钥」全链路钉死。
-        /// </para>
-        /// </summary>
+        /// <summary>阿里云盘设备签名自检。 为什么必须自测：签名错了服务端只回一句 InvalidDeviceSession， 无法从错误信息反推是 r/s 算错、recovery id 算错还是公钥编码错。</summary>
         private static void TestAliyunDeviceSignature()
         {
             string detail;
@@ -1335,14 +1248,7 @@ namespace GeZi.SelfTest
             Check("aliyunsig.reject_empty_user", Throws(() => AliyunSignature.Sign(priv, "d", "")));
         }
 
-        /// <summary>
-        /// 迅雷账号登录协议的自检。
-        /// <para>
-        /// 这些值不是随便定的：<c>devicesign</c> 和 <c>captcha_sign</c> 一旦算错，
-        /// 服务端会直接返回"设备异常"或让人机验证永远过不去，而错误信息完全不指向签名。
-        /// 所以把格式、稳定性、对输入敏感这三件事钉死在自检里。
-        /// </para>
-        /// </summary>
+        /// <summary>迅雷账号登录协议的自检。</summary>
         private static void TestXunleiLoginProtocol()
         {
             // 设备标识：32 位小写 hex
@@ -1404,10 +1310,7 @@ namespace GeZi.SelfTest
             Check("xunlei.mobile_reject_null", !XunleiLoginService.IsMobile(null));
         }
 
-        /// <summary>
-        /// 「moov 优先」的解析逻辑：用内存里拼出来的假 MP4 验证 box 链解析。
-        /// 不碰网络、不碰磁盘，纯粹校验 <see cref="Mp4Moov"/>。
-        /// </summary>
+        /// <summary>「moov 优先」的解析逻辑：用内存里拼出来的假 MP4 验证 box 链解析。</summary>
         private static void TestMp4MoovProbe()
         {
             // ---- ① 扩展名判定 ----
@@ -1480,21 +1383,8 @@ namespace GeZi.SelfTest
             Check("mp4.short_reject", !Mp4Moov.TryFindMdatEnd(new byte[4], 4, 100, out ignored));
         }
 
-        /// <summary>
-        /// 写合并测试（大厂式 coalesce writes）。
-        ///
-        /// 原来的 <c>ConcurrentStream.Watcher</c> 每收到一个 64KB packet 就
-        /// Seek 一次、写一次。现在改成批量取、按偏移排序、相邻的合并成一次大写入。
-        /// 这里用**乱序 + 重叠 + 间隙**三种真实场景验证合并后的内容逐字节正确 ——
-        /// 合并算法一旦把偏移算错，产出的就是「长度对、内容坏」的文件，
-        /// 而那种损坏在长度校验里看不出来（这正是 gopeed 只能 Truncate(0) 重下的原因）。
-        /// </summary>
-        /// <summary>
-        /// 顺序落盘：乱序到达 + 窗口故意开小（128KB），验证
-        /// ① 窗口满时「正好接在已刷盘位置」的块仍能被接收（否则死锁）
-        /// ② 磁盘上最终是严格连续的正确内容
-        /// ③ Length 只在真正写盘之后才推进
-        /// </summary>
+        /// <summary>写合并测试（大厂式 coalesce writes）。</summary>
+        /// <summary>顺序落盘：乱序到达 + 窗口故意开小（128KB），验证 ① 窗口满时「正好接在已刷盘位置」的块仍能被接收（否则死锁） ② 磁盘上最终是严格连续的正确内容 ③ Length 只在真正写盘之后才推进</summary>
         private static void TestSequentialStorage()
         {
             const int blockSize = 64 * 1024;
@@ -1564,13 +1454,7 @@ namespace GeZi.SelfTest
             Check("seqstorage.length_property", lengthAfterFlush == total, "len=" + lengthAfterFlush);
         }
 
-        /// <summary>
-        /// 收尾扫描（<c>DownloadService.TryFindUnfinishedChunk</c>）的环绕语义。
-        ///
-        /// 优化前 <c>AllChunksDone()</c> 每次都从头扫几千片；改成从「上次发现未完成片的位置」
-        /// 开始绕一圈后，最容易写错的就是**环绕**：起点以后没找到就得回到 0 继续找，
-        /// 漏掉前半段会让「还有片没下完」被判成「全部完成」，工作线程全部退出 → 卡在 99%。
-        /// </summary>
+        /// <summary>收尾扫描（DownloadService.TryFindUnfinishedChunk）的环绕语义。</summary>
         private static void TestUnfinishedChunkScan()
         {
             // 8 片全部下满，只有第 5 片没满
@@ -1609,15 +1493,7 @@ namespace GeZi.SelfTest
             Check("chunkscan.null", !DownloadService.TryFindUnfinishedChunk(null, 0, out idx), "");
         }
 
-        /// <summary>
-        /// 合并写的**切片算术**（2026-12-04 把合并缓冲改成 4 MB 复用片后新增）。
-        ///
-        /// 走公共 API 造不出「一批里同时有多个相邻包」（Watcher 取包的时机不受控），
-        /// 所以直接测纯函数 <see cref="ConcurrentStream.CopyRunSlice"/>。
-        /// 这里故意让三块**重叠**（A 占 0~3M，C 占 2~4M 覆盖 A 的尾巴，B 占 3~6M），
-        /// 并让区间跨过 4M 的片边界：偏移算错时表现是「后一片的开头被前一片顶掉」，
-        /// 而文件长度完全正确 —— 只有逐字节比对能发现。
-        /// </summary>
+        /// <summary>合并写的**切片算术**（2026-12-04 把合并缓冲改成 4 MB 复用片后新增）。</summary>
         private static void TestMergeSliceCopy()
         {
             const int mb = 1024 * 1024;
@@ -1641,10 +1517,7 @@ namespace GeZi.SelfTest
             ConcurrentStream.CopyRunSlice(batch, 0, batch.Count, 0, sliceLen, slice0);
             ConcurrentStream.CopyRunSlice(batch, 0, batch.Count, sliceLen, 2 * mb, slice1);
 
-            // 片 0 = [0,2M)=A(0x33)、[2M,3M)=C(0x55)、[3M,4M)=B(0x44)。
-            // ⚠️ 3M~4M 这一段三块都覆盖：按排序（偏移升序）逐块拷贝，**后拷的胜出** ——
-            //    这与改造前的合并实现完全一致（原实现也是同序 BlockCopy 进同一块缓冲）。
-            //    生产里同一字节只属于一个分片，只有失败重试才会重叠，不需要「到达顺序」语义。
+            // 生产里同一字节只属于一个分片，只有失败重试才会重叠，不需要「到达顺序」语义。
             bool s0 = slice0[0] == 0x33
                 && slice0[2 * mb - 1] == 0x33
                 && slice0[2 * mb] == 0x55
@@ -1773,10 +1646,6 @@ namespace GeZi.SelfTest
                     + " tail=" + gapped[total - 1].ToString("X2"));
 
                 // ---- 场景 4：跨 4 MB 分片的合并写（2026-12-04 把合并缓冲改成复用片后新增）----
-                // 先暂停写盘，一次塞进两个相邻的 3 MB 块；恢复后它们会落在**同一批**里
-                // 被合并成 6 MB 的连续区间，跨过 4 MB 的片边界。
-                // 切片拷贝的偏移算错时，表现是「后一片的开头被前一片的内容顶掉」——
-                // 长度完全正确，只有逐字节比对能发现（用户侧就是文件坏、校验不过）。
                 File.Delete(path);
                 const int sliceBlockSize = 3 * 1024 * 1024;
                 const int sliceTotal = sliceBlockSize * 2;
@@ -1891,21 +1760,7 @@ namespace GeZi.SelfTest
             }
         }
 
-        /// <summary>
-        /// 真实账号探针：用用户自己的凭证打通「识别链接 → 列目录 → 免转存取直链」。
-        /// <para>
-        /// 用法：
-        /// <code>
-        /// GeZi.SelfTest.exe pan-probe uc      "https://drive.uc.cn/s/xxx?pwd=abcd" "__puus=..."
-        /// GeZi.SelfTest.exe pan-probe aliyun  "https://www.alipan.com/s/xxx"        "&lt;refresh_token&gt;"
-        /// GeZi.SelfTest.exe pan-probe xunlei  "https://pan.xunlei.com/s/xxx?pwd=ab" "&lt;pan_token&gt;" "&lt;x-captcha-token&gt;"
-        /// </code>
-        /// </para>
-        /// <para>
-        /// 退出码：0 = 全链路成功；2 = 参数错误；3 = 识别失败；4 = 列目录失败；5 = 取直链失败。
-        /// 输出不含完整直链（只显示主机名与前 60 字符），避免把可下载地址泄到日志里。
-        /// </para>
-        /// </summary>
+        /// <summary>真实账号探针：用用户自己的凭证打通「识别链接 → 列目录 → 免转存取直链」。</summary>
         private static int PanProbe(string[] args)
         {
             if (args.Length < 4)
@@ -2047,10 +1902,7 @@ namespace GeZi.SelfTest
             }
         }
 
-        /// <summary>
-        /// 分片队列的播放优先级：高优先级队列先出、窗口重排只提升未开始的分片。
-        /// 这是「边下边看」的调度基础，逻辑错了会表现为「播放位置的数据迟迟不下」。
-        /// </summary>
+        /// <summary>分片队列的播放优先级：高优先级队列先出、窗口重排只提升未开始的分片。</summary>
         private static void TestChunkQueue()
         {
             var q = new ChunkQueue();
@@ -2107,26 +1959,8 @@ namespace GeZi.SelfTest
             Check("queue.clear", q.Clear() == 1, "");
         }
 
-        /// <summary>
-        /// 续传状态：补洞 / 完整覆盖 / 补成待下分片（2026-11-01 方案 B + C）。
-        /// <para>
-        /// 这三条是「想怎么续传就怎么续传」的正确性基础，必须有用例守住：
-        /// 一旦有人把 NormalizeGaps / CoversAll / FillGapsWithPendingChunks 改坏，
-        /// 症状是「续传从零开始」或更糟的「长度对、内容坏」，而后者极难人工发现。
-        /// </para>
-        /// </summary>
-        /// <summary>
-        /// 待续传记录的「可续传」判定（2026-11-02）。
-        /// <para>
-        /// 重点守住一条：**Size=0 必须仍可续传**。
-        /// 2026-11-01 曾加过「size &lt;= 0 就不可续传」，理由是
-        /// 「连接分配会失衡」「TotalBytes 对不上」—— 两个理由后来都被证伪：
-        /// · ThreadAllocator 对未知大小会退回平分，n==1 时直接给满；
-        /// · 续传的 TotalBytes 来自引擎自己 GetFileSize() 探测，与记录里的 size 无关。
-        /// 那个判断导致「刚点下载没写盘就重启」的记录被禁止续传，用户以为功能坏了。
-        /// 这条用例防止有人再把它加回来。
-        /// </para>
-        /// </summary>
+        /// <summary>续传状态：补洞 / 完整覆盖 / 补成待下分片（2026-11-01 方案 B + C）。</summary>
+        /// <summary>待续传记录的「可续传」判定（2026-11-02）。</summary>
         private static void TestPendingCanResume()
         {
             // 1) 我的网盘，有 dest + fid（size 不参与判断）→ 可续传
@@ -2160,9 +1994,7 @@ namespace GeZi.SelfTest
                 "size 不参与 CanResume 判断（刚下载未写盘重启必须仍可续传）");
 
             // 7) 🚨 2026-11-02 回归：阿里/迅雷的分享任务**不需要 stoken**。
-            //    这两家取链在 IPanProvider 内部完成（阿里 file/copy、迅雷转存临时目录），
-            //    记录里 PwdId/Stoken 天然为空。原来用统一判据把它们判成不可续传，
-            //    用户看到「明明能下，为什么这条不能续传」。
+            // 用户看到「明明能下，为什么这条不能续传」。
             Check("pending.aliyun_share_ok",
                 ResumePolicy.CanResume(@"C:\x\ali.pdf", "f7", true, null, null, null, 2),
                 "阿里分享缺 stoken 也必须可续传（取链在 provider 内部）");
@@ -2216,13 +2048,7 @@ namespace GeZi.SelfTest
         }
 
 
-        /// <summary>
-        /// 🚨 2026-11-14：失败重试判据（用户硬要求「任何文件都不可以轻易说失败」）。
-        /// <para>
-        /// 这三条判据是整个「失败永不判死」链条的第一道闸：
-        /// 网络断了必须重试、磁盘满了绝不能重试、校验不符绝不能重试。
-        /// </para>
-        /// </summary>
+        /// <summary>🚨 2026-11-14：失败重试判据（用户硬要求「任何文件都不可以轻易说失败」）。</summary>
         private static void TestRetryPolicy()
         {
             // ============ 传输层断开 vs 磁盘类错误 ============
@@ -2260,7 +2086,6 @@ namespace GeZi.SelfTest
                 "null 不能判成网络异常");
 
             // 🚨 2026-11-15：.NET Framework 中文版 ConnectStream 的原文是
-            // 「从传输流收到意外的 EOF」—— 英文原版才是 "unexpectedly"，
             // 之前只认英文 ⇒ 这类断开被套上「写盘失败：」前缀并直接判死任务。
             var unexpectedEof = new System.IO.IOException(
                 "从传输流收到意外的 EOF。");
@@ -2272,9 +2097,6 @@ namespace GeZi.SelfTest
                     "下载中断：网络连接被服务端或中间设备断开（从传输流收到意外的 EOF。）。已下载部分会保留，可直接重试续传。"),
                 "提前 EOF 归因成网络断开后必须可重试");
 
-            // ============ 值不值得重试 ============
-            // ============ 四网盘共用的 HTTP 重试判据（2026-12-04）============
-            // 迅雷原来是四家里唯一没有重试的：429/503 直接甩给用户。
             // 判据集中到 RetryPolicy 一份之后，这里锁住「哪些必须重试、哪些绝不能」。
             Check("retry.http_429_retryable",
                 GeZi.Core.Support.RetryPolicy.IsRetryableHttpStatus(429),
@@ -2330,20 +2152,10 @@ namespace GeZi.SelfTest
         }
 
 
-        /// <summary>
-        /// 🚨 2026-11-14：多算法全试。
-        /// <para>
-        /// 夸克同时返回 md5/sha1/sha256，而它的 md5 常错（2026-10-24 全量比对坐实）。
-        /// 原来只试第一个非空算法 ⇒ 拿错误的 md5 比对 ⇒ 每个夸克文件都报「不一致」。
-        /// 现在必须「任一算法对上就算通过」。
-        /// </para>
-        /// </summary>
+        /// <summary>🚨 2026-11-14：多算法全试。</summary>
         private static void TestVerifyMultiAlgorithm()
         {
-            // 造一个临时文件，内容是确定的字节序列
-            // ⚠️ 用「自检程序自己所在目录」而不是 Path.GetTempPath()：
-            //    某些环境下（沙盒/受限账户）AppData\Local\Temp 会被拒绝访问，
-            //    自检不该因为挑临时目录而失败。
+            // 自检不该因为挑临时目录而失败。
             string path = System.IO.Path.Combine(
                 AppDomain.CurrentDomain.BaseDirectory,
                 "gezi_self_verify_" + Guid.NewGuid().ToString("N") + ".bin");
@@ -2415,15 +2227,7 @@ namespace GeZi.SelfTest
             }
         }
 
-        /// <summary>
-        /// 2026-12（T23）：判定收敛成纯函数后的回归。
-        ///
-        /// <para>
-        /// 钉死五类基本事实各自唯一的结果，外加一条最关键的反例：
-        /// <b>「算不出摘要」绝不能写成「不一致」</b> —— 后者会把一次临时的文件占用
-        /// 判成元数据不可信，进而让这个源文件以后永远跳过全量哈希。
-        /// </para>
-        /// </summary>
+        /// <summary>2026-12（T23）：判定收敛成纯函数后的回归。</summary>
         private static void TestVerifyDecision()
         {
             GeZi.DownloadEngine.Validation.VerifyFacts Facts(
@@ -2507,9 +2311,7 @@ namespace GeZi.SelfTest
                 "只要真的比较过一次且不符，就必须报不一致");
         }
 
-        /// <summary>
-        /// 2026-12（T23）：真实文件上的长度判据 —— 哈希对但长度不对时必须拦下。
-        /// </summary>
+        /// <summary>2026-12（T23）：真实文件上的长度判据 —— 哈希对但长度不对时必须拦下。</summary>
         private static void TestVerifyExpectedLength()
         {
             string path = System.IO.Path.Combine(
@@ -2645,28 +2447,8 @@ namespace GeZi.SelfTest
         }
 
 
-        /// <summary>
-        /// 2026-11-04：源文件指纹（SourceKey）的序列化与判定。
-        /// <para>
-        /// 事故背景：`.geziresume` 按**目标路径**定位，而 UniquePath 会把同名文件落成「名称 (1)」。
-        /// 用户先下夸克的「示例视频」(15,340,287)，再下 UC 的同名文件 (186,678,707) ——
-        /// 若长度碰巧相同，旧进度会被拿来续新文件，拼出「长度对、内容坏」的成品。
-        /// </para>
-        /// <para>
-        /// 这里验三件事：① 字段能存能读；② 旧格式（没有 sourcekey 行）读出来是空串、不炸；
-        /// ③ 两个不同源文件算出的指纹必须不同。
-        /// </para>
-        /// </summary>
-        /// <summary>
-        /// 2026-11-05：分片「外部请求换连接」标志的语义。
-        /// <para>
-        /// 对应 <c>Chunk.RequestExternalReconnect()</c> / <c>TakeExternalReconnectRequest()</c>。
-        /// 事故背景：用户日志里 <c>分片 24 速度 10239 B/s 被判慢并重连</c> ——
-        /// 原来只有「自省式」慢判定（绝对阈值），没有「旁观者」判定（相对同伴）。
-        /// 这里验三件事：① 置位后能取到；② **取一次即清除**（不会重复触发换连接）；
-        /// ③ 从未置位时返回 false（不会误触发）。
-        /// </para>
-        /// </summary>
+        /// <summary>2026-11-04：源文件指纹（SourceKey）的序列化与判定。</summary>
+        /// <summary>2026-11-05：分片「外部请求换连接」标志的语义。</summary>
         private static void TestChunkExternalReconnect()
         {
             var c = new Chunk(0, 1024 * 1024 - 1);
@@ -2699,14 +2481,7 @@ namespace GeZi.SelfTest
         }
 
 
-        /// <summary>
-        /// 2026-11-22：降速自愈按网盘分流（用户原话「不同的网盘有不同策略」）。
-        /// <para>
-        /// 钉住三件事：只有迅雷允许换链；阈值必须落在各家自己的量级里
-        /// （迅雷峰值 0.6~1.5 MB/s，用夸克的 5 MB/s 会永远触发不了）；
-        /// 每家都有一句能解释给用户听的理由。
-        /// </para>
-        /// </summary>
+        /// <summary>2026-11-22：降速自愈按网盘分流（用户原话「不同的网盘有不同策略」）。</summary>
         private static void TestPanHealPolicy()
         {
             // 2026-11-22 第二轮：四家统一启用换链 —— 真正起作用的是「换完之后连接有没有重建」，
@@ -2743,11 +2518,7 @@ namespace GeZi.SelfTest
             }
         }
 
-        /// <summary>
-        /// 2026-12-04（T70）：直链质量打分的有效期判据。
-        /// 之前只看「有没有 Expires」，不看「还剩多久」，导致快过期的链和长寿命链同分，
-        /// 长任务中途 403 的根因就在这。这里把四档有效期和「快速路径闸」钉死。
-        /// </summary>
+        /// <summary>2026-12-04（T70）：直链质量打分的有效期判据。</summary>
         private static void TestLinkQuality()
         {
             long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -2792,11 +2563,7 @@ namespace GeZi.SelfTest
                 "还剩 1 小时够用，允许快速路径收工");
         }
 
-        /// <summary>
-        /// 2026-12-04（T71）：换链判据要按各家真实有效期，不能用一个固定 TTL 猜。
-        /// 夸克/UC 约 300 秒、阿里 expire_sec 是 14400 秒、迅雷随分享方——
-        /// 固定 300 秒会让阿里任务每 225 秒白换一次链（多打一倍接口 + 速度掉一截）。
-        /// </summary>
+        /// <summary>2026-12-04（T71）：换链判据要按各家真实有效期，不能用一个固定 TTL 猜。</summary>
         private static void TestLinkRefresh()
         {
             DateTime now = DateTime.UtcNow;
@@ -2824,12 +2591,7 @@ namespace GeZi.SelfTest
                 "刚取到的链不该换");
         }
 
-        /// <summary>
-        /// 2026-12-04（T17）：重试预算只该被「动量类错误」消耗。
-        /// 原写法 `CanTryAgainOnFailover() && error.IsMomentumError()` 把有副作用的一侧
-        /// 放在左边，参数错/磁盘错/取消也会吃掉一次额度，真正需要重试时已没额度。
-        /// 这里把短路语义钉死：右侧求值次数 == 是否动量错误。
-        /// </summary>
+        /// <summary>2026-12-04（T17）：重试预算只该被「动量类错误」消耗。</summary>
         private static void TestInformalBudget()
         {
             var chunk = new GeZi.DownloadEngine.Framework.Chunk(0, 100);
@@ -2936,12 +2698,7 @@ namespace GeZi.SelfTest
 
 
 
-        /// <summary>
-        /// 2026-11-22：<see cref="DownloadProgress.Percent"/> 在总长未知时返回 0 ——
-        /// 这是界面「一瞬间归零」的源头，UI 侧必须靠「Total &gt; 0 才覆盖」来守。
-        /// 这里把引擎语义钉死，免得以后有人「顺手」把它改成别的兜底值，
-        /// 让界面那条守卫失去依据。
-        /// </summary>
+        /// <summary>2026-11-22： 在总长未知时返回 0 —— 这是界面「一瞬间归零」的源头，UI 侧必须靠「Total &gt; 0 才覆盖」来守。</summary>
         private static void TestProgressPercentGuard()
         {
             var unknown = new DownloadProgress { Done = 100 * 1024 * 1024, Total = 0 };
@@ -2958,15 +2715,7 @@ namespace GeZi.SelfTest
         }
 
 
-        /// <summary>
-        /// 2026-11-22：分片级熔断「让路冷却」的状态机。
-        /// <para>
-        /// 背景（用户诊断包实测）：迅雷限流时个别分片被持续 503，原来抛
-        /// ChunkStalledException 会把整个任务判死，界面归零重来。现在只让受影响的
-        /// 那一片冷却退场，其余分片继续下，到点自动放回队列重试。
-        /// 这里钉住三件容易写错的事：冷却有截止时刻、0 秒不生效、计数能被重置。
-        /// </para>
-        /// </summary>
+        /// <summary>2026-11-22：分片级熔断「让路冷却」的状态机。</summary>
         private static void TestChunkStallCooldown()
         {
             var c = new Chunk(0, 1024 * 1024 - 1);
@@ -3012,13 +2761,7 @@ namespace GeZi.SelfTest
         }
 
 
-        /// <summary>
-        /// 2026-11-05：动态慢阈值的边界（对应 DownloadConfiguration.DynamicSlowThresholdBps / DynamicSlowRatio）。
-        /// <para>
-        /// 目的：验证「有效阈值 = max(绝对下限, 动态相对阈值)」这条组合规则，
-        /// 以及「速度测不出来时不能把阈值算成 0」这个安全前提。
-        /// </para>
-        /// </summary>
+        /// <summary>2026-11-05：动态慢阈值的边界（对应 DownloadConfiguration.DynamicSlowThresholdBps / DynamicSlowRatio）。</summary>
         private static void TestAdaptiveSlowThreshold()
         {
             var cfg = new DownloadConfiguration();
@@ -3055,39 +2798,11 @@ namespace GeZi.SelfTest
         }
 
 
-        /// <summary>
-        /// 2026-11-05：「整体限速」判定器的边界（对应 <see cref="OverallSlowGate"/>）。
-        /// <para>
-        /// 这是 P0 的核心规则，但它埋在 <c>PreemptRound</c> 里跑不动 ——
-        /// 需要真实分片、真实连接、真实计时器。抽成 OverallSlowGate 之后可以纯逻辑验证：
-        /// 收尾期豁免 / 样本不足 / 过半判慢 / 粘滞窗口 / 日志只打一次。
-        /// </para>
-        /// </summary>
-        /// <summary>
-        /// 2026-11-05：慢启动闸门的批次序列（对应 <see cref="SlowStartGate"/>）。
-        /// <para>
-        /// 这是 P1 的核心规则：1 → 2 → 4 → 16 → 256 的**平方增长**。
-        /// 翻倍要 8 步才到 256（用户能明显感到启动慢），平方只要 4 步。
-        /// 这里把边界都钉死：max=1 / max=16 / max=512 / 非 2 的幂 / 溢出保护。
-        /// </para>
-        /// </summary>
-        /// <summary>
-        /// 2026-11-05：四家客户端身份档案（对应 <see cref="GeZi.Core.Support.PanClientProfile"/>）。
-        /// <para>
-        /// 核心断言：**取链头与下载头逐字一致** —— 原来取链带完整浏览器头、
-        /// 下载只剩四个头，UC 因此对非会员视频下发「请使用 UC 浏览器播放」引导流。
-        /// 同时钉死两个反向约束：UC 必须带 Sec-Ch-Ua、迅雷必须不带。
-        /// </para>
-        /// </summary>
-        /// <summary>
-        /// 2026-11-05：续传任务日期分组判据（对应 <see cref="GeZi.Core.Support.PendingDateGroup"/>）。
-        /// 覆盖跨零点、跨月、跨年、未知值（旧记录）、非法 ticks 这些边界。
-        /// </summary>
-        /// <summary>
-        /// 2026-11-06：调度纯计算规则（对应 GeZi.Core.Support.DownloadSizing）。
-        /// 重点验证「行为等价」：拿不到速度 / 拿不到内存信息时一律退回现状，绝不把块算成 0 或把上限算成 0。
-        /// 也验证尾部收缩：剩余不足 workers×块时压到均分，但绝不越过 [minBytes, base]。
-        /// </summary>
+        /// <summary>2026-11-05：「整体限速」判定器的边界（对应 ）。</summary>
+        /// <summary>2026-11-05：慢启动闸门的批次序列（对应 ）。</summary>
+        /// <summary>2026-11-05：四家客户端身份档案（对应 ）。</summary>
+        /// <summary>2026-11-05：续传任务日期分组判据（对应 ）。</summary>
+        /// <summary>2026-11-06：调度纯计算规则（对应 GeZi.Core.Support.DownloadSizing）。</summary>
         private static void TestDownloadSizing()
         {
             long min = 256L * 1024;
@@ -3191,8 +2906,6 @@ namespace GeZi.SelfTest
                 "末段片长下限必须是 64KB（对齐 refs/YunX 的 MIN_TAIL_BLOCK）");
 
             // ⑤ 默认值必须就是 64KB —— 2026-11-08 的 9846055 已经把它改对过一次，
-            //    但 FusionDownloader 那行老值（256KB）把它整个覆盖掉，导致那次修复
-            //    线上从未生效。这条断言钉死"默认值"，防止再次被上层悄悄改回。
             var cfgDefault = new GeZi.DownloadEngine.Framework.DownloadConfiguration();
             Check("tailslice.config_default_64k", cfgDefault.TailRefillMinBytes == 64 * 1024,
                 "DownloadConfiguration 默认 TailRefillMinBytes 必须是 64KB，实=" + cfgDefault.TailRefillMinBytes);
@@ -3204,20 +2917,13 @@ namespace GeZi.SelfTest
                 "小于 64KB 的注入必须被抬回 64KB，实=" + cfgClamp.TailRefillMinBytes);
 
             // 🚨 2026-11-14：收尾校验的两处改动的护栏。
-            //
             // ⑦ 哈希可信判定：只有夸克(0) 的 md5 与真实内容不符，必须跳过全量哈希。
-            //    对它跑全量 SHA-256 的结论恒为「元数据不可信、文件可用」，
-            //    代价是把整个文件顺序读一遍（22GB ⇒ 110~220 秒，用户体感「卡在 99%」）。
             Check("trusted_hash.quark_skip",
                 !GeZi.Core.Support.DownloadSizing.TrustsExpectedHash(0),
                 "夸克(0) 的哈希元数据不可信，必须跳过全量哈希");
 
             // ⑧ 其余三家 + 未知值都必须「信任」（原行为不变，默认等价）。
-            //
             // 🚨 2026-11-14 实测修正：UC(1) 曾经被划进跳过名单，理由只是「和夸克同协议族」——
-            //    但记忆里那份全量比对证据（api md5 1c7741… vs local md5 745515…）是**夸克**的，
-            //    UC 从来没过做同等实测；反而日志里出现过「内容校验：MD5 校验通过」。
-            //    拿推断当事实违背 AGENTS.md 一·6 / 一·8，故 UC 恢复信任。
             Check("trusted_hash.others_keep",
                 GeZi.Core.Support.DownloadSizing.TrustsExpectedHash(1)
                 && GeZi.Core.Support.DownloadSizing.TrustsExpectedHash(2)
@@ -3227,7 +2933,6 @@ namespace GeZi.SelfTest
                 "UC(1) / 阿里(2) / 迅雷(3) / 未知值必须保持信任，否则会漏掉真正的损坏");
 
             // ⑨ 内存写缓冲必须有限：以前是 0（=不限）⇒ 写盘跟不上时队列无限增长。
-            // 2026-11-19：从「每任务固定 512 / 256 MB」改成「全局 128 MB 按任务切分」。
             // 这里断言的是区间：不超上限（省内存），不低于下限（否则频繁背压、吞吐塌）。
             long hddBuf = GeZi.Core.Support.DownloadSizing.MemoryBufferBytes(true);
             Check("membuffer.hdd_bounded",
@@ -3247,11 +2952,7 @@ namespace GeZi.SelfTest
         }
 
 
-        /// <summary>
-        /// 2026-11-06：模式 A（共写）等价性护栏 —— 防止未来接线时踩
-        /// 「共写预分配后文件长度恒等于总长，拿它当进度会一开局 100%」的坑。
-        /// 这里用 FakeStorage 明确钉死：shared 必须仍用分片计数，只有 sequential 才用落盘长度。
-        /// </summary>
+        /// <summary>2026-11-06：模式 A（共写）等价性护栏 —— 防止未来接线时踩 「共写预分配后文件长度恒等于总长，拿它当进度会一开局 100%」的坑。</summary>
         private static void TestModeIsolation()
         {
             var pkg = new DownloadPackage();
@@ -3273,13 +2974,7 @@ namespace GeZi.SelfTest
                 "共写文件长度为 0 时仍必须是分片计数");
         }
 
-        /// <summary>
-        /// 2026-11-06：云端 / 网盘侧策略的不变量护栏（纯断言，零行为改动）。
-        /// 把会话内已验证的约束钉死，防止未来接线时踩坑：
-        ///  ① 直链缓存寿命必须小于服务端有效期（否则缓存命中直接发死链）；
-        ///  ② 迅雷绝不能带 Sec-Ch-Ua（实测会判移动端、拒绝令牌刷新）；
-        ///  ③ 四家客户端档案必须各有独立 UA，且 UC 渠道标识正确。
-        /// </summary>
+        /// <summary>2026-11-06：云端 / 网盘侧策略的不变量护栏（纯断言，零行为改动）。</summary>
         private static void TestCloudPolicyInvariants()
         {
             Check("cloud.cache_lt_server",
@@ -3303,10 +2998,7 @@ namespace GeZi.SelfTest
                 "UC 渠道必须是 ucpan_other_ch");
 
             // 🚨 正确不变量（会话内已验证的现状）：
-            //   夸克 / UC 是各自独立的客户端 UA，必须互不相同；
-            //   阿里 / 迅雷共用「网页版 Chrome UA」是既有设计，身份靠 Referer/Origin 区分，
-            //   不能把「UA 不重复」当成断言（那是把未确认假设写成既定需求）。
-            //   这里只钉死两条真实约束。
+            // 夸克 / UC 是各自独立的客户端 UA，必须互不相同；
             Check("cloud.quark_uc_ua_distinct",
                 GeZi.Core.Support.PanClientProfile.For(GeZi.Core.Api.PanKind.Quark).ApiUserAgent
                     != GeZi.Core.Support.PanClientProfile.For(GeZi.Core.Api.PanKind.Uc).ApiUserAgent,
@@ -3317,12 +3009,7 @@ namespace GeZi.SelfTest
                 "阿里与迅雷共用网页 UA 时，Referer 必须不同以区分身份");
         }
 
-        /// <summary>
-        /// 2026-11-07：删除并移除 / 共写批次参数的等价性护栏。
-        /// 钉死三件事：① 新标志默认 false（普通取消行为不变）；
-        ///   ② 共写机械盘批次常量逐字等于改造前的 512 / 64MB；
-        ///   ③ 删除意图回调默认 null（不接线时取消分支仍写快照）。
-        /// </summary>
+        /// <summary>2026-11-07：删除并移除 / 共写批次参数的等价性护栏。</summary>
         private static void TestDeleteRemoveAndSharedBatch()
         {
             var job = new DownloadJob();
@@ -3347,11 +3034,7 @@ namespace GeZi.SelfTest
                 "配置回调默认 null，取消分支行为不变");
         }
 
-        /// <summary>
-        /// 2026-11-07：顺序写 moov 优先开关的等价性护栏。
-        /// 钉死：默认 false（顺序写保持连续增长）；共写不受此开关影响；
-        /// 置 true 才回到改造前行为。
-        /// </summary>
+        /// <summary>2026-11-07：顺序写 moov 优先开关的等价性护栏。</summary>
         private static void TestSequentialMoovPolicy()
         {
             var cfg = new DownloadConfiguration();
@@ -3372,17 +3055,10 @@ namespace GeZi.SelfTest
                 "共写仍做 moov 优先，且顺序写开关不作用于它");
         }
 
-        /// <summary>
-        /// 落盘方式的归一化契约。
-        /// <para>2026-11-07 曾经钉死「恒为共写」；2026-11-19 用户要求把顺序写加回来给机械盘用，
-        /// 于是改成三态：0 = 顺序写、1 = 共写、2 = 自动（机械盘→顺序、固态→共写）。
-        /// 枚举成员仍然全部保留 —— 老配置反序列化依赖它们。</para>
-        /// </summary>
+        /// <summary>落盘方式的归一化契约。 2026-11-07 曾经钉死「恒为共写」；2026-11-19 用户要求把顺序写加回来给机械盘用， 于是改成三态：0 = 顺序写、1 = 共写、2 = 自动（机械盘→顺序、固态→共写）。</summary>
         private static void TestStorageModeSharedOnly()
         {
             // AppSettings 在 WPF 主程序里，自检程序不引用它；归一逻辑已抽到 Core 纯函数，直接测。
-            // 2026-11-19：需求变了 —— 顺序写重新启用（机械盘），所以归一化不再一刀切到共写。
-            // 新的三态契约：0 = 顺序写、1 = 共写、2 = 自动（按介质选）。
             var expect = new Dictionary<string, int>
             {
                 { "0", 0 }, { "-1", 0 }, { "Sequential", 0 }, { "SequentialFile", 0 }, { "Ordered", 0 },
@@ -3401,14 +3077,7 @@ namespace GeZi.SelfTest
             Check("storage.enum_kept", (int)GeZi.DownloadEngine.Storage.StorageMode.Sequential == 0
                 && (int)GeZi.DownloadEngine.Storage.StorageMode.Shared == 1,
                 "枚举成员必须保留（老配置反序列化依赖）");
-            // 2026-11-22：AutoModeForPath 仍保留完整规则（产品当前不调用它 —— 顺序写已下架，
-            // 恒走 DiskMedia.StorageModeForPath；这些断言保证「将来恢复顺序写」时规则还是对的）：
-            //   机械盘 / 探测不出 / UNC → 顺序写；
-            //   报「无寻道代价」但走 USB（移动硬盘盒、U 盘）→ 也顺序写；
-            //   内置固态 → 共写。
-            // ⚠️ 这里只断言「与宿主无关」的那几条：空路径/UNC 必然顺序写；
-            //    本机盘符判成什么取决于宿主的盘，不能在 CI 上硬断言
-            //    （2026-11-21 的 disk.c_detected 就是这么让 main 连红两次的）。
+            // 本机盘符判成什么取决于宿主的盘，不能在 CI 上硬断言
             Check("storage.auto_null_sequential",
                 GeZi.DownloadEngine.Storage.DiskMedia.AutoModeForPath(null) ==
                     GeZi.DownloadEngine.Storage.StorageMode.Sequential,
@@ -3426,15 +3095,7 @@ namespace GeZi.SelfTest
                 "RecommendedModeForPath 必须与 AutoModeForPath 走同一套规则，不能各写一份");
         }
 
-        /// <summary>
-        /// 2026-11-21：顺序写存储改用 ByteArrayPool 后的数据完整性。
-        ///
-        /// <para>
-        /// 池化最容易引入的错误是「归还了还在用的块」，表现是文件内容被后来的写入覆盖。
-        /// 这里跑两遍：一遍顺序写、一遍倒序写（全部积在窗口里最后一起刷），
-        /// 每遍都逐字节比对，并且两遍之间不清池 —— 第二遍会复用到第一遍归还的块。
-        /// </para>
-        /// </summary>
+        /// <summary>2026-11-21：顺序写存储改用 ByteArrayPool 后的数据完整性。</summary>
         private static void TestSequentialStoragePool()
         {
             const int blockSize = 8 * 1024;
@@ -3480,10 +3141,7 @@ namespace GeZi.SelfTest
             try { File.Delete(path); } catch { }
         }
 
-        /// <summary>
-        /// 2026-11-21：字节数组池的借还语义 —— 同长度必须复用同一块，
-        /// 超上限的大数组不许进池，清空后计数归零。
-        /// </summary>
+        /// <summary>2026-11-21：字节数组池的借还语义 —— 同长度必须复用同一块， 超上限的大数组不许进池，清空后计数归零。</summary>
         private static void TestByteArrayPool()
         {
             ByteArrayPool.Clear();
@@ -3507,9 +3165,7 @@ namespace GeZi.SelfTest
             Check("pool.cleared", ByteArrayPool.Count == 0);
         }
 
-        /// <summary>
-        /// 2026-11-21：连接计数器（只读诊断）的配对与防负数。
-        /// </summary>
+        /// <summary>2026-11-21：连接计数器（只读诊断）的配对与防负数。</summary>
         private static void TestConnectionCounter()
         {
             ConnectionCounter.Reset();
@@ -3532,10 +3188,7 @@ namespace GeZi.SelfTest
             Check("conn_counter.reset", ConnectionCounter.Active == 0 && ConnectionCounter.TotalOpened == 0);
         }
 
-        /// <summary>
-        /// 2026-11-21：提取码异常必须能被 QuarkApiException 的 catch 分支接住，
-        /// 同时携带标题与业务码，供 UI 提示「需要提取码」。
-        /// </summary>
+        /// <summary>2026-11-21：提取码异常必须能被 QuarkApiException 的 catch 分支接住， 同时携带标题与业务码，供 UI 提示「需要提取码」。</summary>
         private static void TestPasscodeRequired()
         {
             var ex = new PasscodeRequiredException("该分享需要提取码", "测试标题", 41008, 404);
@@ -3546,10 +3199,7 @@ namespace GeZi.SelfTest
             Check("passcode.message", ex.Message == "该分享需要提取码");
         }
 
-        /// <summary>
-        /// 2026-11-21：整体限速时抑制慢连接重连 —— 默认必须是 false，
-        /// 否则一上来就抑制会把「个别慢节点」也一起放过。
-        /// </summary>
+        /// <summary>2026-11-21：整体限速时抑制慢连接重连 —— 默认必须是 false， 否则一上来就抑制会把「个别慢节点」也一起放过。</summary>
         private static void TestSuppressSlowReconnect()
         {
             var cfg = new DownloadConfiguration();
@@ -3560,10 +3210,7 @@ namespace GeZi.SelfTest
             Check("suppress.reset_false", !cfg.SuppressSlowReconnect);
         }
 
-        /// <summary>
-        /// 2026-11-07：钉死「单文件批次分母 = 1」，防止以后又被改回去导致吃不满线程。
-        /// 多任务保持原均分逻辑（预算分配已实测，不回退）。
-        /// </summary>
+        /// <summary>2026-11-07：钉死「单文件批次分母 = 1」，防止以后又被改回去导致吃不满线程。</summary>
         private static void TestPlannedConcurrency()
         {
             Check("conn.single_file_full",
@@ -3580,11 +3227,7 @@ namespace GeZi.SelfTest
                 "空批次至少 1");
         }
 
-        /// <summary>
-        /// 2026-11-07：混合网盘批次的分桶预算（per-pan 线程真正生效的配套）。
-        /// 钉死：单桶得满额（与改造前逐字等价）、多桶按任务数分摊不超总额、
-        /// 小桶不被打成 0、非法入参不抛异常。
-        /// </summary>
+        /// <summary>2026-11-07：混合网盘批次的分桶预算（per-pan 线程真正生效的配套）。</summary>
         private static void TestPanBucketBudget()
         {
             // 单网盘批（整批都在一家）= 只有 1 个桶，且桶内任务数 == 总数
@@ -3625,17 +3268,7 @@ namespace GeZi.SelfTest
                 "桶内数超过总数时夹取，绝不超额");
         }
 
-        /// <summary>
-        /// 2026-11-07：分片切分的**覆盖完整性**与「片数 ≈ 并发 × 8」。
-        ///
-        /// <para>
-        /// 🚨 这个函数过去**零自检**。2026-10-14 就因此吃过大亏：变长头部切片里
-        /// `nMid` 被夹小后重算 `midSeg`，`while (s < total)` 提前退出，
-        /// **尾部 15.4MB 被静默丢掉** —— 所有分片显示 100%、meta 完整，
-        /// 但目标文件就是差一截，且 .qparts 已清空无法续传。
-        /// 所以「首尾相接、完整覆盖 [0, total-1]」是最高优先级的断言。
-        /// </para>
-        /// </summary>
+        /// <summary>2026-11-07：分片切分的**覆盖完整性**与「片数 ≈ 并发 × 8」。</summary>
         private static void TestChunkSplitter()
         {
             // ---- 断言工具：覆盖完整性（首尾相接 + 起点 0 + 终点 total-1）----
@@ -3739,8 +3372,6 @@ namespace GeZi.SelfTest
                 "16 路时头片仍应是 1MB，实际 " + seq16Head);
 
             // ---- ①d 顺序写：片长必须装得进重排窗口 ----
-            // 在飞字节 ≈ 并发 × 片长，而窗口是硬上限：装不下的 worker 全阻塞在背压里。
-            // 实测 13.8GB / 512 路时片长 3.21MB、窗口 128MB → 有效并发只有 40 路、1.47 MB/s。
             string seqWinErr = "";
             long[] seqWinSizes = { 13_800_000_000L, 4L * 1024 * 1024 * 1024, 117L * 1024 * 1024, 88L * 1024 * 1024 };
             int[] seqWinThreads = { 512, 256, 128, 64, 32, 16 };
@@ -3784,8 +3415,6 @@ namespace GeZi.SelfTest
                 "88MB + 512 路必须切出 ≥512 片（旧实现只有 176 片，吃不满线程），实际 " + big.Count);
 
             // 1GB + 512 路：目标 512×8 = 4096 片，但头部 64MB 会被合并成 1MB 的粗片
-            // （头部变长切片的既定行为：中后部才按 finalSeg 细切），所以实际略少于 4096。
-            // 判据取「≥ 并发数 × 4」—— 低于这个数说明又退化回按片数反向夹取了。
             var oneG = GeZi.DownloadEngine.Planning.ChunkSplitter.Split(1024L * 1024 * 1024, 512);
             Check("split.1gb_parts", oneG.Count >= 2048,
                 "1GB + 512 路应切出 ≥2048 片（吃满并发的前提），实际 " + oneG.Count);
@@ -3801,8 +3430,6 @@ namespace GeZi.SelfTest
             Check("split.100gb_max_seg", maxSeg <= 16L * 1024 * 1024,
                 "100GB 的单片不得超过 16MB（旧实现是 25.6MB），实际 " + maxSeg + " 字节");
 
-            // ---- ④ 小文件不许被切碎（握手开销）----
-            // 1MB 切 2 片是有意的：512KB/片，两路并行比单路快将近一倍，
             // 而多出的一次握手只占 0.8%。但不能更多 —— 再细就是纯亏。
             var small1 = GeZi.DownloadEngine.Planning.ChunkSplitter.Split(1L * 1024 * 1024, 512);
             Check("split.1mb_few_parts", small1.Count <= 4,
@@ -3828,8 +3455,6 @@ namespace GeZi.SelfTest
                 "并发给 int.MaxValue 仍必须完整覆盖（被 MaxRealConcurrency 夹住）");
 
             // ---- ⑥ 纯函数性：同样的入参必须给出逐字节相同的分片表 ----
-            // RunSegmentedAsync 每次都会重算 parts 与 .qmeta 比对，不一致就重建 plan、
-            // 进度全部归零 —— 这是「续传进度莫名清零」的经典来源。
             var a1 = GeZi.DownloadEngine.Planning.ChunkSplitter.Split(9L * 1024 * 1024 * 1024, 256);
             var a2 = GeZi.DownloadEngine.Planning.ChunkSplitter.Split(9L * 1024 * 1024 * 1024, 256);
             bool same = a1.Count == a2.Count;
@@ -3844,21 +3469,10 @@ namespace GeZi.SelfTest
                 "同一入参必须给出逐字节相同的分片表（否则续传每次都被判不一致、进度清零）");
         }
 
-        /// <summary>
-        ///
-        /// <para>
-        /// 钉死四件事：①四家的预算数字就是既有实测值（夸克 512 / UC 256 / 阿里 64 / 迅雷 16），
-        /// 不许因为「看起来该更大」被改掉；②单任务软上限 = 份额×2 且不超本网盘预算；
-        /// ③**阻塞下限必须能降下来**——迅雷两个任务同跑时若双方都坚持阻塞拿 16 条，
-        /// 第二个会一直等到第一个整体下完（界面 = 假死），这条断言就是防这个回归；
-        /// ④非法入参不抛异常（这段在调度热路径上，抛异常会让整批任务失败）。
-        /// </para>
-        /// </summary>
+        /// <summary>钉死四件事：①四家的预算数字就是既有实测值（夸克 512 / UC 256 / 阿里 64 / 迅雷 16）， 不许因为「看起来该更大」被改掉；②单任务软上限 = 份额×2 且不超本网盘预算； ③**阻塞下限必须能降下…</summary>
         private static void TestPanConnBudget()
         {
             // ---- 四家预算（既有实测值，改动必须同步 AGENTS.md 与记忆）----
-            // 夸克用常量比对而不是写死数字：2026-11-07 测试期把夸克从 512 提到 1024，
-            // 写死数字会让「改常量」变成「改两处」，正是这个自检要防的事。
             Check("pan.budget_quark",
                 GeZi.Core.Support.PanConnBudget.BudgetFor(0) == GeZi.Core.Support.PanConnBudget.Quark,
                 "夸克 = " + GeZi.Core.Support.PanConnBudget.Quark + "（按账号限连接）");
@@ -3935,11 +3549,7 @@ namespace GeZi.SelfTest
                 "在跑任务数为 0 时按 1 处理，不除零");
         }
 
-        /// <summary>
-        /// 2026-11-07：速度平滑（5 秒滑动窗口）验证。
-        /// 钉死：单帧尖峰被平均掉、窗口不超过 5、Reset 清空。
-        /// 参照 refs/gopeed model.go 的 calcSpeed。
-        /// </summary>
+        /// <summary>2026-11-07：速度平滑（5 秒滑动窗口）验证。</summary>
         private static void TestBandwidthSmoothing()
         {
             var b = new Bandwidth();
@@ -3955,10 +3565,7 @@ namespace GeZi.SelfTest
                 "Reset 必须同时清空瞬时与平滑值");
         }
 
-        /// <summary>
-        /// 2026-11-07：日志脱敏（GeZi.log 会被用户发给别人求助）。
-        /// 钉死：CDN 签名必须抹掉、正常文本不许误伤、必须幂等、绝不吞掉整条日志。
-        /// </summary>
+        /// <summary>2026-11-07：日志脱敏（GeZi.log 会被用户发给别人求助）。</summary>
         private static void TestLogRedactor()
         {
             // ① 阿里 OSS 签名：Signature= 后面整串必须打码
@@ -3990,8 +3597,6 @@ namespace GeZi.SelfTest
                 "含 sign/signature/签 的正常中文文本必须原样保留");
 
             // ④-b 盘符路径不能被当成「参数 e=」打码
-            // 2026-11-22 实测：`E:\CUSTOM\…part1.rar` 被脱敏成 `E=\CUS*** 重制版.part1.rar`，
-            // 日志里每一个盘符路径都丢一段，排查时完全看不出真实路径。
             string drivePath = @"E:\CUSTOM\重力异想世界 重制版.part1.rar";
             Check("redact.drive_path_intact",
                 LogRedactor.Redact(drivePath) == drivePath,
@@ -4037,16 +3642,7 @@ namespace GeZi.SelfTest
                 "Cookie 头整段必须打码");
         }
 
-        /// <summary>
-        /// 2026-11-07：慢连接看门狗改「中位数相对判据」。
-        ///
-        /// <para>
-        /// 钉死三件事：
-        /// ① 中位数不受少数极快连接影响（平均值会被拉高，把大批正常连接判慢）；
-        /// ② 动态线有效时**绝不**把按网盘分档的绝对下限 max 进来（否则全员 13.5KB/s 还是全判慢）；
-        /// ③ 真死掉的连接（低于 4KB/s 死亡底线）无论同伴多慢都要被抓出来。
-        /// </para>
-        /// </summary>
+        /// <summary>2026-11-07：慢连接看门狗改「中位数相对判据」。</summary>
         private static void TestSlowWatchdog()
         {
             // ① 中位数基本正确性
@@ -4058,8 +3654,6 @@ namespace GeZi.SelfTest
                 "偶数样本中位数 = 中间两个的平均");
 
             // ② 核心场景：170 路 12~14KB/s + 少数 33KB/s 的快连接。
-            //    平均值会被拉到 33 附近（判慢线 16.5，把 170 路全判慢）；
-            //    中位数应稳定在 13~14 附近（判慢线 ~6.75，全员合格）。
             var mixed = new List<double>();
             for (int i = 0; i < 170; i++) mixed.Add(13.0 * 1024);
             for (int i = 0; i < 8; i++) mixed.Add(500.0 * 1024);
@@ -4126,11 +3720,6 @@ namespace GeZi.SelfTest
                 "空集合 / null / 全负数都返回 0，不抛异常");
 
             // ⑩🚨 2026-11-08「值得不值得重连」判据（用户实测：收尾卡 28 秒、暂停再恢复立刻跑完）
-            //
-            // 旧判据 `bps > 0 && (remaining / bps) > 2.0` 有两个致命缺陷：
-            //   ① 彻底挂死（bps == 0）时第一项为 false → 永远不重连，只能干等 Chunk.Timeout；
-            //   ② 固定 2 秒基准太高：收尾每片只剩几十 KB 时一律判「不值得重连」，
-            //      于是一路磨到超时。现在改成「按连接成本比时间」。
             Check("watch.reconnect_when_dead",
                 SlowWatchdog.ShouldReconnect(0, 100 * 1024),
                 "速度读到 0（连接彻底挂死）必须立刻重连，不能干等超时");
@@ -4154,8 +3743,6 @@ namespace GeZi.SelfTest
                 "100KB/s 下 120KB 要 1.2 秒 > 1 秒成本 → 重连；50KB 只要 0.5 秒 → 不重连");
 
             // ⑪ 2026-11-08：收尾期放缓慢重连（EndgameReconnectCostMs = 5000ms）。
-            //    收尾只剩最后几片时换连接也大概率还是慢，还白丢握手时间，
-            //    所以「值得换」的门槛从 1 秒抬到 5 秒。
             Check("watch.endgame_reconnect_relaxed",
                 !SlowWatchdog.ShouldReconnect(10 * 1024, 40 * 1024,
                     SlowWatchdog.EndgameReconnectCostMs),
@@ -4169,10 +3756,7 @@ namespace GeZi.SelfTest
                 "收尾期读到 0 字节（彻底挂死）仍必须换，不受门槛抬高影响");
         }
 
-        /// <summary>
-        /// 2026-11-22：小文件边界 —— 文件比一个临时片还小（300 KB，片长下限 1 MB）。
-        /// 这种情况下整个文件就是一个临时片，合并要一次成功，不能因为「片长大于文件」卡住。
-        /// </summary>
+        /// <summary>2026-11-22：小文件边界 —— 文件比一个临时片还小（300 KB，片长下限 1 MB）。</summary>
         private static void TestFragmentMergeSmallFile()
         {
             const int total = 300 * 1024;
@@ -4222,10 +3806,7 @@ namespace GeZi.SelfTest
             storage.Dispose();
         }
 
-        /// <summary>
-        /// 2026-11-22：真实形态复现 —— 用户那轮 122,985,358 字节、1217 个分片（片长 130,975，
-        /// 不按 64KB 对齐）、512 路乱序完成。现场症状是「已刷盘 0.0 MB」，即合并一次都没推进。
-        /// </summary>
+        /// <summary>2026-11-22：真实形态复现 —— 用户那轮 122,985,358 字节、1217 个分片（片长 130,975， 不按 64KB 对齐）、512 路乱序完成。</summary>
         private static void TestFragmentMergeRealShape()
         {
             const long total = 122985358L;      // 用户那轮的真实大小
@@ -4279,12 +3860,7 @@ namespace GeZi.SelfTest
             storage.Dispose();
         }
 
-        /// <summary>
-        /// 2026-11-22：分片独立落盘 + 流式按序合并（顺序写的新落盘实现）。
-        /// 关键不变量：① 乱序写入也能拼出逐字节正确的文件；② Length 只推进到
-        /// 「连续已合并前缀」（边下边看与续传点都靠它）；③ 重复覆盖同一段不算数重；
-        /// ④ 全部合并后临时目录被清掉；⑤ 续传只信任已合并前缀。
-        /// </summary>
+        /// <summary>2026-11-22：分片独立落盘 + 流式按序合并（顺序写的新落盘实现）。</summary>
         private static void TestFragmentMergeStorage()
         {
             const long total = 8L * 1024 * 1024;     // 8MB → 片长 1MB → 8 片
@@ -4385,10 +3961,7 @@ namespace GeZi.SelfTest
             half.Dispose();
         }
 
-        /// <summary>
-        /// 2026-11-22：换链全断的标记必须与「掉队连接」区分开 —— 前者要绕过限速期的两道闸，
-        /// 否则换链时大部分连接会继续挂在旧直链上（用户实测「换了链还是那个速度」）。
-        /// </summary>
+        /// <summary>2026-11-22：换链全断的标记必须与「掉队连接」区分开 —— 前者要绕过限速期的两道闸， 否则换链时大部分连接会继续挂在旧直链上（用户实测「换了链还是那个速度」）。</summary>
         private static void TestChunkForcedReconnect()
         {
             var c = new GeZi.DownloadEngine.Framework.Chunk(0, 1024);
@@ -4411,9 +3984,7 @@ namespace GeZi.SelfTest
                 "掉队连接（PreemptRound）不能带强制标记，必须继续受限速闸门约束");
         }
 
-        /// <summary>
-        /// 2026-11-08：分片切分记账对账（进度 100% 却还在下载的真根因）。
-        /// </summary>
+        /// <summary>2026-11-08：分片切分记账对账（进度 100% 却还在下载的真根因）。</summary>
         private static void TestChunkSplitAccounting()
         {
             // 正常情况：Position 未越过新 End，无超额，carriedBytes=0。
@@ -4442,16 +4013,7 @@ namespace GeZi.SelfTest
                 "Position 为负时归 0、不抛异常");
         }
 
-        /// <summary>
-        /// 2026-11-08：连接数爬山控制器（带迟滞）。
-        ///
-        /// <para>
-        /// 用户指定三条硬约束：
-        /// ① 每 30 秒最多调一次，绝不来回抖；
-        /// ② 只有「加完 N 路总量反而降 15% 以上」才回退并记住拐点；
-        /// ③ 拐点要记住，但**必须会过期**，否则一次 CDN 抖动就把当天钉死在低位。
-        /// </para>
-        /// </summary>
+        /// <summary>2026-11-08：连接数爬山控制器（带迟滞）。</summary>
         private static void TestConnectionClimber()
         {
             // ① 首次调用：回初值、不判涨跌
@@ -4541,17 +4103,7 @@ namespace GeZi.SelfTest
                 "换任务 / 改档位后必须彻底重来");
         }
 
-        /// <summary>
-        /// 2026-11-07：机械盘并发按**盘**聚合（原来是逐任务判定）。
-        ///
-        /// <para>
-        /// 钉死：
-        /// ① 单个任务时结果必须与改造前**逐字等价**（128）；
-        /// ② 同一块盘 N 个任务时，单任务软上限随 N 下降（3 个任务 = 85，6 个 = 42）；
-        /// ③ 固态盘返回 0 = 不限制（多任务反而更快，绝不能夹）；
-        /// ④ 盘符聚合键要能把 C:\a\b、c:/x、C: 认成同一个盘，UNC 按共享名聚合。
-        /// </para>
-        /// </summary>
+        /// <summary>2026-11-07：机械盘并发按**盘**聚合（原来是逐任务判定）。</summary>
         private static void TestDiskConnBudget()
         {
             // ① 单任务：与改造前的「want > HddMaxConcurrency → 夹到 128」完全一致
@@ -4630,11 +4182,7 @@ namespace GeZi.SelfTest
             public void Dispose() { }
         }
 
-        /// <summary>
-        /// 2026-11-06：验证「真实已落盘字节数」的分流。
-        /// 核心：**共写必须保持用分片计数**（预分配后文件长度恒等于总长，不能用它当进度），
-        /// 只有顺序写改用 Storage.Length —— 这正是修「界面 20MB / 磁盘 0KB」的关键隔离点。
-        /// </summary>
+        /// <summary>2026-11-06：验证「真实已落盘字节数」的分流。</summary>
         private static void TestEffectiveReceivedBytes()
         {
             var pkg = new DownloadPackage();
@@ -4655,9 +4203,6 @@ namespace GeZi.SelfTest
                 "共写不能拿文件长度当进度（预分配会让它恒等于总长）");
 
             // 顺序写（2026-11-22 改）：进度与速度同源，一律用「已接收」；
-            // 磁盘事实改由 FlushedBytes 暴露，完成/播放判据读它。
-            // 原契约是「顺序写进度 = 已刷盘前缀」，导致 512 路并发时
-            // 界面显示「8 MB/s 却 3.9%」，最后一次性跳到 100%。
             pkg.Storage = new FakeStorage("sequential", 0);
             Check("eff.sequential_uses_received", pkg.EffectiveReceivedBytes == 1000,
                 "顺序写的进度也应按已接收上报（与速度同源），实=" + pkg.EffectiveReceivedBytes);
@@ -4825,10 +4370,7 @@ namespace GeZi.SelfTest
         }
 
 
-        /// <summary>
-        /// 速度档位（标准/输出/超载）的纯函数。语义是「天花板」不是「预设值」：
-        /// 档位只决定最多能开多少连接，实际并发仍由四家网盘各自的值决定。
-        /// </summary>
+        /// <summary>速度档位（标准/输出/超载）的纯函数。</summary>
         private static void TestSpeedTier()
         {
             // ① 常量本身
@@ -5034,9 +4576,7 @@ namespace GeZi.SelfTest
             Check("overall.sticky_hold", skip5 && g3.Active,
                 "粘滞窗口内即使只有 3/10 慢也应继续抑制，实际 skip=" + skip5);
 
-            // ⑥ 窗口过期 → 恢复抢占，并且要能打出「已缓解」
-            // ⚠️ 基准要从**最后一次判定成立**的时刻算（④ 在 T0+2000 又判了一次，
-            //    窗口被顺延到 T0+2000+30000），不能从 T0 算 —— 否则测的是粘滞本身而不是过期。
+            // 窗口被顺延到 T0+2000+30000），不能从 T0 算 —— 否则测的是粘滞本身而不是过期。
             bool skip6 = g3.Evaluate(10, 3, 10, ENDGAME, MIN_SAMPLES, HOLD_MS,
                 T0 + 2000 + HOLD_MS + 1, out newly);
             Check("overall.hold_expired", !skip6 && !g3.Active,
@@ -5248,8 +4788,6 @@ namespace GeZi.SelfTest
 
         private static void TestResumeGuard()
         {
-            // 2026-11-22：换链后进度倒退的回归测试。
-            // 每换一次直链引擎都会重建服务实例、重新探测 ETag，而换链常换到另一个 CDN 节点。
             // 标识变了不能单独当作「换了文件」的证据 —— 要本地指纹（总长|网盘|fid）说了算。
             string key = "8666546176|3|VPa";
 
@@ -5373,9 +4911,6 @@ namespace GeZi.SelfTest
         private static void TestAccountIdentity()
         {
             // 2026-11-22：「这个账号是谁」的判据只许有一份实现（Core 的 AccountIdentity）。
-            // 现场事故：迅雷网页登录的凭证是 xlrec:at|rt|sub|dev|cap，旧解析只认 JSON 形态，
-            // 于是设备号恒为空、指纹退回整串（含两小时轮换的 token）→
-            // 同一个账号每次续期都被算成新账号。
             var id = typeof(GeZi.Core.Support.AccountIdentity);
 
             // ① 网页登录形态：sub 是账号 id，第 4 段是设备号
@@ -5444,8 +4979,6 @@ namespace GeZi.SelfTest
                 "显式 id 应压过 Cookie 字段");
 
             // ⑫ 可比性：只有同一类**可靠**身份才允许互相比较。
-            //   老记录里阿里/迅雷是 dev:（设备号），现在算出来是 aid:（账号 id），
-            //   比了就会把所有历史任务标成「可能换过账号」—— 这正是要避免的误报。
             Func<string, string, bool> cmp = GeZi.Core.Support.AccountIdentity.Comparable;
             Check("account_identity.cmp_aid", cmp("aid:A", "aid:A") && cmp("aid:A", "aid:B"),
                 "aid 之间必须可比（内容是否相同由调用方再判）");
@@ -5470,8 +5003,6 @@ namespace GeZi.SelfTest
         private static void TestSourceKeyRule()
         {
             // 2026-11-22：续传「源文件指纹」的比较规则。
-            // 现场教训：`.geziresume` 里是 8666546176|3|VPa，本次算出 ?|3|VPa，
-            // 整串比较就判成「换了文件」，几 GB 进度白丢。
             Func<string, string, bool> same = GeZi.DownloadEngine.Resume.SourceKeyRule.Same;
 
             Check("sourcekey_rule.same_exact", same("100|3|VPa", "100|3|VPa"),
@@ -5495,48 +5026,13 @@ namespace GeZi.SelfTest
         }
 
 
-        /// <summary>
-        /// 续传文件的完整性（2026-12-04 新增 crc/diag 行后必须验证的三件事）：
-        /// <list type="number">
-        /// <item>正常存 → 读，diag 与 validator 原样回来；</item>
-        /// <item>内容被改一个字节 → 必须整份作废（否则会按错偏移续传，产出「长度对、内容坏」）；</item>
-        /// <item>旧格式（没有 crc 行）→ 照样能读，向后兼容不能丢。</item>
-        /// </list>
-        /// </summary>
-        /// <summary>
-        /// 批量取链的有限并发（阿里/迅雷原来是 foreach 串行，20 个文件 = 20 次 RTT）。
-        /// 这个用例锁住三件容易写错的事：
-        /// <list type="number">
-        /// <item>结果**按输入顺序**返回（并发完成顺序是乱的，UI 与续传都按顺序配对）；</item>
-        /// <item>单个文件抛异常**不能**连累其余（原来串行版是一抛整批作废）；</item>
-        /// <item>并发度真的受限（否则 2000 个文件会同时打出 2000 个请求，直接触发风控）。</item>
-        /// </list>
-        /// </summary>
-        /// <summary>
-        /// 阿里转存的自适应轮询曲线（2026-12-04）。
-        /// 原来固定 1 秒 × 最多 15 次：实测转存通常 0.3~1 秒可见，于是平均白等半秒，
-        /// 20 个文件一批最坏 5 分钟。这条曲线一旦被改回固定值，那个耗时立刻回来。
-        /// </summary>
-        /// <summary>
-        /// 续传快照的「进展签名」（2026-12-04 优化）：分片位置没变就跳过这一轮写盘。
-        /// 锁住两条性质：① 位置/结构变化一定改变签名（否则会漏存进度）；
-        /// ② 完全没变时签名稳定（否则这个优化等于没做）。
-        /// </summary>
-        /// <summary>
-        /// 直链缓存的账号隔离（2026-12-04）：缓存 key 只有 fid，而链是拿某个账号的凭证签出来的。
-        /// 换号/删号后只要有一处忘了 Clear，同一个 fid 就会命中另一个账号的链 ——
-        /// 以前靠「fid 是随机串」的数据巧合保证，现在按作用域显式隔离。
-        /// </summary>
-        /// <summary>
-        /// 自动慢速重试的判据（2026-12-04）。用户硬要求「文件不判死，永远有重试路径」，
-        /// 但自动重试必须有边界：只有值得重试的失败、间隔够了、轮数没超，才动手。
-        /// </summary>
-        /// <summary>
-        /// 分享探测的三态分类（2026-12-04 修的真问题）：
-        /// 夸克/UC/阿里原来把**任何** QuarkApiException 都判「已失效」——
-        /// 而它同时带着 429 限流、5xx、超时、401 这些临时错误，
-        /// 一次限流就把好好的分享写进 state.json 当「已失效」，重启后照旧显示。
-        /// </summary>
+        /// <summary>续传文件的完整性（2026-12-04 新增 crc/diag 行后必须验证的三件事）： 正常存 → 读，diag 与 validator 原样回来； 内容被改一个字节 → 必须整份作废（否则会按错偏移续传，产出「长度…</summary>
+        /// <summary>批量取链的有限并发（阿里/迅雷原来是 foreach 串行，20 个文件 = 20 次 RTT）。</summary>
+        /// <summary>阿里转存的自适应轮询曲线（2026-12-04）。</summary>
+        /// <summary>续传快照的「进展签名」（2026-12-04 优化）：分片位置没变就跳过这一轮写盘。</summary>
+        /// <summary>直链缓存的账号隔离（2026-12-04）：缓存 key 只有 fid，而链是拿某个账号的凭证签出来的。</summary>
+        /// <summary>自动慢速重试的判据（2026-12-04）。</summary>
+        /// <summary>分享探测的三态分类（2026-12-04 修的真问题）： 夸克/UC/阿里原来把**任何** QuarkApiException 都判「已失效」—— 而它同时带着 429 限流、5xx、超时、401 这些临时错误， 一…</summary>
         private static void TestShareProbeClassify()
         {
             var rateLimited = new QuarkApiException("请求过于频繁", null, null, 429);
@@ -5600,11 +5096,7 @@ namespace GeZi.SelfTest
                 "说不清的错误不许断言失效（宁可「暂时判断不了」）");
         }
 
-        /// <summary>
-        /// 取链路线判据（2026-12-04）。这个判据曾经在四份取链实现里各写一遍，
-        /// 其中一份写成 `PanKind != 0`，把 UC 判成「其他网盘」→ 拿去 UcDriveClient
-        /// 取链 → 请求 CDN 必然 403。现在只有 LinkRoutePolicy 一处定义。
-        /// </summary>
+        /// <summary>取链路线判据（2026-12-04）。</summary>
         private static void TestLinkRoutePolicy()
         {
             Check("route.uc_is_quark_like",
@@ -5671,11 +5163,7 @@ namespace GeZi.SelfTest
                 "阿里分享续传走 provider 分享取链");
         }
 
-        /// <summary>
-        /// 日志分级判据（2026-12-05）：这套规则原来埋在 WPF 的 MainWindow 里，
-        /// 自检引用不到 —— 等于「哪一行进哪个视图」从来没被断言覆盖。前缀写错一个字符
-        /// 日志就静默换档，用户看到的是「详细里没有我要的行」。
-        /// </summary>
+        /// <summary>日志分级判据（2026-12-05）：这套规则原来埋在 WPF 的 MainWindow 里， 自检引用不到 —— 等于「哪一行进哪个视图」从来没被断言覆盖。</summary>
         private static void TestLogClassify()
         {
             string[] trace =
@@ -5720,11 +5208,7 @@ namespace GeZi.SelfTest
                 "空/ null 不能判成诊断级（否则一行空白也会被吞进文件）");
         }
 
-        /// <summary>
-        /// 下载策略快照（2026-12-05）：每网盘并发、档位天花板、全局限速、慢连接下限。
-        /// 这些规则原来直接读可变的 _settings，而且全在 WPF 类里 —— 自检一行都测不到；
-        /// 四家的默认值一旦被谁「顺手统一」，只有真机才看得出来。
-        /// </summary>
+        /// <summary>下载策略快照（2026-12-05）：每网盘并发、档位天花板、全局限速、慢连接下限。</summary>
         private static void TestDownloadPolicy()
         {
             Func<int, int, int, int, DownloadPolicy> make = (tier, q, uc, ali) =>
@@ -5786,10 +5270,7 @@ namespace GeZi.SelfTest
                 "历史分片目录深拷贝且丢掉空项");
         }
 
-        /// <summary>
-        /// 「从一批结果里挑一条能用的」（S4）：判定要稳、且必须把哈希等字段一起带出来。
-        /// 只返回 string 的老写法会把 Md5/Sha1/Sha256 丢掉，完成校验就只剩“未校验”。
-        /// </summary>
+        /// <summary>「从一批结果里挑一条能用的」（S4）：判定要稳、且必须把哈希等字段一起带出来。</summary>
         private static void TestLinkPick()
         {
             var links = new List<DownloadLink>
@@ -5814,11 +5295,7 @@ namespace GeZi.SelfTest
         }
 
 
-        /// <summary>
-        /// 取链网关的投影纯函数（S3）：fid/token 必须与输入一一对应且保持顺序。
-        /// 顺序错了的表现是「A 文件的链配到 B 文件」—— 之前靠调用点各写一遍循环保证，
-        /// 现在只有一处，就必须钉住。
-        /// </summary>
+        /// <summary>取链网关的投影纯函数（S3）：fid/token 必须与输入一一对应且保持顺序。</summary>
         private static void TestLinkFetchGateway()
         {
             var batch = new List<LinkTarget>
@@ -5844,11 +5321,7 @@ namespace GeZi.SelfTest
         }
 
 
-        /// <summary>
-        /// 取链管线（2026-12-05 从 MainWindow.FetchUrlsWithRetryAsync 抽出的编排）。
-        /// 用假委托钉住四件事：缓存命中不发请求、失败原因分阶段、单请求兜底只对少量剩余、取消能透传。
-        /// 这些语义各自对应过真机事故（整批作废、只显示"跳过（无直链）"），不能被后续重构悄悄改掉。
-        /// </summary>
+        /// <summary>取链管线（2026-12-05 从 MainWindow.FetchUrlsWithRetryAsync 抽出的编排）。</summary>
         private static void TestLinkFetchPipeline()
         {
             // ① 缓存命中：命中项不发请求，但仍然会走一次 cachePut（原实现如此，保持等价）
@@ -5982,10 +5455,7 @@ namespace GeZi.SelfTest
         }
 
 
-        /// <summary>
-        /// 「这条续传记录来自哪儿」的唯一判据（Step 1：两份实现合一）。
-        /// 判反的表现是「游客免转存任务被拿去要 stoken」→ 续传凭空失败，或者能续传的被判死。
-        /// </summary>
+        /// <summary>「这条续传记录来自哪儿」的唯一判据（Step 1：两份实现合一）。</summary>
         private static void TestPendingSourceRules()
         {
             Check("pendingsource.own",
@@ -6004,11 +5474,7 @@ namespace GeZi.SelfTest
         }
 
 
-        /// <summary>
-        /// 续传批次里三个内联判据（2026-12-05 从 ResumePendingBatchAsync 挖出来的纯函数）。
-        /// 它们各自对应过一次真机症状：原因被说成“没登录”、线程没重排导致永远 4 路、
-        /// 原因超过 3 条把提示撑爆 —— 所以逐条钉住。
-        /// </summary>
+        /// <summary>续传批次里三个内联判据（2026-12-05 从 ResumePendingBatchAsync 挖出来的纯函数）。</summary>
         private static void TestResumeBatchRules()
         {
             Check("resume.skip_reason.default",
@@ -6051,11 +5517,7 @@ namespace GeZi.SelfTest
         }
 
 
-        /// <summary>
-        /// 分享内相对目录切段（2026-12-05 从 MainWindow.TryReResolveShareTokenAsync 抽出的纯函数）。
-        /// 断言钉住「重解析时怎么沿路径下钻」的语义：顺手 trim 空格、或把正斜杠当普通字符，
-        /// 都会让带首尾空格 / 用正斜杠书写的分享路径找不到目录。
-        /// </summary>
+        /// <summary>分享内相对目录切段（2026-12-05 从 MainWindow.TryReResolveShareTokenAsync 抽出的纯函数）。</summary>
         private static void TestShareRelPath()
         {
             Check("shareresolve.path_null", ShareRelPath.Segments(null).Length == 0, "null → 空");
@@ -6082,11 +5544,7 @@ namespace GeZi.SelfTest
         }
 
 
-        /// <summary>
-        /// 续传分派（2026-12-05）：这段 if/else 原来埋在 602 行的方法里，四个分支
-        /// 各自对应过一次真机事故（阿里分享「分享 ID 为空」、UC 自有 403 两次）。
-        /// 判据抽成纯函数后，这里把真值表钉死。
-        /// </summary>
+        /// <summary>续传分派（2026-12-05）：这段 if/else 原来埋在 602 行的方法里，四个分支 各自对应过一次真机事故（阿里分享「分享 ID 为空」、UC 自有 403 两次）。</summary>
         private static void TestResumeRoutePolicy()
         {
             var D = new Func<PendingSource, PanKind, ResumeRoute>(ResumeRoutePolicy.Decide);
@@ -6400,11 +5858,7 @@ namespace GeZi.SelfTest
                     "validator=" + (loaded == null ? "<null>" : loaded.Validator));
 
                 // ② 旧格式（没有 sourcekey 行）必须能读，且 SourceKey 为空串（不是 null）
-                // FileResumeStore 的 key 是「不含后缀的路径」：
-                //   写盘位置 = StatePathOf(key) = key + ".geziresume"。
-                // 所以这里写文件用 legacyPath，而 LoadAsync 要传 **legacyKey 本身**。
                 // 必须指定 UTF8Encoding(false)：File.WriteAllText 默认写 BOM，
-                // 而解析器按 head[0] == Magic 比对，BOM 会让首行变成 FEFF 前缀 + GZRESUME。
                 File.WriteAllText(legacyPath,
                     "GZRESUME 1\n"
                     + "total 1024\n"
@@ -6441,19 +5895,8 @@ namespace GeZi.SelfTest
         }
 
 
-        /// <summary>
-        /// 磁盘介质探测：固态/机械自动识别 + 推荐落盘策略。
-        /// 本机是 NVMe 固态，所以能直接断言「探测到 SSD」；
-        /// 机械盘分支只能靠逻辑保证（没有机械盘可测，这点必须写清楚，不许说成已验证）。
-        /// </summary>
-        /// <summary>
-        /// 落盘策略与内存预算（2026-11-19 新增）。
-        /// <para>
-        /// 这是内存治理的另一半：顺序写给机械盘用（没有内存写队列，磁头不跳），
-        /// 共写给固态（可边下边看）。这里把「设置值 → 最终落盘方式」和
-        /// 「写入队列预算怎么切」两件纯逻辑钉死，避免以后又被打回原样。
-        /// </para>
-        /// </summary>
+        /// <summary>磁盘介质探测：固态/机械自动识别 + 推荐落盘策略。</summary>
+        /// <summary>落盘策略与内存预算（2026-11-19 新增）。</summary>
         private static void TestStoragePolicy()
         {
             Check("sizing.mode_zero_is_sequential",
@@ -6501,13 +5944,8 @@ namespace GeZi.SelfTest
 
         private static void TestDiskMedia()
         {
-            // 1) 盘符探测：本机 C: 是 NVMe 固态，正常应返回 Ssd。
-            //
             // ⚠️ 2026-11-19：这条原来是硬断言「探测不到就算失败」，结果 GitHub runner 的
-            // 虚拟盘返回 Unknown，让 main 上连续两次构建全红 —— 「0 警告 0 错误 + 自测全过」
-            // 这道门禁等于被一条宿主事实废掉了。
             // 介质类型是**宿主机事实**，不是代码正确性：探测不到只记录，不判定失败；
-            // 探测到了才继续校验后面的推荐策略分支（见第 3 条）。
             DiskMediaKind c = DiskMedia.DetectForDrive('C');
             Console.WriteLine(c == DiskMediaKind.Unknown
                 ? "SKIP disk.c_detected（本机探测不到介质类型，虚拟盘/容器常见）"
@@ -6562,9 +6000,6 @@ namespace GeZi.SelfTest
                 && !string.IsNullOrEmpty(DiskMedia.Describe(DiskMediaKind.Ssd)), "");
 
             // 8) TreatsAsHdd：只有**明确**判定为固态时才返回 false。
-            //    2026-11-21 的核心修正 —— 误判代价不对称：
-            //    固态被当机械盘只是并发保守一点；机械盘被当固态就是 512 路随机写，
-            //    按寻道 10ms 估算上限只有个位数 MB/s。所以拿不准一律站机械盘。
             Check("disk.treats_empty_as_hdd", DiskMedia.TreatsAsHdd(""),
                 "空路径探测不出 → 必须保守当机械盘");
             Check("disk.treats_null_as_hdd", DiskMedia.TreatsAsHdd(null),
@@ -6578,15 +6013,7 @@ namespace GeZi.SelfTest
             Console.WriteLine("NOTE disk.actual_media=" + c + " (" + DiskMedia.Describe(c) + ")");
         }
 
-        /// <summary>
-        /// 「服务端忽略 Range 回 200」的容忍闸门（2026-11-07 新增）。
-        ///
-        /// <para>
-        /// 钉住的语义：窗口内 ≤3 次只是重试，超过才判致命。
-        /// 🚨 最容易写错的是**窗口过期必须重置计数**，而不是只换起点 ——
-        /// 只换起点的话「每分钟偶发一次」一小时也会累加到 60，等于没有窗口。
-        /// </para>
-        /// </summary>
+        /// <summary>「服务端忽略 Range 回 200」的容忍闸门（2026-11-07 新增）。</summary>
         private static void TestOutDirFallback()
         {
             var all = new[] { @"C:", @"D:", @"E:\c" };
@@ -6690,9 +6117,7 @@ namespace GeZi.SelfTest
             Check("range.zero_tolerance_fourth", g4.Observe(1300, 0, 0),
                 "默认容忍 3 时第 4 次应判超");
 
-            // 6) 频率对比：偶发（间隔远超窗口）永不触发；
-            //    真降级（同一秒内几十条连接同时收到 200）立刻触发。
-            //    这一条是「为什么必须有窗口」的直接证据。
+            // 这一条是「为什么必须有窗口」的直接证据。
             var occasional = new RangeDowngradeGate();
             bool everExceeded = false;
             for (int i = 0; i < 50; i++)
@@ -6826,10 +6251,7 @@ namespace GeZi.SelfTest
             return s.Length <= max ? s : s.Substring(0, max) + "…";
         }
 
-        /// <summary>
-        /// LiteDB 在 net48 下的可用性（账号仓库的地基）。
-        /// 只断言三件事：能建库、能读写、关掉重开数据还在 —— 这也是账号档案最需要的三件事。
-        /// </summary>
+        /// <summary>LiteDB 在 net48 下的可用性（账号仓库的地基）。</summary>
         private static void TestLiteDb()
         {
             string dbPath = Path.Combine(_tmp, "litedb-" + Guid.NewGuid().ToString("N") + ".db");
@@ -7044,11 +6466,7 @@ namespace GeZi.SelfTest
             public void Delete(string reference) { }
         }
 
-        /// <summary>
-        /// 更新包附件名的识别规则（2026-11-15）。
-        /// 起因：检查器原来只认 "-win64.zip"，而打包脚本生成的是 "-win-x64.zip"
-        /// ⇒ 一个都匹配不上 ⇒ 永远找不到安装包、也没有直链可下载。
-        /// </summary>
+        /// <summary>更新包附件名的识别规则（2026-11-15）。</summary>
         private static void TestUpdateAsset()
         {
             // 当前打包脚本真正生成的名字（tools/package_release.py）

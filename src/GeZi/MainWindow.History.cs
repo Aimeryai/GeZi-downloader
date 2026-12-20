@@ -1,19 +1,6 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 // ---- 本文件是 MainWindow 的 partial 之一（代码规范化拆分，2026-10-24） ----
-// 成员按功能归组，全部成员声明在同一 partial 类里，作用域与拆分前完全一致。
-// 职责：历史记录（分享/下载）
 
 using System;
 using System.Collections.Generic;
@@ -80,10 +67,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 解析历史面板右上角的关闭叉号。
-        /// 复用既有的 HideHistoryPanel（与 Esc、点遮罩走同一条路径）。
-        /// </summary>
+        /// <summary>解析历史面板右上角的关闭叉号。</summary>
         private void OnHistoryCloseClick(object sender, RoutedEventArgs e)
         {
             HideHistoryPanel();
@@ -96,7 +80,7 @@ namespace GeZi
         }
 
 
-        /// <summary>点遮罩（面板外的暗色区域）= 关闭。面板本身是它的兄弟节点，不会误触。</summary>
+        /// <summary>点遮罩（面板外的暗色区域）= 关闭。</summary>
         private void OnHistoryOverlayClick(object sender, MouseButtonEventArgs e)
         {
             HideHistoryPanel();
@@ -141,8 +125,6 @@ namespace GeZi
             }
 
             // 🚨 2026-11-01：改成**分批加载**（与目录列表的 RevealNextBatch 同一套思路）。
-            //   原来一次性把几百条行 + 分组标题全塞进 StackPanel，记录多时打开面板
-            //   会明显卡一下。现在先铺第一批，滚动到底部再追加下一批。
             _historyItems = items;
             _historyCursor = 0;
             _historyLastGroup = null;
@@ -156,10 +138,10 @@ namespace GeZi
 
         // ---------------- 解析历史：分批加载（2026-11-01） ----------------
 
-        /// <summary>历史面板一次铺多少条（与目录列表的 <c>DirRevealSize</c> 同量级）。</summary>
+        /// <summary>历史面板一次铺多少条（与目录列表的 DirRevealSize 同量级）。</summary>
         private const int HistoryRevealSize = 20;
 
-        /// <summary>本次要铺的全部记录（<see cref="RebuildHistoryPanel"/> 每次重建时刷新）。</summary>
+        /// <summary>本次要铺的全部记录（ 每次重建时刷新）。</summary>
         private List<ShareHistoryEntry> _historyItems = new List<ShareHistoryEntry>();
 
         /// <summary>已经铺到第几条（游标）。</summary>
@@ -168,7 +150,7 @@ namespace GeZi
         /// <summary>上一批最后一个分组标题 —— 跨批次续接，避免同一组出现两个标题。</summary>
         private string _historyLastGroup;
 
-        /// <summary>把下一批记录追加到面板尾部（滚动到底部时由 <see cref="OnHistoryScrollChanged"/> 调）。</summary>
+        /// <summary>把下一批记录追加到面板尾部（滚动到底部时由 调）。</summary>
         private void RevealNextHistoryBatch()
         {
             if (HistoryListPanel == null) return;
@@ -196,13 +178,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 历史面板滚动：快到底部时追加下一批。
-        /// <para>
-        /// 阈值留 2 条行高（约 120px）：等到真的贴底才加载，用户会看到一段空白停顿；
-        /// 提前一点加载，滚动是连续的。
-        /// </para>
-        /// </summary>
+        /// <summary>历史面板滚动：快到底部时追加下一批。</summary>
         private void OnHistoryScrollChanged(object sender, ScrollChangedEventArgs e)
         {
             // 只有纵向滚动范围/位置变化才关心，横向（不该出现）直接忽略。
@@ -223,15 +199,7 @@ namespace GeZi
         /// <summary>pwd_id → 那一行的「已失效」标签（每次重建面板重填）。</summary>
         private readonly Dictionary<string, Border> _historyBadges = new Dictionary<string, Border>();
 
-        /// <summary>
-        /// 上次校验结论是否还"够新"（1 小时内）。
-        /// 结论本身已经落盘在 <c>ShareHistoryEntry.Validity</c> 里，这里只判断它是不是过期了
-        /// —— 过期就重新打一次网络（分享可能中途被恢复/被删）。
-        /// 时间串解析失败（老数据、手改过）一律当作"过期"，宁可多探一次。
-        ///
-        /// 🚨 2026-11-15 由 10 分钟放宽到 1 小时：失效探测用的是「只换凭证不列目录」的轻量请求，
-        /// 一条就一个 GET，50 条历史全探也就 50 个包，没必要 10 分钟就重探一遍刷网盘。
-        /// </summary>
+        /// <summary>上次校验结论是否还"够新"（1 小时内）。</summary>
         private static bool FreshEnough(string at)
         {
             if (string.IsNullOrEmpty(at)) return false;
@@ -243,31 +211,7 @@ namespace GeZi
         /// <summary>面板重建代次：异步校验回来时代次变了就丢弃结果（行已经不在屏幕上了）。</summary>
         private int _historyGen;
 
-        /// <summary>
-        /// 校验解析历史里保存的链接**是否还有效**，失效的在行尾打「已失效」标签。
-        ///
-        /// 🚨 2026-11-15 改成**两阶段**（用户要求「占性能机器之少并且快速检测」）：
-        /// <para>
-        /// 阶段一「只换凭证」—— <c>IPanProvider.ProbeShareAsync</c>：只做一次
-        /// 「拿这个分享的临时凭证」的请求，**不列目录**。这一步就能判两种最常见的情况：
-        /// 服务端明确拒绝（分享被删/过期/取消）= 确定失效；提取码不对 = 也是失效。
-        /// 它比原来直接调 <c>ListShareAsync</c> 便宜 —— 原来每条都要「换凭证 + 列一次目录」，
-        /// 而失效的链接根本列不了目录，白白多花一个请求。
-        /// </para>
-        /// <para>
-        /// 阶段二「列一次目录」—— 只有阶段一判定**还有效**的链接才做这一步，
-        /// 因为用户 2026-10-26 明确要求「分享还在但里面被清空（或者当初解析的那个子目录
-        /// 已经没了）」也算失效（点进去是空列表，和失效没区别）。这一步只对"活着的"
-        /// 链接发生，失效的那一批不会白白列目录。
-        /// </para>
-        ///
-        /// 三条纪律：
-        /// ① **四家都探**（2026-10-26 放开）。原来只查夸克 / UC，理由是"阿里 / 迅雷 换凭证是另一套
-        ///    接口，拿夸克客户端去探会一律抛异常 → 把好好的链接标成已失效，那是说谎"。
-        ///    现在四家各走自己的实现，不再有这个问题。
-        /// ② 并发限 3：一次开十几条历史时不至于把界面线程/网络打满。
-        /// ③ 结果按 pwd_id 缓存 1 小时：反复开关面板不重复请求。
-        /// </summary>
+        /// <summary>校验解析历史里保存的链接**是否还有效**，失效的在行尾打「已失效」标签。</summary>
         private async Task ProbeHistoryValidityAsync(int gen)
         {
             var todo = new List<ShareHistoryEntry>();
@@ -275,14 +219,6 @@ namespace GeZi
             {
                 if (string.IsNullOrEmpty(it.PwdId)) continue;
                 // 🚨 2026-11-15 去掉了「只探已经铺出来的行」的限制：
-                //   原来这里有一句 `if (!_historyBadges.ContainsKey(it.PwdId)) continue;`，
-                //   意思是**没滚动到的历史记录根本不会被探测** —— 这正是用户说的
-                //   「记录根本不检测」。历史面板一次只铺 20 行，剩下 30 条永远不会被探，
-                //   它们的「已失效」标签也就永远不会出现。
-                //   现在改成**全量探测**：面板打开就把所有历史都探一遍，
-                //   探到的结论落盘（ShareHistoryEntry.Validity），
-                //   之后滚动铺出行时 MakeHistoryRow 会直接读 Validity==2 显示「已失效」。
-                // 只探我们真的能构造出客户端的四家；别的（将来新增的）宁可不显示标签。
                 if (it.PanKind < (int)PanKind.Quark || it.PanKind > (int)PanKind.Xunlei) continue;
 
                 // 缓存有效期 1 小时：结论已经落盘（ShareHistoryEntry.Validity / ValidityAt），
@@ -367,10 +303,7 @@ namespace GeZi
                             catch (QuarkApiException ex)
                             {
                                 // 🚨🚨 2026-10-26 修「明明失效却不显示已失效」：
-                                //   QuarkApiException 里「分享不存在 / 已过期 / 密码被改 / 文件被删」
-                                //   确实是"失效"最硬的证据。
-                                //   2026-12-04：可它同时带着 429/5xx/超时/401 —— 那几种不能再判失效
-                                //   （会被 SetShareValidity 永久写进 state.json，重启照旧标红）。
+                                // 2026-12-04：可它同时带着 429/5xx/超时/401 —— 那几种不能再判失效
                                 verdict = DeadShareVerdict(ex);
                             }
                             catch
@@ -428,17 +361,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 给「解析历史失效探测」造一个该网盘的临时客户端。
-        /// <para>
-        /// 🚨 2026-11-15：夸克 / UC **没登录也照样造**（Cookie 空就传空串）。
-        /// 因为它们的 stoken 接口（sharepage/token）匿名即可访问 ——
-        /// 原来这里「Cookie 空就 return null」，等于「没登录夸克 → 所有夸克历史一条都不探」，
-        /// 这也是用户说的「记录根本不检测」的原因之一。
-        /// 阿里 / 迅雷仍然必须有凭证（它们的换凭证接口要登录态），拿不到就返回 null，
-        /// 调用方据此跳过、不显示标签（绝不瞎标）。
-        /// </para>
-        /// </summary>
+        /// <summary>给「解析历史失效探测」造一个该网盘的临时客户端。</summary>
         private IPanProvider BuildProbeProvider(PanKind kind)
         {
             switch (kind)
@@ -557,8 +480,6 @@ namespace GeZi
 
             var meta = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             // 2026-11-15 用户要求「就地改名」：名字这一块平时是文字，
-            //   右键「重命名」后**原地**变成输入框（光标竖杠 + 全选，直接打字覆盖）。
-            //   点名字本身也能进编辑态（不用右键）。
             var nameEditor = InlineNameEditor.Create(
                 it.Name ?? "",
                 it.Name ?? "",
@@ -598,8 +519,7 @@ namespace GeZi
             };
             badge.SetResourceReference(Border.BackgroundProperty, "DangerLightBrush");
             // 🚨 2026-10-26 用户反馈「只显示一次，后面再打开就不显示了」：
-            //   上次校验的结论已经落盘（ShareHistoryEntry.Validity），这里**造行时就先摆上**，
-            //   不用再等后台探测 —— 否则每次重开面板都要重跑一遍网络才看得到红标。
+            // 不用再等后台探测 —— 否则每次重开面板都要重跑一遍网络才看得到红标。
             if (it.Validity == 2) badge.Visibility = Visibility.Visible;
             if (!string.IsNullOrEmpty(it.PwdId))
                 _historyBadges[it.PwdId] = badge;
@@ -645,9 +565,7 @@ namespace GeZi
             var menu = new ContextMenu();
 
             // 🚨 2026-11-15 用户指出「这两项左边有一片空白」。
-            //    根因：菜单的隐式 MenuItem 样式是**固定 22px 图标列**（给有图标的菜单用），
-            //    这两项都没有图标 ⇒ 图标列空着，文字又从 22px 之后开始 ⇒ 左边空一块。
-            //    这两项本来就没图标，所以直接套 TrayMenuItem（纯文字紧凑模板，不带图标列）。
+            // 根因：菜单的隐式 MenuItem 样式是**固定 22px 图标列**（给有图标的菜单用），
             var pin = new MenuItem { Header = it.Pinned ? "取消置顶" : "置顶", Style = Application.Current.TryFindResource("TrayMenuItem") as Style };
             pin.Click += (s, e) =>
             {
@@ -673,10 +591,6 @@ namespace GeZi
             };
 
             // 2026-11-15 用户要求：解析历史里的条目可以右键重命名。
-            //   只改「显示名」，pwd_id / 提取码 / 起始 fid 一律不动 —— 那是这条记录的身份，
-            //   改了它就再也点不开了（点开靠的是 pwd_id）。
-            //   ⚠️ 是**就地编辑**（名字原地变输入框、光标竖杠 + 全选），不是弹框
-            //      （用户原话：「在名字那里应该会显示鼠标光标的竖杠来表示这个地方可以修改了」）。
             var rename = new MenuItem { Header = "重命名", Style = Application.Current.TryFindResource("TrayMenuItem") as Style };
             rename.Click += (s, e) =>
             {
@@ -689,8 +603,6 @@ namespace GeZi
             };
 
             // 2026-11-15 用户要求：解析历史里的条目可以直接收藏到「收藏夹」里。
-            //   收藏的是**这个分享链接本身**（不是某个文件）⇒ IsFile = false。
-            //   收藏夹里点它会重新解析这个分享，所以提取码 / 起始 fid 都要带上。
             var fav = new MenuItem { Header = "收藏这条分享", Style = Application.Current.TryFindResource("TrayMenuItem") as Style };
             fav.Click += (s, e) =>
             {
@@ -728,11 +640,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 文件区工具栏上那个「解析历史」按钮（h 键之外看得见的入口）。
-        /// ⚠️ 别和任务页的「下载历史」（<c>HistoryBtn</c> / OnOpenHistory）搞混 ——
-        /// 那个是**本地下载记录**，这个是**解析过的分享**。
-        /// </summary>
+        /// <summary>文件区工具栏上那个「解析历史」按钮（h 键之外看得见的入口）。</summary>
         private void OnShareHistoryButtonClick(object sender, RoutedEventArgs e)
         {
             ShowHistoryPanel();
@@ -749,10 +657,6 @@ namespace GeZi
             HideHistoryPanel();
 
             // 原来那条链接指向某个子目录时，把 fid 也拼回去：OnParseClick 会把它当成
-            // start_fid，于是回到上次看的那个目录，而不是分享根目录。
-            // 2026-12-05：原来这里写死了 pan.quark.cn —— 阿里/迅雷的记录
-            // 点开后拼出的是「夸克域名 + 别家 ID」，必失效。现在按记录自己的
-            // PanKind 拼（BuildShareUrl 对四家都是对的）。
             int historyKind = (it.PanKind >= (int)PanKind.Quark && it.PanKind <= (int)PanKind.Xunlei)
                 ? it.PanKind : (int)PanKind.Quark;
             // 2026-12-05：原始链接优先。它是用户当时真正能打开的那条，
@@ -787,18 +691,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 下载历史的行容器样式：整行圆角底 + 悬停 / 选中反馈。
-        ///
-        /// 不用 `PlainListRow` 的原因：那是给「行内容本身就是一张卡片」的列表准备的，
-        /// 它只剩一个 ContentPresenter —— 没有 hover、也没有选中底色，整列看起来
-        /// 像一页静态日志，点上去毫无回应。历史列表的每行内容很轻（图标 + 两行字），
-        /// 反馈应该画在容器上，这才是现代列表该有的样子。
-        ///
-        /// ⚠️ 颜色取的是**当前主题的实例**而不是 DynamicResource：Setter.Value 在代码里
-        ///    不接受 DynamicResourceExtension，硬塞会在第一次套样式时抛异常。
-        ///    历史弹窗是模态短驻窗口，主题切换时它必然已经关了，实例色够用。
-        /// </summary>
+        /// <summary>下载历史的行容器样式：整行圆角底 + 悬停 / 选中反馈。</summary>
         private Style BuildHistoryRowStyle()
         {
             var style = new Style(typeof(ListBoxItem));
@@ -839,16 +732,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 造一条「下载历史」列表行：文件类型图标 + 文件名 + 时间 · 大小 + 状态圆点。
-        /// <para>
-        /// 2026-10-26 重做。原来是一行拼接字符串
-        /// （<c>时间   [状态]   大小   名称</c>），同字号同颜色、没有列对齐，
-        /// 一屏十几行看下来像日志文件（用户截图反馈"丑"）。
-        /// 现在照「解析历史」面板的做法：左侧图标、主标题、副标题、右侧状态，
-        /// 眼睛能顺着图标和状态色扫，不用逐字读。
-        /// </para>
-        /// </summary>
+        /// <summary>造一条「下载历史」列表行：文件类型图标 + 文件名 + 时间 · 大小 + 状态圆点。</summary>
         private Border BuildHistoryRow(HistoryRecord r)
         {
             var grid = new Grid();
@@ -947,9 +831,6 @@ namespace GeZi
             System.Windows.Controls.Grid.SetColumn(badge, 3);
             grid.Children.Add(badge);
 
-            // ---- 最右：行内「定位」按钮（仅已完成且文件还在）----
-            // 2026-12-05 用户要求：把顶部那个「定位」拆到每一条完成的行里——
-            // 定位的对象本来就是「这一条记录」，先选中再点定位是多余的一步。
             // 失败行没有文件，不放按钮，免得点了只能弹一句「定位失败」。
             bool finished = status.Contains("完成") || status.Contains("成功");
             if (finished && !string.IsNullOrEmpty(r.Path))
@@ -994,11 +875,7 @@ namespace GeZi
 
         // ---------------- 下载历史 ----------------
 
-        /// <summary>
-        /// 「下载历史」：用最简单的窗口列出记录，支持打开/定位/清空。
-        /// 移植自 Python Flet 版 `_on_open_history`。
-        /// UI 刻意保持朴素（ListBox + 按钮），只求功能可用。
-        /// </summary>
+        /// <summary>「下载历史」：用最简单的窗口列出记录，支持打开/定位/清空。</summary>
         private void OnOpenHistory(object sender, RoutedEventArgs e)
         {
             var win = new Window
@@ -1008,9 +885,6 @@ namespace GeZi
             };
             DialogChrome.StyleWindow(win, 760, 520);
             // 整窗一色，并且**跟软件主界面同一个底色**（AppBg）。
-            // 2026-12-05 用户反馈：整窗用 Surface 时，浅色主题下弹窗是一整块纯白，
-            // 比主界面的浅灰底亮一档，看着像另一个软件。用 AppBg 才和主窗连成一片，
-            // 行本身在悬停/选中时才亮起来（见 BuildHistoryRowStyle）。
             DialogChrome.SetWindowSurface(win, "DialogBgBrush", "BorderBrushStrong");
 
             var grid = DialogChrome.DialogRoot();
@@ -1019,10 +893,6 @@ namespace GeZi
             grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
             // 标题已画在自绘标题栏里（2026-10-26），内容区不再重复。
-            // 2026-12-05 用户要求：顶部的「打开 / 定位」删掉 ——
-            //   定位沉到每一条「已完成」的行里（见 BuildHistoryRow）；
-            //   打开文件改成双击行，不占视觉但能力不丢。
-            // 工具栏只剩两件东西：左边的记录数，右边的「清空记录」。
             var bar = new Grid { Margin = new Thickness(0, 0, 0, 10) };
             bar.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             bar.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
@@ -1058,15 +928,10 @@ namespace GeZi
             System.Windows.Controls.Grid.SetRow(list, 2);
             grid.Children.Add(list);
 
-            // 每行：图标 + 文件名（主）+ 时间 · 大小（次）+ 右侧状态徽章。
-            // ⚠️ 2026-10-26 之前是一行拼接字符串
-            //   "2026-10-25 17:53:36   [失败]   0 B   《你的名字》.jpg"
-            //   —— 同字号同颜色，看着像日志文件而不是列表（用户反馈"丑"）。
+            // "2026-10-25 17:53:36   [失败]   0 B   《你的名字》.jpg"
             var records = new List<HistoryRecord>();
 
             // 2026-11-01：改成分批追加（与解析历史、目录列表同一套思路）。
-            //   原来一次性把全部记录 Add 进去 —— ListBox 虽然虚拟化，
-            //   但每个 item 都要先构造 WPF 控件对象，几百条时打开窗口会明显顿一下。
             const int HistoryBatch = 30;
             int revealed = 0;
 
@@ -1132,9 +997,6 @@ namespace GeZi
         }
 
 
-        // ⚠️ 2026-11-01（用户拍板方案 B）：RegisterPartsDirHistory(string) 已删除。
-        //    它唯一的作用是把「分片/缓存根目录」输入框的旧值记进 PartsDirsKnown，
-        //    而那个输入框已整块移除，没有入口能再改分片根目录 ⇒ 记历史已无意义。
-        //    PartsDirsKnown 字段本身**必须保留**：AllPartsRoots() 仍靠它扫老目录残留。
+        // PartsDirsKnown 字段本身**必须保留**：AllPartsRoots() 仍靠它扫老目录残留。
     }
 }

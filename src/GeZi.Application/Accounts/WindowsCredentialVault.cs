@@ -1,18 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-//
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Runtime.InteropServices;
@@ -21,18 +7,7 @@ using GeZi.Core.Accounts;
 
 namespace GeZi.Services.Accounts
 {
-    /// <summary>
-    /// Windows 凭据管理器保险箱（<c>CredReadW</c> / <c>CredWriteW</c> / <c>CredDeleteW</c>）。
-    /// <para>
-    /// 为什么自己 P/Invoke 而不引包：这段逻辑本质只有三个 API，
-    /// 自己写还能精确处理「单条 2560 字节」上限 —— 超限时返回 false 让链式保险箱降级到 DPAPI，
-    /// 而现成的封装包一般直接抛异常，调用方很难优雅兜底。
-    /// </para>
-    /// <para>
-    /// 凭据类型用 <c>GENERIC</c>：在「控制面板 → 凭据管理器 → Windows 凭据」里能看到，
-    /// 用户想手动清掉某个账号也有入口（这是选它而不是藏进注册表的主要理由）。
-    /// </para>
-    /// </summary>
+    /// <summary>Windows 凭据管理器保险箱（CredReadW / CredWriteW / CredDeleteW）。</summary>
     public sealed class WindowsCredentialVault : ISecretVault
     {
         private const int CRED_TYPE_GENERIC = 1;

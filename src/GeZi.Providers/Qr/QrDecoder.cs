@@ -1,15 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Collections.Generic;
@@ -25,21 +14,7 @@ using GeZi.Core.Support;
 
 namespace GeZi.Providers.Qr
 {
-    /// <summary>
-    /// 二维码/条码解码器（基于 ZXing.Net，Apache-2.0，本地固化引用见 lib/ZXing/）。
-    /// <see cref="QrEncoder"/> 那种编码器只要把数据排进矩阵，
-    /// 而解码反着来：要先在杂乱图像里找出定位图形、做透视校正、按模块采样，
-    /// 最后跑 Reed-Solomon 纠错 —— 现实中的截图/照片还带缩放、JPEG 噪点、背景干扰。
-    /// 这部分用成熟库远比自写可靠。
-    /// 现实图片千奇百怪，单次尝试失败率偏高，所以这里做**多轮渐进尝试**：
-    ///   1) 原图直解（清晰截图命中率最高，也最快）
-    ///   2) 放大（小图/被缩小的图，模块太小会丢）
-    ///   3) 灰度 + 提高对比度（低对比、带色调的截图）
-    ///   4) 灰度 + 二值化（噪点、渐变背景）
-    ///   5) 反转色（深浅色主题下的"反色二维码"）
-    ///   6) 中央裁剪重试（二维码只占图片一小块时，裁掉无关区域减少干扰）
-    /// 任一命中即返回，避免无谓开销。
-    /// </summary>
+    /// <summary>二维码/条码解码器（基于 ZXing.Net，Apache-2.0，本地固化引用见 lib/ZXing/）。</summary>
     public static class QrDecoder
     {
         /// <summary>解码结果。</summary>
@@ -77,9 +52,7 @@ namespace GeZi.Providers.Qr
         /// <summary>按最大边限制的尺寸（超大图缩到这个量级再解）。</summary>
         private const int MaxSide = 4000;
 
-        /// <summary>
-        /// 从图片文件解码。支持 png / jpg / bmp / gif 等 GDI+ 能读的格式。
-        /// </summary>
+        /// <summary>从图片文件解码。支持 png / jpg / bmp / gif 等 GDI+ 能读的格式。</summary>
         public static Result DecodeFile(string path)
         {
             if (string.IsNullOrWhiteSpace(path))
@@ -114,9 +87,7 @@ namespace GeZi.Providers.Qr
             }
         }
 
-        /// <summary>
-        /// 从内存字节解码（贴剪贴板图片用；剪贴板拿到的是 DIB 字节，没有路径）。
-        /// </summary>
+        /// <summary>从内存字节解码（贴剪贴板图片用；剪贴板拿到的是 DIB 字节，没有路径）。</summary>
         public static Result DecodeBytes(byte[] bytes)
         {
             if (bytes == null || bytes.Length == 0)
@@ -235,10 +206,7 @@ namespace GeZi.Providers.Qr
             }
         }
 
-        /// <summary>
-        /// 归一化：超大图等比缩小（避免内存与耗时失控），并把像素格式统一成 32bppArgb，
-        /// 让后续所有变换都在同一种格式上跑（某些格式的 LockBits 会抛异常）。
-        /// </summary>
+        /// <summary>归一化：超大图等比缩小（避免内存与耗时失控），并把像素格式统一成 32bppArgb， 让后续所有变换都在同一种格式上跑（某些格式的 LockBits 会抛异常）。</summary>
         private static Bitmap Normalize(Bitmap src)
         {
             int w = src.Width, h = src.Height;
@@ -434,7 +402,7 @@ namespace GeZi.Providers.Qr
             return dst;
         }
 
-        /// <summary>按百分比取中央区域（<paramref name="keepPct"/> = 保留边长百分比）。</summary>
+        /// <summary>按百分比取中央区域（ = 保留边长百分比）。</summary>
         private static Bitmap CenterCrop(Bitmap src, int keepPct)
         {
             int cw = src.Width * keepPct / 100;

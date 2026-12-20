@@ -7,7 +7,7 @@
 
 - **鸽子下载（GeZi）**：Windows 桌面端四网盘下载器（夸克 / UC / 阿里云盘 / 迅雷云盘），分享链接解析、免转存直链、多连接分片下载、边下边播、深色模式、托盘与小窗。
 - 技术栈：**WPF + .NET Framework 4.8（net48）+ C#，x64**。不是 .NET 6/8，**禁用 .NET 6+ API**（`Random.Shared`、`File.Move(overwrite)`、`RandomAccess`、`record`、`Channel`、`IAsyncEnumerable`）。
-- 唯一 NuGet 依赖：`Microsoft.Web.WebView2 1.0.3351.48`（多网盘内嵌登录）。ZXing、OpenSSL、LiteDB（账号仓库）是仓库内固化 DLL（`lib/net48/`），离线可构建。
+- 唯一 NuGet 依赖：`Microsoft.Web.WebView2 1.0.3351.48`（多网盘内嵌登录）。ZXing、BoringSSL（`lib/OpenSSL/ssl.dll` + `crypto.dll`，静态 CRT）、LiteDB（账号仓库）是仓库内固化 DLL，离线可构建。
 - 规模：约 78,000 行。`src/GeZi`（WPF 界面）43k、`src/GeZi.DownloadEngine` 15k、`src/GeZi.Providers` 12k、`src/GeZi.Core` 5.8k、`src/GeZi.Application` 1.3k、`tests/GeZi.SelfTest` 4.2k。
 - 分层（单向引用，`DownloadEngine` 与 `Providers` **零引用**）：
   `Core ← DownloadEngine ← Providers ← Application ← GeZi`。

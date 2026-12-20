@@ -1,15 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Windows;
@@ -28,19 +17,7 @@ using GeZi.Providers.Qr;
 using GeZi.Services;
 namespace GeZi
 {
-    /// <summary>
-    /// 应用内自绘的「气泡通知」（取代 <c>NotifyIcon.ShowBalloonTip</c>）。
-    /// 用户反馈「这个提示的图标为什么是个黑疙瘩」——
-    /// Win10/11 会把 `ShowBalloonTip` 转成系统 toast，而 toast 的图标取自
-    /// **进程的 AppUserModelID**（也就是 exe 的图标 app.ico），**不是**
-    /// NotifyIcon 的 hIcon。app.ico 是"浅底 + 深色鸽子线条"，缩到 16~20px
-    /// 就成了一团黑。用户要的是**托盘那个图标**（蓝色下载箭头）。
-    /// 而 toast 图标没法用 WinForms 的 NotifyIcon 控制（要 NIIF_USER + hBalloonIcon
-    /// 手写 Shell_NotifyIcon，且 Win10 未必认）。所以干脆自绘一个：
-    /// 图标、配色、字体全跟应用一致，还能顺手做得比系统 toast 好看。
-    /// 行为：右下角（任务栏之上）弹出，6 秒后自动消失；鼠标移上去暂停计时，
-    /// 点一下就关。同一时刻只留一个。
-    /// </summary>
+    /// <summary>应用内自绘的「气泡通知」（取代 NotifyIcon.ShowBalloonTip）。</summary>
     internal sealed class NotifyToast : Window
     {
         private const int AutoCloseMs = 6000;
@@ -83,8 +60,6 @@ namespace GeZi
                 BorderThickness = new Thickness(1),
             };
             // 用 SetResourceReference（= 代码版的 DynamicResource）：切主题时会**自己**变色。
-            // 原来写的 TryFindResource(...) ?? fallback 是**快照**语义 —— 弹窗存活期间
-            // 用户手动切主题它不会变（虽然 toast 只有 6 秒，但既然统一走资源就统一到底）。
             card.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
             card.SetResourceReference(Border.BorderBrushProperty, "BorderBrushSoft");
 
@@ -175,17 +150,12 @@ namespace GeZi
             catch (Exception ex)
             {
                 // 通知弹不出来**绝不能**影响主流程（它只是个提示），所以照旧吞掉，
-                // 但至少留一条可查的痕迹 —— 原来这里是裸 catch{}，
                 // 出问题时连"通知失败了"都不知道，只能看到"该有提示的地方没提示"。
                 System.Diagnostics.Debug.WriteLine("NotifyToast.Show 失败：" + ex);
             }
         }
 
-        /// <summary>
-        /// 摆到工作区右下角（`WorkArea` 已经扣掉任务栏）。
-        /// ⚠️ `SizeToContent` 的窗口在 `Show()` 之前 ActualWidth/Height 还是 0，
-        ///    所以要等布局跑完再摆位置，否则会贴到 (0,0)。
-        /// </summary>
+        /// <summary>摆到工作区右下角（`WorkArea` 已经扣掉任务栏）。</summary>
         private void Place()
         {
             UpdateLayout();

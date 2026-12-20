@@ -1,18 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-//
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Collections.Generic;
@@ -37,24 +23,7 @@ using GeZi.Providers.Qr;
 using GeZi.Services;
 namespace GeZi
 {
-    /// <summary>
-    /// 网盘内嵌登录窗口：加载官方登录页，用户登录后自动把 Cookie 抓回来。
-    /// <para>
-    /// <b>为什么是 WebView2：</b>UC/阿里/迅雷都没有可用的扫码登录接口，
-    /// 同类项目（YunX、wenxi 的 Windows 版）一律用"内嵌浏览器打开登录页 → 读 Cookie"。
-    /// Windows 上能做这件事的只有 WebView2 —— WPF 自带的 WebBrowser 是 IE 内核，
-    /// 实测打开 drive.uc.cn 会被跳转到 /u/upgrade「浏览器升级」页。
-    /// </para>
-    /// <para>
-    /// <b>与用户浏览器的隔离：</b>使用独立的用户数据目录，不碰本机 Edge 的配置与会话，
-    /// 关闭窗口即清理。用户不会因此"被登录"到自己的浏览器里，也不会被浏览器的登录态干扰。
-    /// </para>
-    /// <para>
-    /// <b>自动检测策略：</b>登录页是 SPA，登录完成没有明确的跳转信号，所以轮询读 Cookie：
-    /// 先做廉价预检（关键字段是否齐全），再节流地打一次真实校验接口。
-    /// 校验通过才回传，避免把"登录中间态"当成成功。
-    /// </para>
-    /// </summary>
+    /// <summary>网盘内嵌登录窗口：加载官方登录页，用户登录后自动把 Cookie 抓回来。</summary>
     internal sealed class WebLoginWindow : Window
     {
         /// <summary>轮询间隔：读 Cookie 很便宜，1.5 秒足够灵敏。</summary>
@@ -73,25 +42,14 @@ namespace GeZi
         /// <summary>状态圆点（2026-11-03 新增）：颜色随状态变，替代原来的一长串技术说明。</summary>
         private System.Windows.Shapes.Ellipse _statusDot;
 
-        /// <summary>
-        /// 打开时是否先清掉内嵌浏览器的登录状态（见构造函数的参数说明）。
-        /// <para>true = 登新账号；false = 自动续期（必须保留会话）。</para>
-        /// </summary>
+        /// <summary>打开时是否先清掉内嵌浏览器的登录状态（见构造函数的参数说明）。</summary>
         private readonly bool _clearSessionOnStart;
 
-        /// <summary>
-        /// 2026-11-04：打开时导航到的**自定义地址**。null = 用默认登录页。
-        /// <para>
-        /// 用途：用户要求「注册账号 → 软件内注册」必须打开**指定的分享链接**，
-        /// 而不是各网盘首页/登录页。
-        /// </para>
-        /// </summary>
+        /// <summary>2026-11-04：打开时导航到的**自定义地址**。</summary>
         private readonly string _startUrl;
 
         private Button _manualBtn;
         // 🚨 2026-11-03：「换账号」按钮已从界面删除（用户要求），
-        //   _switchBtn 字段随之移除。SwitchAccountAsync 里那几处引用已改成无操作，
-        //   避免留下一个永远为 null 的死字段（编译器会报 CS0649）。
 
         private System.Windows.Threading.DispatcherTimer _poll;
         private DateTime _lastValidateAt = DateTime.MinValue;
@@ -99,10 +57,7 @@ namespace GeZi
         /// <summary>localStorage 键名诊断是否已经记过（只记一次，避免刷日志）。</summary>
         private bool _diagLogged;
 
-        /// <summary>
-        /// 状态栏上一次写过的文本。存储诊断每两秒刷新一次，
-        /// 内容没变就不重设 —— 否则文本块会一直重绘、肉眼可见地闪。
-        /// </summary>
+        /// <summary>状态栏上一次写过的文本。</summary>
         private string _lastStatusText = "";
         private bool _finished;
         private bool _validating;
@@ -111,31 +66,8 @@ namespace GeZi
         /// <param name="kind">要登录的网盘。</param>
         /// <param name="onCaptured">拿到并验证通过的 Cookie（原始整串）。</param>
         /// <param name="log">日志回调（可为 null）。</param>
-        /// <param name="clearSessionOnStart">
-        /// 打开时是否先清掉内嵌浏览器记住的登录状态。
-        /// <para>
-        /// 🚨🚨 2026-11-03 新增，**这是本轮最关键的一个参数**。
-        /// </para>
-        /// <para>
-        /// 背景：内嵌浏览器按网盘固定 profile（profile-aliyun / -xunlei …），
-        /// 上一次登录的 Cookie 一直在，页面一打开服务端就把你当老用户，
-        /// 直接跳进已登录首页 —— 用户报「点登录账号，几乎瞬间就关掉了，根本没法登新账号」。
-        /// </para>
-        /// <para>
-        /// <b>true</b> = 用户主动要登**新账号**（点「登录账号」/ 账号列表「去登录新账号」/ 注册）→ 先清 Cookie。
-        /// </para>
-        /// <para>
-        /// <b>false</b> = **自动续期**那条路（<c>MainWindow.AliyunRenew</c>）→ 绝对不能清！
-        /// 阿里的续期手段正是「重开一次内嵌登录，让 profile 里的老会话自己把页面登好」，
-        /// 清了 Cookie 这个机制会 100% 失效，用户会看到「凭证已保存但一直用不了」。
-        /// </para>
-        /// </param>
-        /// <param name="startUrl">
-        /// 2026-11-04 新增：打开时导航到的自定义地址；null = 用默认登录页。
-        /// <para>
-        /// 注册流程用它打开用户指定的分享链接（见 MainWindow.QrLogin 的 RegisterUrlFor）。
-        /// </para>
-        /// </param>
+        /// <param name="clearSessionOnStart">打开时是否先清掉内嵌浏览器记住的登录状态。</param>
+        /// <param name="startUrl">2026-11-04 新增：打开时导航到的自定义地址；null = 用默认登录页。</param>
         public WebLoginWindow(PanKind kind, Action<string> onCaptured, Action<string> log,
             bool clearSessionOnStart = false, string startUrl = null)
         {
@@ -163,8 +95,6 @@ namespace GeZi
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             // ---------- 顶部说明 ----------
-            // 原来是一整条 #F5F5F4 死灰 + 两行小字，跟主界面完全是两套东西。
-            // 现在改成「网盘名大标题 + 一行副标题 + 状态」，与其它弹窗的 PageTitle 一致。
             var top = new Border
             {
                 Padding = new Thickness(20, 14, 20, 14),
@@ -174,9 +104,6 @@ namespace GeZi
             top.SetResourceReference(Border.BorderBrushProperty, "BorderBrushSoft");
 
             // 🚨 2026-11-03 重做顶部（用户报「怎么这么多奇怪的字，普通用户根本不懂」）：
-            //   原来三行：标题 / 「在下方页面完成登录，成功后会自动保存凭证。」/ 状态。
-            //   现在两行：标题 + 状态，状态前面带一个彩色圆点。
-            //   技术细节（Cookie 数量、__pus 等）全部进日志，不进界面。
             var topPanel = new StackPanel();
             var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
             var titleText = new TextBlock
@@ -239,16 +166,7 @@ namespace GeZi
             _manualBtn.Click += (s, e) => ShowManualInput();
 
             // 🚨 2026-10-26 用户反馈：「点了内嵌登录之后，窗口一出现就自动登录回之前的账号，
-            //   这样我永远没法登录阿里的新账号。」
-            //   根因：内嵌浏览器用的是**按网盘固定的 profile 目录**（profile-aliyun / -quark …），
-            //   上一次登录留下的 Cookie 一直在，页面一打开服务端就把你当老用户，直接跳进已登录页。
-            //   修法：给一个「换账号」——只清**内嵌浏览器自己的** Cookie 与本地存储，
-            //   软件里已经保存的账号凭证（Settings 里的 Cookie / refresh_token）**一个字都不动**，
-            //   所以自动续期的账号不会掉；清完重新打开登录页就是干净的登录界面。
-            // 🚨🚨 2026-11-03（用户明确要求）：**删掉「换账号」按钮**。
-            //   理由：窗口现在**默认就是新账号模式**（打开时先清 Cookie，见 OnLoaded），
-            //   「换账号」已经冗余。用户要换账号只需关掉窗口重新点一次「登录账号」。
-            //   ⚠️ SwitchAccountAsync 方法保留 —— 它被「打开时清 Cookie」复用。
+            // 根因：内嵌浏览器用的是**按网盘固定的 profile 目录**（profile-aliyun / -quark …），
 
             var closeBtn = DialogChrome.SecondaryButton("取消");
             closeBtn.IsCancel = true;
@@ -268,8 +186,6 @@ namespace GeZi
             try
             {
                 // 独立的用户数据目录：不污染本机 Edge 的配置与会话。
-                // 按网盘固定（profile-aliyun / -xunlei / -quark / -uc）：
-                // 同一家再次登录时能复用上一次的会话，不用每次重新扫码/输密码。
                 _dataFolder = WebView2Runtime.CreateIsolatedDataFolder(_kind.ToString());
 
                 var env = await CoreWebView2Environment.CreateAsync(
@@ -301,10 +217,7 @@ namespace GeZi
                 };
 
                 // 🚨🚨 2026-11-03：登新账号时必须先清掉内嵌浏览器记住的登录状态。
-                //   否则阿里/迅雷的页面会**瞬间跳进已登录首页**（用户报「点登录账号
-                //   几乎瞬间就把页面关掉了」），根本没法输入新账号。
-                //   ⚠️ 自动续期那条路传的是 false，**绝不能**清 —— 它正是靠 profile 里
-                //      的老会话把页面自动登好来抓新令牌的。
+                // 否则阿里/迅雷的页面会**瞬间跳进已登录首页**（用户报「点登录账号
                 if (_clearSessionOnStart)
                 {
                     SetStatus("正在准备登录…");
@@ -336,38 +249,14 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 「换账号」：清掉内嵌浏览器记住的登录状态，回到干净的登录页。
-        /// <para>
-        /// ⚠️ 只动 **WebView2 自己的** Cookie / localStorage / IndexedDB，
-        /// 绝不碰软件已保存的凭证（<c>Settings</c> 里的 Cookie、refresh_token）——
-        /// 所以「换账号登录」不会把当前正在自动续期的账号踢掉。
-        /// </para>
-        /// 清完必须**重新导航**：有些站点的登录态存在内存里的 SPA store，光清 Cookie 页面不会变。
-        /// </summary>
-        /// <summary>
-        /// 清掉内嵌浏览器记住的登录状态（Cookie / localStorage / IndexedDB）。
-        /// <para>
-        /// 🚨 2026-11-03 从 <see cref="SwitchAccountAsync"/> 里抽出来，
-        /// 因为「打开时清」和「换账号清」用的是同一套逻辑 —— 复制两份必然漂移。
-        /// 这里只清数据、**不导航**，导航由调用方决定。
-        /// </para>
-        /// </summary>
+        /// <summary>「换账号」：清掉内嵌浏览器记住的登录状态，回到干净的登录页。</summary>
+        /// <summary>清掉内嵌浏览器记住的登录状态（Cookie / localStorage / IndexedDB）。</summary>
         private static async Task ClearBrowsingDataAsync(CoreWebView2 core)
         {
             if (core == null) return;
 
             // 🚨 2026-10-28 的教训（保留说明）：原来的做法是两半：
-            //   ① core.CookieManager.DeleteAllCookies()   —— 清整个 profile 的 Cookie，够彻底；
-            //   ② core.ExecuteScriptAsync(wipe)          —— 清 localStorage / IndexedDB，
-            //      但脚本只跑在**当前页面**所在的 origin 上。
-            //   于是阿里这类多子域的站点清不干净：当前页在 www.alipan.com，
-            //   passport.alipan.com / auth.alipan.com 下的登录态原封不动，
-            //   用户清完刷新一下还是已登录的那个号。
-            //
-            //   现在改用 Profile.ClearBrowsingDataAsync(kinds)：按**数据类型**清，
-            //   一次覆盖 profile 里所有 origin，不再受「当前页面在哪个域」限制。
-            //   只清登录态相关的几类，保留 Cache —— 否则重新加载登录页会慢一大截。
+            // 只清登录态相关的几类，保留 Cache —— 否则重新加载登录页会慢一大截。
             await core.Profile.ClearBrowsingDataAsync(
                 CoreWebView2BrowsingDataKinds.Cookies
                 | CoreWebView2BrowsingDataKinds.LocalStorage
@@ -427,8 +316,6 @@ namespace GeZi
             {
                 case PanKind.Uc: return UcConstants.LoginUrl;
                 // 阿里：必须用 alipan.com 域。2024 年起官网主体迁到这里，
-                // 登录令牌（localStorage["token"]）只写在 alipan.com 下；
-                // 停在老的 aliyundrive.com/sign/in 上会读不到令牌。
                 case PanKind.Aliyun: return "https://www.alipan.com/drive";
                 case PanKind.Xunlei: return "https://pan.xunlei.com/";
                 default: return "https://pan.quark.cn/";
@@ -442,12 +329,7 @@ namespace GeZi
             _poll.Start();
         }
 
-        /// <summary>
-        /// 阿里 / 迅雷是不是"令牌型"网盘 —— 它们的登录态**不在 Cookie 里**，
-        /// 而是网页登录后写进 localStorage 的一个令牌（阿里是 OAuth 的
-        /// refresh_token，迅雷是 pan_token，都是 JWT）。所以这两家走
-        /// <see cref="PollTokenOnceAsync"/> 那条轮询，不能沿用 Cookie 那套。
-        /// </summary>
+        /// <summary>阿里 / 迅雷是不是"令牌型"网盘 —— 它们的登录态**不在 Cookie 里**， 而是网页登录后写进 localStorage 的一个令牌（阿里是 OAuth 的 refresh_token，迅雷是 pan_to…</summary>
         private bool IsTokenKind
         {
             get { return _kind == PanKind.Aliyun || _kind == PanKind.Xunlei; }
@@ -478,14 +360,11 @@ namespace GeZi
                 return;
 
             // ① 廉价预检：关键字段不齐就是登录中间态，别浪费一次网络请求。
-            //    但要**把当前拿到了什么显示出来** —— 否则用户只能看到"一直在等"，
-            //    完全不知道是没登录、还是登录了但程序没读到 Cookie。
+            // 但要**把当前拿到了什么显示出来** —— 否则用户只能看到"一直在等"，
             if (!LooksPlausible(cookie))
             {
                 // 🚨 2026-11-03：界面只留一句人话，技术细节进日志。
-                //   原来这里显示「已读到 10 个 Cookie，尚未出现 __pus / __puus」——
-                //   普通用户完全不懂，而且 __pus/__puus 是内部字段名，
-                //   AGENTS.md 二十·文案规范明确禁止它们出现在界面上。
+                // AGENTS.md 二十·文案规范明确禁止它们出现在界面上。
                 SetStatus("等待登录…");
                 _log?.Invoke("[登录] 已读到 " + CountCookies(cookie) + " 个 Cookie，尚未出现 "
                     + RequiredFieldsHint() + "（技术细节，仅日志）");
@@ -530,14 +409,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 阿里 / 迅雷的轮询：从 localStorage 取令牌 → 真实校验 → 回调。
-        /// <para>
-        /// 与 Cookie 那条的区别：令牌就一个字符串，没有"字段齐不齐"这一说，
-        /// 所以省掉预检，直接节流校验。校验用各家的 <c>ValidateAsync</c>
-        /// （阿里打 user/get，迅雷打 drive/v1/about）。
-        /// </para>
-        /// </summary>
+        /// <summary>阿里 / 迅雷的轮询：从 localStorage 取令牌 → 真实校验 → 回调。</summary>
         private async Task PollTokenOnceAsync()
         {
             string token;
@@ -553,8 +425,6 @@ namespace GeZi
             if (string.IsNullOrWhiteSpace(token))
             {
                 // 把存储结构直接摆到状态栏上：用户截一张图就能定位
-                // 「令牌到底落在哪个 storage、叫什么键、长什么形状」，
-                // 不用再让用户去翻日志文件。
                 string diag = await DescribeStorageAsync();
                 string text = string.IsNullOrEmpty(diag)
                     ? "等待登录完成…（尚未在网页里发现令牌）"
@@ -603,14 +473,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 从网页的 localStorage 里读登录令牌。
-        /// <para>
-        /// 两家存储结构不同，各用一段脚本：先按官方那个固定 key 取，
-        /// 再按 key 名特征兜底 —— 站点换 key 也不会立刻失效。
-        /// 详见 <see cref="AliyunTokenScript"/> 与 <see cref="XunleiTokenScript"/>。
-        /// </para>
-        /// </summary>
+        /// <summary>从网页的 localStorage 里读登录令牌。</summary>
         private async Task<string> ReadTokenAsync()
         {
             if (_web?.CoreWebView2 == null)
@@ -622,14 +485,7 @@ namespace GeZi
             return UnquoteJsString(raw);
         }
 
-        /// <summary>
-        /// 读一次 sessionStorage / localStorage 的「键名 = 值结构」，拼成一行短文本。
-        /// <para>
-        /// 只输出结构（JSON 给字段名、数组给长度、裸字符串给长度），
-        /// 任何令牌值本身都不会出现在返回值里。
-        /// 状态栏与日志共用这一份结果，避免两处 JS 各写一遍。
-        /// </para>
-        /// </summary>
+        /// <summary>读一次 sessionStorage / localStorage 的「键名 = 值结构」，拼成一行短文本。</summary>
         private async Task<string> DescribeStorageAsync()
         {
             if (_web?.CoreWebView2 == null)
@@ -637,8 +493,6 @@ namespace GeZi
             try
             {
                 // 输出「键名=值结构」而不是键名列表：只看键名无法区分
-                // 「值是 JSON 对象 / 是 JSON 数组 / 是裸字符串」，而阿里新版
-                // 恰好把 token 包了一层，光看键名会误判成"键不存在"。
                 string js = "(function(){try{"
                           + "function shape(v){"
                           + "  if(!v) return 'empty';"
@@ -676,10 +530,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 读不到令牌时把存储结构记一次日志（只记一次：轮询每两秒一次，否则刷屏）。
-        /// 站点改版换 key 名时，这一行就能直接指出新 key，不用再猜。
-        /// </summary>
+        /// <summary>读不到令牌时把存储结构记一次日志（只记一次：轮询每两秒一次，否则刷屏）。</summary>
         private async Task DumpStorageKeysOnceAsync()
         {
             if (_diagLogged)
@@ -688,8 +539,6 @@ namespace GeZi
             try
             {
                 // 🚨 2026-11-07：原来把整串 storage Cookie 结构拼进日志（142 次、每行数百字符），
-                //    既是刷屏噪音、拖动日志也卡，还带环境指纹。改成一句简短说明；
-                //    DescribeStorageAsync 仍保留供调试断点查看，只是不再写进界面日志。
                 _log?.Invoke("[登录] " + PanUrlParser.DisplayNameOf(_kind)
                     + " 未找到令牌，请点「登录账号」重新登录。");
             }
@@ -699,28 +548,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 阿里云盘：令牌是 <c>token</c> 这个键里的一个 JSON 对象，
-        /// 含 <c>access_token</c>，**可能**含 <c>refresh_token</c>。
-        /// <para>
-        /// <b>关键（实测）：</b>同一个 <c>token</c> 键在 sessionStorage 与 localStorage
-        /// 里可能是**两份不同的东西** —— 阿里新版首页会在 sessionStorage 放一份精简的
-        /// （只有 access_token），localStorage 里另有一份完整的。早先那版"先
-        /// sessionStorage、有就返回"，于是永远拿到精简版，只认 refresh_token 就永远读空，
-        /// 表现为"登录成功但一直提示没发现令牌"。
-        /// 现在两个 storage 都扫，**优先返回带 refresh_token 的那份**。
-        /// </para>
-        /// <para>
-        /// 参照 refs/wenxi 的 <c>lib/domain/auth.dart:949</c>：它对阿里只有
-        /// <c>localStorage.getItem('token')</c> 一句，配合
-        /// <c>WebTokens.fields</c> 硬性要求 refresh_token 非空 —— 说明它依赖的正是
-        /// localStorage 那份完整令牌。
-        /// </para>
-        /// <para>
-        /// 返回格式：<c>rt:&lt;refresh_token&gt;</c>（可续期，最优）或
-        /// <c>at:&lt;access_token&gt;</c>（只有短期令牌，约两小时）。调用方按前缀分派。
-        /// </para>
-        /// </summary>
+        /// <summary>阿里云盘：令牌是 token 这个键里的一个 JSON 对象， 含 access_token，**可能**含 refresh_token。</summary>
         private const string AliyunTokenScript =
             @"(function(){
                 try{
@@ -798,19 +626,7 @@ namespace GeZi
                   return bestAccess ? ('at:'+bestAccess) : '';
                 }catch(e){ return ''; }
               })()";
-        /// <summary>
-        /// 迅雷云盘：令牌在 <c>localStorage["credentials_Xqp0kJBXWhwaTpB6"]</c>
-        /// （多账号时带 <c>@&lt;sub&gt;</c> 后缀，<c>sub</c> 存在
-        /// <c>current_sub</c> 里），值是 JSON，含
-        /// <c>access_token</c> / <c>refresh_token</c> / <c>sub</c>。
-        /// <para>
-        /// 要的是 <b>access_token</b>：<c>XunleiClient</c> 用它做
-        /// <c>Authorization: Bearer …</c> 调 <c>/drive/v1/about</c>。
-        /// 早先那版按 <c>eyJ</c>（JWT 前缀）找 token 是错的 —— 迅雷这个
-        /// access_token 不是 JWT，于是脚本只能捞到页面里别的 JWT 字符串，
-        /// 校验必然失败，窗口就卡在"pan_token 无效或已过期"。
-        /// </para>
-        /// </summary>
+        /// <summary>迅雷云盘：令牌在 localStorage["credentials_Xqp0kJBXWhwaTpB6"] （多账号时带 @&lt;sub&gt; 后缀，sub 存在 current_sub 里），值是 JSON，含 …</summary>
         private const string XunleiTokenScript =
             @"(function(){
                 try{
@@ -909,8 +725,6 @@ namespace GeZi
                   var cap='';
                   try{
                     // 2026-11-15: CID 不能写死 —— 迅雷网页不同入口签发的 aud 不同，
-                    // localStorage 里的键名是 captcha_<aud>，写死默认 CID 在 aud 不是它时
-                    // 就读不到对应体系的 captcha。所以先试默认键，再扫所有 captcha_ 前缀的键。
                     var ckeys=[];
                     ckeys.push('captcha_'+CID);
                     var allks=allKeys();
@@ -927,9 +741,6 @@ namespace GeZi
                     }
                   }catch(e){}
                   // deviceid 必须用网页自己那份：网页把它存在
-                  // localStorage 的 'deviceid' key 里，形如 wdi10.<64 位 hex>。
-                  // 实测：cookie 里那份 div101.<32 位>截断后上传会被
-                  // 判 captcha_invalid / device not match。
                   var dev='';
                   try{
                     var dv=raw('deviceid');
@@ -947,14 +758,7 @@ namespace GeZi
                   return 'xlrec:'+[at,rt,sb,dev,cap].join('|');
                 }catch(e){ return ''; }
               })()";
-        /// <summary>
-        /// <c>ExecuteScriptAsync</c> 返回的是**JSON 编码过的**脚本结果
-        /// （字符串结果会带一层引号并转义），这里去掉那层壳。
-        /// <para>
-        /// 不用 <c>PanJson</c>：它在 GeZi.Core 里是 <c>internal</c>，
-        /// 跨程序集访问会 CS0122。这里反转义规则很少，自己实现更省事。
-        /// </para>
-        /// </summary>
+        /// <summary>ExecuteScriptAsync 返回的是**JSON 编码过的**脚本结果 （字符串结果会带一层引号并转义），这里去掉那层壳。</summary>
         private static string UnquoteJsString(string raw)
         {
             if (string.IsNullOrEmpty(raw))
@@ -1036,16 +840,12 @@ namespace GeZi
                 }
 
                 // 网页登录返回的是打包记录（xlrec:at|rt|sub|dev|cap），
-                // 拆出 access_token / device_id / captcha_token 再校验；
-                // 手动粘贴的裸 token 不是记录，按原样用。
                 string at = token;
                 string cap = null;
                 string rt, sb, dev;
                 if (XunleiProtocol.TryParseRecord(token, out at, out rt, out sb, out dev, out cap))
                 {
-                    // 记录里的 refresh_token / sub 由上层负责保存，
                     // 但 device_id 必须现在就传给客户端 —— 迅雷把设备标识和登录态绑定，
-                    // 用随机 device_id 配网页 token 会被判 captcha_required（400）。
                 }
                 using (var x = new XunleiClient(at, string.IsNullOrEmpty(cap) ? null : cap,
                            null, string.IsNullOrEmpty(dev) ? null : dev))
@@ -1065,15 +865,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 从当前 WebView 实例读 Cookie（原生 API，不走外部浏览器、不碰加密数据库）。
-        /// <para>
-        /// <b>按域名分别读取再合并</b>，而不是只传空串取全部：
-        /// 实测空串在某些 WebView2 版本上可能拿不到全部 Cookie（尤其 HttpOnly 的登录态），
-        /// 而 <c>__puus</c> 恰好可能是 HttpOnly —— 漏掉它就会表现为
-        /// 「明明登录成功，程序却一直说 Cookie 不完整」。
-        /// </para>
-        /// </summary>
+        /// <summary>从当前 WebView 实例读 Cookie（原生 API，不走外部浏览器、不碰加密数据库）。</summary>
         private async Task<string> ReadCookieStringAsync()
         {
             // 登录态可能分散在这几个域下，逐个读再合并（参考同类项目 wenxi 的做法）
@@ -1193,9 +985,7 @@ namespace GeZi
                     // 与 wenxi 一致：__pus 与 __puus 都存在即可（不做网络校验）
                     return UcDriveClient.LooksLikeCompleteUcCookie(cookie);
                 case PanKind.Quark:
-                    // 夸克与 UC 同源（ucpro 后端），登录态同样是 __pus + __puus。
                     // 少了 __puus 就只是游客态，真实校验必然失败 —— 先在这里挡掉，
-                    // 免得每 1.5 秒白跑一次网络校验。
                     return cookie.IndexOf(UcConstants.CookiePus, StringComparison.Ordinal) >= 0
                         && cookie.IndexOf(QuarkConstants.LoginCookieKey, StringComparison.Ordinal) >= 0;
                 default:
@@ -1219,13 +1009,7 @@ namespace GeZi
         }
 
         /// <summary>提示当前网盘需要哪几个关键 Cookie。</summary>
-        /// <summary>
-        /// 统一设置状态：文字 + 圆点颜色。
-        /// <para>
-        /// 🚨 2026-11-03：原来各处直接赋 <c>_status.Text</c>，圆点不会跟着变。
-        /// 抽成一个方法后，「等待 / 验证 / 成功 / 失败」四种状态颜色自动对应。
-        /// </para>
-        /// </summary>
+        /// <summary>统一设置状态：文字 + 圆点颜色。</summary>
         /// <param name="text">给人看的一句话。</param>
         /// <param name="brushKey">圆点颜色的资源键；null = 默认三级色。</param>
         private void SetStatus(string text, string brushKey = null)
@@ -1267,9 +1051,7 @@ namespace GeZi
                     using (var uc = new UcDriveClient(cookie))
                         return await uc.ValidateCookieAsync(cookie).ConfigureAwait(true);
                 case PanKind.Quark:
-                    // 夸克走 QuarkClient.ValidateAsync：它先试 account/info（.NET 连不上
                     // pan.quark.cn，会被 TLS 指纹 RST），失败后自动回退到 ListDirAsync，
-                    // 后者走 drive-pc.quark.cn —— 那个域 .NET 可达，所以校验结论是可信的。
                     using (var q = new QuarkClient(cookie))
                     {
                         var (qok, qnick) = await q.ValidateAsync().ConfigureAwait(true);
@@ -1335,8 +1117,6 @@ namespace GeZi
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             // ⚠️ 这里**不再**画 <c>PageTitle</c>：标题栏（BuildCaption）已经把
-            //    「导入 UC网盘 Cookie」画在顶部条里了，内容区再画一遍就是上下两个标题。
-            //    DialogChrome 的约定是「标题只在标题栏里出现一次」。
 
             string hint = kind == PanKind.Uc
                 ? "需要同时包含 __pus 与 __puus。获取方式：登录 drive.uc.cn → F12 → Application → Cookies → 复制整串。"
@@ -1353,11 +1133,7 @@ namespace GeZi
             body.Children.Add(tip);
 
             // 🚨 2026-10-26 用户反馈（附截图）：「这个输入框太丑太僵硬」。
-            //   根因：这个 TextBox 原来**没有套任何样式**，走的是 WPF 默认外观 ——
-            //   直角、1px 浅灰边、内边距几乎没有，和周围圆角卡片完全不搭。
-            //   → 套上全项目通用的 AppTextBox（圆角 10 + 主题描边 + 聚焦高亮），
-            //     再按多行输入的需要覆盖三处：滚动条改 Auto（默认是 Disabled，长 Cookie 会看不到末尾）、
-            //     内容贴顶（默认居中，多行会飘在中间）、内边距放大到 12,10。
+            // 根因：这个 TextBox 原来**没有套任何样式**，走的是 WPF 默认外观 ——
             var box = new TextBox
             {
                 AcceptsReturn = true,

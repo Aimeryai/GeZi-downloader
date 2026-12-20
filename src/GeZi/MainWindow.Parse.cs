@@ -1,18 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-//
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Threading.Tasks;
@@ -21,22 +7,10 @@ using GeZi.Providers.Shared;
 
 namespace GeZi
 {
-    /// <summary>
-    /// 「解析」入口的补充逻辑：分享口令解析 + 解析过程的灵动岛提示。
-    /// <para>
-    /// 拆出来单独放一个 partial，是因为这块跟目录浏览、网盘切换都无关，
-    /// 混在 <c>MainWindow.Browse.cs</c> 里会越来越难找。
-    /// </para>
-    /// </summary>
+    /// <summary>「解析」入口的补充逻辑：分享口令解析 + 解析过程的灵动岛提示。</summary>
     public partial class MainWindow
     {
-        /// <summary>
-        /// 解析过程的轻提示（灵动岛）。
-        /// <para>
-        /// ⚠️ 用轻提示而不是弹窗：解析是高频操作，弹窗会挡住界面、还要点一下才能关，
-        /// 连续解析几个分享时非常烦人。真正需要用户决策的场合才用 <c>AppDialog</c>。
-        /// </para>
-        /// </summary>
+        /// <summary>解析过程的轻提示（灵动岛）。</summary>
         private void NoticeParse(string message)
         {
             if (string.IsNullOrEmpty(message))
@@ -52,19 +26,7 @@ namespace GeZi
             });
         }
 
-        /// <summary>
-        /// 解析分享口令。
-        /// <para>
-        /// 触发场景：用户粘进来的东西既不是四家网盘的链接，也不是 <c>/s/xxx</c> 形态的
-        /// 分享 ID —— 但看起来像一句口令（中文口令、含「提取码/口令/pan.」等关键词、
-        /// 或 6~40 位的纯字母数字短码）。
-        /// </para>
-        /// <para>
-        /// 流程：先判断像不像口令 → 不像就提示「请输入链接和口令」；
-        /// 像就去问口令解析服务（迅雷官方 / 星海）→ 成功就把链接填回输入框再走正常解析，
-        /// 失败就把原因用灵动岛报出来。
-        /// </para>
-        /// </summary>
+        /// <summary>解析分享口令。 触发场景：用户粘进来的东西既不是四家网盘的链接，也不是 /s/xxx 形态的 分享 ID —— 但看起来像一句口令（中文口令、含「提取码/口令/pan.」等关键词、 或 6~40 位的纯字母数字短码）。</summary>
         private async Task ParseShareCommandAsync(string text)
         {
             if (!ShareCommandResolver.LooksLikeCommand(text))

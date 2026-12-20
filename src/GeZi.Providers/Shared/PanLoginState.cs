@@ -1,18 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-//
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Net;
@@ -22,21 +8,7 @@ using GeZi.Core.Api;
 
 namespace GeZi.Providers.Shared
 {
-    /// <summary>
-    /// 登录态的统一结论。四家网盘各有一套校验入口，返回值形态也各不相同
-    /// （bool / 抛异常 / 业务错误码 / LastError 文本），上层过去只能拿到一个
-    /// "true/false"，于是**任何失败都被当成"登录失效，请重新扫码"** ——
-    /// 网络抖动、5xx、风控 412 都会让用户白扫一次码。这是历史上
-    /// 「没换账号却报未登录」的根源。
-    /// <para>
-    /// 这里把结论收敛成四档，并强制一条判据：
-    /// <b>只有服务端明确说"凭据无效"（HTTP 401 / 明确的业务码 / 明确的失效文案）
-    /// 才是 <see cref="PanLoginStatus.Expired"/>。</b>
-    /// 超时、连不上、5xx、429、验证码/风控一律落到
-    /// <see cref="PanLoginStatus.NetworkUnreachable"/> 或 <see cref="PanLoginStatus.Unknown"/>，
-    /// 绝不报成"登录已失效"。
-    /// </para>
-    /// </summary>
+    /// <summary>登录态的统一结论。四家网盘各有一套校验入口，返回值形态也各不相同 （bool / 抛异常 / 业务错误码 / LastError 文本），上层过去只能拿到一个 "true/false"，于是**任何失败都被当成"登录失…</summary>
     public enum PanLoginStatus
     {
         /// <summary>服务端确认凭据有效。</summary>
@@ -52,10 +24,7 @@ namespace GeZi.Providers.Shared
         Unknown = 3,
     }
 
-    /// <summary>
-    /// 一次登录态校验的结果。<see cref="Reason"/> 永远是一句能给人看的说明，
-    /// 不会再出现"false 但不知道为什么"的情况。
-    /// </summary>
+    /// <summary>一次登录态校验的结果。 永远是一句能给人看的说明， 不会再出现"false 但不知道为什么"的情况。</summary>
     public sealed class PanLoginState
     {
         private PanLoginState(PanLoginStatus status, string reason, string nick)
@@ -120,15 +89,7 @@ namespace GeZi.Providers.Shared
         }
     }
 
-    /// <summary>
-    /// 把一次失败整理成分类器能看懂的结构。
-    /// <para>
-    /// 之所以不直接拿字符串做判据：历史上"凡是失败就报登录失效"的误判，
-    /// 正是因为上层只有一句 message 可看。这里优先用**结构化证据**
-    /// （HTTP 状态码、业务码、异常类型），文本匹配只作为最后一道、
-    /// 且只认"服务端明确说凭据无效"的几种固定说法。
-    /// </para>
-    /// </summary>
+    /// <summary>把一次失败整理成分类器能看懂的结构。</summary>
     public sealed class PanLoginFailure
     {
         /// <summary>HTTP 状态码（能拿到就填）。</summary>
@@ -187,23 +148,9 @@ namespace GeZi.Providers.Shared
             return f;
         }
 
-        /// <summary>只有一句话（如 provider 的 LastError）时使用。</summary>
-        public static PanLoginFailure FromMessage(string message)
-        {
-            var f = new PanLoginFailure { Message = message ?? "" };
-            PanLoginText.FillFlags(f);
-            return f;
-        }
     }
 
-    /// <summary>
-    /// 四家网盘的适配函数：把各自的原始失败证据翻译成统一结论。
-    /// <para>
-    /// 四家的差异只在"哪些码算凭据无效"：
-    /// 夸克/UC 走 ucpro 业务码（status/code 401）；阿里走 OAuth 错误码
-    /// （invalid_grant 等）；迅雷只看 HTTP 401。网络/超时/风控的判据四家一致。
-    /// </para>
-    /// </summary>
+    /// <summary>四家网盘的适配函数：把各自的原始失败证据翻译成统一结论。</summary>
     public static class PanLoginClassifier
     {
         // 阿里 OAuth 明确表示 refresh_token / access_token 作废的错误码。
@@ -422,15 +369,7 @@ namespace GeZi.Providers.Shared
         }
     }
 
-    /// <summary>
-    /// 转存 / 列目录 / 删除这类**必须有登录态**的操作，先在这里挡一下。
-    /// <para>
-    /// 目的不是"多一层校验"，而是把"发一个注定 401 的请求"换成一句明确的话：
-    /// 游客实例（公开分享取链）没有登录态，调用方误走转存路径时能立刻看到
-    /// "需要先登录"，而不是收到一条难懂的服务端错误。
-    /// 分享取链路径**不调用**这里。
-    /// </para>
-    /// </summary>
+    /// <summary>转存 / 列目录 / 删除这类**必须有登录态**的操作，先在这里挡一下。</summary>
     public static class PanLoginGuard
     {
         public static void RequireLogin(PanKind kind, bool hasCredential, string operation)

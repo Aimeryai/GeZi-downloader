@@ -43,7 +43,7 @@ for _stream in (sys.stdout, sys.stderr):
 
 # ---------------------------------------------------------------------------
 # 白名单：发布包里**只允许**出现这些文件。
-# 新增原生依赖时，这里必须同步（libssl/libcrypto 是 TLS 桥接用的，见 GeZi.Core.csproj）。
+# 新增原生依赖时，这里必须同步（ssl/crypto 是 BoringSSL TLS 桥接，见 GeZi.Core.csproj）。
 # ---------------------------------------------------------------------------
 REQUIRED_BINARIES = [
     "GeZi-download.exe",
@@ -83,11 +83,9 @@ H2_DEPENDENCIES = [
 ]
 
 OPTIONAL_BINARIES = [
-    # 原生依赖（扫码登录 TLS 桥接 + VC 运行库）
-    "libssl-3-x64.dll",
-    "libcrypto-3-x64.dll",
-    "vcruntime140.dll",
-    "vcruntime140_1.dll",
+    # 原生依赖（TLS 桥接 BoringSSL，静态 CRT，无 VC 运行库依赖）
+    "ssl.dll",
+    "crypto.dll",
     # 二维码解码（Apache-2.0，见 THIRD-PARTY-NOTICES.md）
     "zxing.dll",
     # 多网盘内嵌登录（Microsoft.Web.WebView2，MIT）。

@@ -1,19 +1,6 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 // ---- 本文件是 MainWindow 的 partial 之一（代码规范化拆分，2026-10-24） ----
-// 成员按功能归组，全部成员声明在同一 partial 类里，作用域与拆分前完全一致。
-// 职责：任务列表：条目、状态、进度、筛选排序
 
 using System;
 using System.Collections.Generic;
@@ -62,13 +49,7 @@ namespace GeZi
     public partial class MainWindow : Window
     {
 
-        /// <summary>
-        /// 把所有在跑的任务**汇总成一行**写进日志。
-        /// 取代原来核心层那种「每个任务每 5 秒一行」的刷屏日志 ——
-        /// 普通用户只关心"一共多快、还剩多少"，逐任务的连接数/分片数/命中 IP
-        /// 是排查用的，需要时把日志切到「详细」档即可，诊断面板本来也一直有。
-        /// 去重：内容与上一条完全相同就不打（空闲/卡住时不会一直刷）。
-        /// </summary>
+        /// <summary>把所有在跑的任务**汇总成一行**写进日志。</summary>
         private void LogAggregateProgress()
         {
             try
@@ -91,9 +72,6 @@ namespace GeZi
                 int running = active.Count(t => t.State == JobState.Downloading);
 
                 // 🚨 2026-11-08：日志里的总进度用**向下截断**，不是四舍五入。
-                //    F1 会把 99.95% 显示成 100.0%，误导用户以为「下完了却还在跑」。
-                //    与任务行的 TaskItem.PercentText（Math.Floor(_percent*10)/10）保持同一口径：
-                //    先放大 10 倍向下取整再除回来，只保留「真实跨过的」十分位。
                 string pct = total > 0
                     ? (Math.Floor(done * 1000.0 / total) / 10.0).ToString("F1") + "%"
                     : "—";
@@ -160,12 +138,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 「顺次取链 + 顺次下载」的批次上下文。
-        /// 每取到一块就立刻启动一个下载块，块之间并行；
-        /// 只有「所有块都已启动」且「所有块都已跑完」时才算整批结束 ——
-        /// 收尾要清理网盘中转文件，提前清会让后面的块取不到重取链所需的源文件。
-        /// </summary>
+        /// <summary>「顺次取链 + 顺次下载」的批次上下文。</summary>
         private sealed class ChainRun
         {
             private int _chunksLeft;     // 还没启动的块数
@@ -219,10 +192,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 取某个目录所在盘的可用空间（字节）。查不到（UNC / 盘未就绪 / 路径异常）一律返回 0，
-        /// 调用方把 0 当「不知道」处理而不是「没空间」—— 绝不能因为查不到就把下载挡下来。
-        /// </summary>
+        /// <summary>取某个目录所在盘的可用空间（字节）。</summary>
         private static long FreeSpaceOn(string dir)
         {
             try
@@ -239,17 +209,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 下载前检查目标磁盘剩余空间（2026-11-22）。
-        /// <para>
-        /// 不足时弹窗让用户决定：仍然开始 / 取消本次。取消会把刚加进任务列表的行一并移除，
-        /// 不留「排队中但永远不动」的僵尸行。
-        /// </para>
-        /// <para>
-        /// 三条兜底原则：算不出总大小（Size=0）、查不到磁盘（UNC 路径 / 盘未就绪）、
-        /// 任何异常 —— 一律放行。宁可漏拦，也不能因为检查本身把下载挡住。
-        /// </para>
-        /// </summary>
+        /// <summary>下载前检查目标磁盘剩余空间（2026-11-22）。</summary>
         private bool EnsureDiskSpaceForJobs(List<DownloadJob> jobs)
         {
             try
@@ -264,8 +224,6 @@ namespace GeZi
                     if (j == null || j.Pending == null) continue;
                     if (j.Pending.Size <= 0) continue;
                     // 🚨 2026-12-03（T02）：续传时文件已预分配、已下部分已占盘，
-                    //    只能按「剩余还要多少」算。原来累加全量 Size，
-                    //    等价于要求盘上再空出一整份，续传必报空间不足。
                     long done = 0;
                     TaskItem row = _tasks.FirstOrDefault(t => t != null && t.Job == j);
                     if (row != null && row.Done > 0) done = row.Done;
@@ -284,8 +242,6 @@ namespace GeZi
                 if (string.IsNullOrEmpty(dir)) return true;
 
                 // 2026-11-22：顺序写已下架，落盘恒为共写（预分配），1 倍空间就够。
-                //   RequiredDiskBytes 仍然按「顺序写 2 倍」保留着 —— 以后恢复顺序写时，
-                //   把这里换成 streaming 判定即可（函数和自检都还在）。
                 const bool sequential = false;
                 long required = DownloadSizing.RequiredDiskBytes(needed, sequential);
 
@@ -342,27 +298,16 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 下载一批任务的核心。
-        /// <paramref name="chain"/> 为 null = 一次性整批（老路径，跑完即收尾）；
-        /// 非 null = 「顺次取链 + 顺次下载」里的一个块，收尾要等所有块都跑完。
-        /// </summary>
+        /// <summary>下载一批任务的核心。 为 null = 一次性整批（老路径，跑完即收尾）； 非 null = 「顺次取链 + 顺次下载」里的一个块，收尾要等所有块都跑完。</summary>
         private async Task RunJobsCoreAsync(List<DownloadJob> jobs, ChainRun chain)
         {
             // 🚨 2026-11-22 用户诉求：「下载文件的时候磁盘内存不够你怎么没给弹窗提示」。
-            //   原来整个程序**没有任何一处**在下载前看目标盘剩多少 —— 引擎里那个
-            //   FileHelper.ThrowIfNotEnoughSpace 从头到尾没被调用过，于是磁盘满了
-            //   只能等下到一半写盘抛 IOException，任务失败，用户事后才知道。
-            //   现在在开跑前算一次：这批文件总大小 vs 目标盘剩余，不够就弹窗让用户决定。
+            // 只能等下到一半写盘抛 IOException，任务失败，用户事后才知道。
             if (!EnsureDiskSpaceForJobs(jobs))
                 return;
 
             var progress = new Progress<JobUpdate>(OnJobUpdate);
             // 把 scheduler 抓到局部变量再 await。
-            // 直接写 await _scheduler.RunAllAsync(...) 的话，await 期间若 _scheduler
-            // 被替换（见 RecreateScheduler），语义就变成"用可能已变化的字段"，
-            // 且和已经开始的这批不是同一个对象 —— 限流账目会错乱。
-            // 抓成局部引用后，本批任务从头到尾只用同一个 scheduler，清晰且安全。
             var scheduler = _scheduler;
             System.Threading.Interlocked.Increment(ref _batchRunningCount);
             // 新任务已入队 → 合并按钮立刻切成「暂停全部」（不用等第一次进度上报）
@@ -389,9 +334,7 @@ namespace GeZi
             }
             LogDetail("本块下载结束");
 
-            // 顺次模式下，只有「所有块都已启动且都已跑完」才收尾。
             // 🚨 2026-12-03（T04）：收尾必须在 try 里 —— 它原来在 try/finally 之外，
-            //    一抛异常就从 async void 逸出成未观察异常，用户看到的是进程直接消失。
             try
             {
                 if (chain == null)
@@ -448,11 +391,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 往任务列表加一行，并同步 Job→行 的反查索引。
-        /// ⚠️ 所有 <c>_tasks.Add(new TaskItem(...))</c> 都必须走这里，
-        ///    否则索引缺项会让进度回调找不到那一行（进度永远不更新）。
-        /// </summary>
+        /// <summary>往任务列表加一行，并同步 Job→行 的反查索引。</summary>
         private TaskItem AddTaskRow(TaskItem item)
         {
             _tasks.Add(item);
@@ -462,30 +401,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 批量往任务列表加行。
-        /// <para>
-        /// 🚨 为什么不能用 <c>ICollectionView.DeferRefresh()</c> 包住一批 Add（2026-11-01 事故）：
-        /// <c>DeferRefresh</c> 的语义是「暂停刷新，期间**禁止**修改数据源」，只适合改
-        /// Filter / Sort / Group 描述。在 defer 期间插元素，<c>ListCollectionView</c> 会在
-        /// <c>ProcessCollectionChangedWithAdjustedIndex → get_CurrentPosition</c> 里调
-        /// <c>VerifyRefreshNotDeferred()</c> 抛 <c>InvalidOperationException</c>
-        /// （「延迟 Refresh 时无法更改或检查 CollectionView 的内容或 Current 位置」），
-        /// 冒到全局就变成「程序遇到一个内部错误：当前状态不允许这个操作，请重试」。
-        /// 多任务下载时 <c>QueueInChunksAsync</c> 反复批量入队，所以必现。
-        /// </para>
-        /// <para>
-        /// 🚨 也**不能**改成「一次通知带多个 NewItems」：实测 WPF 的
-        /// <c>ListCollectionView</c> 明确拒绝范围操作，会抛
-        /// <c>NotSupportedException</c>（「不支持范围操作」），
-        /// 而且是在元素**已经进集合之后**才抛 —— 兜底重插会变成重复行。
-        /// </para>
-        /// <para>
-        /// 正解：仍然逐条 <c>Add</c>（视图语义完全正常），但用 <c>_suppressTaskSync</c>
-        /// 把集合变更的三项副作用（空态 / 分类计数 / 待办落盘）挂起，
-        /// 整批插完再统一跑一次 —— 既省掉 N 次 O(n) 重算，又不碰任何 WPF 范围语义。
-        /// </para>
-        /// </summary>
+        /// <summary>批量往任务列表加行。 🚨 为什么不能用 ICollectionView.DeferRefresh() 包住一批 Add（2026-11-01 事故）： DeferRefresh 的语义是「暂停刷新，期间**禁止**修改…</summary>
         private void AddTaskRows(IList<TaskItem> items)
         {
             if (items == null || items.Count == 0) return;
@@ -516,10 +432,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 任务集合变更后的三项副作用：空态插画、分类 Tab 计数、未完成任务落盘。
-        /// 由 <see cref="AddTaskRows"/> 在批量插入末尾统一调用一次。
-        /// </summary>
+        /// <summary>任务集合变更后的三项副作用：空态插画、分类 Tab 计数、未完成任务落盘。</summary>
         private void SyncTaskSideEffects()
         {
             try
@@ -579,12 +492,7 @@ namespace GeZi
                 return;
 
             // 🚨 2026-11-22：用户点了删除、引擎也已经真正停下 → 这才是「真的删掉了」的时刻。
-            //   原来行在点删除的那一瞬就没了，这里的终态帧根本找不到行、直接被丢弃，
-            //   于是「行没了但任务还在跑」，退出时还要弹一次「有任务正在运行」。
-            //   三个终态都代表下载器不再持有这个任务：
-            //     Cancelled = 取消成功；Failed = 取消时顺手报的失败（同样是停了）；
-            //     Completed = 点删除那一瞬间刚好下完。
-            //   ⚠️ 这不是「判死」：删是用户自己下的命令，不是失败重试意义上的终局。
+            // Cancelled = 取消成功；Failed = 取消时顺手报的失败（同样是停了）；
             if (item.DeletePending
                 && (u.State == JobState.Cancelled
                     || u.State == JobState.Failed
@@ -596,9 +504,6 @@ namespace GeZi
             }
 
             // ⚠️ 用户已按暂停、但下载器还在收尾时，**忽略核心报来的 Downloading**。
-            // 核心的 JobProgressAdapter 永远报 Downloading（它只是转发进度，不关心暂停），
-            // 不拦的话刚设好的 Paused 会被下一帧覆盖 → 图标先变三角又变回竖杠。
-            // 进度数据本身照常更新（这样能看到速度渐降到 0，文案随之从「暂停中…」变「已暂停」）。
             bool keepPaused = item.PauseRequested && u.State == JobState.Downloading;
             if (!keepPaused)
             {
@@ -619,15 +524,11 @@ namespace GeZi
                     item.PauseRequested = false;
             }
             // 🚨 界面显示翻译后的人话，日志保留引擎原始错误（2026-10-26 用户要求）。
-            // 引擎报的是「HTTP 400: Bad Request」「HTTP 403」这类技术串，
-            // 直接摆在任务卡上用户既看不懂也不知道该做什么。
             string rawError = u.Error ?? "";
             item.Error = rawError.Length == 0 ? "" : ErrorText.DescribeDownloadError(rawError);
             if ((u.State == JobState.Failed || u.State == JobState.Cancelled) && rawError.Length > 0)
             {
                 // 2026-12-04：失败时必须把「还能接着下」这句话说出来。
-                // 用户的硬要求是「任何文件都不判死，永远有重试路径」；
-                // 机制早就有（右键「重试下载」→ 重新取链 → 命中 .geziresume 从断点续），
                 // 但日志里只写「失败」，用户与后来人都会以为这条任务结束了。
                 Log("[" + item.Name + "] " + (u.State == JobState.Failed ? "失败" : "取消") + ": " + rawError
                     + (item.Error != rawError ? "（" + item.Error + "）" : "")
@@ -638,22 +539,10 @@ namespace GeZi
             if (u.Progress != null)
             {
                 // 🚨🚨 2026-11-03 修「暂停后进度条和数字还在变」（用户实测确认无效）：
-                //   原来这里**无条件**更新 Percent/Done/Total，只冻结了 Speed。
-                //   而引擎是闸门式暂停：worker 要等当前 64KB 读完才停，
-                //   写队列里已缓冲的数据还会继续落盘并上报进度 ——
-                //   于是用户看到「点了暂停，进度条还在走、数字还在涨」。
-                //   ⇒ 暂停期间**一个字段都不更新**，界面完全冻结。
-                //   真实进度不会丢：恢复时下一帧自然追上。
                 if (!keepPaused)
                 {
                     // 🚨🚨 2026-11-22 修「界面一瞬间归零」（用户诊断包 + 截图实测）：
-                    //   引擎的 Percent = Done * 100 / Total，**Total 为 0 时返回 0**。
-                    //   而每次 service 重建（失败重试 / 降速自愈换链）之后，新实例
-                    //   头几帧还没拿到文件总长，Total 就是 0 —— 界面照抄这个 0，
-                    //   于是进度条从 41.6% 一把掉到 0、文本变成「—」，
-                    //   等续传快照读回来（3~10 秒后）才跳回 42.4%。
-                    //   日志里那两处「总进度 —」就是它（用户 12:35:09、本机 13:39:01）。
-                    //   总长未知时保留上一次的真实百分比和已下字节，只更新速度。
+                    // 而每次 service 重建（失败重试 / 降速自愈换链）之后，新实例
                     if (u.Progress.Total > 0)
                     {
                         item.Percent = u.Progress.Percent;
@@ -671,15 +560,7 @@ namespace GeZi
                 }
 
                 // 🚨 2026-11-02：Total 首次拿到正数时，**强制**把 Pending 落一次盘。
-                //   背景：DownloadJob 本身没有大小字段，Size 只能从进度回调拿；
-                //   而 SyncPending 的状态指纹把 Queued/Downloading 合并计数（防每秒几十次全量写盘），
-                //   所以「入队时写了 Size=0」之后**再也不会被更新**。
-                //   后果：用户「刚点下载、还没写盘就重启」→ 磁盘上永远是 Size=0 →
-                //   续传界面显示「大小未知」（虽然现在已不再禁止续传，但显示仍不准）。
-                //   这里在 Total 从 0 变正数的那一刻把指纹置为 -1，让下一次 SyncPending
-                //   必定落盘 —— 只多写一次，开销可忽略。
-                // 暂停期间不更新 Total（见上面的冻结说明），但**指纹失效**照常做 ——
-                // 那是落盘记账，与界面显示无关。
+                // 续传界面显示「大小未知」（虽然现在已不再禁止续传，但显示仍不准）。
                 bool totalBecameKnown = item.Total <= 0 && u.Progress.Total > 0;
                 if (!keepPaused)
                     item.Total = u.Progress.Total;
@@ -691,9 +572,7 @@ namespace GeZi
             }
 
             // 🚨 完成帧（JobState.Completed）不带 Progress（见 DownloadScheduler.Report），
-            // 界面只能停在最后一次 Downloading 帧的百分比上 —— 实测 99.9%。
             // 走到这里说明内容校验已通过（失败会抛 InvalidDataException），
-            // 文件字节数必然等于总长，所以钉到 100% 是真实值，不是粉饰。
             if (u.State == JobState.Completed)
             {
                 item.Percent = 100.0;
@@ -712,11 +591,7 @@ namespace GeZi
                 long sizeBytes = item.Total > 0 ? item.Total : item.Done;
                 HistoryStore.AddHistory(item.Name, Util.FormatSize(sizeBytes), item.Job.Dest, status);
 
-                // ---- 风控参谋：任务结束采集一条被动样本（只观察，不主动探测）----
                 // 判据：只有「真正跑起来过」的任务才记 —— 刚点下载就取消/失败、
-                // 或根本没启动 worker 的任务，没有并发/速度数据，记进去只会污染参谋。
-                // 完成后 worker 会被释放、WorkerCount 可能已归 0，但 OnDiagnostics 每 5 秒
-                // 喂一次、终态前的最后一帧已把它钉在 item 上，这里取到的就是真实并发上限。
                 RecordAdvisorSample(item, u.State == JobState.Completed);
 
                 // 阿里 / 迅雷分享取链前必须转存一份到自己网盘，下载结束要删掉，
@@ -735,43 +610,26 @@ namespace GeZi
             UpdatePauseAllButton();
 
             // 取链水位（2026-10-31）：每来一帧进度就顺手判一次「队列是不是快空了」，
-            // 快空了就唤醒正在等的取链循环去补货。这里只做几次整数比较，
-            // 不碰 UI、不碰磁盘，开销可以忽略。
             PumpWatermark();
 
         }
 
 
-        // ---------------- 任务列表右键菜单（单任务操作） ----------------
-        // 移植自 Python Flet 版的 _pause_single / _resume_single / _cancel_single /
-        // _task_del_local / _file_menu_popup（右键菜单）。
         // 为什么必须有：此前 C# 只有「全部暂停/恢复/取消」，一个跑得慢的任务
-        // 会拖住整批，用户没法单独处理它 —— 这是下载工具的基本操作。
 
-        /// <summary>
-        /// 右键按下时把光标下的任务选中，这样菜单动作能对准用户真正点的那一行。
-        /// 若该处没有任务（点到空白），保持原选中不变。
-        /// </summary>
+        /// <summary>右键按下时把光标下的任务选中，这样菜单动作能对准用户真正点的那一行。</summary>
         private void OnTaskListRightClick(object sender, MouseButtonEventArgs e)
         {
             var lbi = FindListBoxItem(e.OriginalSource as DependencyObject);
             if (lbi == null) return;
 
-            // ⚠️ 原来无条件 `TaskList.SelectedItem = ...` ——
-            //    这句会**把整个选择替换成这一个**，于是"Shift 离散多选之后再右键"
-            //    多选立刻被清掉，菜单里的暂停/删除只作用到一个文件
-            //    （用户反馈：「根本无法完成多选的情况下右键使用功能」）。
-            //    现在：点到**已选中**的行 → 保持整份多选不动；点到**没选中**的行 →
-            //    才把它单独选上（否则右键一个没选中的行却对别的行生效，很反直觉）。
+            // 才把它单独选上（否则右键一个没选中的行却对别的行生效，很反直觉）。
             if (lbi.IsSelected) return;
             TaskList.SelectedItems.Clear();
             lbi.IsSelected = true;
         }
 
-        /// <summary>
-        /// 右键菜单弹出前，先确认光标真的落在一个任务行上；点在列表空白处
-        /// 就 <c>e.Handled = true</c> 拦住，菜单不弹（用户反馈「右键空白位置也出现右键选项」）。
-        /// </summary>
+        /// <summary>右键菜单弹出前，先确认光标真的落在一个任务行上；点在列表空白处 就 e.Handled = true 拦住，菜单不弹（用户反馈「右键空白位置也出现右键选项」）。</summary>
         private void OnTaskListContextMenuOpening(object sender, ContextMenuEventArgs e)
         {
             // 菜单弹哪取决于右击点在哪个 ListBoxItem 上；FindListBoxItem 返回 null 即空白处。
@@ -782,25 +640,9 @@ namespace GeZi
 
 
         // ⚠️ 双击任务行**不再**打开文件（用户 m13541 要求）：
-        //    原来 TaskList 绑了 MouseDoubleClick="OnTaskListDoubleClick"，
-        //    双击行内任意位置都会调 OpenTaskFileCore → 直接拉起 VLC，
-        //    误触率极高（想多选、想点进度条都会中招）。
-        //    现在唯一入口是行内「播放」按钮（OnOpenTaskFile，仅 CanPlay=True 时可见）
-        //    与右键菜单「播放文件」。
 
 
-        /// <summary>
-        /// 右键菜单打开时按选中任务的**实际状态**决定显示哪些项、文案是什么。
-        ///
-        /// <para>用户 m13541 反馈：菜单里「暂停」「恢复」两条永远同时在，无论任务是
-        /// 在跑还是已暂停，总有一条是死按钮；「取消」对已完成的任务毫无意义；
-        /// 「仅移除记录」和「取消」在做同一件事。所以这里按状态裁剪：</para>
-        /// <list type="bullet">
-        /// <item>有进行中/暂停中的任务 → 显示「暂停」或「恢复」（合并成一条，文案切换）与「取消」；</item>
-        /// <item>全部是终态（完成/失败/已取消）→ 隐藏「暂停/恢复」「取消」；失败的可显示「重试下载」，能播的显示「播放」，不再有「仅移除记录」（2026-11-01 已删除）；</item>
-        /// <item>「播放文件」始终跟着 <see cref="TaskItem.CanPlay"/> 走（与行内「播放」按钮同一判据）。</item>
-        /// </list>
-        /// </summary>
+        /// <summary>右键菜单打开时按选中任务的**实际状态**决定显示哪些项、文案是什么。</summary>
         private void OnTaskContextMenuOpened(object sender, RoutedEventArgs e)
         {
             var list = TasksFromMenu(sender);
@@ -824,8 +666,7 @@ namespace GeZi
             TaskCancelItem.Visibility = anyLive ? Visibility.Visible : Visibility.Collapsed;
 
             // 🚨 2026-11-14 新增：「重试下载」只在选中里有失败任务时出现。
-            //   失败任务现在可以续传（SyncPending 已把它写进待续传记录），
-            //   这条入口就是用户「让失败的文件接着下」的唯一按钮。
+            // 失败任务现在可以续传（SyncPending 已把它写进待续传记录），
             bool anyFailed = list.Any(x => x.State == JobState.Failed);
             TaskRetryItem.Visibility = anyFailed ? Visibility.Visible : Visibility.Collapsed;
 
@@ -834,8 +675,6 @@ namespace GeZi
                 ? Visibility.Visible : Visibility.Collapsed;
 
             // 分隔条跟着上下的可见性走，避免出现「连续两条横线」或「末尾一条横线」。
-            // 2026-11-01：「仅移除记录」及其专属分隔线 TaskMenuSep2 已删除，
-            // 现在只剩 TaskMenuSep1 一条，用来隔开「终止类操作」与「打开类操作」。
             TaskMenuSep1.Visibility = (TaskPlayItem.Visibility == Visibility.Visible
                                        || TaskCancelItem.Visibility == Visibility.Visible
                                        || TaskRetryItem.Visibility == Visibility.Visible)
@@ -843,12 +682,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 「重试下载」：让失败的任务从断点接着下。
-        /// <para>
-        /// 与 <see cref="ResumeTask"/> 里的 Failed 分支是同一件事，这里只是多选入口。
-        /// </para>
-        /// </summary>
+        /// <summary>「重试下载」：让失败的任务从断点接着下。</summary>
         private void OnTaskRetry(object sender, RoutedEventArgs e)
         {
             var list = TasksFromMenu(sender);
@@ -861,10 +695,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 「暂停 / 恢复」合并后的入口：选中里还有在跑的就暂停，全暂停了就恢复。
-        /// 与原来 <see cref="OnTaskPause"/> / <see cref="OnTaskResume"/> 的分发逻辑一致。
-        /// </summary>
+        /// <summary>「暂停 / 恢复」合并后的入口：选中里还有在跑的就暂停，全暂停了就恢复。</summary>
         private void OnTaskPauseResume(object sender, RoutedEventArgs e)
         {
             var list = TasksFromMenu(sender);
@@ -885,11 +716,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 任务行上那个**图标式播放/暂停切换按钮**（图标会随状态互换）。
-        /// 它控制的是**这个下载任务**的暂停/恢复 —— 与右键菜单的「暂停/恢复」同一套逻辑。
-        /// ⚠️ 不是"控制播放器"：GeZi 是把文件交给 VLC 等**外部播放器**打开的，控制不了它们。
-        /// </summary>
+        /// <summary>任务行上那个**图标式播放/暂停切换按钮**（图标会随状态互换）。</summary>
         private void OnTaskTogglePause(object sender, RoutedEventArgs e)
         {
             var t = (sender as System.Windows.Controls.Button)?.Tag as TaskItem;
@@ -906,30 +733,10 @@ namespace GeZi
 
 
         // ⚠️ 2026-11-01（用户要求）：「仅移除记录」入口已从右键菜单删除，方法一并删除。
-        //    它与「删除并移除」在用户眼里是同一个意思（都是"不要这个任务了"），
-        //    两个都留着只会让人多犹豫一次。想保留本地文件的，就不该动任务行。
-        //    ⇒ RemoveTaskRecord(TaskItem) 的唯一调用者就是这里，也一并删除。
 
 
-        /// <summary>
-        /// 「删除本地文件」：清掉目标文件 + 分片目录 + .qmeta。
-        /// 与 Python 版 `_task_del_local` 对齐。关键细节：
-        ///  - 先取消后台任务，否则 worker 还在写，删了又会重新创建；
-        ///  - 文件被外部程序（播放器、资源管理器预览）占用时，用 MoveFileEx
-        ///    登记为**重启后自动删除**，而不是直接报一个用户看不懂的错误。
-        /// </summary>
-        /// <summary>
-        /// 「删除本地文件」= **不要这个任务了**：先取消下载，再删掉本地文件与分片。
-        /// 「在任务中一个任务正在下载中当我选择删除本地文件，
-        /// 就相当于我不要这个任务了，所以会进行取消下载并完成删除本地文件。
-        /// 日志上只会显示已成功删除本地文件XXX」。
-        /// ⚠️ 取消条件里**必须包含 Paused**：暂停中的任务 Job 仍挂在调度器上
-        /// （worker 阻塞在 PauseToken 闸门），只把任务从列表移走而不取消，
-        /// `RunAllAsync` 就永不返回 → `_batchRunning` 一直 true
-        /// → 退出时永远提示"还有任务在运行"、下次启动又被当成可续传任务。
-        /// （同样的坑在「仅移除记录」上已经踩过一次，见那里的注释。）
-        /// ⚠️ 支持 Shift 离散多选后一次删多个。
-        /// </summary>
+        /// <summary>「删除本地文件」：清掉目标文件 + 分片目录 + .qmeta。</summary>
+        /// <summary>「删除本地文件」= **不要这个任务了**：先取消下载，再删掉本地文件与分片。</summary>
         private void OnTaskDeleteLocal(object sender, RoutedEventArgs e)
         {
             var list = TasksFromMenu(sender)
@@ -956,10 +763,7 @@ namespace GeZi
                 string name = t.Name;
 
                 // 🚨🚨 2026-12-03（P0-2）：同一落盘路径上还有**另一条活任务**时，
-                //   绝不能按路径删文件 —— 那是把别人正在下载的数据一起删掉，
-                //   随后残留的位图会产出全零文件（历史事故：连删 8 个 K115.partXX.rar）。
-                //   用户的意思是「不要这条任务」，不是「毁掉另一条」。
-                //   ⇒ 只摘任务行；磁盘文件、.geziresume、pending 记录全部保留。
+                // 绝不能按路径删文件 —— 那是把别人正在下载的数据一起删掉，
                 if (HasOtherLiveTaskForDest(dest, t, list))
                 {
                     t.KeepLocalFiles = true;
@@ -1000,9 +804,6 @@ namespace GeZi
                     t.State = JobState.Cancelling;
 
                     // 🚨 2026-11-22 用户要求：**行留着，直到任务真的停下**。
-                    //   原来这里直接 RemoveTaskRow，行没了、下载器还在收尾，
-                    //   用户接着点退出就弹「还有下载任务正在运行」—— 看着像程序胡说。
-                    //   现在行显示「正在删除…」，等 OnJobUpdate 收到终态才移除（见 FinishDelete）。
                     t.DeletePending = true;
                     ScheduleDeleteWatchdog(t);
                     continue;
@@ -1013,8 +814,6 @@ namespace GeZi
                 RemoveTaskRow(t);
                 DeleteLocalFilesAsync(dest, name);
                 // 2026-12-05：右键删除任务也要删转存文件（四家都算）。
-                // 原来清理只挂在 OnJobUpdate 的终态分支，删除路径从来不调。
-                // 「我的网盘」文件没有 StoredId 记录，这里会直接 return，不会误删。
                 string cleanupDestWhenDone = dest;
                 Dispatcher.BeginInvoke(new Action(async () =>
                 {
@@ -1023,11 +822,6 @@ namespace GeZi
             }
 
             // 🚨 2026-11-06：删完必须**立刻**同步一次 pending 记录。
-            //   RemoveTaskRow 只改内存集合，不写盘；原来依赖 OnJobUpdate 的
-            //   状态变化帧去触发 SyncPending，但行已被移除 → FindTaskRow 返回 null
-            //   → 那一帧直接 return，GeZi.state.json 里这条记录永远留着，
-            //   重启后续传框里又冒出一条「已删除的任务」（用户实测）。
-            //   这里显式同步一次，把这条从磁盘记录里摘掉。
             SyncPending();
             RefreshPendingEntry();
         }
@@ -1035,15 +829,7 @@ namespace GeZi
         /// <summary>删除等待上限（毫秒）。正常取消几百毫秒就结束，等满这个数说明下载器卡死了。</summary>
         private const int DeleteWaitTimeoutMs = 30000;
 
-        /// <summary>
-        /// 删除流程的**真正收尾**：移除任务行 + 后台删本地文件 + 同步 pending 记录。
-        ///
-        /// <para>
-        /// 两条路都会走到这里：① 引擎回报终态（<c>Cancelled</c>/<c>Failed</c>）—— 正常路径；
-        /// ② 兜底超时 —— 下载器卡死在 I/O 上（卷掉线就是这么卡住的）。
-        /// 幂等：<see cref="TaskItem.DeletePending"/> 归零后重复调用是空操作。
-        /// </para>
-        /// </summary>
+        /// <summary>删除流程的**真正收尾**：移除任务行 + 后台删本地文件 + 同步 pending 记录。</summary>
         private void FinishDelete(TaskItem item)
         {
             if (item == null || !item.DeletePending) return;
@@ -1066,13 +852,7 @@ namespace GeZi
             RefreshPendingEntry();
         }
 
-        /// <summary>
-        /// 同一落盘路径上是否还有**别的活任务**（下载中/排队/暂停/取消中）。
-        /// <para>
-        /// <paramref name="alsoIgnored"/> 是这一次批量删除选中的任务：
-        /// 用户把两条同路径任务一起删掉时，不该因为它们互相"保护"而谁都不删文件。
-        /// </para>
-        /// </summary>
+        /// <summary>同一落盘路径上是否还有**别的活任务**（下载中/排队/暂停/取消中）。</summary>
         private bool HasOtherLiveTaskForDest(string dest, TaskItem self, List<TaskItem> alsoIgnored)
         {
             if (string.IsNullOrEmpty(dest) || _tasks == null) return false;
@@ -1094,13 +874,7 @@ namespace GeZi
             return false;
         }
 
-        /// <summary>
-        /// 后台删本地文件。
-        /// <para>
-        /// 为什么不卡 UI：文件可能很大，被外部程序（播放器、资源管理器预览）占用时还要等句柄释放。
-        /// 删完回 UI 线程再同步一次 pending —— 取消流程可能在这段时间里按旧状态又写了一次记录。
-        /// </para>
-        /// </summary>
+        /// <summary>后台删本地文件。 为什么不卡 UI：文件可能很大，被外部程序（播放器、资源管理器预览）占用时还要等句柄释放。</summary>
         private void DeleteLocalFilesAsync(string dest, string name)
         {
             if (string.IsNullOrEmpty(dest)) return;
@@ -1135,19 +909,7 @@ namespace GeZi
             });
         }
 
-        /// <summary>
-        /// 删除的兜底看门狗：<see cref="DeleteWaitTimeoutMs"/> 内没等到终态，就把行放掉。
-        ///
-        /// <para>
-        /// 没有这条兜底会更糟 —— 下载器在 I/O 上挂死时（磁盘掉线、句柄被系统卡住），
-        /// 终态永远不来，「正在删除…」会永久赖在列表里，用户连清空都做不到。
-        /// </para>
-        /// <para>
-        /// ⚠️ 兜底**不代表任务失败**（项目红线：失败永不判死）：这里只放掉任务行，
-        /// 不去改状态、不去碰引擎，已下载的部分与续传信息仍留在磁盘上，
-        /// 用户下次还能看到/重试。文件清理交给后台，删不掉就记日志让用户手动处理。
-        /// </para>
-        /// </summary>
+        /// <summary>删除的兜底看门狗： 内没等到终态，就把行放掉。</summary>
         private void ScheduleDeleteWatchdog(TaskItem item)
         {
             if (item == null) return;
@@ -1195,10 +957,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 分类 Tab 切换。只改过滤器 + Refresh，
-        /// 不重建集合 —— 保证滚动位置、选中项、绑定都不受影响。
-        /// </summary>
+        /// <summary>分类 Tab 切换。只改过滤器 + Refresh， 不重建集合 —— 保证滚动位置、选中项、绑定都不受影响。</summary>
         private void OnTaskFilterChanged(object sender, RoutedEventArgs e)
         {
             try
@@ -1259,40 +1018,17 @@ namespace GeZi
         private long _loginTotal;
 
 
-        /// <summary>
-        /// 同步「登录」页里的网盘状态列表（与侧栏账号卡同源，避免两处状态不一致）。
-        /// </summary>
-        /// <param name="kind">
-        /// 这个昵称/容量**属于哪家网盘**。null = 沿用 <c>_panAccount.ActiveKind</c>。
-        /// <para>
-        /// 🚨🚨 2026-11-02 修复「夸克账号里显示阿里昵称、重启才恢复」：
-        /// 原来这个方法内部用 <c>_panAccount.PanNick[_panAccount.ActiveKind] = nick</c> ——
-        /// 键是**当前网盘**（随时会被切换改掉），值是**传进来的昵称**（可能来自上一家）。
-        /// 两者不同步时，阿里的昵称就被写进了夸克的槽位。
-        /// 而 <c>_panAccount.PanNick</c> 是纯内存字典，重启即清空并从账号档案重填 ——
-        /// 这正好解释用户观察到的「只有重启才能恢复」。
-        /// </para>
-        /// <para>
-        /// 现在**所有调用点必须显式传网盘**，不再依赖可变的全局状态。
-        /// </para>
-        /// </param>
+        /// <summary>同步「登录」页里的网盘状态列表（与侧栏账号卡同源，避免两处状态不一致）。</summary>
+        /// <param name="kind">这个昵称/容量**属于哪家网盘**。</param>
         private void SyncLoginPageState(string nick, long used, long total, PanKind? kind = null)
         {
             if (PanStateList == null)
                 return;
-            // 登录页四张网盘卡的状态跟着账号状态走（已登录 / 凭证已保存 / 未登录）。
             // ⚠️ 必须挂在这里而不是只挂 LoadSettingsToUi —— 启动时 LoadSettingsToUi 跑在
-            //    QuarkClient 创建之前，那时 _panAccount.Client 还是 null，卡上会永远停在「凭证已保存」。
             RefreshPanCards();
             // 「我的网盘」上方的四家切换条也要跟着账号状态走
             RefreshDrivePanTabs();
-            // 四家各自实测一次（只跑一轮；结果缓存，登录成功后作废重验）。
-            //
             // 🚨 2026-12-04（针对「开启软件后网络卡顿」）：延后 2.5 秒再验。
-            //    四家是**串行**验的，每家 1.5~3 秒（夸克/UC 走 OpenSSL 桥更慢），
-            //    开机瞬间正好和首屏渲染、更新检查、自动续传抢网络与 CPU，
-            //    用户感知就是「刚打开就卡」。延后不改变结果，只是错开高峰。
-            //    延迟期间重复调用会被方法内的 _panAccount.PanLiveValidating 守卫吃掉，安全。
             if (!_panAccount.PanLiveDone && !_panAccount.PanLiveValidating)
             {
                 Dispatcher.BeginInvoke(new Action(async () =>
@@ -1313,9 +1049,6 @@ namespace GeZi
                 }));
             _loginNick = nick ?? "";
             // 🚨 昵称必须同时记到「这家网盘」自己的槽位里。
-            //    原来只有 _loginNick 一个全局槽，四行都读它 ——
-            //    用户实测：第一行写「夸克网盘」、副标题却是「迅雷用户」，
-            //    因为 _loginNick 被最近一次登录的那家（迅雷）覆盖了。
             if (!string.IsNullOrEmpty(nick) && IsLoggedInAny)
             {
                 // 显式指定网盘；没传才回落到 _panAccount.ActiveKind（兼容老调用点）。
@@ -1328,21 +1061,8 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 重建「当前状态」卡：四家网盘各占一行，各自显示自己的昵称与凭证状态。
-        /// <para>
-        /// 用户要求「一下子能登录所有网盘的账号，解析链接时无论什么网盘都能解析、
-        /// 不需要提前切换账号」—— 所以这里必须四家同时可见，
-        /// 而不是原来那种只显示当前账号一行的写法。
-        /// </para>
-        /// </summary>
-        /// <summary>
-        /// 切换「当前状态」卡右上角的「正在验证登录态…」提示（旋转圈 + 文案）。
-        /// <para>
-        /// 启动时四家网盘要逐个实测登录态，这期间行数据是过时的 —— 用户会以为掉线了。
-        /// 所以验证期间明确显示在转，验完自动收起。
-        /// </para>
-        /// </summary>
+        /// <summary>重建「当前状态」卡：四家网盘各占一行，各自显示自己的昵称与凭证状态。</summary>
+        /// <summary>切换「当前状态」卡右上角的「正在验证登录态…」提示（旋转圈 + 文案）。</summary>
         private void SetPanStateBusy(bool busy)
         {
             if (PanStateBusyHint == null || PanStateBusySpinner == null)
@@ -1381,15 +1101,7 @@ namespace GeZi
         /// <summary>「当前状态」卡上次重建时刻（用于切换/刷新合并，避免频繁读盘重建）。</summary>
         private DateTime _panStateLastRebuildUtc = DateTime.MinValue;
 
-        /// <summary>
-        /// 「当前状态」四行的账号档案缓存。
-        /// <para>
-        /// 🚨 2026-12-06：原来每次重建都 `AccountStore.LoadAll(kind)` × 4 ——
-        /// 那是**同步**的 XML 解析 + DPAPI 解密，全在 UI 线程上，
-        /// 切换网盘/登录态变化时几百毫秒内会连刷好几次，就是「一切换就卡」的来源之一。
-        /// 现在 5 秒内复用同一份结果；登录/登出/删号走 force=true 时强制重读。
-        /// </para>
-        /// </summary>
+        /// <summary>「当前状态」四行的账号档案缓存。</summary>
         private readonly Dictionary<PanKind, AccountProfile> _panStateAccountCache
             = new Dictionary<PanKind, AccountProfile>();
         private DateTime _panStateAccountCacheUtc = DateTime.MinValue;
@@ -1399,9 +1111,7 @@ namespace GeZi
             if (PanStateList == null)
                 return;
             // 🚨 2026-11-07：切换功能页时 SyncLoginPageState / 续期回调 / 主题刷新
-            //   会在几百毫秒内连调好几次本方法；每次都逐家读账号档案 XML + DPAPI 解密
-            //   + 重建 4 行控件 = 主线程同步 IO，用户感知「一切换就卡顿」。
-            //   300ms 内的重复调用直接合并掉；force=true 用于登录态确定的关键帧。
+            // 300ms 内的重复调用直接合并掉；force=true 用于登录态确定的关键帧。
             DateTime nowUtc = DateTime.UtcNow;
             if (!force && (nowUtc - _panStateLastRebuildUtc) < TimeSpan.FromMilliseconds(300))
                 return;
@@ -1458,21 +1168,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 重建「我的网盘」上方的四家网盘切换条。
-        /// <para>
-        /// 用户反馈（2026-10-25）：「现在我的网盘只能显示夸克的，我希望能选择这四个网盘」。
-        /// 四家的「能不能点」是运行态算出来的（登录态 / 凭证 / 实测结果），
-        /// 所以按钮在代码里生成，状态一变就整体重建。
-        /// </para>
-        /// <para>
-        /// 🎨 2026-10-26 重做：原来是四个**等宽胶囊**（一个深色实心 + 三个白底描边），
-        /// 用户说「这四个按钮太丑了，有 AI 味」。那种"一排同尺寸圆角描边块"正是
-        /// 模板化生成的典型观感。现在改成**无边框文字页签**：
-        /// 平时只有灰字，选中的那家变深色加粗并在下方压一条 2px 主色横条。
-        /// 这也是本界面其他位置（面包屑、工具条）已经在用的语言。
-        /// </para>
-        /// </summary>
+        /// <summary>重建「我的网盘」上方的四家网盘切换条。</summary>
         /// <summary>「我的网盘」上方四个页签的引用（首次创建后只更新状态，不再重画）。</summary>
         private sealed class DriveTabEntry
         {
@@ -1493,8 +1189,6 @@ namespace GeZi
                 var kindsFixed = new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei };
 
                 // 🚨 2026-12-06：页签固定四个，**只在第一次创建**；之后只更新选中态与滑块位置。
-                //    原来每次切换都 Children.Clear() + 重建四个按钮 + 重新量位置，
-                //    连点几次就是几十次控件创建/销毁 —— 这是「切网盘卡顿」的第二个来源。
                 if (_driveTabs.Count == kindsFixed.Length)
                 {
                     foreach (var entry in _driveTabs)
@@ -1507,9 +1201,7 @@ namespace GeZi
                             act ? "TextPrimaryBrush" : "TextSecondaryBrush");
                         entry.Button.Opacity = (!cred && !act) ? 0.45 : 1.0;
                         // 🚨 2026-12-06（用户：「四个网盘都无法使用无法点击，明明全登录了」）：
-                        //    点击页签时 OnDrivePanTabClick 会把 btn.IsEnabled 置 false，
-                        //    旧版靠「切换结束重建按钮」把它冲掉；页签改成复用后这里必须显式复位，
-                        //    否则点过一次的那家会永久停在禁用态（系统灰、不响应点击）。
+                        // 旧版靠「切换结束重建按钮」把它冲掉；页签改成复用后这里必须显式复位，
                         entry.Button.IsEnabled = true;
                         entry.Button.ToolTip = (!cred && !act) ? "还没登录这家网盘，点了会引导去登录" : null;
                     }
@@ -1544,10 +1236,6 @@ namespace GeZi
                     stack.Children.Add(label);
 
                     // 选中态的 2px 横条**不再由每个按钮自绘**（2026-10-26）——
-                    // 原来这里是每按钮一条 Border，切换时是「旧的一条消失 + 新的一条出现」，
-                    // 视觉上就是瞬移，用户反馈「为什么这个滑动动画没有做」。
-                    // 现在整条切换条共用一个 DrivePanThumb 滑块（XAML 里），
-                    // 这里只留一个等高透明占位，保证四家文字基线一致。
                     var underline = new Border
                     {
                         Height = 2,
@@ -1571,10 +1259,7 @@ namespace GeZi
                         btn.Opacity = 0.45;
                         btn.ToolTip = "还没登录这家网盘，点了会引导去登录";
                     }
-                    // hover 只提亮字色：label 的 Foreground 是局部值，样式触发器盖不住，
                     // 所以在这里挂；绝不铺底色（否则盖住下方滑块）。
-                    // ⚠️ 时用 entry.Active 而不是捕获时的 active：页签不再重建，
-                    //    捕获变量会一直停在创建那一刻的选中态。
                     var entry = new DriveTabEntry { Kind = kind, Button = btn, Label = label, Active = active };
                     _driveTabs.Add(entry);
                     btn.MouseEnter += (s2, e2) =>
@@ -1605,11 +1290,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 把「我的网盘」切换条底下的滑块挪到当前选中那一家下面。
-        /// <paramref name="animate"/> 为 true 时走 160ms 缓动，切换网盘时能看到滑块滑过去；
-        /// 首次显示（面板刚打开 / 刚重建）走 false，直接落到目标位，避免从左边滑进来的怪动作。
-        /// </summary>
+        /// <summary>把「我的网盘」切换条底下的滑块挪到当前选中那一家下面。</summary>
         private void PlaceDrivePanThumb(bool animate)
         {
             if (DrivePanThumb == null || DrivePanTabs == null) return;
@@ -1627,10 +1308,7 @@ namespace GeZi
                 DrivePanThumb.Width = 0;
                 return;
             }
-            // 量出选中按钮相对切换条左上角的 X。
             // 🚨 2026-10-26 用户二次反馈：滑块必须**覆盖整个按钮**，相邻按钮的滑块首尾相接，
-            //   切换时才是一条连续的线。原来这里取 ActualWidth - 26 再 +13 居中，
-            //   四个网盘之间就露出 26px 的缝，看起来「不是一个整体，中间有断掉的一截」。
             double x;
             try { x = target.TranslatePoint(new Point(0, 0), DrivePanTabsRoot).X; }
             catch { return; }
@@ -1653,16 +1331,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 点了「我的网盘」上方的某一家网盘：把当前账号切到那一家。
-        /// <para>
-        /// 为什么是"切账号"而不是"同时并排显示四家的文件"：
-        /// 目录里的 fid 是**账号内的编号**，四家的 fid 空间完全不同；
-        /// 下载、删除、转存这些动作也都要知道"这条文件属于哪个客户端"。
-        /// 所以一家一家切是最不容易出错的做法 —— 每家的登录态都还在，
-        /// 切回来不用重新登录。
-        /// </para>
-        /// </summary>
+        /// <summary>点了「我的网盘」上方的某一家网盘：把当前账号切到那一家。</summary>
         private async void OnDrivePanTabClick(object sender, RoutedEventArgs e)
         {
             var fe = sender as FrameworkElement;
@@ -1682,8 +1351,6 @@ namespace GeZi
             }
 
             // 🚨 2026-10-25 修「疯狂切换时提示某某网盘未登录」：
-            //    每次点击先占一个序号，最后点的那次说了算；先点的那次回来发现
-            //    序号已经变了，就静默作废（既不弹窗也不刷新 UI）。
             int seq = ++_panSwitchSeq;
 
             // 这次重建要让滑块滑过去（见 PlaceDrivePanThumb）。
@@ -1693,8 +1360,6 @@ namespace GeZi
             if (btn != null)
             {
                 // ⚠️ 不改 Content：网盘页签的 Content 是一个「文字 + 选中横条」的
-                //    StackPanel（2026-10-26 改版），直接赋字符串会把结构冲掉，
-                //    切换过程中那一条会突然变成一行文字。只压透明度即可。
                 btn.IsEnabled = false;
                 btn.Opacity = 0.5;
             }
@@ -1727,12 +1392,7 @@ namespace GeZi
             finally
             {
                 _panSwitchGate.Release();
-                // ⚠️ 先把按钮/标签恢复再弹窗：AppDialog.Show 是模态的，
-                //    放在 try 里会让「切换中…」和禁用态一直挂着，直到用户关掉弹窗
-                //    （实测截图里那三个字就卡在标签上）。
                 // 🚨 2026-12-06：**无条件**恢复这一颗按钮的启用态。
-                //    原来只有「仍是最后一次点击」时才 RefreshDrivePanTabs（重建按钮顺便复位），
-                //    快速连点别家时前一颗按钮的 IsEnabled=false 会永久留下 —— 页签就灰了。
                 if (btn != null)
                     btn.IsEnabled = true;
                 if (seq == _panSwitchSeq)
@@ -1745,15 +1405,10 @@ namespace GeZi
 
             if (ok)
             {
-                // 记住「最后浏览的是这一家」：下次启动直接打开它。
                 // 🚨 只写 LastBrowsePanKind，**绝不碰** ActivePanKind / Who / AvatarUrl /
-                //    CurrentAccountKey —— 那四项是「登录身份」，只由登录动作写入
-                //    （2026-10-25 用户拍板的方案A，见 ActivateCachedPanAsync 里的注释）。
                 RememberBrowsePan(kind);
 
                 // 🚨 2026-10-25 修「有些网盘不显示容量」：容量原来只在启动验证阶段查一次，
-                //    那次网络抖一下（迅雷还会静默吞异常）就永远空白，直到重启。
-                //    切到这家时发现没有容量就补查一次。
                 if (PanTotalOf(kind) <= 0)
                 {
                     await FillPanCapacityAsync(kind);
@@ -1770,34 +1425,22 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 把当前账号切到指定网盘（优先用该网盘最近保存的账号，其次用配置里的凭证）。
-        /// </summary>
+        /// <summary>把当前账号切到指定网盘（优先用该网盘最近保存的账号，其次用配置里的凭证）。</summary>
         /// <returns>切换后是否确实是这家网盘在用。</returns>
         private async Task<bool> SwitchToPanAsync(PanKind kind)
         {
             if (IsLoggedInAny && _panAccount.ActiveKind == kind)
                 return true;
 
-            // ⓪ 这家网盘**已经登录过**（实例还在缓存里）→ 直接复用，不发任何校验请求。
-            //    🚨 2026-10-25 用户反馈「我在我的网盘中切换网盘，在我的账号中又会重新登录，
-            //    这也太浪费性能了」：原来这里不看缓存，每次都走下面的完整登录
-            //    （new client → ValidateAsync → ResolveAccountInfoAsync，夸克还要起 OpenSSL 桥，
-            //    实测 5~6 秒）。账号没变、凭证没变，没有任何理由重新登录一遍。
+            // 🚨 2026-10-25 用户反馈「我在我的网盘中切换网盘，在我的账号中又会重新登录，
             if (await ActivateCachedPanAsync(kind))
                 return IsLoggedInAny && _panAccount.ActiveKind == kind;
 
-            // ⓵ 这家**有凭证、只是缓存里还没有活实例**（典型：刚启动、四家验证还没轮到它）：
-            //    按凭证直接激活、立刻载目录，**不等任何网络校验**。
-            //    原来这种情况会掉到下面的完整登录（ValidateAsync + 可能 OpenSSL 桥 +
-            //    ResolveAccountInfo + LoadDir + 容量），实测 5~6 秒；
-            //    用户连点四家就是二十多秒的"卡死"。校验改成后台跑，失败才提示过期。
+            // 用户连点四家就是二十多秒的"卡死"。校验改成后台跑，失败才提示过期。
             if (await ActivateFromCredentialAsync(kind))
                 return IsLoggedInAny && _panAccount.ActiveKind == kind;
 
             // ① 优先用这家网盘的**主账号**档案
-            //    （GetPrimary 找不到主账号标记时会回退「最近使用」的那一个，
-            //      与原来的「取 LoadAll 第一条」行为一致，升级后不会突然切错账号）
             AccountProfile acc = null;
             try
             {
@@ -1821,10 +1464,6 @@ namespace GeZi
             }
 
             // ② 没有档案 → 用配置里保存的凭证兜底
-            //    ⚠️ 阿里云盘有两种令牌：refresh_token（长效）与 access_token（约 2 小时）。
-            //    新版阿里把 refresh_token 收到服务端 session 里，配置里往往只剩 access_token。
-            //    只认 refresh_token 会误判「还没登录」（实测踩到：明明四卡都绿，
-            //    点「阿里云盘」却弹「还没有登录」）。所以两个都要试，并用前缀告诉下游是哪一种。
             string cred;
             switch (kind)
             {
@@ -1855,14 +1494,7 @@ namespace GeZi
             return IsLoggedInAny && _panAccount.ActiveKind == kind;
         }
 
-        /// <summary>
-        /// 用**已保存的凭证**直接激活一家网盘，不发校验请求。
-        /// <para>
-        /// 只做「指针切换 + 载目录 + 后台校验」，是「我的网盘」切换快路径的兜底：
-        /// 缓存里没有活实例但凭证还在时，不该为切一次网盘付 5~6 秒的完整登录代价。
-        /// 身份四项（ActivePanKind/Who/AvatarUrl/CurrentAccountKey）照旧不写 —— 方案 A 不受影响。
-        /// </para>
-        /// </summary>
+        /// <summary>用**已保存的凭证**直接激活一家网盘，不发校验请求。</summary>
         private async Task<bool> ActivateFromCredentialAsync(PanKind kind)
         {
             string cred = PanCredentialFor(kind);
@@ -1970,31 +1602,12 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 「当前状态」里的一行：网盘色点 + 名称 + 状态胶囊 + 副标题 + 「切换」。
-        /// <para>
-        /// 用户反馈两点（2026-10-25）：
-        /// ① 「这里 ui 太丑了」—— 原来是裸 Grid + 上下分割线，四行挤在一起没有边界感，
-        ///    现在每行是一块独立的圆角底卡，行间留 8px，一眼能数清几家网盘。
-        /// ② 「为什么有个切换还只有一个」—— 原来只有「有账号档案且不是当前」才画按钮，
-        ///    所以最常见的情况下只有一行有按钮。现在**每行都给「切换」**，
-        ///    点开就是这一家网盘的账号列表（可切到同网盘的另一个账号）。
-        /// </para>
-        /// <para>
-        /// 🎨 2026-11-01 再改（用户 m13541 第 4 项「去除 AI 味、更简约现代」）：
-        /// ① 左侧 30×30 彩色方块 + 白色缩写 → 8px 品牌色圆点；
-        /// ② 每行灰底圆角块 → 无底色 + 一条极淡分隔线（末行不画）；
-        /// ③ 「切换」描边胶囊 → 无边框文字按钮。
-        /// 三处合起来去掉的就是「一排同尺寸彩色块 + 一排同尺寸描边按钮」这种模板观感。
-        /// </para>
-        /// </summary>
+        /// <summary>「当前状态」里的一行：网盘色点 + 名称 + 状态胶囊 + 副标题 + 「切换」。</summary>
         /// <param name="isLast">是否最后一行；非末行留 8px 行距。</param>
         private Border BuildPanStateRow(PanKind kind, AccountProfile acc, bool isLast)
         {
             bool active = IsLoggedInAny && _panAccount.ActiveKind == kind;
             // 实测可用、缓存里有活实例、或当前激活 —— 都算「登录着」。
-            // 2026-12-05（用户反馈）：这一列原来只有当前激活那家是「已登录」，
-            // 另外三家明明登录着却降级成「凭证已保存」—— 与上方四卡自相矛盾。
             bool live = PanSignedIn(kind);
             bool expired = active && _panAccount.LoginExpired;
             // 凭证过期但能自动续（阿里/迅雷）：显示「需续期」+ 右侧「续期」按钮。
@@ -2002,17 +1615,12 @@ namespace GeZi
             bool needRenew = _panAccount.PanNeedRenew.Contains(kind);
             bool canRenew = kind == PanKind.Aliyun || kind == PanKind.Xunlei;
             // 🚨 昵称必须**按网盘各自取**，不能用全局的 _loginNick。
-            //    用户实测的串位 bug：第一行是「夸克网盘」，副标题却是「迅雷用户」——
-            //    因为 _loginNick 只有一个槽，被最近一次登录/刷新容量的那家覆盖。
-            //    取值优先级：这家网盘实测到的昵称 → 这家网盘的账号档案 → 兜底全局昵称（仅当前行）。
             string nick = PanLiveNick(kind);
             if (string.IsNullOrEmpty(nick) && acc != null)
                 nick = acc.DisplayName;
             if (string.IsNullOrEmpty(nick) && active)
                 nick = _loginNick;
             // ⚠️ 不能只看账号档案：阿里/迅雷的凭证存在配置里（AliyunRefreshToken /
-            //    XunleiPanToken），不一定有对应的账号档案 —— 只看档案会出现
-            //    「上面的卡片写凭证已保存、下面这行写未登录」的自相矛盾。
             bool hasCred = acc != null || HasPanCredential(kind);
 
             var grid = new Grid();
@@ -2021,13 +1629,6 @@ namespace GeZi
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             // 左侧品牌色标记：8px 圆点。
-            //
-            // 🎨 2026-11-01 用户反馈「界面要有 AI 味，帮我简约现代一点」（m13541 第 4 项）。
-            //    原来这里是 30×30 的**圆角色块 + 白色缩写字母**（夸 / UC / 阿 / 迅），
-            //    四行并排就是四个彩色方块 —— 这正是模板生成最常见的「图标占位」观感：
-            //    既不是真 logo，又要占一块实心面积，还让整行显得笨重。
-            //    改成纯色圆点后，品牌色还在（四家仍一眼可分），但重量降到最低，
-            //    视线自然落到右侧的网盘名与账号名上。
             var dot = new Border
             {
                 Width = 8,
@@ -2122,19 +1723,9 @@ namespace GeZi
             else if (live)
             {
                 // ⚠️ 这里**不要**再拼「已登录，可直接解析」：左边那个绿色胶囊已经写着「已登录」，
-                //    拼出来的效果是「可直接解析  ·  已登录，可直接解析」（阿里没有昵称时尤其难看），
-                //    而「可直接解析」本身对用户也没有信息量 —— 能列目录就能解析。
-                //    这一行只放**这家网盘的具体身份**，没有身份就留一句中性的「已登录」。
                 sub = nick ?? "";
 
                 // 容量：**四家都显示**（2026-10-25 用户要求）。
-                //
-                // 原来这里写的是 `if (active && _loginTotal > 0)` —— 只有当前激活那一家
-                // 才拼容量，其余三家明明已经实测通过、也有 GetSpaceAsync/GetCapacityAsync，
-                // 却从来没查过，所以永远不显示。用户直接问过「为什么不是所有网盘都显示容量」。
-                //
-                // 现在优先用这一家自己的容量（验证阶段顺手查回来的），
-                // 当前激活那一家在没有实测缓存时回落到 _loginUsed/_loginTotal。
                 long capUsed = PanUsedOf(kind);
                 long capTotal = PanTotalOf(kind);
                 if (capTotal <= 0 && active && _loginTotal > 0)
@@ -2147,9 +1738,6 @@ namespace GeZi
                          + "已用 " + Util.FormatSize(capUsed)
                          + " / 共 " + Util.FormatSize(capTotal);
                 // 2026-12-05：当前那家已经在胶囊里写「使用中」，
-                // 副标题再写一句就重复了 —— 没有身份就留空。
-                // 非当前、又没有昵称（阿里拿不到昵称）→ 留空，不画副标题：
-                // 胶囊已经写了「已登录」，再写一遍是噪音。
             }
             else if (hasCred)
             {
@@ -2176,10 +1764,6 @@ namespace GeZi
             grid.Children.Add(texts);
 
             // 🚨 2026-11-07：四行**永远**画「切换」按钮。
-            //   原来 `if (hasCred || live)` 会让「全未登录」时四行右侧全空 ——
-            //   加上副标题只剩一句灰字，整块看起来像消失了（用户反馈「很丑」）。
-            //   现在四行结构恒定：网盘名 + 状态胶囊 + 副标题 + 切换，任何时候都饱满。
-            //   没有凭证时点「切换」会打开该网盘的账号列表（空列表里有引导，不困惑）。
             {
                 var actions = new StackPanel
                 {
@@ -2214,20 +1798,12 @@ namespace GeZi
                     Tag = kind.ToString(),
                 };
                 // 🎨 2026-11-01（用户 m13541 第 4 项「去 AI 味」）：
-                //    原来这里是描边胶囊按钮。四行并排四个一模一样的描边胶囊，
-                //    加上左边四个彩色方块，整块就是「一排同尺寸圆角块」的模板观感。
-                //    改成无边框文字按钮（GhostButton）—— 平时只有灰字，hover 才提亮，
-                //    和本界面其他次级操作（导出 Cookie、打开目录）保持同一语言。
                 var ghostStyle = TryFindResource("GhostButton") as Style;
                 if (ghostStyle != null)
                     switchBtn.Style = ghostStyle;
                 switchBtn.Click += OnOpenAccounts;
                 Grid.SetColumn(switchBtn, 2);
-                // 2026-11-02 修「切换按钮选中框右侧被遮挡」：
-                //   GhostButton 模板里的焦点环是 Margin=-3（向外扩张 3px），
-                //   而这一列是最右列，外层卡片 Padding / ClipToBounds 把超出的 3px 裁掉了
-                //   → 胶囊右边缺一截。这里给按钮留 4px 呼吸位，焦点环就完整了。
-                //   ⚠️ 不能删 FocusRing —— 那是键盘无障碍的焦点指示。
+                // ⚠️ 不能删 FocusRing —— 那是键盘无障碍的焦点指示。
                 switchBtn.Margin = new Thickness(0, 0, 4, 0);
                 actions.Children.Add(switchBtn);
                 Grid.SetColumn(actions, 2);
@@ -2237,10 +1813,6 @@ namespace GeZi
             return new Border
             {
                 // 🎨 2026-11-01（用户 m13541 第 4 项「去 AI 味、更简约现代」）：
-                //    原来是「每行一块 SurfaceAlt 灰底 + 10px 圆角」—— 四行就是四个
-                //    一模一样的灰圆角块堆在一起，配合左边的彩色方块，正是模板化观感。
-                //    现在改成**无底色 + 一条极淡分隔线**（末行不画线），
-                //    和卡片标题区、账号列表同一套「线而非块」的语言。
                 Background = Brushes.Transparent,
                 BorderBrush = (Brush)(TryFindResource("BorderBrushSoft")
                     ?? new SolidColorBrush(Color.FromRgb(0xEE, 0xEE, 0xF0))),
@@ -2251,14 +1823,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 「当前状态」里那家网盘的「续期」按钮。
-        /// <para>
-        /// 2026-12-06（用户要求）：续期不再在启动时偷偷跑（那会开一个 WebView2 内嵌登录、
-        /// 最长 50 秒），改成用户点这里显式触发。阿里走内嵌登录、迅雷走 refresh_token 换新，
-        /// 成功后由各自的续期实现清掉「需续期」标记并重新验证这一家。
-        /// </para>
-        /// </summary>
+        /// <summary>「当前状态」里那家网盘的「续期」按钮。</summary>
         private void OnPanRenewClick(object sender, RoutedEventArgs e)
         {
             var fe = sender as FrameworkElement;
@@ -2287,20 +1852,8 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 这家网盘在本机有没有可用的凭证（与 RefreshPanCards 的判据保持一致）。
-        /// 阿里/迅雷的凭证存在配置里而不是账号档案里，必须单独查。
-        /// </summary>
-        /// <summary>
-        /// 取出某家网盘**当前保存在配置里的凭证**（夸克/UC 是 Cookie 串，阿里是 refresh_token，
-        /// 迅雷是 pan_token）。只用于账号列表里判断「哪一行是当前账号」的兜底比对，
-        /// 不做任何网络请求。
-        /// <para>
-        /// 🚨 2026-11-14：账号列表原来统一用 `_panAccount.Client?.CookieStr ?? _settings.Cookie`，
-        /// 那只覆盖夸克。阿里/迅雷下 `_panAccount.Client` 是 null（它们走 `_panAccount.OwnProvider`），
-        /// 于是每一行都拿夸克 Cookie 去比，永远比不中 → 当前账号那一行不高亮。
-        /// </para>
-        /// </summary>
+        /// <summary>这家网盘在本机有没有可用的凭证（与 RefreshPanCards 的判据保持一致）。</summary>
+        /// <summary>取出某家网盘**当前保存在配置里的凭证**（夸克/UC 是 Cookie 串，阿里是 refresh_token， 迅雷是 pan_token）。</summary>
         private string PanCredentialFor(PanKind kind)
         {
             // 账号库优先：库里的主账号凭证就是「实际在用的那个账号」，
@@ -2328,19 +1881,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 给引擎的「最新 Cookie」回调（见 <see cref="DownloadJob.CookieProvider"/>）。
-        ///
-        /// <para>
-        /// 同一账号：直接给内存里会话的当前 Cookie —— 这样会话续期后，下载请求也跟着用新的，
-        /// 不会出现「换链成功、下载却一直 401」。
-        /// </para>
-        /// <para>
-        /// 🚨 账号变了（用户切到同网盘另一个账号）：**必须返回 null**。
-        /// 返回新账号的 Cookie 等于拿着 B 的登录态去下载 A 的文件，
-        /// 轻则 403，重则取到 B 账号里的同名文件。null 让引擎退回任务创建时的快照。
-        /// </para>
-        /// </summary>
+        /// <summary>给引擎的「最新 Cookie」回调（见 ）。</summary>
         private string LiveCookieFor(PanKind kind, string accountKey)
         {
             try
@@ -2349,22 +1890,12 @@ namespace GeZi
                 {
                     string now = ComputeAccountTag((int)kind);
                     // 🚨🚨 2026-12-04（T63）：只有「同类可靠身份」才允许判死。
-                    //   原来只要字符串不相等就 return null → 下载请求拿不到 Cookie →
-                    //   服务端回 401/403 → 界面写「登录已失效，请重新登录」，
-                    //   而用户**根本没换过账号**。
-                    //   典型来源：老记录存的是 raw:/dev:（含轮换 token、或是登录方式级），
-                    //   现在算出来是 pus:/aid:；或夸克/UC 的 __pus 缺失时退回 raw 整串。
-                    //   这两类天然不相等，必须放过（宁可少判，不许误判——红线 14）。
+                    // 这两类天然不相等，必须放过（宁可少判，不许误判——红线 14）。
                     if (!string.IsNullOrEmpty(now)
                         && !string.Equals(now, accountKey, StringComparison.Ordinal)
                         && GeZi.Core.Support.AccountIdentity.Comparable(now, accountKey))
                     {
                         // 🚨 2026-12-04（T67）：账号切走了 ≠ 没有凭据。
-                        //   多账号并存时，A 账号的任务在 B 成为当前账号后仍在跑；
-                        //   这里原来一律 return null → 引擎退回任务快照里那份旧 Cookie，
-                        //   而快照的 __puus 早已轮换 → 401 → 界面报「登录已失效」。
-                        //   正确做法：回 AccountStore 找 A 自己的档案——切走时它被保存过，
-                        //   里面的 Cookie 至少和快照一样新，多数情况更新。
                         string saved = TryCookieFromAccountStore(kind, accountKey);
                         if (!string.IsNullOrEmpty(saved))
                             return saved;
@@ -2394,16 +1925,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 按账号指纹（<see cref="GeZi.Core.Support.AccountIdentity"/> 产出的 raw:/pus:/aid: 串）
-        /// 从账号档案里取该账号自己的 Cookie；找不到返回 null。
-        /// <para>
-        /// 🚨 2026-12-04（T67）：只用于「账号已切走、但该账号仍保存在本机」的续期场景。
-        /// 原来这种情况一律拿不到 Cookie，界面就报「登录已失效」，而用户只是切了账号。
-        /// 阿里/迅雷的指纹是 <c>aid:</c>（账号 id），档案里没有可用 Cookie → 返回 null，
-        /// 行为与原来一致（它们走 token 签名，本来就不该给 Cookie）。
-        /// </para>
-        /// </summary>
+        /// <summary>按账号指纹（ 产出的 raw:/pus:/aid: 串） 从账号档案里取该账号自己的 Cookie；找不到返回 null。</summary>
         private string TryCookieFromAccountStore(PanKind kind, string accountTag)
         {
             if (string.IsNullOrEmpty(accountTag)) return null;
@@ -2441,15 +1963,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 这家网盘是否已实测可用（当前账号天然算可用）。
-        /// <para>
-        /// 🚨 2026-11-03 修「明明已登录却显示未登录」：
-        /// 原来判据散在三处（<c>PanIsLive</c> / <c>HasPanCredential</c> /
-        /// <c>IsLoggedInAny</c>），各写各的，于是出现「有凭证但标记被清 → 显示未登录」。
-        /// 现在统一由 <see cref="PanUsable"/> 提供单一结论，所有显示处都调它。
-        /// </para>
-        /// </summary>
+        /// <summary>这家网盘是否已实测可用（当前账号天然算可用）。</summary>
         private bool PanIsLive(PanKind kind)
         {
             if (IsLoggedInAny && _panAccount.ActiveKind == kind)
@@ -2459,17 +1973,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 这家网盘**是不是登录着**（登录页四卡的「已登录」绿字用它）。
-        /// <para>
-        /// 2026-12-05 修「四家都登录了，只有当前那家显示已登录」：
-        /// 原来只看 <see cref="PanIsLive"/>（= 当前激活账号 或 实测标记），
-        /// 而实测标记会被 <c>InvalidatePanLive</c> 作废、且一次只验证一家，
-        /// 所以另外三家明明已经登录过（验证通过的实例就在缓存里）却被降级成「凭证已保存」。
-        /// 现在多看一层：缓存里有它的活实例（登录/验证时放进去的）也算登录着。
-        /// 当前激活那家另外在 hint 上标「使用中」区分 —— 四家都绿，但不混淆谁在生效。
-        /// </para>
-        /// </summary>
+        /// <summary>这家网盘**是不是登录着**（登录页四卡的「已登录」绿字用它）。</summary>
         private bool PanSignedIn(PanKind kind)
         {
             if (PanIsLive(kind)) return true;
@@ -2483,16 +1987,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 这家网盘「能不能用」的**唯一判据**（登录页四卡、网盘切换页签都调它）。
-        /// <para>
-        /// 🚨 2026-11-03 修「已登录却显示未登录」：
-        /// 原来各处自己拼「有凭证 || 实测通过」，而 <c>InvalidatePanLive</c> 会作废
-        /// 实测标记 —— 于是凭证明明在、只是标记被清了一下，界面就退回「未登录」。
-        /// 现在统一成：**有凭证就算能用**（凭证是否过期由校验去判断，
-        /// 不该让显示层替它下结论）。
-        /// </para>
-        /// </summary>
+        /// <summary>这家网盘「能不能用」的**唯一判据**（登录页四卡、网盘切换页签都调它）。</summary>
         private bool PanUsable(PanKind kind)
         {
             return HasPanCredential(kind) || PanIsLive(kind);
@@ -2506,10 +2001,7 @@ namespace GeZi
             if (_panAccount.PanNick.TryGetValue(kind, out n) && !string.IsNullOrEmpty(n))
             {
                 // 🚨 2026-11-02：**以磁盘为准**纠正内存脏数据。
-                //   昵称串台的根因是 _panAccount.PanNick 被写进了错误的槽位（见 SyncLoginPageState），
-                //   而 _panAccount.PanNick 是纯内存字典 —— 重启就清空，所以用户观察到「重启后恢复」。
-                //   但如果不重启，脏数据会一直显示。这里每次取值时与账号档案比对：
-                //   档案（磁盘）是持久事实，内存只是缓存，不一致就以磁盘为准并就地修正。
+                // 昵称串台的根因是 _panAccount.PanNick 被写进了错误的槽位（见 SyncLoginPageState），
                 try
                 {
                     var primary = AccountStore.GetPrimary((int)kind);
@@ -2548,17 +2040,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 顺手把这一家网盘的容量查回来，填进 <c>_panAccount.PanUsed</c> / <c>_panAccount.PanTotal</c>。
-        /// <para>
-        /// 只读**已经验证通过的缓存实例**（<c>_panAccount.QuarkCache</c> / <c>_panAccount.ProviderCache</c>），
-        /// 不新建客户端 —— 四家验证阶段本来就已经把可用实例预热进去了。
-        /// </para>
-        /// <para>
-        /// 任何异常都吞掉：容量是**装饰信息**，查不到就只是这一行不显示容量，
-        /// 绝不能因为它把「已登录」的结论也带崩。
-        /// </para>
-        /// </summary>
+        /// <summary>顺手把这一家网盘的容量查回来，填进 _panAccount.PanUsed / _panAccount.PanTotal。</summary>
         private async Task FillPanCapacityAsync(PanKind kind)
         {
             try
@@ -2572,9 +2054,7 @@ namespace GeZi
                     if (!_panAccount.QuarkCache.TryGetValue(kind, out c) || c == null)
                     {
                         // 🚨 2026-11-14 修「容量二次失败」：切网盘时 ActivateCachedPanAsync
-                        //   已把实例从缓存 Remove 出来、挂到 _panAccount.Client 上，所以这里缓存 miss。
-                        //   若这一家恰好是当前激活账号，就退回用 _panAccount.Client，别再直接 return
-                        //   （否则「启动时容量没查到 → 切过去想补查 → 又因缓存 miss 空转」）。
+                        // （否则「启动时容量没查到 → 切过去想补查 → 又因缓存 miss 空转」）。
                         c = (IsLoggedInAny && _panAccount.ActiveKind == kind) ? _panAccount.Client : null;
                         if (c == null)
                             return;
@@ -2608,8 +2088,6 @@ namespace GeZi
                 else
                 {
                     // 🚨 原来这里什么都不说：迅雷 GetSpaceAsync 内部 catch 后返回
-                    //    Total=0，界面就一直空白，日志里一个字都没有，根本查不出来。
-                    //    现在至少留一行，下次再有人问「为什么不显示容量」有据可查。
                     LogDetail(PanUrlParser.DisplayNameOf(kind)
                         + " 容量查询返回 0（接口没给 limit / 凭证不含容量），这一行暂时不显示容量。");
                 }
@@ -2626,19 +2104,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 启动预热（夸克 / UC）：把刚验证通过的客户端实例直接放进切换缓存。
-        /// <para>
-        /// 🚨 为什么必须在这里做：<see cref="SwitchToPanAsync"/> 缓存未命中时会退回完整登录，
-        /// 夸克还要走 OpenSSL 桥取昵称（实测 5~6 秒）。启动时四家本来就各验一次，
-        /// 顺手把验证通过的实例留下来，之后任何一家第一次切换都是零网络。
-        /// 用户原话：「为什么每次在我的网盘切换网盘，在我的账号中又会重新登录，这也太浪费性能了」。
-        /// </para>
-        /// <para>
-        /// ⚠️ 当前激活那一家不缓存：它的实例已经挂在 <c>_panAccount.Client</c> 上，再存一份会让
-        /// <see cref="DropCachedPan"/> 的 ReferenceEquals 保护失效（同一实例两处引用 → 泄漏）。
-        /// </para>
-        /// </summary>
+        /// <summary>启动预热（夸克 / UC）：把刚验证通过的客户端实例直接放进切换缓存。</summary>
         private void PrewarmQuarkClient(PanKind kind, QuarkClient client)
         {
             if (client == null)
@@ -2658,7 +2124,7 @@ namespace GeZi
         }
 
 
-        /// <summary>启动预热（阿里 / 迅雷）：理由与 <see cref="PrewarmQuarkClient"/> 完全相同。</summary>
+        /// <summary>启动预热（阿里 / 迅雷）：理由与 完全相同。</summary>
         private void PrewarmProvider(PanKind kind, IPanProvider provider)
         {
             if (provider == null)
@@ -2677,32 +2143,13 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 逐家用**它自己保存的凭证**真发一次校验请求，把「能用」记下来。
-        /// <para>
-        /// 用户要求四家网盘同时保持登录（每家一个账号），解析链接时不必提前切账号。
-        /// 解析侧本来就是这个行为（各家用自己保存的凭证现建客户端），但界面上必须能看出来
-        /// 每家到底还能不能用 —— 所以这里真验一次，而不是只看"配置里有没有字符串"。
-        /// </para>
-        /// <para>
-        /// ⚠️ 只记成功、不记失败：校验失败可能是网络抖动 / 代理 / 服务端限流，
-        /// 记成"失效"会误导用户去重新登录。失败就退回「凭证已保存」这个保守说法。
-        /// </para>
-        /// </summary>
+        /// <summary>逐家用**它自己保存的凭证**真发一次校验请求，把「能用」记下来。</summary>
         private async void ValidatePanSessionsAsync()
         {
             await ValidatePanSessionsAsync(null).ConfigureAwait(true);
         }
 
-        /// <summary>
-        /// 只验指定的一家（或全部，<paramref name="onlyKind"/> 为 <c>null</c> 时）。
-        /// <para>
-        /// 🚨 2026-10-25：原来切换账号时会四家全部重验一遍 —— 夸克那一家要走
-        /// OpenSSL 桥 + WAF 兜底，一次 1.5~3 秒，四家串起来就是「切换一次卡好几秒」，
-        /// 用户原话「一切换账号都会把所有账号重新获取一次」。切换只影响一家，
-        /// 其余三家的实测结果没有任何理由作废。
-        /// </para>
-        /// </summary>
+        /// <summary>只验指定的一家（或全部， 为 null 时）。</summary>
         private async Task ValidatePanSessionsAsync(PanKind? onlyKind)
         {
             // ⚠️ 启动早期 SyncLoginPageState 可能在 LoadSettingsToUi 之前就被调到，
@@ -2720,9 +2167,6 @@ namespace GeZi
                     ? new[] { onlyKind.Value }
                     : new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei };
                 // 🚨 2026-12-06：**四家并发验证**。
-                //    原来串行 await，每家 1.5~3 秒（夸克/UC 走 OpenSSL 桥更慢），
-                //    四家串起来就是用户实测的「二十秒才全部显示已登录」。
-                //    四家域名互不相干、客户端也是各建各的，并发后总耗时 = 最慢那一家。
                 var tasks = new List<Task>();
                 foreach (var kind in kinds)
                     tasks.Add(ValidateOnePanAsync(kind));
@@ -2740,13 +2184,7 @@ namespace GeZi
             RefreshPanStateList(force: true);
         }
 
-        /// <summary>
-        /// 验证**一家**网盘的登录态（由 <see cref="ValidatePanSessionsAsync"/> 并发调用）。
-        /// <para>
-        /// ⚠️ 方法体里的界面/字典写入都在 await 之后执行 —— WPF 的同步上下文保证
-        /// 多个并发任务恢复时串行回到 UI 线程，不会同时改 _panAccount。
-        /// </para>
-        /// </summary>
+        /// <summary>验证**一家**网盘的登录态（由 并发调用）。</summary>
         private async Task ValidateOnePanAsync(PanKind kind)
         {
                 try
@@ -2784,9 +2222,6 @@ namespace GeZi
                         if (p == null || !p.IsLoggedIn)
                         {
                             // ⚠️ AliyunClient.IsLoggedIn 只判 refresh_token（见其 :187），
-                            //    而阿里新版网页只给两小时就过期的 access_token —— 这种
-                            //    情况下这里为 false 但凭证其实是"需要换一张新的"，
-                            //    不是"没登录"。交给自动续期去重开内嵌登录抓新令牌。
                             if (p != null)
                                 try { p.Dispose(); } catch { /* provider 为 null 或未登录时本来就不会入缓存，先释放再走自动续期；Dispose 失败不影响续期流程。 */ }
                             if (kind == PanKind.Aliyun)
@@ -2821,16 +2256,7 @@ namespace GeZi
                         if (kind == _panAccount.ActiveKind)
                             _panAccount.LoginExpired = false;
                         _panAccount.PanNick[kind] = nick ?? "";
-                        // 拿接口返回的真实昵称回写档案 —— 修掉早期「昵称只有一个全局
-                        // 槽位」留下的脏数据（实测 UC 档案里存着夸克账号的昵称）。
-                        //
                         // 🚨🚨 夸克**不能**走这条路：account/info 挂在 pan.quark.cn，
-                        //    .NET 的 SChannel 必然被 WAF RST，所以 ValidateAsync 给的是
-                        //    兜底的「已登录用户」（见 MainWindow.Misc.cs:592 那段注释）。
-                        //    拿它回写会把好名字覆盖掉 —— 用户实测过「刷新之后我的名字没了」，
-                        //    2026-10-25 我又踩了一次（雨过晴 → 已登录用户）。
-                        //    夸克真名只能靠 ResolveAccountInfoAsync 走 OpenSSL 桥，
-                        //    那条路在 ApplyLoginAsync 里已经 Save 过，不需要这里补。
                         try
                         {
                             if (kind != PanKind.Quark
@@ -2856,20 +2282,11 @@ namespace GeZi
                     else
                     {
                         // 🚨 2026-10-28：验证失败必须**撤掉在线标记**。
-                        //    原来这里只写日志，_panAccount.PanLive[kind] 保持上次的 true，
-                        //    于是凭证真的过期了，页签上还一直显示「已登录」——
-                        //    用户点进去才发现什么都列不出来。
                         _panAccount.PanLive[kind] = false;
                         LogDetail(PanUrlParser.DisplayNameOf(kind)
                             + " 登录态实测未通过（凭证可能已过期，解析时会用保存的凭证现建客户端）。");
 
                         // 🚨 2026-12-06：**启动阶段不再自动开内嵌登录去续期**。
-                        //    这里原来直接调 TryAutoRenewAliyunCredential / TryAutoRenewXunleiCredential
-                        //    而阿里的续期要起一个 WebView2 内嵌登录（代码注释自己写着
-                        //    「白开一次 WebView2（50 秒）」）—— 用户看到的就是「打开软件卡半分钟」。
-                        //    现在只标记状态并留日志：续期交给用户主动点「登录账号」，
-                        //    或运行中保活心跳发现失效时（那条路径保留，见 ShowLoginExpired）。
-                        // 标成「需续期」→「当前状态」那一行显示琥珀胶囊 + 右侧「续期」按钮。
                         if (kind == PanKind.Aliyun || kind == PanKind.Xunlei)
                         {
                             _panAccount.PanNeedRenew.Add(kind);
@@ -2888,13 +2305,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 凭证变了（重新登录 / 粘贴新值）→ 之前那次实测结果作废，下次重新验。
-        /// <para>
-        /// <paramref name="onlyKind"/> 有值时只作废那一家 —— 切一个账号不该把
-        /// 另外三家的「已登录」实测结论一起扔掉（否则会连带触发四家重验）。
-        /// </para>
-        /// </summary>
+        /// <summary>凭证变了（重新登录 / 粘贴新值）→ 之前那次实测结果作废，下次重新验。</summary>
         private void InvalidatePanLive(PanKind? onlyKind = null)
         {
             if (onlyKind.HasValue)
@@ -2945,13 +2356,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 同步两个列表的「空状态插画」可见性。
-        /// 纯皮肤逻辑：集合没内容（或筛选后全被过滤掉）时显示提示，否则隐藏。
-        /// 现在还会参考"是否正在加载"：
-        /// 加载中显示"正在加载…"，加载完且为空才显示"还没有内容"。
-        /// 不加这个判断的话，加载的几百毫秒里会闪出"还没有内容"，误导用户。
-        /// </summary>
+        /// <summary>同步两个列表的「空状态插画」可见性。</summary>
         private void UpdateEmptyStates()
         {
             try
@@ -2959,10 +2364,6 @@ namespace GeZi
                 if (FileEmptyState != null)
                 {
                     // 用筛选视图的计数：筛选后一条不剩时也应该显示空状态；
-                    // 但筛选是本地过滤，跟"正在加载"无关 —— 筛选出 0 条时
-                    // 仍应显示空状态，不该显示"正在加载"。
-                    // 没有筛选词时 _files.Count 就是可见条数，**不必整表枚举**视图 ——
-                    // 几千项的目录里，这个枚举是卡顿的主因之一。
                     int n = string.IsNullOrEmpty(_fileFilter)
                         ? _files.Count
                         : (_filesView != null ? _filesView.Cast<object>().Count() : _files.Count);
@@ -2989,12 +2390,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 合并版 <see cref="UpdateEmptyStates"/>：置个标记，攒到本轮 UI 空闲时才算一次。
-        /// 往列表里铺目录时集合会连着变很多次，而 UpdateEmptyStates
-        /// 要数一遍可见条数（有筛选词时是整表枚举）—— 一次铺几千条就是 O(n²)，
-        /// 界面直接卡死（几千项目录的用户实测反馈）。合并之后一批变化只算一次。
-        /// </summary>
+        /// <summary>合并版 ：置个标记，攒到本轮 UI 空闲时才算一次。</summary>
         private void RequestUpdateEmptyStates()
         {
             if (_emptyStatePending) return;
@@ -3015,16 +2411,8 @@ namespace GeZi
 
 
         // ---------------- 风控参谋：任务结束采集 ----------------
-        // 只观察、不主动探测：每次真实下载任务结束后记一笔「网盘 + 实际线程 + 峰值速度 +
-        // 是否停滞」，攒够 AdvisorEngine.MinSamples 条后卡片才给建议。数据全部来自任务
-        // 生命周期里已经发生的事实（OnDiagnostics 每 5 秒喂一次的 WorkerCount/Stalled），
-        // 不向服务器多发一个请求，零风控风险。
 
-        /// <summary>
-        /// 在任务终态帧调用一次，把 <paramref name="item"/> 的最终观测写进
-        /// <c>AdvisorStore</c>。刚点下载就取消/失败、根本没跑起来过的任务（
-        /// WorkerCount 与峰值速度都是 0）跳过，避免污染参谋。
-        /// </summary>
+        /// <summary>在任务终态帧调用一次，把 的最终观测写进 AdvisorStore。</summary>
         private void RecordAdvisorSample(TaskItem item, bool completed)
         {
             try

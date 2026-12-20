@@ -1,19 +1,6 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 // ---- 本文件是 MainWindow 的 partial 之一（代码规范化拆分，2026-10-24） ----
-// 成员按功能归组，全部成员声明在同一 partial 类里，作用域与拆分前完全一致。
-// 职责：账号与登录态（夸克/UC/阿里/迅雷）、头像、容量
 
 using System;
 using System.Collections.Generic;
@@ -63,25 +50,10 @@ namespace GeZi
     public partial class MainWindow : Window
     {
 
-        /// <summary>
-        /// 登录入口按钮的**显示名**（四个网盘卡上统一用这个）。
-        /// <para>
-        /// 🚨 2026-11-03：按钮文案从「内嵌登录」改成「登录账号」之后，
-        /// 代码里有 5 处提示还写着「请点『内嵌登录』」，用户找不到那个按钮。
-        /// 抽成常量后，以后再改名只改这一处，不会再有漏网的文案。
-        /// </para>
-        /// </summary>
+        /// <summary>登录入口按钮的**显示名**（四个网盘卡上统一用这个）。</summary>
         private const string LoginEntryName = "登录账号";
 
-        /// <summary>
-        /// 把 provider **当前**的令牌写回配置（只在真的变了时才写盘）。
-        /// <para>
-        /// 为什么需要它：阿里会**轮换** refresh_token —— 每次换 access_token 都可能下发
-        /// 新的 refresh_token，旧的那个随即失效。如果只把登录那一刻的值存起来，
-        /// 下次启动就用一个已作废的令牌去登录，表现为「明明昨天还好好的，今天就登录失效」。
-        /// 迅雷的 pan_token 目前不轮换，但同一份代码顺手覆盖，成本为零。
-        /// </para>
-        /// </summary>
+        /// <summary>把 provider **当前**的令牌写回配置（只在真的变了时才写盘）。</summary>
         private void PersistProviderToken()
         {
             if (_panAccount.OwnProvider == null)
@@ -150,11 +122,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 当前阿里/迅雷账号的**凭证原文**（阿里是 refresh_token，迅雷是 pan_token）。
-        /// 夸克系没有这个 —— 它们用的是 Cookie，直接取 <c>_panAccount.Client</c>.CookieStr。
-        /// 用于「导出凭证」和账号卡片展示，不参与任何网络请求。
-        /// </summary>
+        /// <summary>当前阿里/迅雷账号的**凭证原文**（阿里是 refresh_token，迅雷是 pan_token）。</summary>
         private string OwnProviderToken()
         {
             try
@@ -178,9 +146,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 换账号（登录成功 / 登出）时把**"网盘侧"的缓存与快照作废**。
-        /// </summary>
+        /// <summary>换账号（登录成功 / 登出）时把**"网盘侧"的缓存与快照作废**。</summary>
         /// <remarks>
         /// 用户反馈：「登录了新账号，但从下载页切回我的网盘，
         /// 显示的还是旧账号的网盘内容」。
@@ -221,8 +187,6 @@ namespace GeZi
         private IPanProvider CreateProviderFor(PanKind kind)
         {
             // ⚠️ 夸克与 UC 都用 Cookie 字段，但两者是**不同的值、不同的域**：
-            //    夸克是 .quark.cn 的 Cookie，UC 是 .uc.cn 的。混用会拿错登录态，
-            //    表现为"明明登录了却提示未登录/无效"。所以这里按 kind 分发。
             var cred = new PanCredential
             {
                 QuarkCookie = _settings.Cookie ?? "",
@@ -245,11 +209,7 @@ namespace GeZi
 
 
         /// <summary>验证当前输入框里的 UC Cookie 是否真的有效（调 account/info）。</summary>
-        /// <summary>
-        /// 把 <c>UcDriveClient.ValidateCookieAsync</c> 返回的技术原因翻译成人话。
-        /// 它原文是「Cookie 不完整：需要同时包含非空的 __pus 与 __puus。」——
-        /// 用户不知道这两个词是什么，也不知道怎么补（2026-10-26 用户要求）。
-        /// </summary>
+        /// <summary>把 UcDriveClient.ValidateCookieAsync 返回的技术原因翻译成人话。</summary>
         private static string UcCookieReason(string error)
         {
             if (string.IsNullOrEmpty(error)) return "登录态无效，请重新登录。";
@@ -298,10 +258,6 @@ namespace GeZi
                         Log("UC网盘 登录态有效：" + nick);
 
                         // ⚠️ 光"校验通过"是不够的 —— 早先这里校验完弹个框就结束，
-                        // 于是账号卡片和「我的网盘」用的还是**夸克**客户端，
-                        // 用户看到的就是"登录成功了，但什么都不显示"。
-                        // 现在校验通过即把它设为**当前账号**：换客户端、存 UC 凭证、
-                        // 拉容量、加载 UC 自己的根目录（ApplyLoginAsync 内部全都会做）。
                         await ApplyLoginAsync(cookie, PanKind.Uc);
                         AppDialog.Show(this,
                             "UC网盘 登录态有效，已切换为当前账号。\n\n账号：" + nick,
@@ -327,14 +283,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 迅雷账号登录（手机号 + 短信验证码）。
-        /// <para>
-        /// 与内嵌登录的区别：这条路拿到的是 <c>refresh_token</c>，能长期续期；
-        /// 内嵌登录只有约两小时就过期的 <c>pan_token</c>。
-        /// 这是迅雷"一直显示 pan_token 无效"的根本解法。
-        /// </para>
-        /// </summary>
+        /// <summary>迅雷账号登录（手机号 + 短信验证码）。</summary>
         private async void OnAliyunVerifyLogin(object sender, RoutedEventArgs e)
         {
             await VerifyProviderLoginAsync(PanKind.Aliyun);
@@ -376,10 +325,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 刷新"运行时是否可用"的界面状态。
-        /// 缺失时只置灰内嵌登录按钮 + 一行说明，不弹窗、不阻塞 —— 这是第二层降级。
-        /// </summary>
+        /// <summary>刷新"运行时是否可用"的界面状态。</summary>
         private void RefreshUcRuntimeStatus()
         {
             try
@@ -397,10 +343,6 @@ namespace GeZi
                 if (UcRuntimeStatusText != null)
                 {
                     // 🎨 2026-11-01（用户 m13541 第 4 项「更简约现代、去 AI 味」）：
-                    //    原来这里**恒定**显示「WebView2 运行时已就绪 (156.0.4314.58)，可使用内嵌登录。」
-                    //    —— 一行版本号加一句"能用"，是纯粹的噪音：正常用户不需要知道
-                    //    运行时版本，而且"已就绪"这件事本身没有任何操作含义。
-                    //    现在只在**缺失**时才出现（那才是用户需要知道并处理的信息）。
                     bool runtimeOk = WebView2Runtime.IsInstalled;
                     UcRuntimeStatusText.Text = runtimeOk ? "" : WebView2Runtime.DescribeStatus();
                     UcRuntimeStatusText.Visibility = runtimeOk
@@ -432,32 +374,13 @@ namespace GeZi
 
         // ---------------- 多网盘账号卡片（登录页） ----------------
 
-        /// <summary>
-        /// 刷新登录页四张网盘卡的状态（夸克 / UC / 阿里 / 迅雷）。
-        ///
-        /// 三级语义（用户拍板）：
-        ///   已登录     = 该网盘的客户端真实存在且是当前激活账号 → 绿
-        ///   凭证已保存 = 有凭证但当前没激活 → 琥珀
-        ///   未登录     = 没有任何凭证 → 灰
-        ///
-        /// ⚠️ 刻意**不引入额外标志字段**，直接用 IsLoggedInAny + _panAccount.ActiveKind 判定。
-        ///    这样"已登录"永远等于真实运行态，不会出现卡上写已登录、实际却用不了的情况。
-        /// ⚠️ 验证失败时 _panAccount.Client / _panAccount.OwnProvider 会被置 null（见 ApplyProviderLoginAsync），
-        ///    这里自然降级回"凭证已保存"，不需要额外的失败回调。
-        /// </summary>
+        /// <summary>刷新登录页四张网盘卡的状态（夸克 / UC / 阿里 / 迅雷）。</summary>
         private void RefreshPanCards()
         {
             try
             {
-                // ⚠️ 2026-11-01（用户要求）：「自动续期」这类**技术机制**后缀全部删掉。
-                //    原来已登录时显示「雨过晴 · __pus 自动续期」「迅雷用户 · 网页凭证 + 自动续期」，
-                //    这些是给开发者看的实现细节，用户只需要知道"登的是谁"。
-                //    ⇒ loggedHint 一律传空串：已登录时那一行**只显示账号昵称**。
-                //    savedHint 改成一句操作指引（不是技术描述）：告诉用户怎么刷新。
-                //    emptyHint 保留原样 —— 它是「这家怎么登录」的操作指路，不是噪音。
                 // 🚨 2026-11-03：按钮文案已统一改成「登录账号」，所有提示必须跟着改，
-                //    否则用户会去找一个界面上根本不存在的「内嵌登录」按钮。
-                //    统一用 LoginEntryName 常量，以后改名只改一处。
+                // 否则用户会去找一个界面上根本不存在的「内嵌登录」按钮。
                 const string SavedTip = "点「" + LoginEntryName + "」刷新";
 
                 ApplyPanCard(PanKind.Quark, QuarkPanStatusText, QuarkPanHintText,
@@ -489,14 +412,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 这张网盘卡该显示哪个账号名。
-        /// <para>
-        /// 优先用运行态实测昵称（<see cref="PanLiveNick"/>），它来自真实接口、最可信；
-        /// 软件刚启动、还没验证过时回退到档案里记的主账号（有备注用备注）。
-        /// 都取不到就返回空串，卡片退回只显示技术说明，不留空白。
-        /// </para>
-        /// </summary>
+        /// <summary>这张网盘卡该显示哪个账号名。</summary>
         private string PanAccountName(PanKind kind)
         {
             string nick = PanLiveNick(kind);
@@ -532,9 +448,7 @@ namespace GeZi
                 status.Foreground = (Brush)FindResource("CapacityLowBrush");
                 if (hint != null)
                 {
-                    // 2026-11-01：loggedHint 现在可以为空（技术后缀已按用户要求删掉）。
                     // 必须在这里判空，否则会拼出「雨过晴  ·  」这种带孤立分隔符的尾巴。
-                    // 2026-12-05：四家现在都会显示「已登录」，当前激活那家额外标「使用中」，
                     // 否则四张绿卡长一模一样，用户看不出谁在生效。
                     string tail = (IsLoggedInAny && _panAccount.ActiveKind == kind) ? "使用中" : null;
                     if (string.IsNullOrEmpty(loggedHint))
@@ -564,13 +478,7 @@ namespace GeZi
             if (hint != null) hint.Text = emptyHint;
         }
 
-        /// <summary>
-        /// 夸克卡上的「扫码登录」按钮：弹出扫码登录窗口并立刻取一张二维码。
-        /// <para>
-        /// 原来这里要把左侧的二维码卡片滚进视野 —— 现在二维码搬进了独立弹窗
-        /// （登录页只留四卡 + 状态 + 导入），不需要再滚了。
-        /// </para>
-        /// </summary>
+        /// <summary>夸克卡上的「扫码登录」按钮：弹出扫码登录窗口并立刻取一张二维码。</summary>
         private void OnQuarkPanScan(object sender, RoutedEventArgs e)
         {
             OnQrLogin(sender, e);
@@ -579,18 +487,7 @@ namespace GeZi
         /// <summary>当前展开的粘贴面板（"Uc"/"Aliyun"/"Xunlei"，null = 全部收起）。</summary>
         private string _panPasteKind;
 
-        /// <summary>
-        /// 展开 / 收起「手动粘贴」输入区。
-        /// <para>
-        /// Tag 决定操作哪一家：Uc / Aliyun / Xunlei；Tag="close"（或无 Tag）表示全部收起。
-        /// 点同一个按钮再点一次 = 收起。
-        /// </para>
-        /// <para>
-        /// ⚠️ 三块面板原来各自塞在卡片内部，展开时那张卡会被撑高、其余三卡跟着等高，
-        /// 整行高度一起跳。现在三块都挂在四卡下方的**通栏行**里，只显示一块，
-        /// 卡片高度恒定，页面不会因为展开而抖动。
-        /// </para>
-        /// </summary>
+        /// <summary>展开 / 收起「手动粘贴」输入区。</summary>
         private void OnTogglePanPaste(object sender, RoutedEventArgs e)
         {
             var btn = sender as Button;
@@ -623,10 +520,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 统一设置三块粘贴面板的显隐。
-        /// ⚠️ 只允许一块可见：三块叠在同一个通栏里会让页面一下长出一大截。
-        /// </summary>
+        /// <summary>统一设置三块粘贴面板的显隐。</summary>
         private void SetPanPaste(string kind)
         {
             _panPasteKind = kind;
@@ -658,11 +552,7 @@ namespace GeZi
 
         // ---------------- 下载 ----------------
 
-        /// <summary>
-        /// 未登录时使用「必须登录」的功能（下载 / 获取直链等），
-        /// 用**灵动岛**轻提示（用户 m18669/m18688：所有需登录提示都改走灵动岛，不再弹模态框），
-        /// 并切到登录页。原来这些入口只往日志写一行或弹模态框，用户嫌打断、要点掉。
-        /// </summary>
+        /// <summary>未登录时使用「必须登录」的功能（下载 / 获取直链等）， 用**灵动岛**轻提示（用户 m18669/m18688：所有需登录提示都改走灵动岛，不再弹模态框）， 并切到登录页。</summary>
         private bool RequireLogin(string action)
         {
             if (IsLoggedInAny) return true;
@@ -683,13 +573,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 启动时那次「恢复上次登录态」还在跑吗？
-        /// <para>
-        /// 这期间点下载/续传会拿到 401 —— 不是账号失效，只是校验没完成。
-        /// 用它把按钮变灰并给出说明，恢复完成后自动解禁。
-        /// </para>
-        /// </summary>
+        /// <summary>启动时那次「恢复上次登录态」还在跑吗？</summary>
         private bool IsLoginPending
         {
             get
@@ -700,11 +584,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 按「登录态是否就绪」刷新下载按钮的可用性与提示。
-        /// 恢复期间变灰 + 悬停说明；恢复完成后（无论成功失败）都解禁 ——
-        /// 失败时该走正常的「需要登录」提示，不能把按钮永久锁死。
-        /// </summary>
+        /// <summary>按「登录态是否就绪」刷新下载按钮的可用性与提示。</summary>
         private void UpdateLoginPendingUi()
         {
             bool pending = IsLoginPending && !IsLoggedInAny;
@@ -733,9 +613,7 @@ namespace GeZi
         // 原来的 OnLoginClick（只是 Tabs.SelectedIndex = 3）已随「登录」按钮一起删除：
         // 那个按钮和左侧「获取二维码」、下方「导入 Cookie」重复，用户反馈「没有任何作用」。
 
-        /// <summary>
-        /// 打开账号管理弹窗：列出**这一家网盘**保存的账号，可一键切换 / 删除。
-        /// </summary>
+        /// <summary>打开账号管理弹窗：列出**这一家网盘**保存的账号，可一键切换 / 删除。</summary>
         /// <remarks>
         /// 用户要求「点夸克的账号列表时只显示夸克的账号，点迅雷的显示迅雷的」，
         /// 所以按发送者身上的 Tag（网盘名）过滤。Tag 为空时（理论上不会）退化为全部。
@@ -752,9 +630,7 @@ namespace GeZi
                     filter = parsed;
             }
 
-            // 未登录且**这家一个已保存账号都没有**时，别弹一个空列表让人更困惑。
             // 注意用 IsLoggedInAny：阿里/迅雷账号下 _panAccount.Client 是 null，
-            // 但它们已经登录了，不该再弹二维码。
             if (!IsLoggedInAny)
             {
                 int saved = CountSavedAccounts(filter);
@@ -796,9 +672,6 @@ namespace GeZi
             string curKey = _settings.CurrentAccountKey ?? "";
             if (string.IsNullOrEmpty(curKey))
                 curKey = _panAccount.Client != null ? (_panAccount.Client.AccountSig ?? "") : "";
-            // `CurrentAccountKey` 是**全局唯一**的一个字段，记录的是「当前登录账号」，
-            // 而当前登录账号一定属于 `_panAccount.ActiveKind` 这家网盘。
-            // 所以看别家网盘的账号列表时，这个 Key 与那一家的档案毫无关系，
             // 不能拿去比（否则纯属误判）。
             if (filter.HasValue && filter.Value != _panAccount.ActiveKind)
                 curKey = "";
@@ -821,9 +694,6 @@ namespace GeZi
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });   // 按钮
 
             // 2026-12-06（用户要求「完全重构、讨厌灰包白」）：
-            //   原来这里是「灰底说明条 + 灰色卡片包着一条条白底行卡片」= 三层块套块。
-            //   现在改成：**一行纯文字说明 + 直接铺在窗口底色上的行**，
-            //   行与行之间只用一条 1px 极淡分隔线（和「当前状态」同一套语言）。
             var hint = DialogChrome.Hint(
                 allPans
                     ? "点一行即可切换，不用重新登录。删除会同时清掉本机保存的登录信息。"
@@ -955,10 +825,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 「全部账号」视图里的网盘分节标题（夸克 / UC / 阿里云盘 / 迅雷云盘）。
-        /// 只在混合视图出现；单家视图本身就只有一家，不需要再分节。
-        /// </summary>
+        /// <summary>「全部账号」视图里的网盘分节标题（夸克 / UC / 阿里云盘 / 迅雷云盘）。</summary>
         private Border BuildAccountGroupHeader(PanKind kind, int count, bool folded, Action onToggle)
         {
             var row = new StackPanel
@@ -985,8 +852,6 @@ namespace GeZi
             row.Children.Add(chevron);
 
             // 2026-12-06：去掉了原来的 3px 竖色条 —— 下面每一行都有头像/色块，
-            // 分节标题再来一条竖条就是两处重复的彩色块；列表改成无卡片之后，
-            // 标题只需要「小一号的灰字 + 数量」就够了。
             row.Children.Add(new TextBlock
             {
                 Text = PanUrlParser.DisplayNameOf(kind),
@@ -1023,16 +888,9 @@ namespace GeZi
 
 
         /// <summary>账号列表里的一行：网盘色块 + 昵称/副标题 + 「切换」「删除」。</summary>
-        /// <param name="curKey">当前登录账号的 Key（来自 <see cref="AppSettings.CurrentAccountKey"/>）。</param>
+        /// <param name="curKey">当前登录账号的 Key（来自 ）。</param>
         /// <param name="showPan">是否在副标题里带上网盘名（「全部账号」视图才需要）。</param>
-        /// <summary>
-        /// 账号行左边的头像：有 <see cref="AccountProfile.AvatarUrl"/> 就显示圆形头像，
-        /// 没有、或图片加载失败（网络/URL 失效）就回退成网盘色块 + 缩写 —— 列表永远有东西可看。
-        /// <para>
-        /// 用 <see cref="BitmapImage.UriSource"/> 的默认按需解码（异步下载），
-        /// 不在 UI 线程同步拉图；失败走 <see cref="Image.ImageFailed"/> 静默回退。
-        /// </para>
-        /// </summary>
+        /// <summary>账号行左边的头像：有 就显示圆形头像， 没有、或图片加载失败（网络/URL 失效）就回退成网盘色块 + 缩写 —— 列表永远有东西可看。</summary>
         private Border BuildAccountAvatar(PanKind kind, AccountProfile acc)
         {
             var shortName = new TextBlock
@@ -1088,19 +946,8 @@ namespace GeZi
         private Border BuildAccountRow(AccountProfile acc, string curKey,
             Window owner, Action rebuild, bool showPan, bool isLast)
         {
-            // 原来只拿整串 Cookie 比字符串，而运行时 Cookie 会被
-            // 重建/刷新（顺序、条目都会变）→ 永远比不中 → 当前账号的「切换」按钮
-            // 居然还是可点的（用户反馈：「当我正在登录对应的账号的时候它的切换应该是不可使用的」）。
-            // 现在优先比 Key（夸克返回的 uid，稳定），Cookie 只作兜底。
-            //
-            // ⚠️ 2026-10-25：`IsPrimary` 是「**这家网盘**下次切过去用哪个」—— 四家各自都有一个，
             // 不能直接当「正在使用」用，否则四家的主账号按钮会全部置灰、用户点不了切到别家。
-            // 「正在使用」= 这家网盘是当前激活的网盘 **且** 这条是它的主账号。
-            //
             // 🚨 2026-11-14 修「阿里/迅雷的当前账号不高亮」：兜底 Cookie 原来由外面统一传进来，
-            //   而外面只取了**夸克**的 Cookie（`_panAccount.Client?.CookieStr ?? _settings.Cookie`），
-            //   `_panAccount.Client` 在阿里/迅雷下是 null ⇒ 传进来的永远是夸克 Cookie ⇒ 对不上。
-            //   改成按**这一行自己的网盘**取凭证。
             bool isPrimary = acc.IsPrimary;
             var kind = (PanKind)acc.PanKind;
             string curCookie = PanCredentialFor(kind);
@@ -1133,10 +980,6 @@ namespace GeZi
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });   // 动作
 
             // 账号头像：有就显示圆形头像，没有（或加载失败）回退成网盘色块 + 缩写。
-            // 2026-12-06（用户要求）：头像/名称应该在「账号列表」里看得到 —— 这里就是那个位置。
-            // 当前账号：左侧 2px 主色竖条。
-            // 2026-12-06（用户：「蓝框很丑」「讨厌灰包白」）：不再用「1px 蓝框 + 浅蓝底」的
-            // 选中框 —— 那是系统选中样式；改成一条细竖条，靠位置而不是轮廓表达"在用哪个"。
             var accentBar = new Border
             {
                 Width = 2,
@@ -1283,13 +1126,7 @@ namespace GeZi
                 switchBtn.IsEnabled = false;
                 switchBtn.Content = "切换中…";
                 // 按档案里记的网盘类型登录 —— 绝不能用 _panAccount.ActiveKind：
-                // 那会拿「当前账号的网盘」冒充「这个档案的网盘」（夸克 Cookie
                 // 交给迅雷客户端 = 必然失败）。
-                // 🚨 2026-10-28：还必须按网盘**分流到两个不同的入口**。
-                //   ApplyLoginAsync 内部无条件 new QuarkClient，只认夸克/UC 的 Cookie；
-                //   阿里/迅雷的凭证（rt:/at:/xlrec:）交给它必然校验失败，
-                //   而且失败分支会把当前账号卡刷成「未登录」——
-                //   表现就是「账号列表里点阿里/迅雷的『切换』永远点不动」。
                 PanKind accKind = (PanKind)acc.PanKind;
                 try
                 {
@@ -1320,10 +1157,6 @@ namespace GeZi
                 string tip = "将删除本机保存的账号「" + acc.DisplayName + "」的登录信息，" +
                              "之后要切回它需要重新登录。";
                 // 用户反馈「删除时是否真会把对应的 cookie 完全删除，
-                // 旧版 Python Flet 版就删了但是账号还存在」—— 确实是那个问题：
-                // 删档案只删了 accounts/{key}.xml，但**当前账号的 Cookie 还留在
-                // GeZi.config.xml 里**，所以程序看起来还是登录状态。
-                // 现在删当前账号会**同时退出登录**，才算真的删干净。
                 if (isCurrent)
                     tip += "\n（这是当前账号：删除后会同时退出登录，需要重新登录才能再用。）";
                 var r = AppDialog.Show(owner, tip + "\n\n确定删除吗？", "删除账号",
@@ -1335,14 +1168,9 @@ namespace GeZi
                 {
                     Log("已删除本机保存的账号「" + acc.DisplayName + "」");
                     // 🚨 2026-12-04（T68）：删号必须连直链缓存一起清。
-                    //   缓存里的链是拿这个账号的凭证签出来的，账号删了它们照样能下载，
-                    //   等于「账号删了还能继续用」；而且缓存 key 只有 fid，
-                    //   同一文件换账号会直接命中旧链。删号是低频操作，整体清空最稳。
                     _linkCache.Clear();
 
-                    // 删号不影响已存在的续传任务，但那些任务属于刚删的账号：
                     // 之后续传会因取不到凭据而失败。明确告诉用户会发生什么，
-                    // 而不是让他明天点续传时才发现。
                     try
                     {
                         string deletedTag = AccountStore.StableCookieFingerprint(acc.Cookie);
@@ -1392,12 +1220,6 @@ namespace GeZi
             grid.Children.Add(actions);
 
             // 2026-12-06（用户：「完全重构」「讨厌灰包白」）：
-            //   原来每行是一张 **白底 + 圆角 + 1px 边框** 的卡片，外面再套一层灰色 Card，
-            //   于是一个弹窗里出现「灰底包白卡、白卡再包白卡」三层块。现在：
-            //   · 行本身**没有背景、没有圆角、没有边框**，直接铺在窗口底色上；
-            //   · 行与行之间只留一条 1px 极淡分隔线（末行不画）；
-            //   · 当前账号靠左侧 2px 主色竖条 + 名字旁的「使用中」胶囊表达；
-            //   · 鼠标停在这一行时才浮一层极淡的墨色（0x0C 透明度），并让右侧动作用力常显。
             var rowBorder = new Border
             {
                 Child = grid,
@@ -1424,10 +1246,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 一个极简的「输入一行文字」弹窗（项目里原来没有输入框对话框）。
-        /// 返回 null = 用户取消；返回空串 = 用户清空了内容（调用方按"恢复默认"处理）。
-        /// </summary>
+        /// <summary>一个极简的「输入一行文字」弹窗（项目里原来没有输入框对话框）。</summary>
         private string PromptText(Window owner, string title, string hint, string initial)
         {
             var win = new Window
@@ -1483,21 +1302,14 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 从**文件**导入 Cookie 并登录。
-        /// </summary>
+        /// <summary>从**文件**导入 Cookie 并登录。</summary>
         /// <remarks>
         /// 用户反馈「为什么没有导入 cookie 文件进行登录的功能」——
         /// 原来只能把 Cookie 文本粘进输入框，而浏览器扩展导出的是**文件**。
         /// 支持 .json（Cookie-Editor / EditThisCookie 的导出格式）与 .txt（原始 Cookie 串），
         /// 解析交给 <see cref="GeZi.Core.Support.CookieText"/>。
         /// </remarks>
-        /// <summary>
-        /// 导出当前登录 Cookie 到桌面文件。
-        /// ⚠️ 用户明确要求：**不要复制到剪贴板**（原话「无论是导出直链还是导出
-        /// cookie都不要复制到粘贴板上」）—— 所以这里只写文件。
-        /// 写的是**原始 Cookie 串**（`k=v; k=v`），可直接粘回「导入 Cookie」框。
-        /// </summary>
+        /// <summary>导出当前登录 Cookie 到桌面文件。</summary>
         private void OnExportCookie(object sender, RoutedEventArgs e)
         {
             if (!IsLoggedInAny)
@@ -1541,13 +1353,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 备选登录：拉起默认浏览器，在网页里扫码登录夸克网盘，
-        /// 再把浏览器里的 Cookie 拿回来粘贴导入。
-        /// 应用内二维码登录走的是 OpenSSL 桥（pan.quark.cn 那个
-        /// 必须过 WAF 的请求），个别网络/系统环境下可能失败；浏览器登录是最通用的兜底。
-        /// 夸克网页版本身支持扫码登录，用户登录后从浏览器拿 Cookie 粘回来即可。
-        /// </summary>
+        /// <summary>备选登录：拉起默认浏览器，在网页里扫码登录夸克网盘， 再把浏览器里的 Cookie 拿回来粘贴导入。</summary>
         private void OnAltLogin(object sender, RoutedEventArgs e)
         {
             try
@@ -1578,9 +1384,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 退出登录：清掉内存里的客户端 + 配置里保存的 Cookie/昵称/头像。
-        /// </summary>
+        /// <summary>退出登录：清掉内存里的客户端 + 配置里保存的 Cookie/昵称/头像。</summary>
         /// <remarks>
         /// 登录页那个「登出」按钮已按用户要求删掉，但这个能力没丢 ——
         /// 它被挪进了「切换账号」窗口（那里才是账号管理的地方），
@@ -1628,20 +1432,22 @@ namespace GeZi
             _settings.AvatarUrl = "";
             _settings.CurrentAccountKey = "";
             SettingsStore.Save(_settings);
+
+            // 登出/删号：这一家的实测缓存与两处 UI 必须一起作废。
+            PanKind dropped = _panAccount.ActiveKind;
+            InvalidatePanLive(dropped);
+            RefreshPanCards();
+            RefreshPanStateList(force: true);
+
             UpdateAccountCard(null, 0, 0);
             // 登出后**不再隐藏**「切换账号」——
-            // 它现在同时是"未登录时的登录入口"（有已保存账号就叫「选择账号」）。
-            // 可见性与文案统一由 SyncLoginPageState 控制（UpdateAccountCard 内部会调到）。
-            // 若正停在「我的网盘」模式，把文件列表清空 —— 已登出，那些内容不再属于任何人。
             if (!ShareMode)
                 ResetNav();
             Log(string.IsNullOrEmpty(reason) ? "已登出" : reason);
         }
 
 
-        /// <summary>
-        /// 销毁并移除某一家网盘的缓存实例（登出、凭证被替换、校验失败时用）。
-        /// </summary>
+        /// <summary>销毁并移除某一家网盘的缓存实例（登出、凭证被替换、校验失败时用）。</summary>
         private void DropCachedPan(PanKind kind)
         {
             QuarkClient qc;
@@ -1667,18 +1473,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 把「当前正在用」的那家网盘实例**存进缓存**（停心跳，但不销毁）。
-        /// <para>
-        /// 🚨 2026-10-25：用户反馈「我在我的网盘中切换网盘，在我的账号中又会重新登录，
-        /// 这也太浪费性能了」。根因是切换时把旧实例 Dispose 掉了，切回来只能重新登录。
-        /// 账号和凭证都没变，实例本来可以直接复用 —— 所以切走时只是「停用」。
-        /// </para>
-        /// <para>
-        /// 必须 <c>StopKeepAlive()</c>：四家的心跳同时跑会各自定时发请求，
-        /// 白白多三份流量与线程。
-        /// </para>
-        /// </summary>
+        /// <summary>把「当前正在用」的那家网盘实例**存进缓存**（停心跳，但不销毁）。</summary>
         private void ParkCurrentPan(PanKind? replacing = null)
         {
             // replacing 有值 = 这一家马上要换成新凭证/新实例，旧的存进缓存也没人会用了
@@ -1709,9 +1504,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 直接启用**缓存里已经登录好的**那家网盘，不发任何校验请求。
-        /// </summary>
+        /// <summary>直接启用**缓存里已经登录好的**那家网盘，不发任何校验请求。</summary>
         /// <returns>缓存里有这家就返回 true（切换完成）；没有返回 false（调用方去走完整登录）。</returns>
         /// <remarks>
         /// 只做「指针切换 + 界面同步 + 载目录」，**不做** ValidateAsync / ResolveAccountInfoAsync
@@ -1732,9 +1525,6 @@ namespace GeZi
             _panAccount.ProviderCache.Remove(kind);
 
             // 🚨 旧的当前实例必须先**存进缓存**（不是直接扔掉）——用户随时会切回来。
-            //    原来这里只 StopKeepAlive 就把 _panAccount.Client 置 null，实例凭空丢了：
-            //    实测「夸克 → 阿里 → 夸克」第二次要重新完整登录 3~4 秒，
-            //    正是因为这个坑（而阿里在缓存里，所以 UC→阿里 是秒切）。
             ParkCurrentPan();
             _panAccount.Client = null;
             _panAccount.OwnProvider = null;
@@ -1759,11 +1549,6 @@ namespace GeZi
             InvalidateAccountCaches();
 
             // 🚨 方案A（2026-10-25 用户拍板）：「我的网盘」里切换网盘 = **只切浏览**，
-            //    不改「我是谁登录的」。
-            //    原来这里会把 ActivePanKind / Who / AvatarUrl / CurrentAccountKey 一起改写，
-            //    于是用户只是想去看看 UC 的文件，登录页的当前账号、启动自动登录的网盘
-            //    全被顺带改掉 —— 用户原话「每次在我的网盘里选择不同的网盘为什么会影响我的账号登录」。
-            //    现在这四项只由**真正的登录动作**（ApplyLoginAsync / ApplyProviderLoginAsync）写入。
             string nick = PanLiveNick(kind);
             if (string.IsNullOrEmpty(nick) && haveQuark && !string.IsNullOrEmpty(qc.AccountSig))
                 nick = qc.AccountSig;
@@ -1791,19 +1576,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 记住「最后浏览的是哪家网盘」，下次启动先打开它。
-        /// <para>
-        /// 🚨 这个字段与「登录身份」（<c>ActivePanKind</c> / <c>Who</c> / <c>AvatarUrl</c> /
-        /// <c>CurrentAccountKey</c>）**是两件事**，别合并 —— 合并会重演 2026-10-25
-        /// 用户骂过的问题（「在我的网盘里选不同的网盘为什么会影响我的账号登录」）。
-        /// </para>
-        /// <para>
-        /// 为什么要单独记：原来启动只读 <c>ActivePanKind</c>，而它只在**登录成功**时写入，
-        /// 在「我的网盘」里点页签走的是浏览快路径、压根不落盘 —— 于是
-        /// 「切回夸克 → 重启又跳迅雷」会一直复现，记忆从来没被更新过。
-        /// </para>
-        /// </summary>
+        /// <summary>记住「最后浏览的是哪家网盘」，下次启动先打开它。</summary>
         private void RememberBrowsePan(PanKind kind)
         {
             try
@@ -1839,20 +1612,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 会话 Cookie 被自动续期后的落盘回调。
-        /// <para>
-        /// 🚨 2026-10-28：<c>QuarkClient.RefreshPuusAsync</c> 拿到新的 <c>__puus</c>
-        /// 只写内存，唯一落盘点是登录成功那一段 —— 于是：
-        /// ① 重启后用的还是启动时的旧 <c>__puus</c>，第一个请求 401，
-        ///   而重试前有一段 <c>Task.Delay(2~4s)</c> 的抖动退避 ⇒ 「每次启动都慢几秒」；
-        /// ② <c>__pus</c> 若也轮换了，旧值落盘 = 下次启动直接失效，用户被迫重新扫码。
-        /// </para>
-        /// <para>
-        /// 事件在后台线程触发，这里只做「读当前 Cookie → 写配置/档案」，
-        /// 两者内部各自有锁，不需要切 UI 线程。
-        /// </para>
-        /// </summary>
+        /// <summary>会话 Cookie 被自动续期后的落盘回调。</summary>
         private void _cachedCookieChangedHandler()
         {
             try
@@ -1881,15 +1641,7 @@ namespace GeZi
                 SettingsStore.Save(_settings);
 
                 // 账号档案里的那份也要同步，否则「切换账号」切回来的还是旧 Cookie。
-                //
                 // 🚨 2026-11-22 修「串账号」：原来这里直接拿全局 `CurrentAccountKey` 当归属。
-                //   但它是「登录身份」，而上面写 Cookie 用的是 `_panAccount.ActiveKind`（正在浏览的网盘）——
-                //   方案 A 明确规定这两件事可以不一致：用户在「我的网盘」切到别家浏览时，
-                //   登录身份不变。于是「浏览 UC 时 UC 会话正好续期」就会走到
-                //   `AccountStore.Save(夸克的账号 key, …, 网盘=UC)`，在 uc/ 目录下
-                //   用**另一个账号的 key** 建出一条档案 —— 列表里就冒出个名字对不上的账号。
-                //   现在：先从档案里按 Cookie 指纹反查它到底属于谁，查不到就不写档案
-                //   （宁可不写，也不能写错人的）。
                 string acctKey = AccountStore.FindKeyByCookie((int)kind, cookie);
                 if (string.IsNullOrEmpty(acctKey)
                     && _settings.ActivePanKind == (int)kind
@@ -1909,10 +1661,7 @@ namespace GeZi
                 }
 
                 // 🚨 2026-10-28：续期成功说明登录态其实还活着，必须撤掉「已过期」标记。
-                //    原来这个标记只在**重新登录**时清，于是一次网络抖动触发保活失败后，
-                //    界面会一直挂着红字「登录已过期」，而实际早就能正常用了 ——
-                //    用户只能重启软件才能让它消失。
-                //    事件在后台线程触发，切回 UI 线程再动界面状态。
+                // 原来这个标记只在**重新登录**时清，于是一次网络抖动触发保活失败后，
                 if (_panAccount.LoginExpired)
                 {
                     Dispatcher.BeginInvoke(new Action(() =>
@@ -1936,14 +1685,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 校验并启用一个账号的凭证。
-        /// <para>
-        /// <paramref name="kind"/> 决定这次登录归属哪个网盘：
-        /// 夸克与 UC 共用同一套 ucpro 协议，<see cref="QuarkClient"/> 靠 Kind
-        /// 切域名/pr/请求头即可服务两家，所以这里只有一处 new，不需要两个客户端类。
-        /// </para>
-        /// </summary>
+        /// <summary>校验并启用一个账号的凭证。</summary>
         private async Task ApplyLoginAsync(string cookie, PanKind kind)
         {
             // 2026-12-06：卡顿排查打点（只写 Detail 日志）
@@ -1956,12 +1698,7 @@ namespace GeZi
                 var (valid, nick) = await client.ValidateAsync();
                 LogDetail("[耗时] quark.校验 " + sw.ElapsedMilliseconds + "ms"); sw.Restart();
 
-                // ⚠️ account/info 挂在 pan.quark.cn，**.NET 根本连不上**（WAF 按 TLS
-                // ClientHello 的曲线组扩展大小做指纹过滤，SChannel 必然被 RST），
-                // 所以 ValidateAsync 每次都走兜底 → 昵称是"已登录用户"、头像永远为空
                 // —— 这正是用户反馈「都没有名字和头像」的根因。
-                // 借 OpenSSL 桥（OpenSSL 3.5.7 的 ClientHello 能过）补一次真实账号信息。
-                // 昵称/头像走**与手动刷新同一个方法**（这样两处的行为永远一致）
                 string realAvatar = null;
                 if (valid)
                 {
@@ -1975,8 +1712,6 @@ namespace GeZi
                 if (valid)
                 {
                     // 换账号：旧实例**不销毁**，存进缓存 —— 用户可能马上切回来
-                    // （「我的网盘」四家标签来回点），销毁了就得重新登录一遍。
-                    // 但这家（kind）马上就要被新实例替换，旧的那份直接销毁。
                     ParkCurrentPan(kind);
 
                     _panAccount.Client = client;
@@ -1986,15 +1721,8 @@ namespace GeZi
                     // 账号归属的网盘跟着这次登录走 —— 账号卡片的展示名、
                     // 「我的网盘」用的是哪家的接口，全都由它决定。
                     _panAccount.ActiveKind = kind;
-                    // 2026-12-06：**不要**把当前实例也塞进 QuarkCache。
-                    //    PrewarmQuarkClient 的注释已经写明「当前激活那家不缓存」：
-                    //    同一实例两处引用会让 DropCachedPan 的 ReferenceEquals 保护失效，
-                    //    登出时 DoLogout 与 DropCachedPan 会各 Dispose 一次。
-                    //    切走时 ParkCurrentPan 会把它存进缓存，切回来照样是零网络。
                     // 保活心跳连续失败 → 登录很可能已失效。事件在后台线程上触发，
                     // 必须切回 UI 线程再动界面。
-                    // ⚠️ 用固定方法而不是匿名 lambda：实例会进缓存反复复用，
-                    //    匿名 lambda 没法 -=，来回切几次就会挂上好几个重复回调。
                     _panAccount.Client.LoginExpired -= _cachedLoginExpiredHandler;
                     _panAccount.Client.LoginExpired += _cachedLoginExpiredHandler;
                     _panAccount.Client.CookieChanged -= _cachedCookieChangedHandler;
@@ -2024,10 +1752,7 @@ namespace GeZi
                     // 登录成功后存一份账号档案，之后可在「切换账号」里一键切回，不用再扫码。
                     // 标识优先用夸克返回的稳定 uid，取不到时回退昵称（同名不同账号才会冲突）。
                     string acctKey = !string.IsNullOrEmpty(client.AccountSig) ? client.AccountSig : nick;
-                    // 记住"当前是哪个账号" —— 账号列表用它判断哪一行的「切换」该置灰。
                     // ⚠️ 必须在 SettingsStore.Save **之前**赋值：写在 Save 之后的话
-                    // 这个字段永远不会落盘，配置里会一直留着上一个账号的 key
-                    // （实测踩到：登录「雨过晴」之后配置里仍是「迅雷用户」）。
                     _settings.CurrentAccountKey = acctKey ?? "";
                     SettingsStore.Save(_settings);
                     LogDetail("[耗时] quark.写配置 " + sw.ElapsedMilliseconds + "ms"); sw.Restart();
@@ -2049,8 +1774,6 @@ namespace GeZi
                     // （登录成功 → 显示「切换账号」），这里不再单独设。
                     Log("登录成功: " + nick);
 
-                    // 若此刻正停在「我的网盘」模式，缓存/快照刚被清空，
-                    // 界面还挂着旧账号的文件列表 → 立刻重置并加载**新账号**的根目录，
                     // 否则用户会在切页时看到旧内容（正是本次要修的 bug）。
                     if (!ShareMode)
                     {
@@ -2077,8 +1800,6 @@ namespace GeZi
                     else
                     {
                         // 🚨 T66：网络/风控/未知失败**不是**登录失效。
-                        //    这时凭证还在、账号也没换，弹"请重新登录"只会让用户白扫一次码。
-                        //    卡片回落到"凭证已保存"，等下一次心跳或手动验证即可。
                         LogDetail("暂时无法确认登录态：" + state.Reason + "（未判为失效，稍后重试即可）");
                         Log("登录校验未完成: " + state.Reason);
                         RefreshPanCards();
@@ -2092,16 +1813,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 登录校验失败时给出一句**能指导用户动作**的提示。
-        /// <para>
-        /// 原来一律写「Cookie 已失效，请重新登录」，把三种完全不同的情况混成了一句：
-        /// ① 缺 <c>__pus</c>（长效凭证根本没抓到，只能重新登录）；
-        /// ② 有 <c>__pus</c>，但 <c>__puus</c> 过期且自动续期也被拒（服务端不认了）；
-        /// ③ 网络/风控抖动（等一会儿重试即可）。
-        /// 用户看到笼统的"失效"只会反复重新登录，却不知道是抓取不完整。
-        /// </para>
-        /// </summary>
+        /// <summary>登录校验失败时给出一句**能指导用户动作**的提示。</summary>
         private static string DescribeLoginFailure(string cookie, string reason)
         {
             var dict = QuarkSession.ParseCookies(cookie);
@@ -2126,26 +1838,10 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 校验并启用一个**阿里云盘 / 迅雷云盘**账号（自有网盘）。
-        /// <para>
-        /// 与 <see cref="ApplyLoginAsync(string, PanKind)"/> 的区别：那两家不走
-        /// <see cref="QuarkClient"/>（协议完全不同），凭证也不是 Cookie 而是一个
-        /// 令牌（阿里是 refresh_token，迅雷是 pan_token）。所以这里单独一条路：
-        /// 建 provider → 校验 → 存凭证 → 换账号 → 拉容量与根目录。
-        /// </para>
-        /// </summary>
+        /// <summary>校验并启用一个**阿里云盘 / 迅雷云盘**账号（自有网盘）。</summary>
         /// <param name="kind">只接受 Aliyun / Xunlei。</param>
-        /// <param name="credential">
-        /// 阿里 = <c>rt:&lt;refresh_token&gt;</c> 或 <c>at:&lt;access_token&gt;</c>（可无前缀，按 refresh_token）；
-        /// 迅雷 = pan_token。
-        /// </param>
-        /// <param name="notifyFailure">
-        /// 失败时是否弹窗告知原因。用户**主动点**「验证登录态」时为 true ——
-        /// 否则失败只写左下角提示和日志，用户在设置页根本看不到任何反应
-        /// （这正是"点了验证登录态根本没有用"的由来）。
-        /// 内嵌登录成功后自动调用时为 false，避免登录窗口刚关就弹一个失败框。
-        /// </param>
+        /// <param name="credential">阿里 = rt:&lt;refresh_token&gt; 或 at:&lt;access_token&gt;（可无前缀，按 refresh_token）； 迅雷 = pan_token。</param>
+        /// <param name="notifyFailure">失败时是否弹窗告知原因。</param>
         private async Task ApplyProviderLoginAsync(PanKind kind, string credential,
             bool notifyFailure = false)
         {
@@ -2165,10 +1861,6 @@ namespace GeZi
             string credentialForArchive = credential;
 
             // 阿里云盘的两种凭证（见 WebLoginWindow.AliyunTokenScript 的返回值）：
-            //   rt:… 可续期的 refresh_token，最优；
-            //   at:… 网页只给了短期 access_token（阿里新版 sessionStorage 就只有它），
-            //        约两小时后失效，到期后需要重新登录。
-            // 没有前缀的（手动粘贴、旧配置）一律按 refresh_token 处理，保持向后兼容。
             string aliyunRt = "";
             string aliyunAt = "";
             if (kind == PanKind.Aliyun)
@@ -2185,14 +1877,9 @@ namespace GeZi
             IPanProvider provider = null;
             try
             {
-                // 迅雷网页登录给的是打包记录（xlrec:at|rt|sub|dev|cap）：
                 // 设备标识必须跟着 token 一起用 —— 迅雷把登录态和设备绑定，
-                // 拿随机 device_id 去请求会被判 captcha_required（HTTP 400）。
                 string xunleiToken = credential;
                 // ⚠️ 两个字段要分清：XunleiWebDeviceId 是网页登录时从 Cookie 的
-                // deviceid 取到的**真实设备号**（与签 token 的那台一致），
-                // XunleiDeviceId 是账号登录（短信）那条路用的。
-                // 用错字段 = 设备对不上 = 400 captcha_required。
                 string xunleiDeviceId = !string.IsNullOrEmpty(_settings.XunleiWebDeviceId)
                     ? _settings.XunleiWebDeviceId
                     : _settings.XunleiDeviceId;
@@ -2208,21 +1895,12 @@ namespace GeZi
                     if (!string.IsNullOrEmpty(recCap)) xunleiCaptcha = recCap;
 
                     // 🚨🚨 2026-11-01 修复（用户反馈「迅雷网盘的相关问题」）：
-                    // 网页登录给的打包记录里**带着 refresh_token**（xlrec:at|rt|sub|dev|cap 的 rt 段），
-                    // 但原来解析出 xlRt 之后**从来没有保存**，直接丢弃 ——
-                    // 后果是：XunleiWebRefreshToken 永远是空的 → 下面第 1981 行的续期分支
-                    // 只能去试账号登录那套（那是另一个 OAuth 客户端，token 根本不通用）→
                     // 必然失败 → 每次启动都只能拿两小时寿命的 access_token 硬登录。
-                    // 日志实证：GeZi.log 里只有「登录成功: 迅雷用户」，**从来没有「迅雷令牌续期成功」**，
-                    // 而且 16:03:41 与 16:04:10 相隔 29 秒就又重新登录了一次。
-                    // ⇒ 这里必须把 rt 存进 XunleiWebRefreshToken，续期链路才真正接通。
                     if (!string.IsNullOrEmpty(xlRt))
                         _settings.XunleiWebRefreshToken = xlRt;
                 }
 
                 // 🚨 2026-11-01 新增：`xlrt:` 前缀 = 只有 refresh_token、没有 access_token
-                // （启动时 XunleiPanToken 为空、只剩续期令牌的情形，见 MainWindow.xaml.cs 的
-                //  「启动选凭证」分支）。这里**先用它换一张新的 access_token**，
                 // 否则拿 refresh_token 当 access_token 用，ValidateAsync 必然 401。
                 if (kind == PanKind.Xunlei && !string.IsNullOrEmpty(credential)
                     && credential.StartsWith("xlrt:", StringComparison.Ordinal))
@@ -2277,9 +1955,6 @@ namespace GeZi
                 swLogin.Restart();
 
                 // 迅雷：pan_token 只有约两小时寿命。若校验失败但我们手里有 refresh_token，
-                // 就静默换一张新的再试一次 —— 用户不该为"令牌到期"这件事重新登录。
-                // 两种 refresh_token 属于两套 OAuth 客户端，刷新方式不同，所以依次尝试：
-                // 先账号登录那套（带 client_secret 的表单），再网页登录那套（JSON + 桌面 UA）。
                 if (!valid && kind == PanKind.Xunlei
                     && (!string.IsNullOrEmpty(_settings.XunleiRefreshToken)
                         || !string.IsNullOrEmpty(_settings.XunleiWebRefreshToken))
@@ -2376,10 +2051,6 @@ namespace GeZi
 
                             // 🚨 刷新令牌是**单次有效、用一次就轮换**的：
                             // 上面无论成功还是失败，服务端都可能已经作废旧值并下发新值。
-                            // 原来只有走到方法末尾（登录成功）才 Save，一旦这次校验失败
-                            // 就在下面 return 了 —— 新 refresh_token 留在内存里随窗口一起消失，
-                            // 磁盘上还是那条**已作废**的旧值，下次启动必然"登录失效"。
-                            // 所以这里立刻落盘。
                             try { SettingsStore.Save(_settings); } catch { }
                         }
                     }
@@ -2447,8 +2118,6 @@ namespace GeZi
                 }
 
                 // 换账号：旧的夸克客户端与旧的 provider 都**不销毁**，存进缓存 ——
-                // 用户可能在「我的网盘」四家标签之间来回切，销毁了就得重新登录一遍。
-                // 但这家（kind）马上被新实例替换，旧的那份直接销毁。
                 ParkCurrentPan(kind);
 
                 _panAccount.Client = null;                  // 阿里/迅雷不用 QuarkClient
@@ -2487,24 +2156,8 @@ namespace GeZi
                 // 该账号没设头像时 provider 返回空串 → 界面回退"昵称首字"头像。
                 _settings.AvatarUrl = provider.AvatarUrl ?? "";
 
-                // 存一份账号档案 —— 原来这里**只有夸克/UC 会存**（ApplyLoginAsync 里那处），
-                // 阿里/迅雷登录成功后从不写档案，结果「账号列表」里永远是空的，
-                // 用户看到的「阿里里没有账号了」就是这个原因。
-                // 标识优先用 provider 给的账号名，取不到回退昵称。
                 // 🚨🚨 2026-11-03 修「迅雷账号列表冒出 4 个『迅雷用户』」：
-                //   根因：迅雷网页登录**拿不到真实昵称**（AccountName 恒空），
-                //   于是 acctKey 回退成昵称「迅雷用户」—— 四个账号算出同一个 Key，
-                //   靠 AccountStore 的「同名不同号加后缀」才没互相覆盖，
-                //   结果就是 迅雷用户 / -8715cdad / -9e173f7f / -03064786 四条。
-                //   ⇒ 阿里/迅雷必须用**设备号**（稳定）参与 Key 生成。
-                // 🚨 2026-11-22：账号身份优先用**账号 id**。
-                //   阿里：接口 <c>/v2/user/get</c> 的 user_id（provider.AccountId）；
-                //   迅雷：凭证串 <c>xlrec:at|rt|sub|dev|cap</c> 里的 sub。
-                //   它们是真正的账号身份：换设备、换登录方式（令牌登录 ↔ 网页登录）都不变，
-                //   所以同一账号永远落进同一份档案。
-                //   设备号是**登录方式级**的（两种登录各一套，网页登录还常常重发），
-                //   拿它做 Key 就是「每重登一次多出一个自己」的根源
-                //   （11-03 那次冒出 4 个「迅雷用户」就是这个）。只做兜底。
+                // 根因：迅雷网页登录**拿不到真实昵称**（AccountName 恒空），
                 string accountId = provider.AccountId;
                 if (string.IsNullOrEmpty(accountId))
                     accountId = AccountStore.AccountIdOf(credentialForArchive ?? "");
@@ -2536,10 +2189,6 @@ namespace GeZi
                 }
 
                 // 🚨 2026-11-22：`CurrentAccountKey` 必须与**档案 key** 完全一致。
-                //   原来这行写的是 `_settings.Who`（纯昵称），而档案 key 是
-                //   「昵称-设备号8位」或 provider 给的账号名 —— 两者对不上，
-                //   账号列表高亮（`Account.cs:752` 那段注释自己都承认"容易错位"）、
-                //   Cookie 续期写档案都会落到错的档案上。
                 if (string.IsNullOrEmpty(acctKey))
                     acctKey = _settings.Who;
                 _settings.CurrentAccountKey = acctKey;
@@ -2573,8 +2222,6 @@ namespace GeZi
                     Log("阿里云盘设备会话未建立：" + aliForNote.DeviceSessionNote);
                     LogDetail("已登录（设备会话未建立，网盘列表可能打不开）");
                     // 2026-12-05（用户要求）：这个失败很常见——阿里端「登录设备」到上限，
-                    // 只写日志的话用户根本不知道为什么登录了却用不了。改成灵动岛提示，
-                    // 直接告诉他去哪清。
                     bool deviceLimit = aliForNote.DeviceSessionNote.IndexOf("登录设备", StringComparison.Ordinal) >= 0
                         || aliForNote.DeviceSessionNote.IndexOf("result", StringComparison.OrdinalIgnoreCase) >= 0;
                     ShowIslandNotice(deviceLimit
@@ -2609,22 +2256,13 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 登录已失效的统一提示（心跳发现 / 手动刷新发现 都走这里）。
-        /// 三件事一起做，缺一不可：
-        ///   ① 账号卡变成"登录已过期"的红色状态（否则界面还显示着已登录，用户不知道）；
-        ///   ② 弹一条托盘通知（用户可能正把窗口收在托盘里）；
-        ///   ③ 写一行日志。
-        /// 重新扫码登录成功后，`ApplyLoginAsync` 会把卡片恢复正常。
-        /// </summary>
+        /// <summary>登录已失效的统一提示（心跳发现 / 手动刷新发现 都走这里）。</summary>
         private void ShowLoginExpired(string reason)
         {
             _panAccount.LoginExpired = true;
             try
             {
                 // 侧栏账号卡已删除，这里只把「当前状态」卡刷成未登录态。
-                // 「登录已过期」这几个字由 BuildPanStateRow 按 _panAccount.LoginExpired 自己渲染，
-                // 不再需要在这里涂红某个控件。
                 SyncLoginPageState(null, 0, 0);
             }
             catch
@@ -2645,12 +2283,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 定时刷容量（默认 5 分钟，与保活心跳同频）。
-        /// 原来容量**只在启动那一次拉取**，所以下载完一批文件后卡片上的
-        /// "已用 / 总量"还是启动时的数字（用户问「账号状态多久刷新一次」时发现的）。
-        /// 这里补上定时刷新；隐藏到托盘时也照刷（一个很轻的接口）。
-        /// </summary>
+        /// <summary>定时刷容量（默认 5 分钟，与保活心跳同频）。</summary>
         private async void OnCapacityTick()
         {
             if (_panAccount.LoginExpired) return;
@@ -2658,14 +2291,7 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 当前登录账号的昵称（按网盘各自取）。
-        /// <para>
-        /// 🚨 不能直接用 <c>_settings.Who</c>：它是「最后登录的那个账号」的昵称，
-        /// 四家网盘来回切换后它和 <c>_panAccount.ActiveKind</c> 不是一回事 ——
-        /// 用户实测的「夸克网盘 + 迅雷用户」串位就是它造成的。
-        /// </para>
-        /// </summary>
+        /// <summary>当前登录账号的昵称（按网盘各自取）。</summary>
         private string ActivePanNick()
         {
             string nick = PanLiveNick(_panAccount.ActiveKind);
@@ -2678,9 +2304,6 @@ namespace GeZi
         private async Task RefreshCapacityAsync()
         {
             // 2026-12-06（用户质疑「为什么容量只刷当前那家，不应该四家都有吗」）：
-            //   他说得对。原来这里只调 OwnCapacityAsync()，只查**当前激活**那一家，
-            //   另外三家的「已用 / 共」来自启动验证那一刻，几个小时后还是旧数字。
-            //   现在四家一起刷（并发，每家一个轻请求），单位成本很低。
             try
             {
                 var kinds = new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei };
@@ -2709,24 +2332,11 @@ namespace GeZi
         }
 
 
-        /// <summary>
-        /// 账号状态的**唯一入口**：昵称与容量进「登录」页的「当前状态」卡。
-        /// <para>
-        /// 侧栏左下角那张账号卡已按用户要求删除（「软件左下角的账号卡不需要了」），
-        /// 所以这里不再碰任何控件，只把状态转给 <see cref="SyncLoginPageState"/>。
-        /// 方法名与签名保持不变 —— 它有 10 个调用点，改名只会制造无谓的改动面。
-        /// </para>
-        /// </summary>
+        /// <summary>账号状态的**唯一入口**：昵称与容量进「登录」页的「当前状态」卡。</summary>
         /// <param name="nick">昵称；null 或空表示未登录</param>
         /// <param name="used">已用容量（字节）</param>
         /// <param name="total">总容量（字节）；≤0 表示未知</param>
-        /// <param name="kind">
-        /// 这个昵称/容量属于哪家网盘。null = 当前账号那家。
-        /// <para>
-        /// 🚨 2026-11-02：必须支持显式指定，否则「登录阿里时顺手刷新夸克容量」
-        /// 这类调用会把阿里的昵称写进夸克的槽位（见 SyncLoginPageState 的注释）。
-        /// </para>
-        /// </param>
+        /// <param name="kind">这个昵称/容量属于哪家网盘。</param>
         private void UpdateAccountCard(string nick, long used, long total, PanKind? kind = null)
         {
             SyncLoginPageState(nick, used, total, kind);

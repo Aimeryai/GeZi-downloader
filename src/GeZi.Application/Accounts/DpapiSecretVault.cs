@@ -1,18 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-//
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Globalization;
@@ -24,17 +10,7 @@ using GeZi.Core.Support;
 
 namespace GeZi.Services.Accounts
 {
-    /// <summary>
-    /// DPAPI 文件保险箱：密钥用当前用户的 DPAPI 加密后落盘。
-    /// <para>
-    /// 它是**兜底层**，不是首选：凭据管理器有 2560 字节上限，阿里/迅雷的令牌可能超；
-    /// 另外某些精简系统上凭据管理器服务不可用。两种情况都退回这里。
-    /// </para>
-    /// <para>
-    /// 文件名用引用的 SHA-256，而不是把引用直接拼进路径 —— 引用里带中文、斜杠、冒号，
-    /// 直接拼会踩非法字符；哈希后长度固定、大小写不敏感的文件系统也不会撞。
-    /// </para>
-    /// </summary>
+    /// <summary>DPAPI 文件保险箱：密钥用当前用户的 DPAPI 加密后落盘。</summary>
     public sealed class DpapiSecretVault : ISecretVault
     {
         private readonly string _dir;

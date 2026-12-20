@@ -18,92 +18,19 @@ using GeZi.Providers.Qr;
 using GeZi.Services;
 namespace GeZi
 {
-    /// <summary>
-    /// 迅雷「网页路线」的验证码取用器。
-    /// <para>
-    /// <b>为什么需要它：</b>迅雷云盘的 <c>captcha/init</c> 盾按 <c>client_id</c> 分体系 ——
-    /// App 的 client_id 和网页的 client_id 签发的 <c>captcha_token</c> 互不通用。
-    /// 我们的 <c>pan_token</c> 来自网页登录（<see cref="XunleiConstants.ClientId"/>），
-    /// 所以必须配网页体系签发的 captcha；用 App 体系去申请会被判
-    /// <c>captcha_invalid / detail="client_id not match"</c>。
-    /// </para>
-    /// <para>
-    /// <b>为什么不自己算签名：</b>网页的 <c>captcha_sign</c> 由一层层混淆的
-    /// <c>pub*</c> 函数链算出（service-pubkey 动态加载），纯算法复现成本高且随版本失效。
-    /// 网页自己会在 localStorage 里写好 <c>captcha_&lt;clientId&gt;</c>
-    /// （含 <c>token</c> 与 <c>expires_at</c>）和 <c>deviceid</c>，
-    /// 我们只要把 WebView2 打开几秒读出来即可 —— 这也是 refs/YunX 的做法。
-    /// </para>
-    /// <para>
-    /// 🚨 <b>2026-11-15 修：取 captcha 必须用 token 自己声明的 client_id</b>。
-    /// 迅雷网页登录不同入口会签发不同 <c>aud</c>（本机实测见过
-    /// <c>Xqp0kJBXWhwaTpB6</c> 与 <c>XW5SkOhLDjnOZP7J</c> 两种），
-    /// 而 localStorage 里的键名是 <c>captcha_&lt;clientId&gt;</c>。
-    /// 以前这里写死 <see cref="XunleiConstants.ClientId"/>，
-    /// aud 不是它的时候键名就错了 ⇒ 取到的要么是别的体系的 token、
-    /// 要么根本取不到 ⇒ 服务端回 <c>captcha_invalid</c>。
-    /// 现在由调用方把 <c>client_id</c> 传进来（<c>XunleiClient.ResolveClientId()</c>），
-    /// 先按它取，取不到再退回默认键。
-    /// </para>
-    /// <para>
-    /// <b>device_id 要两份：</b>网页把设备号同时写进 localStorage 的
-    /// <c>deviceid</c>（形如 <c>wdi10.&lt;64 位 hex&gt;</c>）和 Cookie 的
-    /// <c>deviceid</c>（形如 <c>div101.&lt;32 位 hex&gt;</c>），
-    /// 两份**不是同一个值**。服务端判 <c>device not match</c> 时，
-    /// 到底认哪一份取决于这个 captcha 是网页用哪份设备号签的。
-    /// refs/YunX 用的是 Cookie 那份并按「点号后半段取前 32 位」归一。
-    /// 所以这里把两份都返回，调用方先用一份，失败再换另一份重试。
-    /// </para>
-    /// </summary>
+    /// <summary>迅雷「网页路线」的验证码取用器。</summary>
     internal static class XunleiCaptchaFetcher
     {
         private const string LoginUrl = "https://pan.xunlei.com/";
         private const int WaitMs = 25000;
 
-        /// <summary>
-        /// 「现在能不能开 WebView2」的判据（由 <c>MainWindow</c> 挂上）。
-        ///
-        /// <para>
-        /// 🚨 这个取码器和「内嵌登录」窗口用的是**同一个 WebView2 用户数据目录**
-        /// （<c>profile-xunlei</c>，见 <see cref="WebView2Runtime.CreateIsolatedDataFolder"/>）。
-        /// 而 WebView2 对同一个用户数据目录**不允许两个环境同时打开** ——
-        /// 用户正在内嵌登录页里操作时，这里再开一个只会静默失败，
-        /// 表现为「刷新列表一直失败、日志里什么都没有」。
-        /// </para>
-        ///
-        /// <para>
-        /// 更不能给它换一个独立目录：迅雷的 deviceid 与 captcha 是**成对**签发的，
-        /// 换目录就换了设备号，captcha 直接判 <c>client_id not match</c>。
-        /// 所以正确做法是「登录窗口开着时不要抢」，等它关掉再取。
-        /// </para>
-        /// </summary>
+        /// <summary>「现在能不能开 WebView2」的判据（由 MainWindow 挂上）。</summary>
         public static Func<bool> IsBlocked { get; set; }
 
-        /// <summary>
-        /// 取到新设备号时的回调（由 <c>MainWindow</c> 挂上，把最新设备号写回配置文件）。
-        /// <para>
-        /// 服务端把 captcha 和「签发它的那台设备」绑定（实测：新设备号 + 过期 captcha = 400，
-        /// 旧设备号 + 新鲜 captcha 也 = 400，只有「同一台设备 + 同一次签发」才 200）。
-        /// 配置文件里存的是上一次网页登录时的设备号，可能是旧的 ⇒ 这里回写最新的，
-        /// 下次启动就不用再拿旧设备号去试错。
-        /// </para>
-        /// </summary>
+        /// <summary>取到新设备号时的回调（由 MainWindow 挂上，把最新设备号写回配置文件）。</summary>
         public static Action<string> DeviceIdSink { get; set; }
 
-        /// <summary>
-        /// 打开一次隐藏的 WebView2，读出网页当前的 captcha 与设备号。
-        /// <para>
-        /// <paramref name="clientId"/>：当前 pan_token 声明的 client_id（token 的 aud）。
-        /// 空的按网页默认值处理。
-        /// </para>
-        /// <para>
-        /// 返回 <c>(captcha, deviceId, altDeviceId)</c>：
-        /// captcha 是网页签发的验证码 token；
-        /// deviceId 是首选设备号（localStorage 那份）；
-        /// altDeviceId 是备用设备号（Cookie 那份，按 refs/YunX 的规则归一）；
-        /// 都拿不到就返回 <c>(null, null, null)</c>，调用方按「没有可用 captcha」处理。
-        /// </para>
-        /// </summary>
+        /// <summary>打开一次隐藏的 WebView2，读出网页当前的 captcha 与设备号。</summary>
         public static async Task<(string captcha, string deviceId, string altDeviceId)> FetchAsync(string clientId)
         {
             var app = Application.Current;
@@ -209,9 +136,6 @@ namespace GeZi
                     if (IsExpired(cap))
                     {
                         // 🚨 2026-11-15 修：以前这里直接 continue，于是永远拿到这一枚旧的，
-                        // 服务端回 captcha_invalid / detail="no client info found"。
-                        // 现在把过期的键删掉并让网页重载，逼它重新签发一枚新的
-                        // （实测网页每次打开都会自己写新的 captcha_xxx）。
                         if (!askedReload)
                         {
                             askedReload = true;
@@ -235,8 +159,6 @@ namespace GeZi
                         : null;
 
                     // 设备号必须跟这枚 captcha 同源：服务端把 captcha 和「签发它的那台设备」绑定，
-                    // 拿别的设备号带着它去请求一定被判 device not match。
-                    // 把新设备号回写给上层，下次启动就不用再拿旧的试错。
                     try
                     {
                         var sink = DeviceIdSink;
@@ -301,7 +223,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>读 Cookie 里的 <c>deviceid</c>（网页另有一份在 localStorage）。</summary>
+        /// <summary>读 Cookie 里的 deviceid（网页另有一份在 localStorage）。</summary>
         private static async Task<string> ReadCookieDeviceIdAsync(WebView2 web)
         {
             try
@@ -321,11 +243,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// Cookie 里的设备号归一：<c>div101.&lt;64hex&gt;</c> → 取点号后半段的前 32 位。
-        /// <para>口径来自 refs/YunX（<c>XunleiWebCredential.READ_SCRIPT</c>）：
-        /// 服务端认的是那 32 位，不是整串。整串传上去会被判 <c>device not match</c>。</para>
-        /// </summary>
+        /// <summary>Cookie 里的设备号归一：div101.&lt;64hex&gt; → 取点号后半段的前 32 位。</summary>
         internal static string NormalizeCookieDeviceId(string raw)
         {
             if (string.IsNullOrEmpty(raw))
@@ -341,7 +259,7 @@ namespace GeZi
             return d.Length == 0 ? null : d;
         }
 
-        /// <summary>从 <c>captcha_&lt;cid&gt;</c> 的 JSON 里取 <c>token</c>。</summary>
+        /// <summary>从 captcha_&lt;cid&gt; 的 JSON 里取 token。</summary>
         private static string ExtractCaptchaToken(string json)
         {
             if (string.IsNullOrEmpty(json))
@@ -350,7 +268,7 @@ namespace GeZi
             return m.Success ? m.Groups[1].Value : null;
         }
 
-        /// <summary>判断 <c>expires_at</c> 是否已过期。</summary>
+        /// <summary>判断 expires_at 是否已过期。</summary>
         /// <para>
         /// 🚨 2026-11-15 修：以前解析不出来就当「没过期」，于是把一枚早就过期的 captcha
         /// 交了上去，服务端回 <c>captcha_invalid / detail="no client info found"</c>。
@@ -370,16 +288,7 @@ namespace GeZi
             return when <= DateTimeOffset.UtcNow.AddSeconds(-5);
         }
 
-        /// <summary>
-        /// 按网页（JavaScript <c>Date.parse</c>）的语义解析 <c>expires_at</c>。
-        /// <para>
-        /// 迅雷网页写两种格式：<c>2026-11-09T01:46:34.313Z</c>（ISO）与
-        /// <c>Sun Nov 15 2026 13:06:05 GMT+0800 (中国标准时间)</c>（英文 + 中文时区名）。
-        /// 第二种 .NET 默认文化解析不了（实测返回 false），而 Node 的 <c>Date.parse</c> 能解析
-        /// （实测 1794719165000）⇒ 纯文化差异。所以这里自己归一化：去掉尾部括号里的时区名、
-        /// 把 <c>GMT+0800</c> 改成 <c>+08:00</c>、去掉星期前缀，再用不变文化解析。
-        /// </para>
-        /// </summary>
+        /// <summary>按网页（JavaScript Date.parse）的语义解析 expires_at。</summary>
         internal static bool TryParseExpiresAt(string raw, out DateTimeOffset when)
         {
             when = DateTimeOffset.MinValue;
@@ -420,7 +329,7 @@ namespace GeZi
             }
         }
 
-        /// <summary><c>ExecuteScriptAsync</c> 的结果是 JSON 编码过的字符串，去掉外层引号。</summary>
+        /// <summary>ExecuteScriptAsync 的结果是 JSON 编码过的字符串，去掉外层引号。</summary>
         private static string Unquote(string raw)
         {
             if (string.IsNullOrEmpty(raw))
