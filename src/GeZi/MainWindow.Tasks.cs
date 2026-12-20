@@ -54,10 +54,11 @@ namespace GeZi
         {
             try
             {
+                // 2026-12-20：Cancelling 不算「下载中」——用户点了删除，这条任务正在收尾，
+                // 仍把它算进汇总就会出现「删完了日志还在报『下载中：1 个任务（0 个在跑）』」。
                 var active = _tasks.Where(t => t.State == JobState.Downloading
                                             || t.State == JobState.Queued
-                                            || t.State == JobState.Paused
-                                            || t.State == JobState.Cancelling).ToList();
+                                            || t.State == JobState.Paused).ToList();
                 if (active.Count == 0)
                 {
                     _lastProgressLog = null;   // 这一批结束了，下次重新开始

@@ -790,8 +790,40 @@ namespace GeZi
                 list.Add(new LinkExporter.Item { Url = it.Url, OutputPath = rel });
             }
 
-            string text = LinkExporter.Build(list, QuarkConstants.DlUa,
-                ShareClient.CookieStr, QuarkConstants.Referer, format,
+            // 🚨 2026-12-08 修崩溃（诊断包 + 日志实证）：
+            //   这里无条件用 `ShareClient.CookieStr` 与写死的夸克 UA/Referer。
+            //   `ShareClient` = `_share.Client ?? _panAccount.Client`，而 `_share.Client`
+            //   只有夸克/UC 的分享路径才有 —— 用户在**阿里/迅雷页签**点「导出直链」时它是 null，
+            //   于是整个方法在 UI 线程上抛 NullReferenceException：表现为点按钮毫无反应，
+            //   日志里只有一行 DispatcherUnhandledException（15:16:08 取到 153 条直链，
+            //   15:16:09 立刻异常）。
+            //   现在按当前网盘取 UA/Referer，Cookie 只在真有夸克/UC 客户端时带上。
+            PanKind exportKind = ShareMode ? _share.Kind : _panAccount.ActiveKind;
+            string exportUa, exportReferer;
+            switch (exportKind)
+            {
+                case PanKind.Uc:
+                    exportUa = GeZi.Providers.Uc.UcConstants.DlUa;
+                    exportReferer = GeZi.Providers.Uc.UcConstants.Referer;
+                    break;
+                case PanKind.Aliyun:
+                    exportUa = GeZi.Providers.Aliyun.AliyunConstants.DlUa;
+                    exportReferer = GeZi.Providers.Aliyun.AliyunConstants.Referer;
+                    break;
+                case PanKind.Xunlei:
+                    exportUa = GeZi.Providers.Xunlei.XunleiConstants.DlUa;
+                    exportReferer = GeZi.Providers.Xunlei.XunleiConstants.Referer;
+                    break;
+                default:
+                    exportUa = QuarkConstants.DlUa;
+                    exportReferer = QuarkConstants.Referer;
+                    break;
+            }
+            var shareQuark = _share.Client;
+            string exportCookie = shareQuark != null ? (shareQuark.CookieStr ?? "") : "";
+
+            string text = LinkExporter.Build(list, exportUa,
+                exportCookie, exportReferer, format,
                 // 必须是绝对路径：Motrix 是独立进程，
                 absoluteSaveDir: EffectiveOutDir());
             if (string.IsNullOrEmpty(text))
