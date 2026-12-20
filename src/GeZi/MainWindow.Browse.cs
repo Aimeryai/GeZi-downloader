@@ -1628,20 +1628,27 @@ namespace GeZi
                 }
                 catch (Exception ex) { Log("设置播放优先级失败: " + ex.Message); }
 
-                // 已下数据须真在盘；合并写留内存，只读句柄读不到⇒播几秒即卡、重启可续；开播前刷盘，最多等1.5秒。
+                // 已下数据须真在盘；合并写留内存，只读句柄读不到⇒播几秒即卡、重启可续。
+                // 2026-12-20（首帧慢）：原来是**同步等**最多 1.8 秒才开始开播放器，
+                // 用户感受到的就是「点播放先愣两秒」。现在改成后台刷盘，播放器立刻起；
+                // 数据没刷到盘的那几秒由本地代理的等待逻辑兜住（它本来就会等下载追上）。
                 try
                 {
-                    var flushTask = System.Threading.Tasks.Task.Run(
-                        () => _scheduler != null && _scheduler.FlushForPlayback(dest, 1500));
-                    if (flushTask.Wait(1800))
+                    System.Threading.Tasks.Task.Run(() =>
                     {
-                        if (flushTask.Result)
-                            LogDetail("边下边看：已把缓冲中的数据刷到磁盘。");
-                    }
-                    else
-                    {
-                        LogDetail("边下边看：刷盘超过 1.8 秒，先打开播放器（数据仍在继续写盘）。");
-                    }
+                        try
+                        {
+                            bool flushed = _scheduler != null
+                                && _scheduler.FlushForPlayback(dest, 1500);
+                            LogDetail(flushed
+                                ? "边下边看：已把缓冲中的数据刷到磁盘。"
+                                : "边下边看：后台刷盘未完成或超时，数据仍在继续写盘。");
+                        }
+                        catch (Exception flushEx)
+                        {
+                            LogDetail("边下边看：后台刷盘失败（不影响播放）：" + flushEx.Message);
+                        }
+                    });
                 }
                 catch (Exception ex) { Log("边下边看刷盘失败（不影响播放）: " + ex.Message); }
             }

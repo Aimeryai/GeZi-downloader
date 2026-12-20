@@ -15,6 +15,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -79,6 +80,9 @@ namespace GeZi
         private bool _muted;
         private bool _fullScreen;
         private bool _fullScreenBar;      // 全屏下控制栏是否显示（B 站式单击切换）
+        private Popup _fsControlPopup;    // 全屏控制栏的浮层宿主（独立 HWND，才能盖住画面）
+        private Grid _controlBarParent;   // 控制栏原来的父 Grid（退出全屏放回去）
+        private Brush _controlBarBackground; // 控制栏原背景（浮层期间换成半透明黑）
         private bool _spinnerRunning;    // 转圈动画是否已在跑（重复 BeginAnimation 会让它每次回到 0 度）
         private bool _started;
         private bool _boosting;
@@ -289,6 +293,8 @@ namespace GeZi
 
         private static readonly IntPtr HwndTopmost = new IntPtr(-1);
         private const uint SwpShowWindow = 0x0040;
+        /// <summary>重算窗口框架（摘/装 WindowChrome 后必须带，否则非客户区仍按旧值裁剪）。</summary>
+        private const uint SwpFrameChanged = 0x0020;
 
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
@@ -517,7 +523,7 @@ namespace GeZi
                 if (_fullScreen)
                 {
                     _fullScreenBar = !_fullScreenBar;
-                    ControlBar.Visibility = _fullScreenBar ? Visibility.Visible : Visibility.Collapsed;
+                    ShowFullScreenBar(_fullScreenBar);
                     return;
                 }
 
@@ -796,6 +802,14 @@ namespace GeZi
                 RootBorder.BorderThickness = new Thickness(0);
                 Chrome.CaptionHeight = 0;
                 Chrome.ResizeBorderThickness = new Thickness(0);
+                // 2026-12-20（全屏四边留缝）：WindowChrome 会按系统边框裁剪客户区，
+                // 即使 CaptionHeight/ResizeBorderThickness 都置 0，边缘仍可能留 1 px。
+                // 全屏期间直接摘掉 chrome，退出时再装回去。
+                try { System.Windows.Shell.WindowChrome.SetWindowChrome(this, null); }
+                catch
+                {
+                    // 摘 chrome 失败就保持原样：最坏是四边各 1 px 缝，不影响全屏本身。
+                }
 
                 // 最大化会尊重任务栏；真全屏要自己占满整块屏幕。
                 WindowState = WindowState.Normal;
@@ -813,7 +827,8 @@ namespace GeZi
                     IntPtr hwnd = new WindowInteropHelper(this).Handle;
                     WinForms.Screen px = WinForms.Screen.FromHandle(hwnd);
                     System.Drawing.Rectangle b = px.Bounds;
-                    SetWindowPos(hwnd, HwndTopmost, b.Left, b.Top, b.Width, b.Height, SwpShowWindow);
+                    SetWindowPos(hwnd, HwndTopmost, b.Left, b.Top, b.Width, b.Height,
+                        SwpShowWindow | SwpFrameChanged);
                 }
                 catch
                 {
@@ -829,8 +844,15 @@ namespace GeZi
 
                 Chrome.CaptionHeight = 44;
                 Chrome.ResizeBorderThickness = new Thickness(6);
+                // 把全屏时摘掉的 chrome 装回去；失败时窗口仍可用（只是没有拖拽/调整边框）。
+                try { System.Windows.Shell.WindowChrome.SetWindowChrome(this, Chrome); }
+                catch
+                {
+                    // 恢复失败只影响窗口边框交互，不影响播放；下次打开播放器会重新构建。
+                }
                 CaptionRow.Height = new GridLength(44);
                 CaptionBar.Visibility = Visibility.Visible;
+                DetachControlBarFromPopup();
                 ControlBar.Visibility = Visibility.Visible;
                 RootBorder.BorderThickness = new Thickness(1);
 
@@ -852,6 +874,97 @@ namespace GeZi
                 // 「填充」是按画面区的宽高比算的，窗口尺寸变了要重算一次。
                 ApplyAspect();
             }
+        }
+
+        /// <summary>
+        /// 全屏时把控制栏挪进 Popup：画面宿主是 WindowsFormsHost（原生子窗口），
+        /// WPF 元素压不到它上面，只有 Popup（独立 HWND）能浮在画面上；
+        /// 挪出去之后视频区不再被控制栏压扁，控制栏也不再用不透明底色顶住视频。
+        /// </summary>
+        private void AttachControlBarToPopup()
+        {
+            if (_fsControlPopup != null)
+                return;
+
+            _controlBarParent = ControlBar.Parent as Grid;
+            _controlBarBackground = ControlBar.Background;
+            if (_controlBarParent != null)
+                _controlBarParent.Children.Remove(ControlBar);
+
+            ControlBar.Background = new SolidColorBrush(Color.FromArgb(0xB3, 0x00, 0x00, 0x00));
+            ControlBar.BorderThickness = new Thickness(0);
+
+            _fsControlPopup = new Popup
+            {
+                Child = ControlBar,
+                Placement = PlacementMode.Absolute,
+                StaysOpen = true,
+                AllowsTransparency = true,
+                PopupAnimation = PopupAnimation.None,
+                IsOpen = false,
+            };
+        }
+
+        private void DetachControlBarFromPopup()
+        {
+            if (_fsControlPopup == null)
+                return;
+
+            _fsControlPopup.IsOpen = false;
+            _fsControlPopup.Child = null;
+            _fsControlPopup = null;
+
+            if (_controlBarParent != null && !_controlBarParent.Children.Contains(ControlBar))
+            {
+                _controlBarParent.Children.Add(ControlBar);
+                Grid.SetRow(ControlBar, 3);
+            }
+
+            ControlBar.Background = _controlBarBackground;
+            ControlBar.BorderThickness = new Thickness(0, 1, 0, 0);
+            _controlBarParent = null;
+            _controlBarBackground = null;
+        }
+
+        /// <summary>全屏下显示/隐藏浮在画面底部的控制栏；非全屏时退化成普通显隐。</summary>
+        private void ShowFullScreenBar(bool show)
+        {
+            if (!_fullScreen)
+            {
+                ControlBar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+                return;
+            }
+
+            if (!show)
+            {
+                if (_fsControlPopup != null)
+                    _fsControlPopup.IsOpen = false;
+                ControlBar.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            AttachControlBarToPopup();
+            ControlBar.Visibility = Visibility.Visible;
+
+            double width = VideoArea.ActualWidth;
+            _fsControlPopup.Width = width;
+            ControlBar.Measure(new Size(width, double.PositiveInfinity));
+            double height = ControlBar.DesiredSize.Height;
+
+            try
+            {
+                // PointToScreen 给的是物理像素，Popup 的偏移是 DIP，所以要按 DPI 缩放。
+                Point bottom = VideoArea.PointToScreen(new Point(0, VideoArea.ActualHeight));
+                double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+                _fsControlPopup.HorizontalOffset = bottom.X / scale;
+                _fsControlPopup.VerticalOffset = bottom.Y / scale - height;
+            }
+            catch
+            {
+                // 取屏幕坐标失败时 Popup 会落在 (0,0)：位置不好看，但控制栏仍然可点。
+            }
+
+            _fsControlPopup.IsOpen = true;
         }
 
         private void OnPreviewKeyDown(object sender, KeyEventArgs e)

@@ -1993,3 +1993,18 @@ play=0 | t=2s st=3 len=2836
 - 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `fe42f637…` 一致。
 
 **什么没验证**：旧记录续传时是否真的复用同名副本（要真机续传一次看日志「复用同名中转副本」）。
+
+### 2026-12-20（补）：播放器三项（首帧、全屏四边缝、全屏控制栏浮层）
+
+- **首帧慢**：`OpenTaskFileCore` 里 `FlushForPlayback(dest,1500)` 同步刷盘最多等 1.8 s 才开播放器 →
+  改成 `Task.Run` 后台刷盘 + 异步日志；`LibVlc` 启动参数加 `--network-caching=300`
+  `--file-caching=300` `--avcodec-hw=any`（默认缓存 1000 ms，直链边下边播首帧要白等缓冲）。
+- **全屏四边留缝**：WindowChrome 会按系统边框裁客户区，`CaptionHeight/ResizeBorderThickness` 置 0 仍可能留 1 px。
+  全屏期间 `WindowChrome.SetWindowChrome(this, null)` 摘掉 chrome，退出时装回；`SetWindowPos` 补 `SWP_FRAMECHANGED`。
+- **全屏控制栏不透明 + 把视频顶上去**：`ControlBar` 在 Row 3，显示时把 Row 1 的视频区压扁。
+  画面宿主是 `WindowsFormsHost`（原生子窗口），WPF 元素压不到它上面 →
+  全屏时把 `ControlBar` 从 Grid 摘出、放进 `Popup`（`AllowsTransparency` + `PlacementMode.Absolute`，
+  按 `VideoArea.PointToScreen` + DPI 缩放对齐到底部），背景换半透明黑；退出全屏放回 Row 3 并恢复原背景。
+- 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `9c0fccaab5f80b540b18365fbb6edd20` 一致。
+
+**什么没验证**：真机首帧是否明显变快；全屏四边是否真的无缝；Popup 能否盖在 `WindowsFormsHost` 之上（若被遮挡要改独立透明窗口）。

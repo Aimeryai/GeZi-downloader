@@ -309,6 +309,10 @@ namespace GeZi
             // --quiet：别往控制台喷日志（我们没控制台）；
             // --no-video-title-show：不要 VLC 自己在画面上叠文件名；
             // --no-snapshot-preview：免得截图时闪一下。
+            // 2026-12-20（边下边看首帧）：
+            // · network/file-caching 默认 1000ms，本地代理读的是本地 HTTP，
+            //   缓存那么大只会让首帧多等一秒；压到 300ms。
+            // · avcodec-hw=any：4K HEVC 让 VLC 优先硬解，软解首帧要好几秒。
             string[] args =
             {
                 "--quiet",
@@ -316,6 +320,9 @@ namespace GeZi
                 "--no-snapshot-preview",
                 "--intf=dummy",
                 "--no-osd",
+                "--network-caching=300",
+                "--file-caching=300",
+                "--avcodec-hw=any",
             };
 
             List<IntPtr> strings = new List<IntPtr>();
