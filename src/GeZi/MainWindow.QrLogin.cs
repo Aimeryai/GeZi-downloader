@@ -161,10 +161,10 @@ namespace GeZi
                 var win = new WebLoginWindow(PanKind.Uc,
                     cookie =>
                     {
-                        // Cookie 回填并保存。
+                        // 复用扫码：校验→保存→保活→建档。
                         if (UcCookieBox != null)
                             UcCookieBox.Text = cookie;
-                        ApplySettings();
+                        _ = ApplyLoginAsync(cookie, PanKind.Uc);
                         Log("UC网盘 内嵌登录成功，凭证已保存。");
                         RefreshUcRuntimeStatus();
                     },

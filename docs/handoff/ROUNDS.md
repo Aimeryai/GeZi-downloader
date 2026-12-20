@@ -1829,3 +1829,18 @@ play=0 | t=2s st=3 len=2836
 
 **什么没验证**：删除真实耗时（要真机删一个正在下载的任务）；删除后文件与分片是否真删干净；
 内置播放器画面；UC 真机下载；边下边看。
+
+### 2026-12-20：UC 内嵌登录不建档（重启丢账号）
+
+- 现象：UC 内嵌登录成功、界面已登录、账号列表空；重启后日志「账号档案已不存在，已按未登录处理：Uc」，账号消失。
+- 根因：`MainWindow.QrLogin.cs` 的 `OnUcWebLogin` 回调只 `ApplySettings()`（写 `_settings.UcCookie`）就结束，
+  从未调用 `ApplyLoginAsync` / `AccountStore.Save`，`accounts\uc\` 因此从不生成；启动校正
+  （`MainWindow.xaml.cs` 逐家判「有凭证、无档案」）便把凭证清掉。夸克、阿里、迅雷三家回调都有建档调用，独缺 UC。
+- 改动：回调改为 `_ = ApplyLoginAsync(cookie, PanKind.Uc);`，与夸克同一条路（校验→换客户端→存配置→
+  `AccountStore.Save`→`SetPrimary`→刷新目录/容量）。
+- 验证：Rebuild 0 警告 0 错误；`SELFTEST_OK`；部署 exe md5 `38c2d216c2443ef845eaa2e525d6bded` 两处一致。
+
+**什么没验证**：真机重登 UC 后 `accounts\uc\` 下 xml 是否生成、`accounts.db` 是否更新、重启后账号是否还在。
+
+**同类缺口（未修，待拍板）**：设置页手动粘贴凭证后只点「保存」不点「验证登录态」，四家都只写配置不建档，
+重启会被启动校正清掉。
