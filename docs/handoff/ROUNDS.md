@@ -1916,3 +1916,21 @@ play=0 | t=2s st=3 len=2836
   启动日志出现「启动清理遗留临时转存 13 项（迅雷云盘）」，历史残留已清。
 
 **什么没验证**：新任务是否只转存一份（要再下一次迅雷分享看网盘）；换链复用副本的分支未构造真实断链。
+
+### 2026-12-20（补）：续传/删除后仍重复转存
+
+- 现象：迅雷续传一次多一份转存；删除任务后又冒出多份。
+- 根因三条：
+  ① `BuildResumeJob` 拼 `PendingInfo` 时**没带 `SavedFid`** ⇒ 续传后任务丢了「已转存副本 id」，
+     下次续传/换链又当新任务重新转存；
+  ② `FetchResumeUrlAsync` 续传时无条件走 `GetShareDownloadLinksAsync`（阿里/迅雷必须转存）；
+  ③ `ResolveAlternateUrlsAsync` 在多个分片同时失败时被**并发**调用，每个都转存一次
+     （删除/断线时最明显），且多链模式还会循环取链。
+- 改法：`PendingInfo` 带上 `SavedFid`；续传先看 `p.SavedFid`，用 `OwnLinksForKindAsync` 直接取直链，
+  取不到才重新转存；`ResolveAlternateUrlsAsync` 按「文件」加 `SemaphoreSlim` 串行化，
+  第二个进来时 `item.SavedFid` 已写好，直接复用。
+- 四家：续传复用与换链串行化都在共用路径，夸克/UC/阿里/迅雷同时生效；
+  阿里首次下载若多次重试仍可能多转存一份（其 `GetShareDownloadLinksAsync` 无同文件查重），续传路径已覆盖。
+- 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `c1727a08…` 一致、包已生成。
+
+**什么没验证**：真机再续传一次看是否只留一份；删除任务后是否还会新增副本。

@@ -1457,6 +1457,9 @@ namespace GeZi
                     PanKind = p.PanKindValue,
                     // 一并把账号指纹带进运行期任务：再次 SyncPending 时不会丢。
                     AccountTag = p.AccountTag,
+                    // 2026-12-20：已转存的副本 id 必须跟着任务走 ——
+                    // 否则续传后换链又当成新任务重新转存，网盘里多出一份 (1)。
+                    SavedFid = p.SavedFid,
                 },
             };
             var captured = job;
@@ -1529,20 +1532,53 @@ namespace GeZi
                     return new ResumeFetchOutcome
                     { NeedsReparse = true, Name = p.Name };
                 }
-                var shr = await FetchShareLinkForPendingAsync((PanKind)p.PanKindValue,
-                    p.PwdId, p.Passcode, p.StartFid, p.Fid, p.Token, ct)
-                    .ConfigureAwait(false);
-                url = shr == null ? null : shr.Url;
-                if (string.IsNullOrEmpty(url) && shr != null)
+                // 2026-12-20：续传优先用**上次转存好的副本**取新直链。
+                // 原来每次都走 GetShareDownloadLinksAsync（阿里/迅雷必须转存），
+                // 续传一次就多一份，用户实测一个任务能堆五份。
+                string urlFromSaved = null;
+                if (!string.IsNullOrEmpty(p.SavedFid))
                 {
-                    failWhy = shr.Error;
-                    failLogin = shr.NeedLogin;
+                    try
+                    {
+                        var own = await OwnLinksForKindAsync(kind, new List<PanFileEntry>
+                        {
+                            new PanFileEntry { Fid = p.SavedFid, Token = "" },
+                        }).ConfigureAwait(false);
+                        var hitOwn = LinkPick.FirstUsable(own == null ? null : own.ToList());
+                        if (hitOwn != null && !string.IsNullOrEmpty(hitOwn.DownloadUrl))
+                        {
+                            urlFromSaved = hitOwn.DownloadUrl;
+                            LogDetail("[" + (p.Name ?? "?") + "] 续传复用上次的转存副本（未重复转存）");
+                        }
+                    }
+                    catch (Exception ownEx)
+                    {
+                        LogDetail("[" + (p.Name ?? "?") + "] 用已转存副本续传失败，改走重新转存："
+                            + ownEx.Message);
+                    }
                 }
-                // 同 RefreshedLink 注释：把真实大小带回来，否则这条永远只有 4 路。
-                if (shr != null && shr.Size > 0)
+
+                if (!string.IsNullOrEmpty(urlFromSaved))
                 {
-                    if (p.Size <= 0) p.Size = shr.Size;
-                    knownSizes[p] = shr.Size;
+                    url = urlFromSaved;
+                }
+                else
+                {
+                    var shr = await FetchShareLinkForPendingAsync((PanKind)p.PanKindValue,
+                        p.PwdId, p.Passcode, p.StartFid, p.Fid, p.Token, ct)
+                        .ConfigureAwait(false);
+                    url = shr == null ? null : shr.Url;
+                    if (string.IsNullOrEmpty(url) && shr != null)
+                    {
+                        failWhy = shr.Error;
+                        failLogin = shr.NeedLogin;
+                    }
+                    // 同 RefreshedLink 注释：把真实大小带回来，否则这条永远只有 4 路。
+                    if (shr != null && shr.Size > 0)
+                    {
+                        if (p.Size <= 0) p.Size = shr.Size;
+                        knownSizes[p] = shr.Size;
+                    }
                 }
             }
             else if (route == ResumeRoute.ProviderOwn)

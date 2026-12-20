@@ -1788,6 +1788,15 @@ namespace GeZi
         /// <summary>取多条备用直链，供分片分流使用。</summary>
         private async Task<IList<string>> ResolveAlternateUrlsAsync(DownloadItem item, CancellationToken ct)
         {
+            // 2026-12-20：同一个文件的换链**串行化**。多分片同时失败会并发进来，
+            // 每个都去转存一次 —— 用户删任务/断线重试时一次就冒出好几份 (1)(2)。
+            // 串行之后第二个进来时 item.SavedFid 已经写好，直接复用，不再转存。
+            string gateKey = item == null ? "" : (item.Fid ?? "") + "|" + (item.Name ?? "");
+            SemaphoreSlim gate = AltLinkGateFor(gateKey);
+            if (gate != null)
+                await gate.WaitAsync(ct).ConfigureAwait(true);
+            try
+            {
             // 2026-11-21：改读配置文件，环境变量可覆盖。
             if (_altLinksUnavailable)
             {
@@ -1871,7 +1880,34 @@ namespace GeZi
             LogDetail("多直链分流：已取到 " + list.Count + " 条直链，分布在 " + hosts.Count
                 + " 个主机（" + string.Join("、", hosts) + "），分片按起点取模分配。");
             return list;
+            }
+            finally
+            {
+                if (gate != null)
+                    gate.Release();
+            }
         }
+
+        /// <summary>每个文件一把换链闸门：同一文件同时只允许一次取链/转存。</summary>
+        private SemaphoreSlim AltLinkGateFor(string key)
+        {
+            if (string.IsNullOrEmpty(key))
+                return null;
+            lock (_altLinkGateLock)
+            {
+                SemaphoreSlim gate;
+                if (!_altLinkGates.TryGetValue(key, out gate))
+                {
+                    gate = new SemaphoreSlim(1, 1);
+                    _altLinkGates[key] = gate;
+                }
+                return gate;
+            }
+        }
+
+        private readonly object _altLinkGateLock = new object();
+        private readonly Dictionary<string, SemaphoreSlim> _altLinkGates =
+            new Dictionary<string, SemaphoreSlim>(StringComparer.Ordinal);
 
         /// <summary>直链的不可逆指纹：只用于日志判断「两次取链拿到的是不是同一条」。</summary>
         private static string LinkFingerprint(string url)
