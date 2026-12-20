@@ -848,7 +848,11 @@ namespace GeZi
             if (!_fullScreen)
             {
                 // 记住原样：位置、尺寸、是不是最大化 —— 退出时要一模一样地回来。
-                _restoreBounds = new Rect(Left, Top, ActualWidth, ActualHeight);
+                // 🚨 已经是最大化时必须用 RestoreBounds：Left/Top/ActualWidth 这时是
+                // 最大化后的矩形，拿它当「还原尺寸」会让用户点缩小后窗口还是这么大、位置也跑了。
+                _restoreBounds = WindowState == WindowState.Normal
+                    ? new Rect(Left, Top, ActualWidth, ActualHeight)
+                    : RestoreBounds;
                 _stateBeforeFullScreen = WindowState;
 
                 _fullScreen = true;

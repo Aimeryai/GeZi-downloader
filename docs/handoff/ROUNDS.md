@@ -2044,3 +2044,15 @@ play=0 | t=2s st=3 len=2836
 - 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `4b689b1bc8624607e3afc3086ce579bb` 一致。
 
 **什么没验证**：真机四边是否真的无缝（125%/150% 缩放、副屏、竖屏都没测）。
+
+### 2026-12-20（补）：最大化 → 全屏 → 退出 → 缩小，窗口尺寸/位置错乱
+
+- 现象：先点标题栏「放大」（Maximized）→ 点全屏 → 退出全屏 → 点「缩小」，
+  窗口还是全屏那么大，位置也跑了。
+- 根因：进全屏时 `_restoreBounds = new Rect(Left, Top, ActualWidth, ActualHeight)`，
+  窗口已是最大化时这四个值就是**最大化后的矩形**；退出全屏把它当「还原尺寸」写回去，
+  WPF 内部的 RestoreBounds 被覆盖成最大化尺寸 → 之后点缩小当然还是那么大。
+- 改法：`WindowState != Normal` 时改用 `Window.RestoreBounds`（最大化前那份真实矩形）。
+- 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `244c336b3f6553ae86d9c05fb45b95c1` 一致。
+
+**什么没验证**：真机走一遍「放大→全屏→退出→缩小」是否完全复原。
