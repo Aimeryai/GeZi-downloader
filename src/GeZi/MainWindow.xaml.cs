@@ -248,10 +248,15 @@ namespace GeZi
         }
 
 
-        /// <summary>按网盘决定下载数据面是否走 OpenSSL 桥（只有 UC 需要）。</summary>
+        /// <summary>下载数据面是否走 OpenSSL 桥。</summary>
+        /// <remarks>
+        /// 2026-12-20：改成永远 false。实测（直连、完整头、POST 分享解析）SChannel 对
+        /// pan.quark.cn / pc-api.uc.cn 都能完成握手并拿到业务 JSON，原来「只有 UC 需要」
+        /// 的依据已经失效。保留方法是为了出问题时一行改回 true。
+        /// </remarks>
         internal static bool DownloadUseOpenSslFor(PanKind kind)
         {
-            return kind == PanKind.Uc;
+            return false;
         }
 
 

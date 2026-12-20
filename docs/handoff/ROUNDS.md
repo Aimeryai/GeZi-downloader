@@ -1220,3 +1220,17 @@ FlushWrite → WriteCore` 抛 IOException —— **终结器里抛异常无法�
 - 自检断言同步新规格（5 条）；Rebuild 0 警告 0 错误、`SELFTEST_OK`；zip 2.60 MB 不变；部署 md5 一致、启动正常。
 
 **什么没验证**：UC 真机下载在专用线程池下的吞吐（要登录 UC 才能测）；2048 档的实测内存曲线；写缓冲 32MB 在慢盘上的背压表现。
+
+### 追加（同日）：UC 下载改走 SChannel，发现指纹墙可能已失效
+
+- 实测（`GeZiTest\ucprobe`，`HttpWebRequest.Proxy = null` 直连 + 完整 UA/Referer/Origin）：
+  - `POST pan.quark.cn/1/clouddrive/share/sharepage/token` → **404 JSON**（分享不存在，TLS 正常）
+  - `POST pc-api.uc.cn/1/clouddrive/share/sharepage/token` → **404 JSON**（同上）
+  - `GET drive.uc.cn` → 200；`GET openapi.alipan.com` → 404；`GET api-pan.xunlei.com` → 501
+  - ⚠️ 机器开着系统代理 `127.0.0.1:7890`，必须 `Proxy = null` 否则测的是代理。
+- 结论：**SChannel 现在能过夸克/UC 的 TLS**，`UseOpenSsl`（只有 UC）的历史依据已不成立。
+- 改动：`DownloadUseOpenSslFor` 返回 false（UC 下载走 `HttpChunkTransport` 异步）。方法保留，出问题一行改回 `kind == PanKind.Uc`。
+- 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 一致。
+- 暂不删 `OpenSslChunkTransport` / `BlockingIoPool` / `OpenSslTls.OpenChunk`，等 UC 真机下载验证通过再清。
+
+**什么没验证**：UC 真机下载（需登录）；登录态 API（带 Cookie）；CDN 直链 Range 下载；如果 BoringSSL 整体退役，四家全部功能要重测。
