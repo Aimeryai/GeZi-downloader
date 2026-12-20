@@ -1729,13 +1729,21 @@ namespace GeZi
             List<LinkTarget> targets, bool fromShare, CancellationToken ct = default(CancellationToken),
             bool transit = false)
         {
+            // 2026-12-20：阿里/迅雷的分享取链，**每一轮都会真的转存一份**。
+            // 这里是「五六次」的真正来源：默认 5 轮重试 = 网盘里多 5 份 (1)(2)(3)(4)(5)。
+            // 这两个网盘只跑一轮；失败交给任务层换链，而换链会复用已转存的 fid。
+            var options = fromShare && !transit
+                && (_share.Kind == PanKind.Aliyun || _share.Kind == PanKind.Xunlei)
+                ? new GeZi.Providers.Shared.LinkFetchOptions { DelaysMs = new[] { 0 } }
+                : null;
+
             var outcome = await LinkFetchPipeline.FetchAsync(
                 targets,
                 // ⚠️每次走属性，勿快照；切号会喂错链。
                 fid => LinkCacheForAccount.GetLink(fid),
                 link => LinkCacheForAccount.PutLink(link),
                 batch => FetchBatchAsync(batch, fromShare, transit),
-                LogDetail, Log, ct);
+                LogDetail, Log, ct, options);
             return outcome.Links;
         }
 
