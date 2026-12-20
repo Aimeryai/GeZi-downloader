@@ -55,8 +55,8 @@ namespace GeZi.SelfTest
         [STAThread]
         private static int Main(string[] args)
         {
-            // 真实账号验证模式：GeZi.SelfTest.exe pan-probe <kind> <分享链接> <凭证> [验证码token]
-            // 自测只覆盖"不需要网络就能证明"的部分；真机取链必须由用户用自己的账号跑这个模式。
+            // 真实账号模式：pan-probe <kind> <链接> <凭证> [token]
+            // 自测仅覆盖无网可证部分；真机取链用用户账号。
             if (args != null && args.Length > 0
                 && string.Equals(args[0], "pan-probe", StringComparison.OrdinalIgnoreCase))
             {
@@ -247,16 +247,16 @@ namespace GeZi.SelfTest
             Check("ledger.cover_inner", ledger.Covers(1024, 2048));
             Check("ledger.cover_past_end", !ledger.Covers(0, 4096));
 
-            // 相邻区间必须合并：代理一次读 64KB，跨块的读不能因为「两条记录」被拦。
+            // 相邻区间合并，代理 64KB 跨块读勿拦。
             ledger.Record(4096, 4096);
             Check("ledger.merge_adjacent", ledger.Covers(0, 8191));
 
-            // 中间留洞：洞里的读要拦住，洞后面的读要放行。
+            // 留洞：洞内拦、洞后放行。
             ledger.Record(16384, 4096);
             Check("ledger.gap_blocked", !ledger.Covers(0, 16384));
             Check("ledger.after_gap", ledger.Covers(16384, 20479));
 
-            // 负偏移按 0 处理（不抛异常）。
+            // 负偏移按 0，不抛
             Check("ledger.negative_start", ledger.Covers(-5, 10));
         }
 
@@ -334,7 +334,7 @@ namespace GeZi.SelfTest
                 Check("secret.field",
                     SecretProtector.UnprotectField(SecretProtector.ProtectField("field")) == "field");
 
-                // 记忆化（2026-12-04）：state.json 每次保存要对 N 个任务的 4 个字段做 DPAPI 往返，
+                // 2026-12-04：DPAPI 往返 N 任务×4 字段，故缓存
                 SecretProtector.ClearFieldCache();
                 string field1 = SecretProtector.ProtectField("memo-plain-明文");
                 string field2 = SecretProtector.ProtectField("memo-plain-明文");
@@ -385,7 +385,7 @@ namespace GeZi.SelfTest
             {
                 new KeyValuePair<string, string>("线程", "256"),
             };
-            // 2026-12-07：落盘详细日志（GeZi.log）必须一起进包，且照旧脱敏。
+            // 2026-12-07：GeZi.log 须进包且脱敏。
             string path = DiagnosticsPack.Create(zip, "GeZi", "test", "log line 1\nlog line 2", info,
                 "[详] 取链失败 detail=captcha_invalid deviceid=wdi10.abcdef0123456789 captcha_token=abcd0123456");
             Check("diag.created", File.Exists(path), path);
@@ -418,13 +418,13 @@ namespace GeZi.SelfTest
                     && detailText.IndexOf("abcd0123456", StringComparison.Ordinal) < 0,
                     "detail.log 里的设备号 / captcha token 必须脱敏");
 
-                // 2026-11-19：内存分项必须真的进诊断包。
+                // 2026-11-19：内存分项进诊断包
                 Check("diag.memory_allocated", infoText.IndexOf("累计分配", StringComparison.Ordinal) >= 0);
                 Check("diag.memory_gc", infoText.IndexOf("GC 回收次数", StringComparison.Ordinal) >= 0);
                 Check("diag.memory_threadpool", infoText.IndexOf("线程池: 活跃 worker", StringComparison.Ordinal) >= 0);
                 Check("diag.memory_webview2", infoText.IndexOf("WebView2 子进程", StringComparison.Ordinal) >= 0);
 
-                // 2026-12-04（T48）：一屏摘要 + 校验清单，且写进包前必须深度脱敏。
+                // 2026-12-04 T48：摘要+清单，进包前深度脱敏
                 string manifest = "";
                 string summary = "";
                 var mf = z.GetEntry("manifest.json");
@@ -445,7 +445,7 @@ namespace GeZi.SelfTest
                     && summary.IndexOf("包内文件", StringComparison.Ordinal) >= 0,
                     "summary 缺应用名或文件清单");
 
-                // 反向用例：故意把盘符路径 / 邮箱 / IP 塞进日志，包里不能出现原文。
+                // 反向：日志塞盘符/邮箱/IP，包内勿现原文
                 string zip2 = Path.Combine(_tmp, "diag_redact.zip");
                 DiagnosticsPack.Create(zip2, "GeZi", "test",
                     "打开失败: E:\\CUSTOM\\a.rar 连接 112.80.1.2 超时 dove@example.com",
@@ -473,7 +473,7 @@ namespace GeZi.SelfTest
         /// <summary>多网盘分享链接识别。这部分不需要任何账号，是新增网盘能力里 唯一能"离线证明正确"的环节，所以覆盖要扎实。</summary>
         private static void TestPanUrlParser()
         {
-            // 四个网盘各认一次
+            // 四网盘各认一次
             var quark = PanUrlParser.Parse("https://pan.quark.cn/s/abcdef123456");
             Check("pan.quark", quark != null && quark.Kind == PanKind.Quark
                 && quark.ShareId == "abcdef123456");
@@ -494,7 +494,7 @@ namespace GeZi.SelfTest
             Check("pan.xunlei", xl != null && xl.Kind == PanKind.Xunlei
                 && xl.ShareId == "VNabcdefg123" && xl.Passcode == "ab12");
 
-            // 整段分享文案：提取码在中文里
+            // 整段分享文案：提取码在中文
             var text = PanUrlParser.Parse("【资源分享】链接：https://pan.quark.cn/s/abc123xyz 提取码：x9k2");
             Check("pan.share_text", text != null && text.Kind == PanKind.Quark
                 && text.ShareId == "abc123xyz" && text.Passcode == "x9k2");
@@ -504,20 +504,20 @@ namespace GeZi.SelfTest
                 "https://pan.quark.cn/s/abc123xyz/0123456789abcdef0123456789abcdef");
             Check("pan.subfolder", sub != null && sub.StartFid == "0123456789abcdef0123456789abcdef");
 
-            // 域名伪装必须拒绝（quark.cn.evil.com 不是夸克）
+            // 伪装域名须拒（quark.cn.evil.com）
             var spoof = PanUrlParser.Parse("https://quark.cn.evil.com/s/abc123");
             Check("pan.spoof_rejected", spoof == null);
 
-            // 认不出 / 空输入 → null，不抛异常
+            // 认不出/空→null，不抛
             Check("pan.empty", PanUrlParser.Parse("") == null);
             Check("pan.garbage", PanUrlParser.Parse("随便一段没有链接的文字") == null);
 
-            // 陷阱：分享 ID 本身叫 pwd1234，不能被当成提取码
+            // 陷阱：分享 ID 名 pwd1234，勿当提取码
             var trap = PanUrlParser.Parse("https://pan.quark.cn/s/pwd1234");
             Check("pan.pwd_id_trap", trap != null && trap.ShareId == "pwd1234"
                 && trap.Passcode == "");
 
-            // 没有协议头也应能识别（用户常直接粘域名）
+            // 无协议头也识别（常直粘域名）
             var bare = PanUrlParser.Parse("drive.uc.cn/s/bare12345");
             Check("pan.bare_host", bare != null && bare.Kind == PanKind.Uc
                 && bare.ShareId == "bare12345");
@@ -536,7 +536,7 @@ namespace GeZi.SelfTest
             var cred = new PanCredential();
             Check("pan.registry_all", PanProviderRegistry.All.Length == 4);
 
-            // 未登录时创建客户端不应抛异常（由 UI 引导登录）
+            // 未登录建客户端不抛（UI 引导）
             using (var uc = (UcDriveClient)PanProviderRegistry.Create(PanKind.Uc, cred))
             {
                 Check("pan.uc_created", uc != null && uc.Kind == PanKind.Uc);
@@ -559,12 +559,12 @@ namespace GeZi.SelfTest
                 Check("pan.xunlei_created", xl != null && xl.Kind == PanKind.Xunlei);
                 Check("pan.xunlei_display", xl.DisplayName == "迅雷云盘");
                 Check("pan.xunlei_not_logged_in", !xl.IsLoggedIn);
-                // 迅雷必须如实标注"需要验证码"，否则用户会以为点了就能用
+                // 迅雷须标「需要验证码」，否则用户以为点了能用
                 Check("pan.xunlei_needs_captcha", xl.Capabilities.NeedsCaptcha);
                 Check("pan.xunlei_no_captcha_token", !xl.HasCaptchaToken);
             }
 
-            // 有凭证后 IsLoggedIn 应变 true
+            // 有凭证后 IsLoggedIn 应 true
             using (var ali2 = new AliyunClient("fake-refresh-token"))
                 Check("pan.ali_logged_in", ali2.IsLoggedIn);
 
@@ -575,7 +575,7 @@ namespace GeZi.SelfTest
                 Check("pan.xunlei_captcha_set", xl2.HasCaptchaToken);
             }
 
-            // 夸克通过适配器接入统一接口（复用已验证的 QuarkClient，不重写）
+            // 夸克经适配器接统一接口（复用 QuarkClient）
             using (var quark = PanProviderRegistry.Create(PanKind.Quark, cred))
             {
                 Check("pan.quark_adapted", quark != null && quark.Kind == PanKind.Quark);
@@ -585,15 +585,15 @@ namespace GeZi.SelfTest
                 Check("pan.quark_adapter_type", quark is QuarkProviderAdapter);
             }
 
-            // 每个网盘都要有非空的能力说明（UI 直接展示给用户）
+            // 每网盘须有非空能力说明（UI 直显）
             foreach (var kind in PanProviderRegistry.All)
             {
                 var cap = PanProviderRegistry.CapabilitiesOf(kind);
                 Check("pan.caps_" + kind, cap != null && !string.IsNullOrEmpty(cap.Note));
             }
 
-            // 绝不能互相顶替 —— 混用会拿错登录态，表现为"明明登录了却说未登录"。
-            // 注意 Cookie 必须是 `name=value` 形态，否则解析器会丢弃（这里顺带验证这点）。
+            // 勿互相顶替——混用拿错登录态（「明明登录却说未登录」）。
+            // Cookie 须 `name=value`，否则解析器丢弃。
             var both = new PanCredential
             {
                 QuarkCookie = "__puus=quark-value",
@@ -604,7 +604,7 @@ namespace GeZi.SelfTest
             using (var u = PanProviderRegistry.Create(PanKind.Uc, both))
                 Check("pan.uc_uses_uc_cookie", u.IsLoggedIn);
 
-            // 只给夸克 Cookie 时 UC 不应被误判为已登录，反之亦然
+            // 只给夸克 Cookie 时 UC 不应误判，反之亦然
             using (var u2 = PanProviderRegistry.Create(PanKind.Uc,
                        new PanCredential { QuarkCookie = "__puus=q-only" }))
                 Check("pan.uc_not_using_quark_cookie", !u2.IsLoggedIn);
@@ -612,7 +612,7 @@ namespace GeZi.SelfTest
                        new PanCredential { UcCookie = "__puus=u-only" }))
                 Check("pan.quark_not_using_uc_cookie", !q2.IsLoggedIn);
 
-            // 非法 Cookie（没有 =）应被安全丢弃，不能当成已登录
+            // 非法 Cookie（无 =）安全丢弃
             using (var bad = PanProviderRegistry.Create(PanKind.Uc,
                        new PanCredential { UcCookie = "not-a-valid-cookie" }))
                 Check("pan.invalid_cookie_rejected", !bad.IsLoggedIn);
@@ -634,16 +634,16 @@ namespace GeZi.SelfTest
             Check("map.to_quark", quark.Fid == "fid-1" && quark.Name == "电影.mp4"
                 && quark.Size == 1048576 && !quark.IsDir && quark.Token == "tok-1");
 
-            // 文件夹标记必须原样带过去 —— 反了就会出现「文件夹点不进去」
+            // 文件夹标记须原样带过，反了则点不进去
             var dirPan = new PanFileEntry { Fid = "d1", Name = "子目录", IsDir = true, Size = 0 };
             Check("map.dir_flag", PanEntryMapper.ToQuarkEntry(dirPan).IsDir);
 
-            // 反向：取直链时 token 必须带回去，否则分享取链会报令牌无效
+            // 反向：取直链须带回 token，否则令牌无效
             var back = PanEntryMapper.ToPanEntry(quark);
             Check("map.to_pan", back.Fid == "fid-1" && back.Token == "tok-1"
                 && back.Size == 1048576 && back.Name == "电影.mp4");
 
-            // null 输入不能抛（网盘返回结构异常时不能把界面搞崩）
+            // null 输入不抛（勿崩界面）
             Check("map.null_single", PanEntryMapper.ToQuarkEntry(null).Fid == "");
             Check("map.null_list", PanEntryMapper.ToQuarkEntries(null).Count == 0);
             Check("map.null_pan", PanEntryMapper.ToPanEntry(null).Fid == "");
@@ -668,8 +668,8 @@ namespace GeZi.SelfTest
         /// <summary>UC 契约测试：验证「取 CSRF → 换 stoken → 列目录 → 免转存取直链」整条链路的 **请求构造**与**响应解析**。</summary>
         private static void TestUcContract()
         {
-            // 实测结论：pc-api.uc.cn 的业务接口不需要 CSRF。
-            // 若用户粘贴的 Cookie 里带 ctoken，客户端会顺手带上；没有也不影响。
+            // 实测：pc-api.uc.cn 业务接口不需 CSRF。
+            // Cookie 带 ctoken 则顺手带上，无亦无碍。
             using (var server = new MockHttpServer(req =>
             {
                 string path = req.Path ?? "";
@@ -677,7 +677,7 @@ namespace GeZi.SelfTest
                 if (path.IndexOf("/share/sharepage/token", StringComparison.Ordinal) >= 0)
                     return new MockHttpServer.MockResponse("{\"code\":200,\"data\":{\"stoken\":\"ST-1\"}}");
 
-                // UC 的分享列表是 POST /share/sharepage/v2/detail（实测 GET 会 405）
+                // UC 分享列表须 POST /share/sharepage/v2/detail（GET 405）
                 if (path.IndexOf("/share/sharepage/v2/detail", StringComparison.Ordinal) >= 0)
                     return new MockHttpServer.MockResponse(
                         "{\"code\":200,\"metadata\":{\"_total\":2},\"data\":{\"list\":["
@@ -719,29 +719,29 @@ namespace GeZi.SelfTest
 
                 var reqs = server.Requests;
 
-                // ① 不该再为 CSRF 去访问首页（pc-api 不需要，省一次请求）
+                // ① 不再为 CSRF 访首页（省一次请求）
                 Check("uc.no_home_request", !reqs.Exists(r => r.Path == "/"));
 
-                // ② 业务请求路径正确（token / v2/detail / download）
+                // ② 业务路径正确（token/v2/detail/download）
                 var apiReqs = reqs.FindAll(r => r.Path != null && r.Path.StartsWith("/1/"));
                 Check("uc.req_paths", apiReqs.Count > 0
                     && reqs.Exists(r => r.Path.Contains("/share/sharepage/token"))
                     && reqs.Exists(r => r.Path.Contains("/share/sharepage/v2/detail"))
                     && reqs.Exists(r => r.Path.Contains("/file/download")));
 
-                // ②b 列表必须是 POST（实测 GET 打 v2/detail 返回 405）
+                // ②b 列表须 POST（GET 405）
                 var listReq = reqs.Find(r => r.Path.Contains("/share/sharepage/v2/detail"));
                 Check("uc.list_is_post", listReq != null
                     && string.Equals(listReq.Method, "POST", StringComparison.OrdinalIgnoreCase),
                     listReq == null ? "no request" : listReq.Method);
 
-                // ②c 列表参数在 body 里（pwd_id / stoken / pdir_fid）
+                // ②c 列表参数在 body（pwd_id/stoken/pdir_fid）
                 Check("uc.list_body", listReq != null
                     && listReq.Body.Contains("\"pwd_id\":\"SHARE1\"")
                     && listReq.Body.Contains("\"stoken\":\"ST-1\""),
                     listReq == null ? "no request" : listReq.Body);
 
-                // ③ 业务请求**不应**带 CSRF（pc-api 不需要；带了也无害，但说明逻辑没清理干净）
+                // ③ 业务请求勿带 CSRF
                 var withCsrf = new List<string>();
                 foreach (var r in apiReqs)
                 {
@@ -751,14 +751,14 @@ namespace GeZi.SelfTest
                 Check("uc.no_csrf_needed", withCsrf.Count == 0,
                     "带 csrf 的请求数=" + withCsrf.Count);
 
-                // ④ token 请求体必须带 pwd_id + passcode
+                // ④ token 体须 pwd_id + passcode
                 var tokenReq = reqs.Find(r => r.Path.Contains("/share/sharepage/token"));
                 Check("uc.req_token_body", tokenReq != null
                     && tokenReq.Body.Contains("\"pwd_id\":\"SHARE1\"")
                     && tokenReq.Body.Contains("\"passcode\":\"abcd\""),
                     tokenReq == null ? "no request" : tokenReq.Body);
 
-                // ⑤ 取链请求体必须带 stoken + fids + fids_token（免转存的关键）
+                // ⑤ 取链体须 stoken + fids + fids_token（免转存关键）
                 var dlReq = reqs.Find(r => r.Path.Contains("/file/download"));
                 Check("uc.req_download_body", dlReq != null
                     && dlReq.Body.Contains("\"stoken\":\"ST-1\"")
@@ -767,7 +767,7 @@ namespace GeZi.SelfTest
                     && dlReq.Body.Contains("\"pwd_id\":\"SHARE1\""),
                     dlReq == null ? "no request" : dlReq.Body);
 
-                // ⑥ UA 必须是 UC 客户端身份（不是夸克、不是普通浏览器）
+                // ⑥ UA 须 UC 客户端（非夸克、非浏览器）
                 var anyApi = apiReqs.Count > 0 ? apiReqs[0] : null;
                 Check("uc.req_ua", anyApi != null
                     && (anyApi.Header("User-Agent") ?? "").Contains("uc-cloud-drive"),
@@ -819,7 +819,7 @@ namespace GeZi.SelfTest
                     Check("ali.list_dir", files != null && files[1].IsDir);
                     Check("ali.list_sha1", files != null && files[0].Sha1 == "abc");
 
-                    // 只取文件条目（目录不该进取链列表 —— 真实调用方也是这么筛的）
+                    // 只取文件条目（目录不进列表）
                     var onlyFiles = new List<PanFileEntry>();
                     foreach (var f in files)
                     {
@@ -831,16 +831,16 @@ namespace GeZi.SelfTest
                     Check("ali.link_ok", links != null && links.Count == 1
                         && links[0].DownloadUrl == "https://cdn.ali.test/b.mp4?sig=y");
 
-                    // 自有网盘接口需要 access_token —— 顺带验证 OAuth 换 token 与轮换
+                    // 自有网盘接口需 access_token——验 OAuth 换 token 与轮换
                     ali.ValidateAsync().GetAwaiter().GetResult();
 
-                    // refresh_token 轮换必须被接住（否则下次登录态失效）
+                    // refresh_token 轮换须接住（否则登录态失效）
                     Check("ali.token_rotated", ali.RefreshToken == "RT-2", ali.RefreshToken);
                 }
 
                 var reqs = server.Requests;
 
-                // ① 列目录与取链都必须带 x-share-token
+                // ① 列目录与取链须 x-share-token
                 var listReq = reqs.Find(r => r.Path.Contains("/adrive/v2/file/list"));
                 Check("ali.req_share_token_on_list", listReq != null
                     && listReq.Header("x-share-token") == "STOK-1");
@@ -849,14 +849,14 @@ namespace GeZi.SelfTest
                 Check("ali.req_share_token_on_download", dlReq != null
                     && dlReq.Header("x-share-token") == "STOK-1");
 
-                // ② 取链请求体必须是 share_id + file_id（免转存的关键：不需要 drive_id）
+                // ② 取链体须 share_id + file_id（免转存：无需 drive_id）
                 Check("ali.req_download_body", dlReq != null
                     && dlReq.Body.Contains("\"share_id\":\"ALISHARE\"")
                     && dlReq.Body.Contains("\"file_id\":\"f1\"")
                     && !dlReq.Body.Contains("drive_id"),
                     dlReq == null ? "no request" : dlReq.Body);
 
-                // ③ 换 token 请求体必须是 refresh_token + grant_type
+                // ③ 换 token 体须 refresh_token + grant_type
                 var authReq = reqs.Find(r => r.Path.Contains("/v2/account/token"));
                 Check("ali.req_auth_body", authReq != null
                     && authReq.Body.Contains("\"refresh_token\":\"RT-1\"")
@@ -873,11 +873,11 @@ namespace GeZi.SelfTest
             {
                 string path = req.Path ?? "";
 
-                // captcha 盾：返回一个新 token
+                // captcha 盾：返回新 token
                 if (path.IndexOf("/v1/shield/captcha/init", StringComparison.Ordinal) >= 0)
                     return new MockHttpServer.MockResponse("{\"captcha_token\":\"FRESH-CAP\"}");
 
-                // 第一次业务请求：要验证码
+                // 首次业务请求：要验证码
                 if (path.IndexOf("/drive/v1/about", StringComparison.Ordinal) >= 0)
                 {
                     panCalls++;
@@ -885,7 +885,7 @@ namespace GeZi.SelfTest
                         return new MockHttpServer.MockResponse(
                             "{\"error\":\"captcha_required\",\"error_code\":3,"
                             + "\"error_description\":\"请求参数缺失\"}");
-                    // 第二次：必须带上新 captcha
+                    // 第二次：须带新 captcha
                     if (req.Header("x-captcha-token") != "FRESH-CAP")
                         return new MockHttpServer.MockResponse(
                             "{\"error\":\"captcha_invalid\",\"error_code\":9}");
@@ -925,7 +925,7 @@ namespace GeZi.SelfTest
                 string path = req.Path ?? "";
                 bool isPost = string.Equals(req.Method, "POST", StringComparison.OrdinalIgnoreCase);
 
-                // 转存：返回 trace_file_ids 映射（迅雷把「旧 id → 新 id」塞在这个 JSON 字符串里）
+                // 转存：返回 trace_file_ids（旧 id→新 id 的 JSON 串）
                 if (isPost && path.IndexOf("/drive/v1/share/restore", StringComparison.Ordinal) >= 0)
                     return new MockHttpServer.MockResponse(
                         "{\"params\":{\"trace_file_ids\":\"{\\\"x1\\\":\\\"n1\\\"}\"}}");
@@ -939,7 +939,7 @@ namespace GeZi.SelfTest
                     return new MockHttpServer.MockResponse(
                         "{\"file\":{\"id\":\"tmpdir\",\"name\":\"GeZi临时转存\",\"kind\":\"drive#folder\"}}");
 
-                // 列根目录（查临时文件夹是否已存在）：GET /drive/v1/files
+                // 列根目录（查临时夹）：GET /drive/v1/files
                 if (path.IndexOf("/drive/v1/files", StringComparison.Ordinal) >= 0
                     && path.IndexOf("/drive/v1/files/", StringComparison.Ordinal) < 0)
                     return new MockHttpServer.MockResponse("{\"files\":[]}");
@@ -985,8 +985,8 @@ namespace GeZi.SelfTest
                         && links[0].DownloadUrl == "https://lixian.xunlei.test/c.mp4?sig=z");
                 }
 
-                // 没有 captcha token 时不再本地拦截：服务端不要验证码就应当正常取到直链。
-                // （旧行为是「本地直接抛错」，那会误伤不需要验证码的场景。）
+                // 无 captcha token 不本地拦截：服务端不要码就应正常取链。
+                // 旧行为本地抛错，误伤无需验证码场景。
                 IReadOnlyList<DownloadLink> noCaptchaLinks = null;
                 using (var xl2 = new XunleiClient("PANTOK", null, server.BaseUrl))
                 {
@@ -1008,7 +1008,7 @@ namespace GeZi.SelfTest
 
                 var reqs = server.Requests;
 
-                // 带凭证的请求必须有 Authorization + x-captcha-token
+                // 带凭证请求须 Authorization + x-captcha-token
                 var shareReq = reqs.Find(r => r.Path.Contains("/drive/v1/share")
                     && string.Equals(r.Method, "GET", StringComparison.OrdinalIgnoreCase));
                 Check("xl.req_auth", shareReq != null
@@ -1017,20 +1017,20 @@ namespace GeZi.SelfTest
                 Check("xl.req_captcha", shareReq != null
                     && shareReq.Header("x-captcha-token") == "CAPTOK");
 
-                // 分享请求必须带 share_id 与 pass_code
+                // 分享请求须 share_id + pass_code
                 Check("xl.req_share_query", shareReq != null
                     && shareReq.Path.Contains("share_id=XLSHARE")
                     && shareReq.Path.Contains("pass_code=ab12"),
                     shareReq == null ? "no request" : shareReq.Path);
 
-                // device_id 实测必需（缺了服务端报 "device_id is empty"）
+                // device_id 实测必需（缺则 "device_id is empty"）
                 Check("xl.req_device_id", shareReq != null
                     && shareReq.Path.Contains("device_id=")
                     && !shareReq.Path.Contains("device_id=&"),
                     shareReq == null ? "no request" : shareReq.Path);
 
-                // 🚨 迅雷没有真免转存：必须先 POST /drive/v1/share/restore 转存，
-                //    再用**新 file_id** 去 /drive/v1/files/{id} 取链，最后 batchDelete 清理。
+                // 迅雷无真免转存：须 POST /drive/v1/share/restore 转存，
+                // 再用新 file_id 到 /drive/v1/files/{id} 取链，最后 batchDelete。
                 var restoreReq = reqs.Find(r => r.Path.Contains("/drive/v1/share/restore")
                     && string.Equals(r.Method, "POST", StringComparison.OrdinalIgnoreCase));
                 Check("xl.restore_posted", restoreReq != null);
@@ -1041,18 +1041,18 @@ namespace GeZi.SelfTest
                     && restoreReq.Body.Contains("\"pass_code_token\""),
                     restoreReq == null ? "no request" : (restoreReq.Body ?? ""));
 
-                // 取链走转存后的新 id（n1），不是分享里的原始 id（x1）
+                // 取链用转存新 id（n1），非分享原 id（x1）
                 Check("xl.req_files_path",
                     reqs.Exists(r => r.Path.Contains("/drive/v1/files/n1")));
 
-                // 🚨 转存出来的副本**不能在这里删**：直链走 CDN 回源，源文件一删，
-                // 在途分片全部回源失败 → 服务端 503 洪泛 + 速度掉到 1 MB/s 以下。
+                // 转存副本勿在此删：直链走 CDN 回源，源删则在途分片全败
+                // → 503 洪泛、速度 <1 MB/s。
                 Check("xl.no_cleanup_on_fetch",
                     !reqs.Exists(r => r.Path.Contains("batchDelete")
                         && string.Equals(r.Method, "POST", StringComparison.OrdinalIgnoreCase)),
                     "取链阶段不应发 batchDelete");
 
-                // 交接口径：必须把转存出来的 id 带回去，否则上层无从清理。
+                // 交接口径：须带回转存 id，否则上层无从清理。
                 Check("xl.stored_id_returned",
                     noCaptchaLinks != null && noCaptchaLinks.Count == 1
                     && !string.IsNullOrEmpty(noCaptchaLinks[0].StoredId),
@@ -1079,18 +1079,18 @@ namespace GeZi.SelfTest
             }
             Check("wv2.no_throw", true);
 
-            // 未安装时 GetVersion 必须返回空串（而不是 null，避免调用方 NRE）
+            // 未安装时 GetVersion 返空串（非 null，免 NRE）
             if (!installed)
                 Check("wv2.empty_when_missing", string.IsNullOrEmpty(version));
             else
                 Check("wv2.version_parsable", WebView2Runtime.IsValidVersionString(version),
                     "version=" + version);
 
-            // 状态描述永远非空（设置页直接展示，空字符串会让界面看起来坏了）
+            // 状态描述永非空（设置页直显）
             string desc = WebView2Runtime.DescribeStatus();
             Check("wv2.describe", !string.IsNullOrEmpty(desc), desc);
 
-            // 版本解析工具的边界行为
+            // 版本解析边界
             Check("wv2.parse_null", WebView2Runtime.ParseVersion(null) == null);
             Check("wv2.parse_garbage", WebView2Runtime.ParseVersion("abc") == null);
             Check("wv2.parse_ok",
@@ -1100,7 +1100,7 @@ namespace GeZi.SelfTest
             Check("wv2.format_fallback",
                 WebView2Runtime.FormatVersion("weird") == "weird");
 
-            // 隔离数据目录：能建就要能清，且两次调用路径不同（不共用会话）
+            // 隔离数据目录：能建须能清，两次路径不同
             string d1 = WebView2Runtime.CreateIsolatedDataFolder();
             string d2 = WebView2Runtime.CreateIsolatedDataFolder();
             if (d1 != null && d2 != null)
@@ -1113,7 +1113,7 @@ namespace GeZi.SelfTest
             if (d1 != null)
                 Check("wv2.cleanup", !Directory.Exists(d1));
 
-            // 清理不存在的目录不能抛
+            // 清理不存在目录不抛
             bool cleanupOk = true;
             try { WebView2Runtime.TryCleanupFolder(null); WebView2Runtime.TryCleanupFolder(""); }
             catch { cleanupOk = false; }
@@ -1135,19 +1135,19 @@ namespace GeZi.SelfTest
                 !UcDriveClient.LooksLikeCompleteUcCookie(null));
             Check("uccookie.garbage",
                 !UcDriveClient.LooksLikeCompleteUcCookie("hello world"));
-            // 名字必须精确匹配，不能被相似名字骗过
+            // 名字须精确匹配，勿被相似名骗过
             Check("uccookie.no_prefix_match",
                 !UcDriveClient.LooksLikeCompleteUcCookie("__pusx=a; __puusx=b"));
-            // 真实形态：中间夹着别的 Cookie、有空格
+            // 真实形态：夹别的 Cookie、有空格
             Check("uccookie.realistic",
                 UcDriveClient.LooksLikeCompleteUcCookie(
                     "ctoken=xyz; __pus=aaa; UDRIVE_TRANSFER_SESS=bbb; __puus=ccc"));
-            // 空值不算（"__puus=" 是登录过程中的中间态）
+            // 空值不算（__puus= 是登录中间态）
             Check("uccookie.empty_value",
                 !UcDriveClient.LooksLikeCompleteUcCookie("__pus=a; __puus="));
             Check("uccookie.empty_value2",
                 !UcDriveClient.LooksLikeCompleteUcCookie("__pus=; __puus=b"));
-            // __pugs 出现也不影响判定（wenxi 会一并收集，但不是必需）
+            // __pugs 不影响判定（wenxi 会一并收集，非必需）
             Check("uccookie.with_pugs",
                 UcDriveClient.LooksLikeCompleteUcCookie("__pus=a; __puus=b; __pugs=c"));
         }
@@ -1235,7 +1235,7 @@ namespace GeZi.SelfTest
             Check("loginstate.xunlei_401_expired",
                 xl401.Status == PanLoginStatus.Expired, xl401.ToString());
 
-            // 游客转存/列目录必须被挡在本地，不发注定 401 的请求
+            // 游客转存/列目录须本地挡（免发注定 401 的请求）
             bool guardThrew = false;
             string guardMsg = "";
             try { PanLoginGuard.RequireLogin(PanKind.Quark, false, "转存分享文件"); }
@@ -1261,30 +1261,30 @@ namespace GeZi.SelfTest
             string pub = AliyunSignature.DerivePublicKeyHex(priv);
             Check("aliyunsig.pubkey_len", pub.Length == 130 && pub.StartsWith("04", StringComparison.Ordinal), "pub=" + pub.Length);
 
-            // 同一私钥两次签名：公钥必须一致（确定性推导），签名可不同（随机 k）
+            // 同私钥两签：公钥一致，签名可异（随机 k）
             string pub2 = AliyunSignature.DerivePublicKeyHex(priv);
             Check("aliyunsig.pubkey_stable", pub == pub2);
 
-            // 不同私钥必须得到不同公钥
+            // 不同私钥→不同公钥
             string priv2 = AliyunSignature.NewPrivateKeyHex();
             Check("aliyunsig.pubkey_distinct",
                 priv != priv2 && AliyunSignature.DerivePublicKeyHex(priv2) != pub);
 
-            // 签名随 deviceId / userId 变化（摘要进签名）
+            // 签名随 deviceId/userId 变（摘要入签）
             var s1 = AliyunSignature.Sign(priv, "00112233445566778899aabbccddeeff", "user-a", 0);
             var s2 = AliyunSignature.Sign(priv, "00112233445566778899aabbccddeeff", "user-b", 0);
             var s3 = AliyunSignature.Sign(priv, "ffeeddccbbaa99887766554433221100", "user-a", 0);
             Check("aliyunsig.sig_len", s1.Signature.Length == 130, "len=" + s1.Signature.Length);
             Check("aliyunsig.sig_hex",
                 IsHex(s1.Signature) && IsHex(s1.PublicKey.Substring(2)));
-            // 随机 k 下签名本身每次不同，但这里只断言「不同输入 → 不同公钥不变、签名结构正确」
+            // 随机 k 下签名每次不同；只断言不同输入→公钥变、签名结构正确
             Check("aliyunsig.pubkey_same_across_sign",
                 s1.PublicKey == pub && s2.PublicKey == pub && s3.PublicKey == pub);
             Check("aliyunsig.recovery_range",
                 RecoveryOf(s1) <= 3 && RecoveryOf(s2) <= 3 && RecoveryOf(s3) <= 3,
                 "rec=" + RecoveryOf(s1) + "/" + RecoveryOf(s2) + "/" + RecoveryOf(s3));
 
-            // 非法输入必须明确抛异常，不能静默产出垃圾签名
+            // 非法输入须抛，勿静默产垃圾签名
             Check("aliyunsig.reject_short_key", Throws(() => AliyunSignature.Sign("abcd", "d", "u")));
             Check("aliyunsig.reject_zero_key", Throws(() => AliyunSignature.Sign(new string('0', 64), "d", "u")));
             Check("aliyunsig.reject_nonhex_key", Throws(() => AliyunSignature.Sign(new string('z', 64), "d", "u")));
@@ -1304,10 +1304,10 @@ namespace GeZi.SelfTest
             Check("xunlei.id_rejects_upper", !XunleiProtocol.IsIdentifier(id.ToUpperInvariant()));
             Check("xunlei.id_rejects_null", !XunleiProtocol.IsIdentifier(null));
 
-            // 两次生成必须不同，否则所有用户会共用一个设备
+            // 两次生成须不同，否则共用设备
             Check("xunlei.id_distinct", XunleiProtocol.NewIdentifier() != id);
 
-            // devicesign：固定 "div101." + id + md5(...) = 71 字符
+            // devicesign = "div101." + id + md5(...)，71 字符
             string sign = XunleiProtocol.DeviceSign(id);
             Check("xunlei.devicesign_len", sign.Length == 71, "len=" + sign.Length);
             Check("xunlei.devicesign_prefix", sign.StartsWith("div101." + id, StringComparison.Ordinal));
@@ -1315,7 +1315,7 @@ namespace GeZi.SelfTest
             Check("xunlei.devicesign_depends_on_id",
                 sign != XunleiProtocol.DeviceSign(XunleiProtocol.NewIdentifier()));
 
-            // captcha_sign：固定 "1." + digest，且必须随 deviceId / timestamp 变化
+            // captcha_sign = "1." + digest，随 deviceId/timestamp 变
             string ts = XunleiProtocol.NowTimestamp();
             string captcha = XunleiProtocol.CaptchaSign(id, ts);
             Check("xunlei.captchasign_prefix", captcha.StartsWith("1.", StringComparison.Ordinal));
@@ -1327,16 +1327,16 @@ namespace GeZi.SelfTest
             Check("xunlei.captchasign_depends_on_id",
                 captcha != XunleiProtocol.CaptchaSign(XunleiProtocol.NewIdentifier(), ts));
 
-            // 时间戳必须是 13 位毫秒
+            // 时间戳 13 位毫秒
             Check("xunlei.timestamp_len", ts.Length == 13, "ts=" + ts);
 
-            // peerID 也是 32 位 hex，且由设备 id 稳定派生
+            // peerID 32 位 hex，由设备 id 稳定派生
             string peer = XunleiProtocol.PeerIdFor(id);
             Check("xunlei.peerid_len", peer.Length == 32 && IsHex(peer));
             Check("xunlei.peerid_stable", peer == XunleiProtocol.PeerIdFor(id));
             Check("xunlei.peerid_distinct", peer != XunleiProtocol.PeerIdFor(XunleiProtocol.NewIdentifier()));
 
-            // 登录公共字段：关键字段不能缺，且 sequenceNo 每次不同
+            // 登录公共字段勿缺，sequenceNo 每次不同
             var body1 = XunleiProtocol.BaseBody(id, XunleiConstants.SmsSdkVersion);
             var body2 = XunleiProtocol.BaseBody(id, XunleiConstants.SmsSdkVersion);
             Check("xunlei.body_has_appid", body1.ContainsKey("appid") && (string)body1["appid"] == "40");
@@ -1367,8 +1367,8 @@ namespace GeZi.SelfTest
             Check("mp4.ext_reject_null", !Mp4Moov.LooksLikeMp4(null));
             Check("mp4.ext_reject_dot", !Mp4Moov.LooksLikeMp4("a."));
 
-            // ---- ② 尾部 moov（没做 faststart，最常见的形态）----
-            // 布局：ftyp(24) + free(8) + mdat(400) + moov(64)  总长 496
+            // ---- ② 尾部 moov（无 faststart，最常见）----
+            // 布局 ftyp(24)+free(8)+mdat(400)+moov(64)=496
             var file = new byte[496];
             WriteBox(file, 0, 24, "ftyp");
             WriteBox(file, 24, 8, "free");
@@ -1387,8 +1387,8 @@ namespace GeZi.SelfTest
             Check("mp4.moov_size", info != null && info.Size == 64, "size=" + (info == null ? -1 : info.Size));
             Check("mp4.moov_is_tail", info != null && info.IsAtTail);
 
-            // ---- ③ faststart（moov 在头部）：必须判定为「不用管」----
-            // 布局：ftyp(24) + moov(64) + mdat(400)  总长 488
+            // ---- ③ faststart（moov 在头）：判「不用管」----
+            // 布局 ftyp(24)+moov(64)+mdat(400)=488
             var fast = new byte[488];
             WriteBox(fast, 0, 24, "ftyp");
             WriteBox(fast, 24, 64, "moov");
@@ -1397,17 +1397,17 @@ namespace GeZi.SelfTest
             long ignored;
             Check("mp4.faststart_skip", !Mp4Moov.TryFindMdatEnd(fast, fast.Length, fast.Length, out ignored));
 
-            // ---- ④ mdat 吃到文件尾（没有 moov 可找）：也必须判定为「不用管」----
+            // ---- ④ mdat 到文件尾（无 moov）：判「不用管」----
             var noMoov = new byte[432];
             WriteBox(noMoov, 0, 24, "ftyp");
             WriteBox(noMoov, 24, 8, "free");
             WriteBox(noMoov, 32, 400, "mdat");
             Check("mp4.mdat_to_eof_skip", !Mp4Moov.TryFindMdatEnd(noMoov, noMoov.Length, noMoov.Length, out ignored));
 
-            // ---- ⑤ 64 位 largesize 的 mdat（size==1 时读 largesize）----
+            // ---- ⑤ 64 位 largesize mdat（size==1）----
             var large = new byte[600];
             WriteBox(large, 0, 24, "ftyp");
-            // mdat: size=1, type=mdat, largesize=416 → 头 16 字节 + 400 数据
+            // size=1,type=mdat,largesize=416 → 头 16+数据 400
             large[24] = 0; large[25] = 0; large[26] = 0; large[27] = 1;
             large[28] = (byte)'m'; large[29] = (byte)'d'; large[30] = (byte)'a'; large[31] = (byte)'t';
             large[32] = 0; large[33] = 0; large[34] = 0; large[35] = 0;
@@ -1418,7 +1418,7 @@ namespace GeZi.SelfTest
             Check("mp4.largesize_found", bigTail, "bigTail=" + bigTail);
             Check("mp4.largesize_end", mdatEnd == 440, "end=" + mdatEnd);
 
-            // ---- ⑥ 损坏数据不能瞎猜 ----
+            // ---- ⑥ 损坏数据勿猜 ----
             var junk = new byte[64];
             junk[3] = 200;                       // size=200 但文件只有 64 字节
             junk[4] = (byte)'m'; junk[5] = (byte)'d'; junk[6] = (byte)'a'; junk[7] = (byte)'t';
@@ -1447,7 +1447,7 @@ namespace GeZi.SelfTest
             }
             catch { }
 
-            // 故意乱序：第 0 块排在第 3 个才写，前两次写入就会把 128KB 窗口占满。
+            // 乱序：第 0 块第 3 个写，前两次写满 128KB 窗口
             int[] order = { 3, 1, 0, 2, 5, 4, 7, 6 };
 
             byte[] actual = null;
@@ -1482,7 +1482,7 @@ namespace GeZi.SelfTest
             work.IsBackground = true;
             work.Start();
 
-            // 这个用例本身就是防死锁的：卡住超过 20 秒按失败处理，别把整份自检挂死。
+            // 防死锁：卡 >20 秒按失败，勿挂死自检
             bool done = work.Join(TimeSpan.FromSeconds(20));
             Check("seqstorage.no_deadlock", done, done ? "" : "写入卡住 20 秒（窗口满时头块进不来？）");
             if (!done) return;
@@ -1501,7 +1501,7 @@ namespace GeZi.SelfTest
         /// <summary>收尾扫描（DownloadService.TryFindUnfinishedChunk）的环绕语义。</summary>
         private static void TestUnfinishedChunkScan()
         {
-            // 8 片全部下满，只有第 5 片没满
+            // 8 片仅第 5 片未满
             var chunks = new Chunk[8];
             for (int i = 0; i < chunks.Length; i++)
             {
@@ -1509,7 +1509,7 @@ namespace GeZi.SelfTest
                 {
                     Start = i * 100,
                     End = i * 100 + 100,
-                    // IsDownloadCompleted = Length > 0 && Start + Position > End，即 Position > Length
+                    // IsDownloadCompleted：Length>0 && Start+Position>End，即 Position>Length
                     Position = i == 5 ? 0 : 101,
                 };
             }
@@ -1520,17 +1520,17 @@ namespace GeZi.SelfTest
             Check("chunkscan.from_hit",
                 DownloadService.TryFindUnfinishedChunk(chunks, 5, out idx) && idx == 5, "idx=" + idx);
 
-            // 🚨 关键用例：从第 6 片开始扫，必须绕回 0 才能找到第 5 片
+            // 关键：从第 6 片起扫，须绕回 0 找到第 5 片
             Check("chunkscan.wraps",
                 DownloadService.TryFindUnfinishedChunk(chunks, 6, out idx) && idx == 5, "idx=" + idx);
 
-            // 越界/负数起点按 0 处理，不能抛
+            // 越界/负起点按 0，不抛
             Check("chunkscan.clamp_high",
                 DownloadService.TryFindUnfinishedChunk(chunks, 999, out idx) && idx == 5, "idx=" + idx);
             Check("chunkscan.clamp_negative",
                 DownloadService.TryFindUnfinishedChunk(chunks, -3, out idx) && idx == 5, "idx=" + idx);
 
-            // 全部完成 → false；空数组/空引用 → false（不能抛）
+            // 全完成→false；空数组/空引用→false，不抛
             for (int i = 0; i < chunks.Length; i++) chunks[i].Position = 101;
             Check("chunkscan.all_done", !DownloadService.TryFindUnfinishedChunk(chunks, 3, out idx), "");
             Check("chunkscan.empty", !DownloadService.TryFindUnfinishedChunk(new Chunk[0], 0, out idx), "");
@@ -1548,7 +1548,7 @@ namespace GeZi.SelfTest
             var c = new byte[2 * mb]; for (int i = 0; i < c.Length; i++) c[i] = 0x55;
             var b = new byte[3 * mb]; for (int i = 0; i < b.Length; i++) b[i] = 0x44;
 
-            // 与 Watcher 里的集合形状一致：按偏移升序（重叠的按结束偏移再排）
+            // 同 Watcher 集合形状：偏移升序，重叠按结束偏移再排
             var batch = new List<Packet>
             {
                 new Packet(0, a, a.Length),            // 0 ~ 3M
@@ -1561,14 +1561,14 @@ namespace GeZi.SelfTest
             ConcurrentStream.CopyRunSlice(batch, 0, batch.Count, 0, sliceLen, slice0);
             ConcurrentStream.CopyRunSlice(batch, 0, batch.Count, sliceLen, 2 * mb, slice1);
 
-            // 生产里同一字节只属于一个分片，只有失败重试才会重叠，不需要「到达顺序」语义。
+            // 生产同一字节只属一片，仅重试重叠，无需到达顺序。
             bool s0 = slice0[0] == 0x33
                 && slice0[2 * mb - 1] == 0x33
                 && slice0[2 * mb] == 0x55
                 && slice0[3 * mb - 1] == 0x55
                 && slice0[3 * mb] == 0x44
                 && slice0[4 * mb - 1] == 0x44;
-            // 片 1：[4M,6M)=B(0x44)（C 到 4M 就结束了，不能把 4M 处写脏）
+            // 片 1：[4M,6M)=B(0x44)（C 到 4M 止，勿写脏 4M）
             bool s1 = slice1[0] == 0x44
                 && slice1[2 * mb - 1] == 0x44;
 
@@ -1583,7 +1583,7 @@ namespace GeZi.SelfTest
                 "at4M=" + slice1[0].ToString("X2")
                 + " at6M-1=" + slice1[2 * mb - 1].ToString("X2"));
 
-            // 尾巴：切片从不越界写到片尾之后（片 1 只有 2M 有效，剩下的必须是 0）
+            // 尾：切片不越界（片 1 仅 2M 有效，余为 0）
             Check("merge_slice.tail_untouched", slice1[2 * mb] == 0x00,
                 "at6M=" + slice1[2 * mb].ToString("X2"));
 
@@ -1597,7 +1597,7 @@ namespace GeZi.SelfTest
             const int blockSize = 4 * 1024;
             const int blockCount = total / blockSize;
 
-            // 期望内容：每块填自己的块号，便于定位错位
+            // 每块填块号，便于定位错位
             var expected = new byte[total];
             for (int i = 0; i < blockCount; i++)
                 for (int k = 0; k < blockSize; k++)
@@ -1606,12 +1606,12 @@ namespace GeZi.SelfTest
             string path = Path.Combine(_tmp, "write_merge.bin");
             try
             {
-                // ---- 场景 1：乱序写入（模拟 16 条连接交错到达）----
+                // ---- 场景 1：乱序写（16 连接交错）----
                 using (var cs = new ConcurrentStream(path, total, 0))
                 {
                     var order = new int[blockCount];
                     for (int i = 0; i < blockCount; i++) order[i] = i;
-                    // 确定性打乱，保证可复现
+                    // 确定性打乱，可复现
                     var rnd = new Random(20261024);
                     for (int i = blockCount - 1; i > 0; i--)
                     {
@@ -1634,7 +1634,7 @@ namespace GeZi.SelfTest
                 Check("wmerge.length", actual.Length == total, "len=" + actual.Length);
                 Check("wmerge.out_of_order", BytesEqual(expected, actual), DiffSummary(expected, actual));
 
-                // ---- 场景 2：重叠写入（后写的覆盖先写的）----
+                // ---- 场景 2：重叠写（后覆盖前）----
                 File.Delete(path);
                 using (var cs = new ConcurrentStream(path, total, 0))
                 {
@@ -1642,7 +1642,7 @@ namespace GeZi.SelfTest
                     for (int i = 0; i < total; i++) full[i] = 0xAA;
                     cs.WriteAsync(0, full, total).GetAwaiter().GetResult();
 
-                    // 中间一块用 0xBB 覆盖，制造重叠
+                    // 中间块用 0xBB 覆盖制造重叠
                     var patch = new byte[blockSize];
                     for (int i = 0; i < blockSize; i++) patch[i] = 0xBB;
                     cs.WriteAsync(blockSize * 5, patch, blockSize).GetAwaiter().GetResult();
@@ -1662,7 +1662,7 @@ namespace GeZi.SelfTest
                     + " at5=" + overlapped[blockSize * 5].ToString("X2")
                     + " at6=" + overlapped[blockSize * 6].ToString("X2"));
 
-                // ---- 场景 3：有间隙（只写头尾，中间不写）----
+                // ---- 场景 3：有间隙（只写头尾）----
                 File.Delete(path);
                 using (var cs = new ConcurrentStream(path, total, 0))
                 {
@@ -1689,15 +1689,15 @@ namespace GeZi.SelfTest
                     + " mid=" + gapped[blockSize].ToString("X2")
                     + " tail=" + gapped[total - 1].ToString("X2"));
 
-                // ---- 场景 4：跨 4 MB 分片的合并写（2026-12-04 把合并缓冲改成复用片后新增）----
+                // ---- 场景 4：跨 4MB 分片合并写（2026-12-04 复用片缓冲）----
                 File.Delete(path);
                 const int sliceBlockSize = 3 * 1024 * 1024;
                 const int sliceTotal = sliceBlockSize * 2;
                 using (var cs = new ConcurrentStream(path, sliceTotal, 0))
                 {
                     cs.PauseWrites();
-                    // 等 Watcher 真的停在闸门后面：它可能正阻塞在「等下一个包」上，
-                    // 那样第一个包一入队就被单独取走，永远凑不成一批。
+                    // 等 Watcher 停在闸门后：它或阻塞在「等下一包」，
+                    // 首包入队即被单独取走，永不成批。
                     Thread.Sleep(150);
                     for (int b = 0; b < 2; b++)
                     {
@@ -1897,7 +1897,7 @@ namespace GeZi.SelfTest
                     if (files.Count > 6) break;
                 }
 
-                // ④ 免转存取直链（只取第一个文件，够证明链路通）
+                // ④ 免转存取直链（只取首文件）
                 var target = new List<PanFileEntry>();
                 foreach (var f in files)
                 {
@@ -1951,7 +1951,7 @@ namespace GeZi.SelfTest
         {
             var q = new ChunkQueue();
 
-            // 1) 纯 FIFO：无优先级时按入队顺序出
+            // 1) 纯 FIFO：按入队顺序
             var c0 = new Chunk(0, 99) { Id = "c0" };
             var c1 = new Chunk(100, 199) { Id = "c1" };
             var c2 = new Chunk(200, 299) { Id = "c2" };
@@ -1972,7 +1972,7 @@ namespace GeZi.SelfTest
             Check("queue.priority_first", q.TryTake(out got) && got.Id == "b", got?.Id);
             Check("queue.normal_after", q.TryTake(out got) && got.Id == "a", got?.Id);
 
-            // 3) Reorder：把窗口内、未开始的分片提到高优先级
+            // 3) Reorder：窗口内未开始分片提高优先级
             q.Clear();
             var x0 = new Chunk(0, 999) { Id = "x0" };        // 窗口外（前）
             var x1 = new Chunk(1000, 1999) { Id = "x1" };    // 窗口内
@@ -1987,7 +1987,7 @@ namespace GeZi.SelfTest
             Check("queue.reorder_rest1", q.TryTake(out got) && got.Id == "x0", got?.Id);
             Check("queue.reorder_rest2", q.TryTake(out got) && got.Id == "x3", got?.Id);
 
-            // 4) 已开始下载的分片不搬（它已占着连接，搬了也没意义）
+            // 4) 已开始分片不搬（已占连接）
             q.Clear();
             var y0 = new Chunk(0, 999) { Id = "y0" };
             var y1 = new Chunk(1000, 1999) { Id = "y1" };
@@ -2007,7 +2007,7 @@ namespace GeZi.SelfTest
         /// <summary>待续传记录的「可续传」判定（2026-11-02）。</summary>
         private static void TestPendingCanResume()
         {
-            // 1) 我的网盘，有 dest + fid（size 不参与判断）→ 可续传
+            // 1) 我的网盘 dest+fid→可续传（size 不参与）
             Check("pending.own_ok",
                 ResumePolicy.CanResume(@"C:\x\a.mp4", "f1", false, null, null, null),
                 "我的网盘有 dest+fid 即可续传");
@@ -2032,13 +2032,11 @@ namespace GeZi.SelfTest
                 ResumePolicy.CanResume(@"C:\x\e", "f5", true, "t", "p", "s"),
                 "");
 
-            // 6) 关键回归：size=0 这个场景**根本没有 size 参数**，
-            //    说明判断里刻意不包含大小 —— 用注释锁死这个设计意图。
+            // 6) 关键回归：size=0 场景无 size 参数，判断刻意不含大小。
             Check("pending.size_not_in_policy", true,
                 "size 不参与 CanResume 判断（刚下载未写盘重启必须仍可续传）");
 
-            // 7) 🚨 2026-11-02 回归：阿里/迅雷的分享任务**不需要 stoken**。
-            // 用户看到「明明能下，为什么这条不能续传」。
+            // 7) 2026-11-02 回归：阿里/迅雷分享任务不需 stoken（否则「能下却不能续传」）。
             Check("pending.aliyun_share_ok",
                 ResumePolicy.CanResume(@"C:\x\ali.pdf", "f7", true, null, null, null, 2),
                 "阿里分享缺 stoken 也必须可续传（取链在 provider 内部）");
@@ -2046,7 +2044,7 @@ namespace GeZi.SelfTest
                 ResumePolicy.CanResume(@"C:\x\xl.zip", "f8", true, null, null, null, 3),
                 "迅雷分享缺 stoken 也必须可续传");
 
-            // 8) 夸克/UC 的分享任务仍然必须要有完整凭证（不能因为上面的放宽而松掉）
+            // 8) 夸克/UC 分享任务仍须完整凭证
             Check("pending.quark_share_still_strict",
                 !ResumePolicy.CanResume(@"C:\x\q.pdf", "f9", true, null, null, null, 0),
                 "夸克分享缺凭证仍必须禁选");
@@ -2054,8 +2052,8 @@ namespace GeZi.SelfTest
                 !ResumePolicy.CanResume(@"C:\x\u.pdf", "f10", true, null, null, null, 1),
                 "UC 分享缺凭证仍必须禁选");
 
-            // ============ 2026-11-03：ResumePolicy.Check（带原因）============
-            // 用户要求「真不能续传也要知道是什么原因」，所以 Check 必须给出 Reason/NextAction。
+            // ==== 2026-11-03：ResumePolicy.Check（带原因）====
+            // 用户要求不可续传时给出 Reason/NextAction。
 
             var ok = ResumePolicy.Check(@"C:\x\a.mp4", "f1", false, null, null, null);
             Check("check.ok_has_no_reason", ok.Can && string.IsNullOrEmpty(ok.Reason),
@@ -2071,20 +2069,20 @@ namespace GeZi.SelfTest
                 && !string.IsNullOrEmpty(noFid.Badge),
                 "缺文件 ID：必须有原因与徽章文字");
 
-            // 夸克分享缺凭证且无原始链接 → 不可续传，且原因要说得清
+            // 夸克分享缺凭证且无原链→不可续传，原因须清
             var quarkNoLink = ResumePolicy.Check(@"C:\x\q.pdf", "f9", true, null, null, null, 0);
             Check("check.quark_no_cred_no_link",
                 !quarkNoLink.Can && !string.IsNullOrEmpty(quarkNoLink.Reason)
                 && !string.IsNullOrEmpty(quarkNoLink.NextAction),
                 "夸克分享缺凭证且无链接：不可续传并说明怎么办");
 
-            // 🚨 关键：只要**有原始分享链接**，凭证缺失也能自愈 → 必须判为可续传
+            // 关键：有原始分享链接即可自愈→判可续传
             var quarkWithLink = ResumePolicy.Check(@"C:\x\q.pdf", "f9", true, null, null, null, 0,
                 "https://pan.quark.cn/s/abcdef");
             Check("check.quark_has_link_ok", quarkWithLink.Can,
                 "有原始分享链接时，凭证过期也必须判为可续传（能自动重解析）");
 
-            // 阿里/迅雷：provider 内部转存，有 fid 就能续传
+            // 阿里/迅雷：内部转存，有 fid 即可续传
             var ali = ResumePolicy.Check(@"C:\x\ali.pdf", "f7", true, null, null, null, 2);
             Check("check.aliyun_ok", ali.Can, "阿里分享有 fid 即可续传");
             var xl = ResumePolicy.Check(@"C:\x\xl.zip", "f8", true, null, null, null, 3);
@@ -2095,8 +2093,8 @@ namespace GeZi.SelfTest
         /// <summary>🚨 2026-11-14：失败重试判据（用户硬要求「任何文件都不可以轻易说失败」）。</summary>
         private static void TestRetryPolicy()
         {
-            // ============ 传输层断开 vs 磁盘类错误 ============
-            // 这是真机 issue #18 的原始文案：ConnectStream 读响应体失败抛的 IOException
+            // ==== 传输层断开 vs 磁盘类错误 ====
+            // issue #18 原文：ConnectStream 读响应体失败抛 IOException
             var connClosed = new System.IO.IOException(
                 "无法从传输连接中读取数据: 连接已关闭。");
             Check("retry.connection_closed_is_transport",
@@ -2109,14 +2107,14 @@ namespace GeZi.SelfTest
                 GeZi.Core.Support.RetryPolicy.IsTransportIo(forcedClosed),
                 "「远程主机强迫关闭」必须判为网络断开");
 
-            // 内层带 SocketException 的，无论外层是什么都要认得出来
+            // 内层 SocketException 须认出（无论外层）
             var wrapped = new System.IO.IOException("读取失败",
                 new System.Net.Sockets.SocketException(10054));
             Check("retry.socket_inner_is_transport",
                 GeZi.Core.Support.RetryPolicy.IsTransportIo(wrapped),
                 "内层 SocketException 必须判为网络断开");
 
-            // 🚨 关键反向断言：磁盘类异常绝不能判成网络，否则会无限重试
+            // 关键：磁盘异常勿判网络，否则无限重试
             Check("retry.disk_full_not_transport",
                 !GeZi.Core.Support.RetryPolicy.IsTransportIo(
                     new System.IO.IOException("磁盘空间不足。")),
@@ -2129,8 +2127,8 @@ namespace GeZi.SelfTest
                 !GeZi.Core.Support.RetryPolicy.IsTransportIo(null),
                 "null 不能判成网络异常");
 
-            // 🚨 2026-11-15：.NET Framework 中文版 ConnectStream 的原文是
-            // 之前只认英文 ⇒ 这类断开被套上「写盘失败：」前缀并直接判死任务。
+            // 2026-11-15：.NET Framework 中文版 ConnectStream 原文仅认英文
+            // ⇒ 此断开被误加「写盘失败：」并判死任务。
             var unexpectedEof = new System.IO.IOException(
                 "从传输流收到意外的 EOF。");
             Check("retry.unexpected_eof_is_transport",
@@ -2141,7 +2139,7 @@ namespace GeZi.SelfTest
                     "下载中断：网络连接被服务端或中间设备断开（从传输流收到意外的 EOF。）。已下载部分会保留，可直接重试续传。"),
                 "提前 EOF 归因成网络断开后必须可重试");
 
-            // 判据集中到 RetryPolicy 一份之后，这里锁住「哪些必须重试、哪些绝不能」。
+            // 判据集中于 RetryPolicy，此处锁住重试边界。
             Check("retry.http_429_retryable",
                 GeZi.Core.Support.RetryPolicy.IsRetryableHttpStatus(429),
                 "429 限流必须退避重试");
@@ -2158,8 +2156,8 @@ namespace GeZi.SelfTest
                 && !GeZi.Core.Support.RetryPolicy.IsRetryableHttpStatus(404),
                 "401/403/404 不是「稍后重试」能解决的（凭据/路径问题），不能重试");
 
-            // HttpClient 的连接层失败抛 HttpRequestException，消息里没有中文关键字 ——
-            // 原来四家都认不出来，于是 DNS/连接重置被当成终局错误。
+            // HttpRequestException 消息无中文关键字——
+            // 原四家皆认不出，DNS/连接重置当终局错误。
             Check("retry.http_request_exception_is_transport",
                 GeZi.Core.Support.RetryPolicy.IsTransportIo(
                     new System.Net.Http.HttpRequestException("An error occurred while sending the request.")),
@@ -2219,7 +2217,7 @@ namespace GeZi.SelfTest
 
                 var validator = GeZi.DownloadEngine.Validation.IfRangeValidator.Instance;
 
-                // 1) 只有 md5 且正确 → 通过
+                // 1) 仅 md5 且正确→通过
                 var onlyMd5 = validator.VerifyAsync(path, new GeZi.DownloadEngine.Validation.HashExpectation
                 {
                     Md5 = realMd5,
@@ -2227,7 +2225,7 @@ namespace GeZi.SelfTest
                 Check("verify.md5_only_pass", onlyMd5.Ok && !onlyMd5.HashMismatch,
                     "单 md5 正确必须通过");
 
-                // 2) 🚨 核心：md5 是错的（模拟夸克），但 sha1 是对的 → 必须通过
+                // 2) 核心：md5 错（模拟夸克）、sha1 对→须通过
                 var wrongMd5RightSha1 = validator.VerifyAsync(path, new GeZi.DownloadEngine.Validation.HashExpectation
                 {
                     Md5 = "00000000000000000000000000000000",
@@ -2237,7 +2235,7 @@ namespace GeZi.SelfTest
                     wrongMd5RightSha1.Ok && !wrongMd5RightSha1.HashMismatch,
                     "md5 错但 sha1 对时必须判为通过（夸克就是这个情况）");
 
-                // 3) 三算法全给且都对 → 通过
+                // 3) 三算法全对→通过
                 var allRight = validator.VerifyAsync(path, new GeZi.DownloadEngine.Validation.HashExpectation
                 {
                     Md5 = realMd5,
@@ -2247,7 +2245,7 @@ namespace GeZi.SelfTest
                 Check("verify.all_algorithms_pass", allRight.Ok && !allRight.HashMismatch,
                     "三算法全对必须通过");
 
-                // 4) 三算法全错 → 必须报不一致（绝不能放行）
+                // 4) 三算法全错→报不一致
                 var allWrong = validator.VerifyAsync(path, new GeZi.DownloadEngine.Validation.HashExpectation
                 {
                     Md5 = "11111111111111111111111111111111",
@@ -2258,7 +2256,7 @@ namespace GeZi.SelfTest
                     allWrong.Ok && allWrong.HashMismatch,
                     "三算法全错必须报不一致（HashMismatch=true 交给上层抽样复核）");
 
-                // 5) 一个哈希都没给 → Skip，不能当成失败
+                // 5) 无哈希→Skip，非失败
                 var none = validator.VerifyAsync(path, new GeZi.DownloadEngine.Validation.HashExpectation
                 {
                 }, System.Threading.CancellationToken.None).GetAwaiter().GetResult();
@@ -2298,34 +2296,34 @@ namespace GeZi.SelfTest
                 };
             }
 
-            // ① 哈希一致 → 通过，且必须是「有正面证据」
+            // ① 哈希一致→通过（须有正面证据）
             var hashOk = GeZi.DownloadEngine.Validation.VerifyDecision.Decide(
                 Facts(4096, 4096, Probe("SHA-256", "aabb", "aabb")));
             Check("verifydec.hash_match",
                 hashOk.Ok && hashOk.Verified && !hashOk.Skipped && !hashOk.HashMismatch,
                 "哈希一致必须判通过，且 Verified=true（这是界面能写「已校验」的唯一依据）");
 
-            // ② 哈希不一致 → 交上层复核，不是「通过」
+            // ② 哈希不一致→交上层复核
             var hashBad = GeZi.DownloadEngine.Validation.VerifyDecision.Decide(
                 Facts(4096, 4096, Probe("SHA-256", "aabb", "ccdd")));
             Check("verifydec.hash_mismatch",
                 hashBad.Ok && hashBad.HashMismatch && hashBad.NeedsReview && !hashBad.Verified,
                 "哈希不一致必须 HashMismatch=true 且 Verified=false（交给抽样复核，不能显示已校验）");
 
-            // ③ 无哈希 → 未校验，绝不能冒充通过
+            // ③ 无哈希→未校验，勿冒充通过
             var noHash = GeZi.DownloadEngine.Validation.VerifyDecision.Decide(Facts(4096, 4096));
             Check("verifydec.no_hash_skip",
                 noHash.Ok && noHash.Skipped && !noHash.Verified,
                 "没有哈希必须 Skip 且 Verified=false（「未校验」不等于「通过」）");
 
-            // ④ 长度不符 → 硬失败（哪怕哈希一致）
+            // ④ 长度不符→硬失败（哪怕哈希一致）
             var shortFile = GeZi.DownloadEngine.Validation.VerifyDecision.Decide(
                 Facts(4095, 4096, Probe("SHA-256", "aabb", "aabb")));
             Check("verifydec.length_mismatch",
                 !shortFile.Ok && !shortFile.HashMismatch,
                 "长度不符必须直接判失败（长度是唯一不依赖服务端元数据的硬事实），不能因为哈希对上就放行");
 
-            // ⑤ 空文件：空内容哈希一致 → 通过；期望长度非 0 → 失败
+            // ⑤ 空文件：哈希一致→通过；期望长度非 0→失败
             var emptyOk = GeZi.DownloadEngine.Validation.VerifyDecision.Decide(
                 Facts(0, 0, Probe("MD5", "d41d8cd98f00b204e9800998ecf8427e", "d41d8cd98f00b204e9800998ecf8427e")));
             Check("verifydec.empty_file_pass",
@@ -2336,7 +2334,7 @@ namespace GeZi.SelfTest
                 !emptyBad.Ok,
                 "空文件碰上非零期望长度必须判失败");
 
-            // ⑥ 🚨 核心反例：三个算法全部算不出来（一次比较都没发生）→ 未校验，不是不一致
+            // ⑥ 核心反例：三算法皆算不出（未比较）→未校验
             var computeFailed = GeZi.DownloadEngine.Validation.VerifyDecision.Decide(
                 Facts(4096, 4096,
                     Probe("SHA-256", "aabb", null, "文件被占用"),
@@ -2345,7 +2343,7 @@ namespace GeZi.SelfTest
                 computeFailed.Ok && computeFailed.Skipped && !computeFailed.HashMismatch && !computeFailed.Verified,
                 "全部算法计算失败必须判「未校验」，绝不能判「不一致」（否则会污染元数据不可信缓存）");
 
-            // ⑦ 一半算不出来、一半算出来但不符 → 仍然是不一致（真的比较过）
+            // ⑦ 一半算不出、一半不符→仍是不一致
             var partial = GeZi.DownloadEngine.Validation.VerifyDecision.Decide(
                 Facts(4096, 4096,
                     Probe("SHA-256", "aabb", null, "文件被占用"),
@@ -2400,7 +2398,7 @@ namespace GeZi.SelfTest
 
         private static void TestResumeGaps()
         {
-            // 构造一份「每片 1MiB、共 4MiB」的表，中间挖一个 512KiB 的洞
+            // 每片 1MiB 共 4MiB，中间挖 512KiB 洞
             const long MiB = 1024L * 1024L;
             const long HalfMiB = 512L * 1024L;
 
@@ -2412,33 +2410,33 @@ namespace GeZi.SelfTest
                     Chunks = new[]
                     {
                         new ResumeChunk { Start = 0, End = MiB - 1, Position = MiB },
-                        // 洞里：从 MiB 到 MiB+HalfMiB-1 缺失
+                        // 洞：MiB 到 MiB+HalfMiB-1 缺
                         new ResumeChunk { Start = MiB + HalfMiB, End = 2 * MiB - 1, Position = HalfMiB },
                         new ResumeChunk { Start = 2 * MiB, End = 4 * MiB - 1, Position = 0 },
                     },
                 };
             }
 
-            // 1) 带洞的表：IsUsable 必须为 false（洞就是洞，不能自欺欺人）
+            // 1) 带洞表 IsUsable=false
             var a = Make();
             Check("resume.gap_not_usable", !a.IsUsable(), "");
 
-            // 2) 但必须「完整覆盖」（首片从 0 起、末片到 TotalBytes-1）
+            // 2) 须完整覆盖：首片 0、末片 TotalBytes-1
             Check("resume.gap_covers_all", a.CoversAll(), "");
 
-            // 3) 补洞后应变成可用，且洞被并入前一片、Position 回退到洞起点
+            // 3) 补洞后可用，洞并入前片、Position 回退
             var b = Make();
             int filled = b.NormalizeGaps();
             Check("resume.gap_filled_one", filled == 1, "filled=" + filled);
             Check("resume.gap_now_usable", b.IsUsable(), "");
-            // 第一片只跨过洞（End = 洞起点-1 = 1.5MiB-1），**不吞并后面那片**
-            // —— 吞并会把后面那片"没下过的数据"当成已完成，产出长度对、内容坏的文件。
+            // 首片跨过洞即止（End=1.5MiB-1），勿吞并后片
+            // 吞并会把未下数据当已完成，长度对而内容坏。
             Check("resume.gap_merged_end", b.Chunks[0].End == MiB + HalfMiB - 1,
                 "end=" + b.Chunks[0].End);
             Check("resume.gap_pos_rewound", b.Chunks[0].Position == MiB,
                 "pos=" + b.Chunks[0].Position);
 
-            // 4) 洞太大（>16MB）不应被补，保持原样由上层丢弃
+            // 4) 洞 >16MB 不补，交上层丢弃
             var big = new ResumeState
             {
                 TotalBytes = 64 * MiB,
@@ -2452,7 +2450,7 @@ namespace GeZi.SelfTest
             Check("resume.big_gap_not_filled", bigFilled == 0, "filled=" + bigFilled);
             Check("resume.big_gap_still_unusable", !big.IsUsable(), "");
 
-            // 5) 方案 C：补成待下分片 —— 洞必须变成一个 Position=0 的片
+            // 5) 方案 C：洞补成 Position=0 的待下片
             var c = Make();
             int inserted = c.FillGapsWithPendingChunks();
             Check("resume.gap_chunk_inserted", inserted == 1, "inserted=" + inserted);
@@ -2465,7 +2463,7 @@ namespace GeZi.SelfTest
             Check("resume.gap_chunk_position", c.Chunks[1].Position == 0,
                 "洞必须是待下（Position=0）");
 
-            // 6) 首尾没盖住 → CoversAll 必须为 false（这种才是真的坏了）
+            // 6) 首尾未盖→CoversAll=false（真坏）
             var bad = new ResumeState
             {
                 TotalBytes = 4 * MiB,
@@ -2476,7 +2474,7 @@ namespace GeZi.SelfTest
             };
             Check("resume.bad_head_not_covers", !bad.CoversAll(), "首片不是从 0 开始");
 
-            // 7) 无洞的表：NormalizeGaps 不应做任何事
+            // 7) 无洞表 NormalizeGaps 不动
             var ok = new ResumeState
             {
                 TotalBytes = 4 * MiB,
@@ -2506,16 +2504,16 @@ namespace GeZi.SelfTest
             Check("chunk.ext_take_true", c.TakeExternalReconnectRequest(),
                 "置位后必须能取到");
 
-            // ③ 取一次即清除（关键：否则 worker 每轮都会重复换连接）
+            // ③ 取一次即清（否则 worker 重复换连接）
             Check("chunk.ext_take_clears", !c.TakeExternalReconnectRequest(),
                 "取过一次之后必须复位，避免重复触发换连接");
 
-            // ④ 再次置位仍然有效（不是一次性失效的坏实现）
+            // ④ 再置位仍有效
             c.RequestExternalReconnect();
             Check("chunk.ext_again", c.TakeExternalReconnectRequest(),
                 "再次置位必须仍然有效");
 
-            // ⑤ 连续置位两次 → 只需消费一次（标志是 bool 语义，不是计数）
+            // ⑤ 连置两次只消费一次（bool 非计数）
             c.RequestExternalReconnect();
             c.RequestExternalReconnect();
             Check("chunk.ext_double_first", c.TakeExternalReconnectRequest(),
@@ -2528,8 +2526,8 @@ namespace GeZi.SelfTest
         /// <summary>2026-11-22：降速自愈按网盘分流（用户原话「不同的网盘有不同策略」）。</summary>
         private static void TestPanHealPolicy()
         {
-            // 2026-11-22 第二轮：四家统一启用换链 —— 真正起作用的是「换完之后连接有没有重建」，
-            // 而不是「换到了哪条链」。链池轮换仍然有用，只是换完必须让连接跟上。
+            // 2026-11-22 二轮：四家统一换链——起作用的是换后连接重建，非换到哪条。
+            // 链池轮换有用，换完须连接跟上。
             foreach (int kind in new[] { 0, 1, 2, 3 })
             {
                 Check("panheal.switch_" + kind,
@@ -2639,7 +2637,7 @@ namespace GeZi.SelfTest
         private static void TestInformalBudget()
         {
             var chunk = new GeZi.DownloadEngine.Framework.Chunk(0, 100);
-            // 新分片的上限默认是 0（调用方按配置设），这里显式给 3 才能验证「消耗一次」。
+            // 新分片上限默认 0，此处给 3 验「消耗一次」
             chunk.MaxTryAgainOnFailover = 3;
             int before = chunk.FailoverCount;
 
@@ -2687,39 +2685,39 @@ namespace GeZi.SelfTest
             Check("invariant.planners_valid", allValid,
                 "正常规划结果必须零违规（否则开发期断言会在正常下载上误报）" + (allValid ? "" : "：" + firstError));
 
-            // RangeLow != 0（区间下载）：覆盖的起点必须跟着偏移走
+            // RangeLow!=0（区间下载）：起点随偏移
             var ranged = GeZi.DownloadEngine.Planning.AdaptiveChunkPlanner.Instance.Plan(
                 1L * 1024 * 1024, new DownloadConfiguration { ChunkCount = 16, RangeLow = 4096 });
             Check("invariant.rangelow_offset",
                 GeZi.DownloadEngine.Planning.ChunkPlanInvariants.Validate(1L * 1024 * 1024, 4096, ranged).Count == 0,
                 "RangeLow 非零时仍必须首尾相接覆盖 [RangeLow, RangeLow+total)");
 
-            // 坏表：重叠
+            // 重叠
             var overlap = new List<(long Start, long End)> { (0, 999), (500, 1999) };
             Check("invariant.overlap_detected",
                 string.Join("；", GeZi.DownloadEngine.Planning.ChunkPlanInvariants.Validate(2000, 0, overlap)).Contains("重叠"),
                 "区间重叠必须被抓到：" + string.Join("；", GeZi.DownloadEngine.Planning.ChunkPlanInvariants.Validate(2000, 0, overlap)));
 
-            // 坏表：空洞
+            // 空洞
             var gap = new List<(long Start, long End)> { (0, 999), (2000, 2999) };
             Check("invariant.gap_detected",
                 string.Join("；", GeZi.DownloadEngine.Planning.ChunkPlanInvariants.Validate(3000, 0, gap)).Contains("空洞"),
                 "缺一段区间必须被抓到：" + string.Join("；", GeZi.DownloadEngine.Planning.ChunkPlanInvariants.Validate(3000, 0, gap)));
 
-            // 坏表：总长对不上
+            // 总长不符
             var shortSum = new List<(long Start, long End)> { (0, 999) };
             string sumErr = string.Join("；", GeZi.DownloadEngine.Planning.ChunkPlanInvariants.Validate(4096, 0, shortSum));
             Check("invariant.sum_mismatch_detected",
                 sumErr.Contains("各片长度之和"),
                 "各片之和与总长不等必须被抓到：" + sumErr);
 
-            // 坏表：空
+            // 空
             Check("invariant.empty_detected",
                 GeZi.DownloadEngine.Planning.ChunkPlanInvariants.Validate(4096, 0,
                     new List<(long Start, long End)>()).Count > 0,
                 "有总长却切出空表必须被抓到");
 
-            // 落盘不变量：写入偏移
+            // 落盘不变量：写偏移
             Check("invariant.write_in_range",
                 GeZi.DownloadEngine.Storage.StorageInvariants.ValidateWrite(0, 4096, 4096).Count == 0
                 && GeZi.DownloadEngine.Storage.StorageInvariants.ValidateWrite(4095, 1, 4096).Count == 0,
@@ -2810,7 +2808,7 @@ namespace GeZi.SelfTest
         {
             var cfg = new DownloadConfiguration();
 
-            // 默认值：绝对下限 16KB/s、比例 0.5、动态阈值 0
+            // 默认：绝对下限 16KB/s、比例 0.5、动态阈值 0
             Check("slow.default_absolute", cfg.LowestSpeedLimit == 16L * 1024,
                 "绝对下限应为 16KB/s，实际=" + cfg.LowestSpeedLimit);
             Check("slow.default_ratio", Math.Abs(cfg.DynamicSlowRatio - 0.5) < 1e-9,
@@ -2818,24 +2816,24 @@ namespace GeZi.SelfTest
             Check("slow.default_dynamic_zero", cfg.DynamicSlowThresholdBps == 0,
                 "未测速时动态阈值应为 0");
 
-            // 高并发场景：512 路摊到 10KB/s → 动态阈值 = 5KB/s，但绝对下限 16KB/s 兜底
+            // 512 路摊 10KB/s→阈值 5KB/s，绝对下限 16KB/s 兜底
             cfg.DynamicSlowThresholdBps = 5L * 1024;
             long eff1 = Math.Max(cfg.LowestSpeedLimit, cfg.DynamicSlowThresholdBps);
             Check("slow.high_concurrency_floor", eff1 == 16L * 1024,
                 "动态值低于绝对下限时，应以绝对下限为准（防误判），实际=" + eff1);
 
-            // 低并发场景：8 路摊到 200KB/s → 动态阈值 100KB/s，高于绝对下限
+            // 8 路摊 200KB/s→阈值 100KB/s，高于下限
             cfg.DynamicSlowThresholdBps = 100L * 1024;
             long eff2 = Math.Max(cfg.LowestSpeedLimit, cfg.DynamicSlowThresholdBps);
             Check("slow.low_concurrency_dynamic", eff2 == 100L * 1024,
                 "动态值高于绝对下限时应生效，实际=" + eff2);
 
-            // 负值必须被夹成 0（否则 max 会取到负数，等于关闭判定）
+            // 负值夹成 0（否则 max 取负＝关判定）
             cfg.DynamicSlowThresholdBps = -1;
             Check("slow.negative_clamped", cfg.DynamicSlowThresholdBps == 0,
                 "负值应夹成 0，实际=" + cfg.DynamicSlowThresholdBps);
 
-            // 比例 <= 0 表示关闭相对判定
+            // 比例 <=0 关闭相对判定
             cfg.DynamicSlowRatio = 0;
             Check("slow.ratio_zero_off", cfg.DynamicSlowRatio == 0,
                 "比例 0 应表示关闭相对判定，实际=" + cfg.DynamicSlowRatio);
@@ -2851,12 +2849,12 @@ namespace GeZi.SelfTest
         {
             long min = 256L * 1024;
 
-            // 速度测不出来 → 0，调用方必须保持原值
+            // 测不出速度→0，调用方保持原值
             Check("sizing.no_speed_returns_zero",
                 GeZi.Core.Support.DownloadSizing.AdaptiveSliceBytes(0, min) == 0,
                 "速度为 0 时必须返回 0");
 
-            // 2026-11-22：磁盘预留按落盘方式算 —— 顺序写（分片落盘）峰值 2 倍，共写 1 倍。
+            // 2026-11-22：磁盘预留按落盘方式：顺序写峰值 2 倍，共写 1 倍。
             Check("sizing.disk_need_by_mode",
                 GeZi.Core.Support.DownloadSizing.RequiredDiskBytes(3L * 1024 * 1024 * 1024, true)
                     == 6L * 1024 * 1024 * 1024
@@ -2871,26 +2869,26 @@ namespace GeZi.SelfTest
                 GeZi.Core.Support.DownloadSizing.AdaptiveSliceBytes(10000, 0) == 0,
                 "下限非法时必须返回 0");
 
-            // 下限兜底：慢速链路块也不小于 minBytes
+            // 慢链路块不小于 minBytes
             Check("sizing.min_floor",
                 GeZi.Core.Support.DownloadSizing.AdaptiveSliceBytes(1, min) == min,
                 "极慢链路也必须夹到下限 256KB");
 
-            // 典型值：单连接 50KB/s × 5s = 250KB → 夹到 256KB
+            // 50KB/s×5s=250KB→夹到 256KB
             Check("sizing.typical_slow",
                 GeZi.Core.Support.DownloadSizing.AdaptiveSliceBytes(50 * 1024, min) == min,
                 "50KB/s×5s 应夹到 256KB");
-            // 快链路：1MB/s × 5s = 5MB → 夹到上限 4MB
+            // 1MB/s×5s=5MB→夹到 4MB
             Check("sizing.max_cap",
                 GeZi.Core.Support.DownloadSizing.AdaptiveSliceBytes(1024 * 1024, min) ==
                     GeZi.Core.Support.DownloadSizing.MaxSliceBytes,
                 "快链路必须夹到 4MB 上限");
-            // 中段值：200KB/s × 5s = 1MB，落在区间内
+            // 200KB/s×5s=1MB，落区间内
             long mid = GeZi.Core.Support.DownloadSizing.AdaptiveSliceBytes(200 * 1024, min);
             Check("sizing.mid_in_range", mid > min && mid < GeZi.Core.Support.DownloadSizing.MaxSliceBytes,
                 "中段速度结果应落在 (下限,上限) 内，实=" + mid);
 
-            // 在飞配额：拿不到内存 → 默认等价 512（现状值）
+            // 在飞配额：无内存信息→等价 512
             Check("sizing.inflight_default_equiv",
                 GeZi.Core.Support.DownloadSizing.InflightCap(0, 1024) == 512,
                 "拿不到内存信息时必须退回 512");
@@ -2919,12 +2917,12 @@ namespace GeZi.SelfTest
                 GeZi.Core.Support.DownloadSizing.TailShrink(0, 16, baseSlice, min) == 0,
                 "非法剩余量返回 0（调用方保持原值）");
 
-            // 🚨 2026-11-14：末段切片的下限从 256KB 降到 64KB 后，必须钉死三件事，
-            // 否则将来有人"调参"把下限抬回去，尾部就又会只剩「剩余片数 × 单连接速度」。
+            // 2026-11-14：末段下限 256KB→64KB，须钉死三事，
+            // 否则调参抬回，尾部又只剩「剩余片数×单连接速度」。
             const long tailMin = 64L * 1024;
 
-            // ① 66MB 末段 / 1024 并发：必须能切成 ≥1024 份，否则 1024 个 worker 大半空转。
-            //    现状（下限 256KB）只能切 264 份 —— 这正是「卡 99%」的算术根因。
+            // ① 66MB 末段/1024 并发：须切 ≥1024 份，否则 worker 空转。
+            // 旧下限 256KB 只切 264 份——「卡 99%」算术根因。
             long remain66 = 66L * 1024 * 1024;
             long slice66 = GeZi.Core.Support.DownloadSizing.TailShrink(
                 remain66, 1024, GeZi.Core.Support.DownloadSizing.MaxSliceBytes, tailMin);
@@ -2932,42 +2930,42 @@ namespace GeZi.SelfTest
             Check("tailslice.fill_all_workers", parts66 >= 1024,
                 "66MB 末段 / 1024 并发至少要能切成 1024 份，实得 " + parts66 + " 份（片长 " + slice66 + "）");
 
-            // ② 同样场景下若是老下限 256KB，只能切 264 份 —— 用断言把"回归"挡住。
+            // ② 老下限 256KB 只切 264 份，断言挡回归。
             long sliceOld = 256L * 1024;
             long partsOld = remain66 / sliceOld;
             Check("tailslice.old_floor_starves", partsOld < 1024,
                 "老下限 256KB 只能切 " + partsOld + " 份（<1024），证明这就是卡 99% 的算术原因");
 
-            // ③ 1.1GB 散在多个大片上时**不能**被切碎：片长必须远大于 64KB，
-            //    否则会变成上万次 Range 请求 + TLS 握手（OpenSSL 数据面无连接池）。
+            // ③ 1.1GB 散片勿切碎：片长远大于 64KB，
+            // 否则上万次 Range+TLS 握手（OpenSSL 无连接池）。
             long sliceBig = GeZi.Core.Support.DownloadSizing.TailShrink(
                 1100L * 1024 * 1024, 1024, GeZi.Core.Support.DownloadSizing.MaxSliceBytes, tailMin);
             Check("tailslice.never_shred_when_plenty", sliceBig > tailMin * 4,
                 "剩余充足时片长应明显大于下限，实=" + sliceBig);
 
-            // ④ 下限本身必须允许 64KB（DownloadConfiguration 的 setter 硬下限也是 64KB）。
+            // ④ 下限须允许 64KB（DownloadConfiguration setter 同）。
             Check("tailslice.min_floor_is_64k", tailMin == 65536,
                 "末段片长下限必须是 64KB（对齐 refs/YunX 的 MIN_TAIL_BLOCK）");
 
-            // ⑤ 默认值必须就是 64KB —— 2026-11-08 的 9846055 已经把它改对过一次，
+            // ⑤ 默认须为 64KB——2026-11-08 的 9846055 已改对一次。
             var cfgDefault = new GeZi.DownloadEngine.Framework.DownloadConfiguration();
             Check("tailslice.config_default_64k", cfgDefault.TailRefillMinBytes == 64 * 1024,
                 "DownloadConfiguration 默认 TailRefillMinBytes 必须是 64KB，实=" + cfgDefault.TailRefillMinBytes);
 
-            // ⑥ setter 的下限保护：任何更小的注入都要被抬回 64KB（防止 0 / 负数）。
+            // ⑥ setter 保护：更小注入抬回 64KB（防 0/负）。
             var cfgClamp = new GeZi.DownloadEngine.Framework.DownloadConfiguration();
             cfgClamp.TailRefillMinBytes = 1;
             Check("tailslice.config_setter_clamps", cfgClamp.TailRefillMinBytes == 64 * 1024,
                 "小于 64KB 的注入必须被抬回 64KB，实=" + cfgClamp.TailRefillMinBytes);
 
-            // 🚨 2026-11-14：收尾校验的两处改动的护栏。
-            // ⑦ 哈希可信判定：只有夸克(0) 的 md5 与真实内容不符，必须跳过全量哈希。
+            // 2026-11-14：收尾校验两处改动的护栏。
+            // ⑦ 仅夸克(0) md5 与内容不符，须跳全量哈希。
             Check("trusted_hash.quark_skip",
                 !GeZi.Core.Support.DownloadSizing.TrustsExpectedHash(0),
                 "夸克(0) 的哈希元数据不可信，必须跳过全量哈希");
 
-            // ⑧ 其余三家 + 未知值都必须「信任」（原行为不变，默认等价）。
-            // 🚨 2026-11-14 实测修正：UC(1) 曾经被划进跳过名单，理由只是「和夸克同协议族」——
+            // ⑧ 其余三家+未知皆须「信任」（默认等价）。
+            // 2026-11-14 修正：UC(1) 曾因「同协议族」被误列跳过。
             Check("trusted_hash.others_keep",
                 GeZi.Core.Support.DownloadSizing.TrustsExpectedHash(1)
                 && GeZi.Core.Support.DownloadSizing.TrustsExpectedHash(2)
@@ -2976,20 +2974,20 @@ namespace GeZi.SelfTest
                 && GeZi.Core.Support.DownloadSizing.TrustsExpectedHash(99),
                 "UC(1) / 阿里(2) / 迅雷(3) / 未知值必须保持信任，否则会漏掉真正的损坏");
 
-            // ⑨ 内存写缓冲必须有限：以前是 0（=不限）⇒ 写盘跟不上时队列无限增长。
-            // 这里断言的是区间：不超上限（省内存），不低于下限（否则频繁背压、吞吐塌）。
+            // ⑨ 写缓冲须有限：旧 0＝不限，写盘慢则队列无限涨。
+            // 断言区间：不超上限、不低于下限（否则背压、吞吐塌）。
             long hddBuf = GeZi.Core.Support.DownloadSizing.MemoryBufferBytes(true);
             Check("membuffer.hdd_bounded",
                 hddBuf >= 16L * 1024 * 1024 && hddBuf <= 64L * 1024 * 1024,
                 "机械盘单任务写缓冲必须落在 16~64MB，实=" + hddBuf);
 
-            // ⑩ 固态盘上限 256MB；且两者都必须远小于「不限」（long.MaxValue）。
+            // ⑩ 固态上限 256MB；两者皆远小于 long.MaxValue。
             long ssdBuf = GeZi.Core.Support.DownloadSizing.MemoryBufferBytes(false);
             Check("membuffer.ssd_bounded",
                 ssdBuf >= 16L * 1024 * 1024 && ssdBuf <= 32L * 1024 * 1024,
                 "固态盘单任务写缓冲必须落在 16~32MB，实=" + ssdBuf);
 
-            // ⑪ 机械盘缓冲必须 ≥ 固态盘（写得更慢，需要更多空间吸收突发）。
+            // ⑪ 机械缓冲 ≥ 固态（写慢需吸收突发）。
             Check("membuffer.hdd_ge_ssd",
                 GeZi.Core.Support.DownloadSizing.MemoryBufferBytes(true) >= ssdBuf,
                 "机械盘缓冲必须不小于固态盘");
@@ -3011,8 +3009,8 @@ namespace GeZi.SelfTest
             Check("mode.sequential_flushed_from_storage", pkg.FlushedBytes == 1000,
                 "顺序写的磁盘事实（FlushedBytes）必须取落盘长度 1000");
 
-            // 双模式对拍：同一输入下两种模式都不得返回负数或超过总长量级的值；
-            // 这里不预设绝对基线，只保证「分流判据唯一且各自单调」。
+            // 双模式对拍：皆不得返负或超总长量级；
+            // 不设绝对基线，只保证分流判据唯一且单调。
             pkg.Storage = new FakeStorage("shared", 0);
             Check("mode.shared_zero_filelen_still_counter", pkg.EffectiveReceivedBytes == 100,
                 "共写文件长度为 0 时仍必须是分片计数");
@@ -3041,8 +3039,8 @@ namespace GeZi.SelfTest
                 uc.ApiUserAgent.Contains("Channel/ucpan_other_ch"),
                 "UC 渠道必须是 ucpan_other_ch");
 
-            // 🚨 正确不变量（会话内已验证的现状）：
-            // 夸克 / UC 是各自独立的客户端 UA，必须互不相同；
+            // 正确不变量（已验证）：
+            // 夸克/UC 客户端 UA 独立，须互异；
             Check("cloud.quark_uc_ua_distinct",
                 GeZi.Core.Support.PanClientProfile.For(GeZi.Core.Api.PanKind.Quark).ApiUserAgent
                     != GeZi.Core.Support.PanClientProfile.For(GeZi.Core.Api.PanKind.Uc).ApiUserAgent,
@@ -3090,7 +3088,7 @@ namespace GeZi.SelfTest
             Check("seqmoov.opt_in_works", cfg.MoovFirstOnSequential,
                 "开关必须可显式开启（回到改造前行为）");
 
-            // 双模式对拍：StorageMode 两值互斥，共写路径不受顺序写开关影响。
+            // 双模式：StorageMode 互斥，共写不受顺序写开关影响。
             var shared = new DownloadConfiguration { StorageMode = StorageMode.Shared, MoovFirstOnSequential = false };
             var seq = new DownloadConfiguration { StorageMode = StorageMode.Sequential, MoovFirstOnSequential = false };
             Check("seqmoov.modes_distinct", shared.StorageMode != seq.StorageMode,
@@ -3102,7 +3100,7 @@ namespace GeZi.SelfTest
         /// <summary>落盘方式的归一化契约。 2026-11-07 曾经钉死「恒为共写」；2026-11-19 用户要求把顺序写加回来给机械盘用， 于是改成三态：0 = 顺序写、1 = 共写、2 = 自动（机械盘→顺序、固态→共写）。</summary>
         private static void TestStorageModeSharedOnly()
         {
-            // AppSettings 在 WPF 主程序里，自检程序不引用它；归一逻辑已抽到 Core 纯函数，直接测。
+            // AppSettings 在 WPF 主程序，自检不引用；归一逻辑已抽 Core 纯函数。
             var expect = new Dictionary<string, int>
             {
                 { "0", 0 }, { "-1", 0 }, { "Sequential", 0 }, { "SequentialFile", 0 }, { "Ordered", 0 },
@@ -3121,7 +3119,7 @@ namespace GeZi.SelfTest
             Check("storage.enum_kept", (int)GeZi.DownloadEngine.Storage.StorageMode.Sequential == 0
                 && (int)GeZi.DownloadEngine.Storage.StorageMode.Shared == 1,
                 "枚举成员必须保留（老配置反序列化依赖）");
-            // 本机盘符判成什么取决于宿主的盘，不能在 CI 上硬断言
+            // 盘符介质取决于宿主，CI 勿硬断言
             Check("storage.auto_null_sequential",
                 GeZi.DownloadEngine.Storage.DiskMedia.AutoModeForPath(null) ==
                     GeZi.DownloadEngine.Storage.StorageMode.Sequential,
@@ -3200,7 +3198,7 @@ namespace GeZi.SelfTest
             Check("pool.reuse_same_block", ReferenceEquals(a, b));
             ByteArrayPool.Return(b);
 
-            // 超过 1MB 上限的大数组不进池，避免池本身变成内存黑洞
+            // >1MB 数组不进池，免池成内存黑洞
             var big = ByteArrayPool.Rent(2 * 1024 * 1024);
             ByteArrayPool.Return(big);
             Check("pool.big_not_pooled", ByteArrayPool.Count == 1);
@@ -3274,28 +3272,27 @@ namespace GeZi.SelfTest
         /// <summary>2026-11-07：混合网盘批次的分桶预算（per-pan 线程真正生效的配套）。</summary>
         private static void TestPanBucketBudget()
         {
-            // 单网盘批（整批都在一家）= 只有 1 个桶，且桶内任务数 == 总数
-            // → 必须拿满 512，这保证「单网盘批的行为与改造前逐字等价」。
+            // 单网盘批＝1 桶、桶内数＝总数→拿满 512，行为同改造前。
             Check("bucket.single_pan_full",
                 GeZi.Core.Support.DownloadSizing.PanBucketBudget(512, 8, 8, 4) == 512,
                 "单网盘批必须拿满总预算（改造前等价）");
 
-            // 4 个桶各 1 个任务 → 各 128，加起来正好 512，不绕过总预算。
+            // 4 桶各 1 任务→各 128，合计 512。
             Check("bucket.four_even",
                 GeZi.Core.Support.DownloadSizing.PanBucketBudget(512, 1, 4, 4) == 128,
                 "四桶均分，每桶 128");
 
-            // 大头桶：8 个任务里 6 个是夸克 → 384，剩余 128 给另外 2 个。
+            // 8 任务 6 夸克→384，余 128 给另 2 个。
             Check("bucket.weighted",
                 GeZi.Core.Support.DownloadSizing.PanBucketBudget(512, 6, 8, 4) == 384,
                 "按桶内任务数占比分摊");
 
-            // 小桶保护：1/512 的占比算出来是 1，必须抬到下限 4。
+            // 小桶保护：1/512 算出 1，抬到下限 4。
             Check("bucket.min_per_file",
                 GeZi.Core.Support.DownloadSizing.PanBucketBudget(512, 1, 512, 4) == 4,
                 "极小的桶也必须拿到每文件下限，不能算成 0");
 
-            // 非法入参绝不抛异常（这个函数在续传恢复路径上，抛异常会毁掉整批）。
+            // 非法入参勿抛（续传恢复路径，抛则毁整批）。
             Check("bucket.zero_total",
                 GeZi.Core.Support.DownloadSizing.PanBucketBudget(0, 1, 4, 4) == 4,
                 "总预算为 0 时退回下限，不抛异常");
@@ -3306,7 +3303,7 @@ namespace GeZi.SelfTest
                 GeZi.Core.Support.DownloadSizing.PanBucketBudget(-1, -5, -5, 4) == 4,
                 "负数入参不抛异常");
 
-            // 桶内任务数大于总数（理论上不该发生）→ 夹取，不返回超过总预算的值。
+            // 桶内数>总数→夹取，不超总预算。
             Check("bucket.clamp",
                 GeZi.Core.Support.DownloadSizing.PanBucketBudget(512, 99, 8, 4) == 512,
                 "桶内数超过总数时夹取，绝不超额");
@@ -3315,7 +3312,7 @@ namespace GeZi.SelfTest
         /// <summary>2026-11-07：分片切分的**覆盖完整性**与「片数 ≈ 并发 × 8」。</summary>
         private static void TestChunkSplitter()
         {
-            // ---- 断言工具：覆盖完整性（首尾相接 + 起点 0 + 终点 total-1）----
+            // ---- 覆盖完整性（首尾相接、起点 0、终点 total-1）----
             Func<List<(long Start, long End)>, long, string> coverageError =
                 (parts, total) =>
                 {
@@ -3336,7 +3333,7 @@ namespace GeZi.SelfTest
                     return "";
                 };
 
-            // ---- ① 覆盖完整性：五档典型大小 × 四个典型并发 ----
+            // ---- ① 覆盖完整性：5 档大小×4 档并发 ----
             long[] sizes =
             {
                 1L * 1024 * 1024,                    // 1MB
@@ -3363,8 +3360,8 @@ namespace GeZi.SelfTest
                     }
                 }
             }
-            // ---- ①b 共写兼容：不传 zoomHead 时，头部规则必须与 2026-10-13 版逐字节一致 ----
-            // 共写、老引擎都走这条路，它们的分片表一个字节都不能变。
+            // ---- ①b 共写兼容：不传 zoomHead 时头部规则须同 2026-10-13 版 ----
+            // 共写、老引擎的分片表一字节不变。
             bool compatOk = true;
             string compatErr = "";
             foreach (long sz in sizes)
@@ -3386,7 +3383,7 @@ namespace GeZi.SelfTest
                     long headSeg = ps[0].End - ps[0].Start + 1;
                     int headCount = 0;
                     while (headCount < ps.Count && ps[headCount].End - ps[headCount].Start + 1 == headSeg) headCount++;
-                    // 小文件（total/4 < 8MB 等）可能不足 2 片，用「头片 = 1MB 且片数 = 期望」判定
+                    // 小文件（total/4<8MB）或不足 2 片，按「头片 1MB、片数=期望」判
                     if (headSeg != expectHeadSeg || headCount != expectParts)
                     {
                         compatOk = false;
@@ -3399,7 +3396,7 @@ namespace GeZi.SelfTest
             Check("split.shared_unchanged", compatOk,
                 "共写走 Split(zoomHead=false) 必须保持原头部规则" + (compatOk ? "" : "（首个失败：" + compatErr + "）"));
 
-            // ---- ①c 顺序写：头部片长要随并发缩小，保证浏览器/播放器几秒内就有数据 ----
+            // ---- ①c 顺序写：头片随并发缩小，保播放器几秒出数据 ----
             var seq117 = GeZi.DownloadEngine.Planning.ChunkSplitter.Split(117L * 1024 * 1024, 512, true);
             long seqHeadSeg = seq117[0].End - seq117[0].Start + 1;
             Check("split.seq_head_zoomed", seqHeadSeg >= 32 * 1024 && seqHeadSeg <= 128 * 1024,
@@ -3409,13 +3406,13 @@ namespace GeZi.SelfTest
                 coverageError(seq117, 117L * 1024 * 1024));
             Check("split.seq_guard", seq117.Count <= 65536, "片数越护栏：" + seq117.Count);
 
-            // 低并发下不能比原来更碎：16 路时头片仍是 1MB
+            // 低并发勿更碎：16 路头片仍 1MB
             var seq16 = GeZi.DownloadEngine.Planning.ChunkSplitter.Split(88L * 1024 * 1024, 16, true);
             long seq16Head = seq16[0].End - seq16[0].Start + 1;
             Check("split.seq_low_threads_not_finer", seq16Head == 1024 * 1024,
                 "16 路时头片仍应是 1MB，实际 " + seq16Head);
 
-            // ---- ①d 顺序写：片长必须装得进重排窗口 ----
+            // ---- ①d 顺序写：片长须装入重排窗口 ----
             string seqWinErr = "";
             long[] seqWinSizes = { 13_800_000_000L, 4L * 1024 * 1024 * 1024, 117L * 1024 * 1024, 88L * 1024 * 1024 };
             int[] seqWinThreads = { 512, 256, 128, 64, 32, 16 };
@@ -3452,18 +3449,18 @@ namespace GeZi.SelfTest
             Check("split.full_coverage", allCover,
                 "任何大小×任何并发都必须首尾相接、完整覆盖" + (allCover ? "" : "（首个失败：" + firstCoverErr + "）"));
 
-            // ---- ② 片数必须 ≈ 并发 × 8（吃满并发的前提）----
-            // 88MB + 512 路：旧实现被 total/512KB 钉死在 176 片（336 条连接永远闲着）。
+            // ---- ② 片数须≈并发×8 ----
+            // 88MB+512 路：旧实现 total/512KB→176 片（336 连接闲置）。
             var big = GeZi.DownloadEngine.Planning.ChunkSplitter.Split(88L * 1024 * 1024, 512);
             Check("split.88mb_reaches_concurrency", big.Count >= 512,
                 "88MB + 512 路必须切出 ≥512 片（旧实现只有 176 片，吃不满线程），实际 " + big.Count);
 
-            // 1GB + 512 路：目标 512×8 = 4096 片，但头部 64MB 会被合并成 1MB 的粗片
+            // 1GB+512 路：目标 4096 片，头部 64MB 合并为 1MB 粗片
             var oneG = GeZi.DownloadEngine.Planning.ChunkSplitter.Split(1024L * 1024 * 1024, 512);
             Check("split.1gb_parts", oneG.Count >= 2048,
                 "1GB + 512 路应切出 ≥2048 片（吃满并发的前提），实际 " + oneG.Count);
 
-            // ---- ③ 大文件单片不许超过 16MB（旧实现 100GB 出 25.6MB 巨片）----
+            // ---- ③ 单片 ≤16MB（旧 100GB 出 25.6MB 巨片）----
             var huge = GeZi.DownloadEngine.Planning.ChunkSplitter.Split(100L * 1024 * 1024 * 1024, 512);
             long maxSeg = 0;
             foreach (var p in huge)
@@ -3474,7 +3471,7 @@ namespace GeZi.SelfTest
             Check("split.100gb_max_seg", maxSeg <= 16L * 1024 * 1024,
                 "100GB 的单片不得超过 16MB（旧实现是 25.6MB），实际 " + maxSeg + " 字节");
 
-            // 而多出的一次握手只占 0.8%。但不能更多 —— 再细就是纯亏。
+            // 多一次握手仅 0.8%，勿再细。
             var small1 = GeZi.DownloadEngine.Planning.ChunkSplitter.Split(1L * 1024 * 1024, 512);
             Check("split.1mb_few_parts", small1.Count <= 4,
                 "1MB 文件最多切 4 片（再细就是纯亏握手），实际 " + small1.Count);
@@ -3482,7 +3479,7 @@ namespace GeZi.SelfTest
             Check("split.5mb_few_parts", small5.Count <= 32,
                 "5MB 文件的片数不该超过 32（否则握手开销吃掉收益），实际 " + small5.Count);
 
-            // ---- ⑤ 病态入参不抛异常、不返回非法区间 ----
+            // ---- ⑤ 病态入参勿抛、勿返非法区间 ----
             Check("split.zero",
                 GeZi.DownloadEngine.Planning.ChunkSplitter.Split(0, 256).Count == 0,
                 "0 字节返回空列表");
@@ -3498,7 +3495,7 @@ namespace GeZi.SelfTest
                     10L * 1024 * 1024).Length == 0,
                 "并发给 int.MaxValue 仍必须完整覆盖（被 MaxRealConcurrency 夹住）");
 
-            // ---- ⑥ 纯函数性：同样的入参必须给出逐字节相同的分片表 ----
+            // ---- ⑥ 纯函数：同入参→逐字节同表 ----
             var a1 = GeZi.DownloadEngine.Planning.ChunkSplitter.Split(9L * 1024 * 1024 * 1024, 256);
             var a2 = GeZi.DownloadEngine.Planning.ChunkSplitter.Split(9L * 1024 * 1024 * 1024, 256);
             bool same = a1.Count == a2.Count;
@@ -3516,7 +3513,7 @@ namespace GeZi.SelfTest
         /// <summary>钉死四件事：①四家的预算数字就是既有实测值（夸克 512 / UC 256 / 阿里 64 / 迅雷 16）， 不许因为「看起来该更大」被改掉；②单任务软上限 = 份额×2 且不超本网盘预算； ③**阻塞下限必须能降下…</summary>
         private static void TestPanConnBudget()
         {
-            // ---- 四家预算（既有实测值，改动必须同步 AGENTS.md 与记忆）----
+            // ---- 四家预算（实测值，改则同步 AGENTS.md）----
             Check("pan.budget_quark",
                 GeZi.Core.Support.PanConnBudget.BudgetFor(0) == GeZi.Core.Support.PanConnBudget.Quark,
                 "夸克 = " + GeZi.Core.Support.PanConnBudget.Quark + "（按账号限连接）");
@@ -3532,8 +3529,8 @@ namespace GeZi.SelfTest
             Check("pan.budget_xunlei",
                 GeZi.Core.Support.PanConnBudget.BudgetFor(3) == GeZi.Core.Support.PanConnBudget.Xunlei,
                 "迅雷 = " + GeZi.Core.Support.PanConnBudget.Xunlei);
-            // 🚨 测试期四家全部放开：任何一家的预算都不得超过单文件并发天花板，
-            //    否则「预算」和「引擎实际能开的连接数」会对不上，租约会虚拟分配。
+            // 测试期四家放开：预算勿超单文件并发天花板，
+            // 否则预算与引擎连接数不符、租约虚分配。
             Check("pan.budget_never_exceeds_ceiling",
                 GeZi.Core.Support.PanConnBudget.Quark <= GeZi.DownloadEngine.Planning.ChunkSplitter.MaxRealConcurrency
                 && GeZi.Core.Support.PanConnBudget.Uc <= GeZi.DownloadEngine.Planning.ChunkSplitter.MaxRealConcurrency
@@ -3541,7 +3538,7 @@ namespace GeZi.SelfTest
                 && GeZi.Core.Support.PanConnBudget.Xunlei <= GeZi.DownloadEngine.Planning.ChunkSplitter.MaxRealConcurrency,
                 "四家预算都必须 ≤ MaxRealConcurrency=" + GeZi.DownloadEngine.Planning.ChunkSplitter.MaxRealConcurrency);
 
-            // ---- 非法网盘号一律当夸克，绝不抛异常 ----
+            // ---- 非法网盘号当夸克，勿抛 ----
             Check("pan.normalize_negative",
                 GeZi.Core.Support.PanConnBudget.NormalizePanKind(-1) == 0,
                 "负数网盘号归一成夸克");
@@ -3552,7 +3549,7 @@ namespace GeZi.SelfTest
                 GeZi.Core.Support.PanConnBudget.BudgetFor(42) == GeZi.Core.Support.PanConnBudget.Quark,
                 "未知网盘号按夸克预算，不抛异常");
 
-            // ---- 单任务软上限 = 份额 × 2，且永不超过本网盘预算 ----
+            // ---- 单任务软上限 = 份额×2，不超本盘预算 ----
             Check("pan.soft_single",
                 GeZi.Core.Support.PanConnBudget.SoftCap(512, 1) == 512,
                 "单任务时软上限就是全预算（与改造前逐字等价）");
@@ -3572,7 +3569,7 @@ namespace GeZi.SelfTest
                 GeZi.Core.Support.PanConnBudget.SoftCap(0, 1) == 1,
                 "预算为 0 时返回 1，不返回 0（0 会让租约死锁）");
 
-            // ---- 阻塞下限：平时 16，只有「任务数 × 16 > 本网盘预算」时才降 ----
+            // ---- 阻塞下限 16，仅当任务×16>预算时降 ----
             Check("pan.block_xunlei_one",
                 GeZi.Core.Support.PanConnBudget.BlockingMinimum(16, 1) == 16,
                 "迅雷单任务阻塞拿满 16 条");
@@ -3599,8 +3596,8 @@ namespace GeZi.SelfTest
             var b = new Bandwidth();
             Check("speed.smooth_initial_zero", b.SmoothedSpeed == 0,
                 "初始平滑速度必须为 0");
-            // 直接喂 1 秒检查点：用反射不可取，这里通过多次 CalculateSpeed + 时间推进不可控，
-            // 改用验证「窗口容量与 Reset 语义」—— 平滑算法本身在真实下载中观测。
+            // 不喂 1 秒检查点（反射不可取、时间不可控），
+            // 改验「窗口容量与 Reset 语义」，平滑算法靠真机观测。
             b.CalculateSpeed(1024);
             Check("speed.original_speed_kept", b.Speed >= 0,
                 "原瞬时 Speed 语义不变（限速判定继续依赖它）");
@@ -3612,7 +3609,7 @@ namespace GeZi.SelfTest
         /// <summary>2026-11-07：日志脱敏（GeZi.log 会被用户发给别人求助）。</summary>
         private static void TestLogRedactor()
         {
-            // ① 阿里 OSS 签名：Signature= 后面整串必须打码
+            // ① 阿里 OSS：Signature= 整串打码
             string ali = "GET https://x.oss-cn-shanghai.aliyuncs.com/f.mp4?OSSAccessKeyId=LTAI5&Signature=abcdEFGH12345678&Expires=1";
             string r1 = LogRedactor.Redact(ali);
             Check("redact.oss_signature",
@@ -3620,7 +3617,7 @@ namespace GeZi.SelfTest
                 && r1.IndexOf("abcd***", StringComparison.Ordinal) > 0,
                 "阿里 OSS 的 Signature 参数必须打码并保留前 4 位");
 
-            // ② 夸克/UC 的 sign= 参数
+            // ② 夸克/UC sign=
             string quark = "https://dl.quark.cn/f?sign=9f8e7d6c5b4a3210&st=1c2b3a";
             string r2 = LogRedactor.Redact(quark);
             Check("redact.quark_sign",
@@ -3634,19 +3631,19 @@ namespace GeZi.SelfTest
                 r3.IndexOf("abcdef0123456789", StringComparison.Ordinal) < 0,
                 "迅雷直链的 auth_key 必须打码");
 
-            // ④ 正常文本**绝不能**被误伤（这条最容易回归）
+            // ④ 正常文本勿误伤（最易回归）
             string normal = "设计说明：signature 校验通过，已签收 3 个文件";
             Check("redact.no_false_positive",
                 LogRedactor.Redact(normal) == normal,
                 "含 sign/signature/签 的正常中文文本必须原样保留");
 
-            // ④-b 盘符路径不能被当成「参数 e=」打码
+            // ④-b 盘符路径勿当 e= 打码
             string drivePath = @"E:\CUSTOM\重力异想世界 重制版.part1.rar";
             Check("redact.drive_path_intact",
                 LogRedactor.Redact(drivePath) == drivePath,
                 "Windows 盘符路径必须原样保留，不能被当成 e= 参数");
 
-            // ④-c 但查询串里的 e= 过期参数照样要打码（别把功能一起修没了）
+            // ④-c 查询串 e= 仍须打码
             string expiry = "https://dl.quark.cn/f?st=1c2b3a&e=abcd12345678";
             string rExpiry = LogRedactor.Redact(expiry);
             Check("redact.expiry_e_masked",
@@ -3654,7 +3651,7 @@ namespace GeZi.SelfTest
                 && rExpiry.IndexOf("e=abcd***", StringComparison.Ordinal) > 0,
                 "查询串里的 e= 过期参数必须打码并保留前 4 位");
 
-            // ④-d 设备号与 captcha token 也必须打码（诊断包带详细日志后新增的隐私面）
+            // ④-d 设备号与 captcha token 须打码（详细日志新增隐私面）
             string dev = "GET /drive?deviceid=wdi10.abcdef0123456789&x=1";
             string rDev = LogRedactor.Redact(dev);
             Check("redact.device_id",
@@ -3672,18 +3669,18 @@ namespace GeZi.SelfTest
                 LogRedactor.Redact(r1) == r1,
                 "已经脱敏过的文本再脱敏一次结果不变");
 
-            // ⑥ 空值与 null 不抛异常、原样返回
+            // ⑥ 空值/null 不抛、原样返
             Check("redact.null_safe",
                 LogRedactor.Redact(null) == null && LogRedactor.Redact("") == "",
                 "null / 空串必须原样返回且不抛异常");
 
-            // ⑦ 绝不吞掉整条日志：非敏感部分必须完整保留
+            // ⑦ 勿吞整条日志，非敏感部分须留
             Check("redact.keeps_context",
                 r1.StartsWith("GET https://", StringComparison.Ordinal)
                 && r1.IndexOf("f.mp4", StringComparison.Ordinal) > 0,
                 "脱敏只替换敏感片段，URL 主体与文件名必须保留");
 
-            // ⑧ JWT（阿里 access_token 常见形态）
+            // ⑧ JWT（阿里 access_token 形态）
             string jwt = "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abc123def456";
             string r4 = LogRedactor.Redact(jwt);
             Check("redact.jwt",
@@ -3710,7 +3707,7 @@ namespace GeZi.SelfTest
                 Math.Abs(SlowWatchdog.Median(new List<double> { 4, 1, 3, 2 }) - 2.5) < 0.001,
                 "偶数样本中位数 = 中间两个的平均");
 
-            // ② 核心场景：170 路 12~14KB/s + 少数 33KB/s 的快连接。
+            // ② 170 路 12~14KB/s + 少数 33KB/s
             var mixed = new List<double>();
             for (int i = 0; i < 170; i++) mixed.Add(13.0 * 1024);
             for (int i = 0; i < 8; i++) mixed.Add(500.0 * 1024);
@@ -3723,7 +3720,7 @@ namespace GeZi.SelfTest
                 && avg > 30.0 * 1024,
                 "少数快连接必须只抬高平均值、不抬高中位数（中位数=" + (med / 1024).ToString("F1") + "KB/s，平均值=" + (avg / 1024).ToString("F1") + "KB/s）");
 
-            // ③ 动态线 = 中位数 × 0.5
+            // ③ 动态线 = 中位数×0.5
             long dyn = SlowWatchdog.DynamicFloorFromMedian(13.0 * 1024, 0.5);
             Check("watch.dynamic_from_median",
                 dyn == (long)(13.0 * 1024 * 0.5),
@@ -3733,32 +3730,32 @@ namespace GeZi.SelfTest
                 && SlowWatchdog.DynamicFloorFromMedian(1000, 0) == 0,
                 "没有样本或比例为 0 时必须返回 0（调用方保留上一轮值）");
 
-            // ④ 🚨 要害：动态线有效时，绝对下限不许参与判定
+            // ④ 要害：动态线有效时绝对下限不参与
             long eff = SlowWatchdog.EffectiveFloor((long)(6.75 * 1024), 16 * 1024, SlowWatchdog.DeathFloorBps);
             Check("watch.absolute_floor_not_maxed",
                 eff == (long)(6.75 * 1024) && eff < 16 * 1024,
                 "动态线 6.75KB/s 生效时，绝对下限 16KB/s 必须被忽略（否则全员 13.5KB/s 仍被全判慢）");
 
-            // ⑤ 还没测出中位数时才用绝对下限兜底
+            // ⑤ 无中位数时用绝对下限
             long effFallback = SlowWatchdog.EffectiveFloor(0, 16 * 1024, SlowWatchdog.DeathFloorBps);
             Check("watch.absolute_floor_fallback",
                 effFallback == 16 * 1024,
                 "没有动态线时退回按网盘分档的绝对下限");
 
-            // ⑥ 死亡底线：真死掉的连接必须被抓，哪怕全员都很慢
+            // ⑥ 真死连接须抓，哪怕全员慢
             long effDead = SlowWatchdog.EffectiveFloor(1 * 1024, 8 * 1024, SlowWatchdog.DeathFloorBps);
             Check("watch.death_floor_wins",
                 effDead == SlowWatchdog.DeathFloorBps,
                 "动态线与绝对线都低于 4KB/s 时，死亡底线必须顶上去（否则 0.5KB/s 的死连接永远抓不到）");
 
-            // ⑦ 全员 13.5KB/s 的场景：判慢线必须让所有人都合格
+            // ⑦ 全员 13.5KB/s：判慢线须全合格
             long crowd = SlowWatchdog.EffectiveFloor(
                 SlowWatchdog.DynamicFloorFromMedian(13.5 * 1024, 0.5), 16 * 1024, SlowWatchdog.DeathFloorBps);
             Check("watch.crowd_slow_not_flagged",
                 crowd < 13.5 * 1024,
                 "全员 13.5KB/s 时判慢线必须低于 13.5KB/s，不能让所有连接一起重连");
 
-            // ⑧ 个别掉队：9 条 4KB/s + 160 条 14KB/s，只抓那 9 条
+            // ⑧ 9 条 4KB/s + 160 条 14KB/s，只抓 9 条
             var tail = new List<double>();
             for (int i = 0; i < 160; i++) tail.Add(14.0 * 1024);
             for (int i = 0; i < 9; i++) tail.Add(4.0 * 1024);
@@ -3776,7 +3773,7 @@ namespace GeZi.SelfTest
                 && SlowWatchdog.Median(new List<double> { -100, -200 }) == 0,
                 "空集合 / null / 全负数都返回 0，不抛异常");
 
-            // ⑩🚨 2026-11-08「值得不值得重连」判据（用户实测：收尾卡 28 秒、暂停再恢复立刻跑完）
+            // ⑩ 2026-11-08 重连判据（实测收尾卡 28s、暂停恢复即完）
             Check("watch.reconnect_when_dead",
                 SlowWatchdog.ShouldReconnect(0, 100 * 1024),
                 "速度读到 0（连接彻底挂死）必须立刻重连，不能干等超时");
@@ -3799,7 +3796,7 @@ namespace GeZi.SelfTest
                 && !SlowWatchdog.ShouldReconnect(100 * 1024, 50 * 1024),
                 "100KB/s 下 120KB 要 1.2 秒 > 1 秒成本 → 重连；50KB 只要 0.5 秒 → 不重连");
 
-            // ⑪ 2026-11-08：收尾期放缓慢重连（EndgameReconnectCostMs = 5000ms）。
+            // ⑪ 2026-11-08：收尾期放缓慢重连（EndgameReconnectCostMs=5000ms）
             Check("watch.endgame_reconnect_relaxed",
                 !SlowWatchdog.ShouldReconnect(10 * 1024, 40 * 1024,
                     SlowWatchdog.EndgameReconnectCostMs),
@@ -3826,8 +3823,8 @@ namespace GeZi.SelfTest
             for (int i = 0; i < total; i++) expected[i] = (byte)(i % 251);
 
             var storage = new GeZi.DownloadEngine.Storage.FragmentMergeStorage(path, total);
-            // 故意分成两半、后一半先写，验证片内乱序也能拼对。
-            // ⚠️ WriteAsync 没有「数组内偏移」参数，必须自己切出对应的那段。
+            // 分两半、后一半先写，验片内乱序可拼。
+            // WriteAsync 无数组内偏移，须自切对应段。
             var second = new byte[total - total / 2];
             Buffer.BlockCopy(expected, total / 2, second, 0, second.Length);
             storage.WriteAsync(total / 2, second, second.Length).GetAwaiter().GetResult();
@@ -3934,7 +3931,7 @@ namespace GeZi.SelfTest
 
             var storage = new GeZi.DownloadEngine.Storage.FragmentMergeStorage(path, total);
 
-            // ① 先写第 1~7 片（跳过第 0 片）：此时不该有任何已合并前缀。
+            // ① 先写第 1~7 片（跳过 0）：应无已合并前缀。
             var buf = new byte[block];
             for (int part = 1; part < 8; part++)
             {
@@ -3950,7 +3947,7 @@ namespace GeZi.SelfTest
             Check("fragment.prefix_waits", storage.Length == 0,
                 "第 0 片还没到，已合并前缀必须是 0，实际 " + storage.Length);
 
-            // ② 补第 0 片：合并应一路追到文件末尾。
+            // ② 补第 0 片：合并追到文件尾。
             for (int k = 0; k < 16; k++)
             {
                 long pos = k * (long)block;
@@ -3970,7 +3967,7 @@ namespace GeZi.SelfTest
             bool contentOk = true;
             try
             {
-                // 走 storage 自己的读路径（合并线程正握着写句柄，直接 File.ReadAllBytes 会被拒）。
+                // 走 storage 读路径（合并线程握写句柄，File.ReadAllBytes 被拒）。
                 byte[] actual;
                 using (var rs = storage.OpenRead())
                 using (var ms = new MemoryStream())
@@ -3988,7 +3985,7 @@ namespace GeZi.SelfTest
             catch (Exception ex) { contentOk = false; Console.WriteLine("读取失败：" + ex.Message); }
             Check("fragment.content", contentOk, "合并后的文件必须与源数据逐字节一致");
 
-            // ③ 重复覆盖同一段（重试场景）不能把已合并状态搞坏。
+            // ③ 重复覆盖同段勿坏已合并状态。
             Buffer.BlockCopy(expected, 0, buf, 0, block);
             storage.WriteAsync(0, buf, block).GetAwaiter().GetResult();
             Check("fragment.idempotent", storage.Length == total,
@@ -3998,13 +3995,13 @@ namespace GeZi.SelfTest
             Check("fragment.parts_cleaned", !Directory.Exists(partsDir),
                 "全部合并完成后临时目录必须被清掉（残留 = 用户磁盘白占）");
 
-            // ④ 续传：只信任已合并前缀（这里是整份文件，应原样保留）。
+            // ④ 续传只信已合并前缀（整份文件应原样留）。
             var resumed = new GeZi.DownloadEngine.Storage.FragmentMergeStorage(path, total, true, -1);
             Check("fragment.resume_trusts_prefix", resumed.Length == total,
                 "续传时应信任已合并前缀 " + total + "，实际 " + resumed.Length);
             resumed.Dispose();
 
-            // ⑤ 续传时前缀按「整片边界」对齐：截短一半的文件只能信到片边界。
+            // ⑤ 前缀按整片边界对齐：截短一半只信到片边界。
             try
             {
                 using (var fs = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
@@ -4044,26 +4041,26 @@ namespace GeZi.SelfTest
         /// <summary>2026-11-08：分片切分记账对账（进度 100% 却还在下载的真根因）。</summary>
         private static void TestChunkSplitAccounting()
         {
-            // 正常情况：Position 未越过新 End，无超额，carriedBytes=0。
+            // 正常：Position 未越新 End，carriedBytes=0。
             long p, carried;
             ChunkSplitAccounting.Reconcile(0, 75, 100, out p, out carried);
             Check("splitacct.no_overflow",
                 p == 75 && carried == 0,
                 "Position 75 ≤ 新长度 101，原样保留、无转记");
 
-            // 竞态情况：原片已写到 90，但新 End 只到 80（新长度 81）→ 超额 9 字节要转记到尾片。
+            // 竞态：原片写 90、新 End 80（长 81）→超额 9 字节转尾片。
             ChunkSplitAccounting.Reconcile(0, 90, 80, out p, out carried);
             Check("splitacct.overflow_carried",
                 p == 81 && carried == 9,
                 "原片写到 90、新 End=80 → 原片夹回 81、转记 9 字节到尾片");
 
-            // 非零起点：Start=1000、Position=50（写到 1049）、新 End=1040（新长度 41）。
+            // Start=1000、Position=50（到 1049）、新 End=1040（长 41）。
             ChunkSplitAccounting.Reconcile(1000, 50, 1040, out p, out carried);
             Check("splitacct.nonzero_start",
                 p == 41 && carried == 9,
                 "Start=1000 时 Position 相对起点，50 越过新长度 41 → 夹回 41、转记 9");
 
-            // 负 Position 防御：不崩溃、归 0。
+            // 负 Position 归 0，不崩。
             ChunkSplitAccounting.Reconcile(0, -5, 100, out p, out carried);
             Check("splitacct.negative_position",
                 p == 0 && carried == 0,
@@ -4073,25 +4070,25 @@ namespace GeZi.SelfTest
         /// <summary>2026-11-08：连接数爬山控制器（带迟滞）。</summary>
         private static void TestConnectionClimber()
         {
-            // ① 首次调用：回初值、不判涨跌
+            // ① 首调回初值，不判涨跌
             var c = new ConnectionClimber();
             Check("climb.first_returns_start",
                 c.Evaluate(0, 10 * 1024 * 1024, 4096, 3000) == 4096,
                 "第一次进来只记录基准，目标 = 硬上限");
 
-            // ② 30 秒节流：没到点一律返回 0（不调整）
+            // ② 30s 节流：未到点返 0
             Check("climb.throttled_within_30s",
                 c.Evaluate(5_000, 20 * 1024 * 1024, 4096, 3000) == 0
                 && c.Evaluate(29_000, 20 * 1024 * 1024, 4096, 3000) == 0,
                 "30 秒内不许调整，否则会来回抖");
 
-            // ③ 到了点、速度没降 → 小步加 25%
+            // ③ 到点且速度未降→加 25%
             int up = c.Evaluate(30_000, 12 * 1024 * 1024, 50000, 3000);
             Check("climb.step_up_25_percent",
                 up == 5120,
                 "4096 × 1.25 = 5120（给 50000 的上限，避免被硬上限夹住看不出比例）");
 
-            // ④ 加完反而掉 15% 以上 → 回退到上一档并记拐点
+            // ④ 加后跌 >15%→退上一档记拐点
             var c2 = new ConnectionClimber();
             c2.Reset(1000);
             c2.Evaluate(0, 10_000_000, 4096, 1000);
@@ -4106,7 +4103,7 @@ namespace GeZi.SelfTest
                 c2.Ceiling != int.MaxValue && c2.Ceiling <= jumped,
                 "回退后必须记住拐点，后续不再越过");
 
-            // ⑤ 拐点会过期（否则一次抖动钉死当天）
+            // ⑤ 拐点会过期（免一次抖动钉死）
             var c3 = new ConnectionClimber();
             c3.Reset(1000);
             c3.Evaluate(0, 10_000_000, 4096, 1000);
@@ -4118,7 +4115,7 @@ namespace GeZi.SelfTest
                 ceilingBefore != int.MaxValue && c3.Ceiling == int.MaxValue,
                 "拐点超过 CeilingForgetMs 必须忘掉，允许重新试探（CDN 会换策略）");
 
-            // ⑥ 小幅波动（< 15%）不算加错，继续爬
+            // ⑥ 波动 <15% 不算错，继续爬
             var c4 = new ConnectionClimber();
             c4.Reset(1000);
             c4.Evaluate(0, 10_000_000, 4096, 1000);
@@ -4128,7 +4125,7 @@ namespace GeZi.SelfTest
                 s2 >= s1 && c4.Ceiling == int.MaxValue,
                 "掉 10%（< 15% 容许）不许回退，也不许记拐点");
 
-            // ⑦ 停滞：总速度连续 20 秒为 0 且仍有在飞 → 立刻降半（不受 30 秒限制）
+            // ⑦ 总速 20s 为 0 且有在飞→立刻降半（不受 30s 限）
             var c5 = new ConnectionClimber();
             c5.Reset(1000);
             c5.Evaluate(0, 1_000_000, 4096, 1000);
@@ -4138,7 +4135,7 @@ namespace GeZi.SelfTest
                 stalled > 0 && stalled == 500,
                 "停滞 20 秒必须立刻降到一半（这是「必须手动暂停再恢复」的对症解）");
 
-            // ⑧ 永不超过硬上限、永不降到 MinTarget 以下
+            // ⑧ 不超硬上限、不低于 MinTarget
             var c6 = new ConnectionClimber();
             c6.Reset(16);
             int last = c6.Evaluate(0, 1_000_000, 16, 16);
@@ -4163,7 +4160,7 @@ namespace GeZi.SelfTest
         /// <summary>2026-11-07：机械盘并发按**盘**聚合（原来是逐任务判定）。</summary>
         private static void TestDiskConnBudget()
         {
-            // ① 单任务：与改造前的「want > HddMaxConcurrency → 夹到 128」完全一致
+            // ① 单任务同旧：want>HddMaxConcurrency→夹 128
             Check("disk.single_task_equivalent",
                 DiskConnBudget.SoftCap(DiskConnBudget.DefaultHddCap, 1) == DiskConnBudget.DefaultHddCap
                 && DiskConnBudget.Apply(512, DiskConnBudget.SoftCap(128, 1)) == 128,
@@ -4212,7 +4209,7 @@ namespace GeZi.SelfTest
                 counts["C:"] == 3 && counts["D:"] == 1,
                 "CountByDrive 必须大小写不敏感地累加（C: 出现 3 次 = 3 个任务）");
 
-            // ⑥ 保守性：算出来的软上限绝不能超过盘配额
+            // ⑥ 软上限勿超盘配额
             bool neverExceed = true;
             for (int n = 1; n <= 20; n++)
             {
@@ -4246,20 +4243,20 @@ namespace GeZi.SelfTest
             pkg.Chunks = new Chunk[2];
             pkg.Chunks[0] = new Chunk(0, 999) { Position = 600 };
             pkg.Chunks[1] = new Chunk(1000, 1999) { Position = 400 };
-            // 分片计数 = 1000，这就是 ReceivedBytesSize
+            // 分片计数=1000 即 ReceivedBytesSize
             Check("eff.counter_sum", pkg.ReceivedBytesSize == 1000,
                 "分片计数应为 1000，实=" + pkg.ReceivedBytesSize);
 
-            // 无 Storage 时回落到计数（老路径 / 自检）
+            // 无 Storage 回落计数（老路径/自检）
             Check("eff.no_storage_fallback", pkg.EffectiveReceivedBytes == 1000,
                 "无落盘实例时应回落到分片计数");
 
-            // 共写：即使文件长度=总长，也必须仍用计数 1000，不能变 2000
+            // 共写：文件长=总长仍用计数 1000，非 2000
             pkg.Storage = new FakeStorage("shared", 2000);
             Check("eff.shared_uses_counter", pkg.EffectiveReceivedBytes == 1000,
                 "共写不能拿文件长度当进度（预分配会让它恒等于总长）");
 
-            // 顺序写（2026-11-22 改）：进度与速度同源，一律用「已接收」；
+            // 顺序写（2026-11-22）：进度/速度同源，用「已接收」；
             pkg.Storage = new FakeStorage("sequential", 0);
             Check("eff.sequential_uses_received", pkg.EffectiveReceivedBytes == 1000,
                 "顺序写的进度也应按已接收上报（与速度同源），实=" + pkg.EffectiveReceivedBytes);
@@ -4272,7 +4269,7 @@ namespace GeZi.SelfTest
             Check("eff.sequential_progress_not_flushed", pkg.EffectiveReceivedBytes == 1000,
                 "进度不能被刷盘前缀拖住，实=" + pkg.EffectiveReceivedBytes);
 
-            // 未知策略名也要安全回落到计数
+            // 未知策略回落计数
             pkg.Storage = new FakeStorage("other", 999);
             Check("eff.unknown_fallback", pkg.EffectiveReceivedBytes == 1000,
                 "未知落盘策略应回落到分片计数");
@@ -4320,7 +4317,7 @@ namespace GeZi.SelfTest
                 GeZi.Core.Support.PendingDateGroup.Order(new DateTime(2025, 12, 31, 10, 0, 0, DateTimeKind.Local).Ticks, today) == 3,
                 "跨年排序键 3");
 
-            // 🚨 旧记录缺字段 → 0，必须归「更早」，绝不能变成今天
+            // 旧记录缺字段→0，归「更早」，勿成今天
             Check("date.legacy_zero_label",
                 GeZi.Core.Support.PendingDateGroup.Label(0, today) == "更早",
                 "旧记录 CreatedAtTicks=0 必须归更早");
@@ -4337,7 +4334,7 @@ namespace GeZi.SelfTest
                 GeZi.Core.Support.PendingDateGroup.Order(long.MaxValue, today) == 3,
                 "非法 ticks 排序键 3");
 
-            // 进程时区重载（DateTime.Today）不应抛
+            // 时区重载 DateTime.Today 不抛
             Check("date.default_overload",
                 GeZi.Core.Support.PendingDateGroup.Label(0) == "更早",
                 "默认重载可用");
@@ -4361,7 +4358,7 @@ namespace GeZi.SelfTest
                     "Referer 必须是 https 且非空");
                 Check("profile." + k + ".origin_not_empty", !string.IsNullOrEmpty(p.Origin), "Origin 不能为空");
 
-                // 公共头 + 禁止项：ApplyHeaders 的结果里不能出现禁止头
+                // 公共头+禁止项：ApplyHeaders 勿出现禁止头
                 var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 GeZi.Core.Support.PanClientProfile.ApplyHeaders(k, d);
                 Check("profile." + k + ".sec_fetch",
@@ -4375,7 +4372,7 @@ namespace GeZi.SelfTest
                         !d.ContainsKey(banned), "禁止头 " + banned + " 不能被下发");
             }
 
-            // UC 专属：Channel、Sec-Ch-Ua、sys/ve 一个都不能少
+            // UC：Channel/Sec-Ch-Ua/sys/ve 皆不可少
             var uc = GeZi.Core.Support.PanClientProfile.For(PanKind.Uc);
             Check("profile.uc.channel", uc.ApiUserAgent.Contains("Channel/ucpan_other_ch"),
                 "UC 渠道必须是 ucpan_other_ch，不能是夸克的 pckk_other_ch");
@@ -4393,20 +4390,20 @@ namespace GeZi.SelfTest
                 "UC 的 pr 必须是 UCBrowser");
             Check("profile.uc.openssl", uc.UseOpenSsl, "UC 必须走 OpenSSL 桥（TLS 指纹）");
 
-            // 夸克：sys/ve 补齐，但不要 Sec-Ch-Ua（LinkSwift 夸克配置里也没带）
+            // 夸克：sys/ve 补齐，勿带 Sec-Ch-Ua（LinkSwift 同）
             var q = GeZi.Core.Support.PanClientProfile.For(PanKind.Quark);
             Check("profile.quark.query_sys", q.Query.ContainsKey("sys"), "夸克取链要带 sys");
             Check("profile.quark.query_ve", q.Query.ContainsKey("ve"), "夸克取链要带 ve");
             Check("profile.quark.channel", q.ApiUserAgent.Contains("Channel/pckk_other_ch"),
                 "夸克保持自己的渠道标识");
 
-            // 阿里：网页身份 + OSS 签名 Referer
+            // 阿里：网页身份+OSS Referer
             var ali = GeZi.Core.Support.PanClientProfile.For(PanKind.Aliyun);
             Check("profile.aliyun.referer", ali.Referer == "https://www.alipan.com/",
                 "阿里 OSS 直链签名绑定 alipan.com Referer，不能改");
             Check("profile.aliyun.not_openssl", !ali.UseOpenSsl, "阿里不需要 OpenSSL 桥");
 
-            // 迅雷：反向约束 —— 加 Sec-Ch-Ua 会被判移动端
+            // 迅雷：加 Sec-Ch-Ua 被判移动端
             var xl = GeZi.Core.Support.PanClientProfile.For(PanKind.Xunlei);
             Check("profile.xunlei.no_sec_ch_ua", !xl.CommonHeaders.ContainsKey("Sec-Ch-Ua"),
                 "迅雷禁止 Sec-Ch-Ua（XunleiLogin.cs:372 实测会判移动端）");
@@ -4447,7 +4444,7 @@ namespace GeZi.SelfTest
                     <= GeZi.DownloadEngine.Planning.ChunkSplitter.MaxRealConcurrency,
                 "超载档天花板不能超过 ChunkSplitter.MaxRealConcurrency，否则设置页档位与上限不一致");
 
-            // ② Normalize：越界一律夹回合法档位，绝不抛异常
+            // ② Normalize：越界夹回合法档位，不抛
             Check("tier.normalize_negative",
                 GeZi.Core.Support.SpeedTier.Normalize(-5) == GeZi.Core.Support.SpeedTier.Standard,
                 "负数应归到标准档");
@@ -4458,7 +4455,7 @@ namespace GeZi.SelfTest
                 GeZi.Core.Support.SpeedTier.Normalize(1) == GeZi.Core.Support.SpeedTier.Boost,
                 "合法值必须原样返回");
 
-            // ③ Clamp：0 表示「未单独配置」，必须原样保留；正数才夹
+            // ③ Clamp：0＝未配置须保留，正数才夹
             Check("tier.clamp_zero_untouched",
                 GeZi.Core.Support.SpeedTier.Clamp(0, GeZi.Core.Support.SpeedTier.Standard) == 0,
                 "0 表示未单独配置，不能被夹成别的值（否则会丢掉回落语义）");
@@ -4475,7 +4472,7 @@ namespace GeZi.SelfTest
                 GeZi.Core.Support.SpeedTier.Clamp(64, GeZi.Core.Support.SpeedTier.Standard) == 64,
                 "低于天花板的合法值必须原样保留");
 
-            // ④ VisiblePresets：下拉候选必须按档位过滤，否则标准档还能选到 4096
+            // ④ VisiblePresets 按档过滤，否则标准档可选 4096
             int[] all = { 16, 32, 64, 128, 256, 512, 1024, 2048 };
             int[] std = GeZi.Core.Support.SpeedTier.VisiblePresets(all, GeZi.Core.Support.SpeedTier.Standard);
             Check("tier.presets_standard", std.Length == 6 && std[std.Length - 1] == 512,
@@ -4493,7 +4490,7 @@ namespace GeZi.SelfTest
             Check("tier.presets_null_safe", none != null && none.Length == 0,
                 "传 null 应安全返回空数组（调用方传的都是真实档位表，不会走到这里）");
 
-            // ⑤ Name / Hint 不能是空串（界面直接显示）
+            // ⑤ Name/Hint 勿空（界面直显）
             for (int t = 0; t < GeZi.Core.Support.SpeedTier.TierCount; t++)
             {
                 Check("tier.name_not_empty." + t,
@@ -4522,12 +4519,12 @@ namespace GeZi.SelfTest
             Check("slowstart.done", g.Done && g.Allowed == 256, "到上限后 Done 应为 true");
             Check("slowstart.advance_noop", g.Advance() == 256, "已到上限时 Advance 应原样返回");
 
-            // ② max = 1：一开始就是满的，不能死循环
+            // ② max=1：初即满，勿死循环
             var g1 = new SlowStartGate(1);
             Check("slowstart.max_one", g1.Allowed == 1 && g1.Done,
                 "max=1 时应立刻 Done，实际 allowed=" + g1.Allowed + " done=" + g1.Done);
 
-            // ③ max = 16：平方增长要在 16 处封顶，不能冲过去
+            // ③ max=16：平方增长在 16 封顶
             var g16 = new SlowStartGate(16);
             g16.Advance();   // 2
             g16.Advance();   // 4
@@ -4535,7 +4532,7 @@ namespace GeZi.SelfTest
             Check("slowstart.max16_exact", a3 == 16, "max=16 时第 3 步应到 16，实际=" + a3);
             Check("slowstart.max16_cap", g16.Advance() == 16, "max=16 时应封顶在 16");
 
-            // ④ 非 2 的幂：max = 100，16² = 256 超过 100 → 直接封顶 100
+            // ④ max=100：16²=256>100→封顶 100
             var g100 = new SlowStartGate(100);
             g100.Advance();   // 2
             g100.Advance();   // 4
@@ -4544,7 +4541,7 @@ namespace GeZi.SelfTest
             Check("slowstart.non_power_of_two", a100 == 100,
                 "max=100 时 16²=256 应封顶到 100，实际=" + a100);
 
-            // ⑤ 溢出保护：纯平方阶段 current² 超过 max 直接封顶（2026-11-08 改回纯平方）。
+            // ⑤ current²>max 直接封顶（2026-11-08 改回纯平方）
             Check("slowstart.square_stage_ceiling",
                 SlowStartGate.NextAllowed(16, 1 << 30) == 256,
                 "前段平方 16² 应到 256，实际=" + SlowStartGate.NextAllowed(16, 1 << 30));
@@ -4555,7 +4552,7 @@ namespace GeZi.SelfTest
                 SlowStartGate.NextAllowed(int.MaxValue - 10, int.MaxValue) == int.MaxValue,
                 "接近 int.MaxValue 时不能溢出成负数");
 
-            // ⑤c 纯平方序列：1→2→4→16→256→4096，5 跳封顶
+            // ⑤c 纯平方：1→2→4→16→256→4096
             var seq = new System.Collections.Generic.List<int>();
             int cursor = 1;
             seq.Add(cursor);
@@ -4569,26 +4566,26 @@ namespace GeZi.SelfTest
             Check("slowstart.jumps_within_budget", seq.Count - 1 <= 10,
                 "纯平方爬满 4096 的跳数应 ≤10（1→2→4→16→256→4096 共 5 跳），实际=" + (seq.Count - 1));
 
-            // ⑥ 非法输入：max=0 / 负数按 1 处理；current=0 按 1 处理
+            // ⑥ max=0/负按 1；current=0 按 1
             Check("slowstart.invalid_max", new SlowStartGate(0).MaxWorkers == 1,
                 "max=0 应按 1 处理");
             Check("slowstart.zero_current", SlowStartGate.NextAllowed(0, 256) == 1,
                 "current=0 应返回 1");
 
-            // ⑦ OpenAll：跳过爬坡直接全开（下载失败重试 / 暂停恢复时用）
+            // ⑦ OpenAll：跳过爬坡全开（失败重试/恢复用）
             var g7 = new SlowStartGate(512);
             g7.OpenAll();
             Check("slowstart.open_all", g7.Allowed == 512 && g7.Done,
                 "OpenAll 后应直接到上限，实际=" + g7.Allowed);
 
-            // ⑧ IsAllowed 的边界：序号从 0 开始，allowed=4 时 0~3 放行、4 不放行
+            // ⑧ IsAllowed：序号 0 起，allowed=4 时 0~3 放行
             var g8 = new SlowStartGate(256);
             g8.Advance(); g8.Advance();   // → 4
             Check("slowstart.is_allowed",
                 g8.IsAllowed(0) && g8.IsAllowed(3) && !g8.IsAllowed(4),
                 "allowed=4 时应放行 0~3、拦住 4");
 
-            // ⑨ 配置默认值：慢启动默认开启，硬超时 10 秒
+            // ⑨ 慢启动默认开，硬超时 10s
             var cfg = new DownloadConfiguration();
             Check("slowstart.config_defaults",
                 cfg.EnableSlowStart && cfg.SlowStartMaxWaitMs == 10000,
@@ -4605,35 +4602,35 @@ namespace GeZi.SelfTest
 
             bool newly;
 
-            // ① 收尾期豁免：在飞 1 路、1/1 都慢，也绝不算整体限速（必须允许抢占）
+            // ① 收尾期豁免：1/1 慢也不算整体限速
             var g1 = new OverallSlowGate();
             bool skip1 = g1.Evaluate(1, 1, 1, ENDGAME, MIN_SAMPLES, HOLD_MS, T0, out newly);
             Check("overall.endgame_exempt", !skip1 && !g1.Active && !newly,
                 "收尾期（在飞 1 路）不应判整体限速，实际 skip=" + skip1);
 
-            // ② 样本不足：在飞 8 路但只有 2 路能算出速度 → 不判定、也不抢占
+            // ② 8 路仅 2 路有速度→不判不抢
             var g2 = new OverallSlowGate();
             bool skip2 = g2.Evaluate(2, 2, 8, ENDGAME, MIN_SAMPLES, HOLD_MS, T0, out newly);
             Check("overall.few_samples_no_preempt", skip2 && !g2.Active,
                 "样本不足时应跳过抢占但不算整体限速，实际 skip=" + skip2 + " active=" + g2.Active);
 
-            // ③ 过半判慢 → 整体限速，且第一次要打日志
+            // ③ 过半慢→整体限速，首记日志
             var g3 = new OverallSlowGate();
             bool skip3 = g3.Evaluate(10, 6, 10, ENDGAME, MIN_SAMPLES, HOLD_MS, T0, out newly);
             Check("overall.majority_slow", skip3 && g3.Active && newly,
                 "6/10 慢应判整体限速并打日志，实际 skip=" + skip3 + " active=" + g3.Active + " log=" + newly);
 
-            // ④ 第二次判定不再重复打日志（防每 2 秒刷屏）
+            // ④ 二次判定勿重复日志
             bool skip4 = g3.Evaluate(10, 6, 10, ENDGAME, MIN_SAMPLES, HOLD_MS, T0 + 2000, out newly);
             Check("overall.log_once", skip4 && g3.Active && !newly,
                 "整体限速提示只应打一次，实际 log=" + newly);
 
-            // ⑤ 粘滞窗口：慢连接回落到 3/10（不再过半），但 30 秒内仍然抑制抢占
+            // ⑤ 粘滞：慢连接回 3/10，30s 内仍抑抢占
             bool skip5 = g3.Evaluate(10, 3, 10, ENDGAME, MIN_SAMPLES, HOLD_MS, T0 + 5000, out newly);
             Check("overall.sticky_hold", skip5 && g3.Active,
                 "粘滞窗口内即使只有 3/10 慢也应继续抑制，实际 skip=" + skip5);
 
-            // 窗口被顺延到 T0+2000+30000），不能从 T0 算 —— 否则测的是粘滞本身而不是过期。
+            // 窗口顺延至 T0+2000+30000，勿从 T0 算
             bool skip6 = g3.Evaluate(10, 3, 10, ENDGAME, MIN_SAMPLES, HOLD_MS,
                 T0 + 2000 + HOLD_MS + 1, out newly);
             Check("overall.hold_expired", !skip6 && !g3.Active,
@@ -4641,24 +4638,24 @@ namespace GeZi.SelfTest
             Check("overall.clear_logged", g3.ClearLogged(),
                 "恢复抢占时应报告一次「已缓解」，以便写日志");
 
-            // ⑦ 恰好一半（5 路 3 慢）也算整体限速 —— 用 ×2 比较而不是「大于一半」
+            // ⑦ 5 路 3 慢也判整体限速（比较 ×2）
             var g7 = new OverallSlowGate();
             bool skip7 = g7.Evaluate(5, 3, 5, ENDGAME, MIN_SAMPLES, HOLD_MS, T0, out newly);
             Check("overall.half_boundary", skip7 && g7.Active,
                 "5 路里 3 路慢（过半）应判整体限速，实际 skip=" + skip7);
 
-            // ⑧ 少数慢（2/10）→ 正常抢占，不判整体限速
+            // ⑧ 2/10 慢→正常抢占
             var g8 = new OverallSlowGate();
             bool skip8 = g8.Evaluate(10, 2, 10, ENDGAME, MIN_SAMPLES, HOLD_MS, T0, out newly);
             Check("overall.minority_not_systemic", !skip8 && !g8.Active && !newly,
                 "2/10 慢属个别掉队，不应判整体限速，实际 skip=" + skip8);
 
-            // ⑨ Reset 之后完全回到初始态
+            // ⑨ Reset 回初始态
             g3.Reset();
             Check("overall.reset", !g3.Active && !g3.Logged && g3.HoldUntilMs == 0,
                 "Reset 后应回到初始态");
 
-            // ⑩ 配置默认值与判定器语义对齐（防止以后改默认值时两边漂移）
+            // ⑩ 默认值与判定器语义对齐
             var cfg = new DownloadConfiguration();
             Check("overall.config_defaults",
                 cfg.OverallSlowMinSamples == 4 && cfg.OverallSlowHoldMs == 30000
@@ -4667,7 +4664,7 @@ namespace GeZi.SelfTest
                 + cfg.OverallSlowMinSamples + " / " + cfg.OverallSlowHoldMs + " / "
                 + cfg.PreemptEndgameInflight + " / " + cfg.PreemptMinBps);
 
-            // ⑪ OverallSlowActive 变化才通知（避免每轮刷 PropertyChanged）
+            // ⑪ OverallSlowActive 变化才通知（免刷 PropertyChanged）
             var cfg2 = new DownloadConfiguration();
             int changed = 0;
             cfg2.PropertyChanged += (s, e) => { if (e.PropertyName == "OverallSlowActive") changed++; };
@@ -4681,7 +4678,7 @@ namespace GeZi.SelfTest
 
         private static void TestHotLinkSwitch()
         {
-            // 2026-11-22：分片级换链（用户诉求「换链要无形，别让速度和线程重新开始」）。
+            // 2026-11-22：分片级换链（用户要求「无形、速度线程不重来」）。
             var req = new GeZi.DownloadEngine.Framework.Request("https://cdn.example.com/a?sig=old");
             Check("hot_link.redirect_ok", req.Redirect("https://cdn.example.com/a?sig=new"),
                 "换链应成功");
@@ -4693,7 +4690,7 @@ namespace GeZi.SelfTest
                 && req.Address.OriginalString == "https://cdn.example.com/a?sig=new",
                 "空地址不该清掉已有的链");
 
-            // 节流：512 路同时撞 403 时只许取一次链
+            // 512 路同撞 403 只取一次链
             var cfg = new GeZi.DownloadEngine.Framework.DownloadConfiguration();
             int calls = 0;
             cfg.LinkRefresher = _ =>
@@ -4720,8 +4717,8 @@ namespace GeZi.SelfTest
 
         private static void TestResumeSafetyMargin()
         {
-            // 2026-12-03（P3-11）：崩溃续传的余量要盖住写队列里没落盘的那一批，
-            // 但必须按在飞分片分摊，不能每片都退一整批（否则半片多时会白下几百 MB~几 GB）。
+            // 2026-12-03 P3-11：崩溃续传余量须盖写队列未落盘批，
+            // 按在飞分片分摊，勿每片退整批（否则白下几百 MB~GB）。
             const long mb16 = 16L * 1024 * 1024;
             long m1 = GeZi.DownloadEngine.Resume.ResumeGuard.ResumeSafetyMargin(mb16, 1);
             Check("resume_margin.single_partial_covers_batch", m1 == mb16,
@@ -4746,8 +4743,9 @@ namespace GeZi.SelfTest
 
         private static void TestH2Connections()
         {
-            // 2026-12-04（T56）：h2 连接数公式是吞吐模型的核心（原来零断言）；改错的表现只有「512 路只有几 MB/s」，自检不钉住就永远发现不了。
-            // 2026-12-13：加了「固定连接数」实验开关，先把它清零再验证公式本身。
+            // 2026-12-04 T56：h2 连接数公式是吞吐核心（原零断言），
+            // 改错仅表现为「512 路几 MB/s」，须钉住。
+            // 2026-12-13：先清「固定连接数」开关再验公式。
             int savedForced = GeZi.DownloadEngine.Transport.H2ChunkTransport.ForcedConnections;
             GeZi.DownloadEngine.Transport.H2ChunkTransport.ForcedConnections = 0;
             Func<int, int> f = GeZi.DownloadEngine.Transport.H2ChunkTransport.ConnectionsFor;
@@ -4763,7 +4761,7 @@ namespace GeZi.SelfTest
             Check("h2_conn.capped", f(4096) <= GeZi.DownloadEngine.Transport.H2ChunkTransport.MaxConnections,
                 "连接数超过上限：" + f(4096));
 
-            // 2026-12-13：固定连接数实验开关生效时必须返回固定值（默认 64）。
+            // 2026-12-13：固定连接数开关生效返固定值（默认 64）。
             GeZi.DownloadEngine.Transport.H2ChunkTransport.ForcedConnections = 64;
             try
             {
@@ -4781,7 +4779,7 @@ namespace GeZi.SelfTest
 
         private static void TestPackRedactor()
         {
-            // 2026-12-04（T48）：诊断包深度脱敏，一条正向 + 全部反向用例。
+            // 2026-12-04 T48：诊断包深度脱敏，1 正向+N 反向用例。
             string path = GeZi.Core.Support.PackRedactor.Redact(@"打开失败: E:\CUSTOM\某个目录\game.part1.rar");
             Check("pack_redact.path_masked",
                 path.IndexOf("CUSTOM", StringComparison.Ordinal) < 0
@@ -4822,8 +4820,8 @@ namespace GeZi.SelfTest
 
         private static void TestLinkAgePreswitch()
         {
-            // 2026-12-03（P1-5）：排队太久的任务开跑前先换链，别先吃一次 401/403。
-            // 判据是纯函数，这里只钉住门槛与边界；真机取链仍要用户账号。
+            // 2026-12-03 P1-5：排队久的任务先换链，免吃 401/403。
+            // 判据纯函数，此处只钉门槛边界。
             DateTime now = new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
             const int ttl = 300;
 
@@ -4861,14 +4859,14 @@ namespace GeZi.SelfTest
 
         private static void TestResumeGuard()
         {
-            // 标识变了不能单独当作「换了文件」的证据 —— 要本地指纹（总长|网盘|fid）说了算。
+            // 标识变≠换文件，须本地指纹（总长|网盘|fid）定。
             string key = "8666546176|3|VPa";
 
             Check("resume_guard.same_validator",
                 GeZi.DownloadEngine.Resume.ResumeGuard.ValidatorUsable("E1", "E1", key, key),
                 "标识一致必须放行");
 
-            // ★ 这条就是用户报的 bug：换链后 ETag 变了，但指纹一致 → 必须保留进度
+            // 用户报的 bug：换链后 ETag 变、指纹一致→须留进度
             Check("resume_guard.validator_changed_same_source",
                 GeZi.DownloadEngine.Resume.ResumeGuard.ValidatorUsable("E1", "E2", key, key),
                 "标识变了但指纹一致 → 应保留续传（换链换节点的正常情况）");
@@ -4889,8 +4887,8 @@ namespace GeZi.SelfTest
                 GeZi.DownloadEngine.Resume.ResumeGuard.ValidatorUsable("", "E1", "", key),
                 "老记录没有标识 → 放行（向后兼容，后面还有指纹与总长两道）");
 
-            // 2026-12-03（T10）：位图在、数据文件没了 → 必须作废位图，否则用户会得到
-            // 「下载瞬间完成 + 文件坏的」，再点一次还是同样结局。
+            // 2026-12-03 T10：位图在、数据没了→作废位图，
+            // 否则「瞬间完成+文件坏」，重试同结局。
             string tmp = System.IO.Path.Combine(
                 string.IsNullOrEmpty(_tmp) ? AppDomain.CurrentDomain.BaseDirectory : _tmp,
                 "gezi_resume_guard_" + Guid.NewGuid().ToString("N") + ".bin");
@@ -4946,13 +4944,13 @@ namespace GeZi.SelfTest
 
         private static void TestLinkSnapshot()
         {
-            // 2026-11-22：直链 + 请求头的加密快照（续传取链失败时的兜底）。
+            // 2026-11-22：直链+请求头加密快照（续传取链失败兜底）。
             string snap = GeZi.Core.Support.LinkSnapshot.Pack(
                 "https://cdn.example.com/a.pkg?sig=1",
                 "__pus=abc; __puus=def", "https://pan.xunlei.com/", "GeZi/1.0", "https://pan.xunlei.com");
 
             Check("link_snapshot.packed", !string.IsNullOrEmpty(snap), "打包结果为空");
-            // 必须真的是密文：明文里绝不能看到 Cookie 或 URL 片段
+            // 须真密文：明文勿见 Cookie/URL 片段
             Check("link_snapshot.encrypted",
                 snap.IndexOf("__pus", StringComparison.Ordinal) < 0
                 && snap.IndexOf("cdn.example.com", StringComparison.Ordinal) < 0,
@@ -4968,7 +4966,7 @@ namespace GeZi.SelfTest
                 && o == "https://pan.xunlei.com",
                 "往返不一致: " + u + " | " + c + " | " + r2 + " | " + ua + " | " + o);
 
-            // 空/坏数据一律当"没有快照"，绝不抛
+            // 空/坏数据当无快照，不抛
             Check("link_snapshot.empty",
                 !GeZi.Core.Support.LinkSnapshot.TryUnpack("", out u, out c, out r2, out ua, out o),
                 "空串应返回 false");
@@ -4983,10 +4981,10 @@ namespace GeZi.SelfTest
 
         private static void TestAccountIdentity()
         {
-            // 2026-11-22：「这个账号是谁」的判据只许有一份实现（Core 的 AccountIdentity）。
+            // 2026-11-22：账号身份判据仅一份实现（Core AccountIdentity）。
             var id = typeof(GeZi.Core.Support.AccountIdentity);
 
-            // ① 网页登录形态：sub 是账号 id，第 4 段是设备号
+            // ① 网页登录：sub=账号 id，第 4 段=设备号
             string web = "xlrec:AT1|RT1|SUBID|DEV1234|CAP";
             Check("account_identity.web_account_id",
                 GeZi.Core.Support.AccountIdentity.AccountIdFrom(web) == "SUBID",
@@ -4995,7 +4993,7 @@ namespace GeZi.SelfTest
                 GeZi.Core.Support.AccountIdentity.DeviceIdFrom(web) == "DEV1234",
                 "web_device_id=" + GeZi.Core.Support.AccountIdentity.DeviceIdFrom(web));
 
-            // ② 同一账号、换了 token 与设备（模拟换个登录方式）→ 指纹必须不变
+            // ② 同账号换 token 与设备→指纹不变
             string web2 = "xlrec:AT2|RT2|SUBID|DEV9999|CAP";
             Check("account_identity.stable_across_relogin",
                 GeZi.Core.Support.AccountIdentity.Fingerprint(web)
@@ -5003,7 +5001,7 @@ namespace GeZi.SelfTest
                 "换登录方式后指纹变了：" + GeZi.Core.Support.AccountIdentity.Fingerprint(web)
                 + " vs " + GeZi.Core.Support.AccountIdentity.Fingerprint(web2));
 
-            // ③ 账号 id 优先于设备号
+            // ③ 账号 id 优先
             Check("account_identity.prefers_account_id",
                 GeZi.Core.Support.AccountIdentity.Fingerprint(web) == "aid:SUBID",
                 "fingerprint=" + GeZi.Core.Support.AccountIdentity.Fingerprint(web));
@@ -5014,7 +5012,7 @@ namespace GeZi.SelfTest
                 GeZi.Core.Support.AccountIdentity.AccountIdFrom(json) == "U1",
                 "json_account_id=" + GeZi.Core.Support.AccountIdentity.AccountIdFrom(json));
 
-            // ⑤ 夸克/UC 的 Cookie 仍然走 __pus
+            // ⑤ 夸克/UC 仍走 __pus
             Check("account_identity.quark_pus",
                 GeZi.Core.Support.AccountIdentity.Fingerprint("__pus=abc; __puus=def") == "pus:abc",
                 "quark=" + GeZi.Core.Support.AccountIdentity.Fingerprint("__pus=abc; __puus=def"));
@@ -5031,19 +5029,19 @@ namespace GeZi.SelfTest
                 GeZi.Core.Support.AccountIdentity.AccountIdFrom("device_id=D9; user_id=U9") == "U9",
                 "kv_user_id=" + GeZi.Core.Support.AccountIdentity.AccountIdFrom("device_id=D9; user_id=U9"));
 
-            // ⑧ 短记录（没有设备号那段）不抛异常、账号 id 仍可读
+            // ⑧ 短记录无设备段：不抛，账号 id 可读
             Check("account_identity.short_record",
                 GeZi.Core.Support.AccountIdentity.AccountIdFrom("xlrec:a|b|c") == "c"
                 && GeZi.Core.Support.AccountIdentity.DeviceIdFrom("xlrec:a|b|c") == null,
                 "短记录解析异常");
 
-            // ⑨ 空输入不能抛、不能算成"有身份"
+            // ⑨ 空输入不抛、不算有身份
             Check("account_identity.empty",
                 GeZi.Core.Support.AccountIdentity.Fingerprint("") == ""
                 && GeZi.Core.Support.AccountIdentity.AccountIdFrom(null) == null,
                 "空凭证处理不对");
 
-            // ⑪ 调用方直接给出账号 id 时必须优先（阿里 user_id 不在凭证串里）
+            // ⑪ 调用方给账号 id 须优先（阿里 user_id 不在凭证串）
             Check("account_identity.explicit_account_id",
                 GeZi.Core.Support.AccountIdentity.Fingerprint("rt:whatever", "ALI-UID-1") == "aid:ALI-UID-1",
                 "显式账号 id 没被优先使用：" + GeZi.Core.Support.AccountIdentity.Fingerprint("rt:whatever", "ALI-UID-1"));
@@ -5051,7 +5049,7 @@ namespace GeZi.SelfTest
                 GeZi.Core.Support.AccountIdentity.Fingerprint("__pus=abc", "X-1") == "aid:X-1",
                 "显式 id 应压过 Cookie 字段");
 
-            // ⑫ 可比性：只有同一类**可靠**身份才允许互相比较。
+            // ⑫ 仅同类可靠身份可比
             Func<string, string, bool> cmp = GeZi.Core.Support.AccountIdentity.Comparable;
             Check("account_identity.cmp_aid", cmp("aid:A", "aid:A") && cmp("aid:A", "aid:B"),
                 "aid 之间必须可比（内容是否相同由调用方再判）");
@@ -5066,7 +5064,7 @@ namespace GeZi.SelfTest
             Check("account_identity.cmp_empty", !cmp("", "aid:A") && !cmp(null, null),
                 "空指纹不可比");
 
-            // ⑩ 兜底：完全认不出时退回整串（保持旧行为，只是不再优先）
+            // ⑩ 认不出退回整串（旧行为）
             Check("account_identity.raw_fallback",
                 GeZi.Core.Support.AccountIdentity.Fingerprint("opaque-token-xyz") == "raw:opaque-token-xyz",
                 "raw 兜底行为变了");
@@ -5075,7 +5073,7 @@ namespace GeZi.SelfTest
 
         private static void TestSourceKeyRule()
         {
-            // 2026-11-22：续传「源文件指纹」的比较规则。
+            // 2026-11-22：续传源文件指纹比较规则。
             Func<string, string, bool> same = GeZi.DownloadEngine.Resume.SourceKeyRule.Same;
 
             Check("sourcekey_rule.same_exact", same("100|3|VPa", "100|3|VPa"),
@@ -5397,7 +5395,7 @@ namespace GeZi.SelfTest
         /// <summary>取链管线（2026-12-05 从 MainWindow.FetchUrlsWithRetryAsync 抽出的编排）。</summary>
         private static void TestLinkFetchPipeline()
         {
-            // ① 缓存命中：命中项不发请求，但仍然会走一次 cachePut（原实现如此，保持等价）
+            // ① 命中不发请求，仍走一次 cachePut（同原实现）
             var cache = new Dictionary<string, DownloadLink>();
             cache["a"] = new DownloadLink { Fid = "a", DownloadUrl = "ua" };
             int fetchedBatches = 0;
@@ -5428,7 +5426,7 @@ namespace GeZi.SelfTest
                 putCount == 2,
                 "命中项与原实现一样要写回缓存（保持等价，别顺手优化掉）");
 
-            // ② 少量剩余 → 进单请求兜底，原因文案是「单个请求仍未返回」
+            // ② 少量剩余→单请求兜底，原因「单个请求仍未返回」
             var single = LinkFetchPipeline.FetchAsync(
                 new List<LinkTarget> { new LinkTarget { Fid = "x", Name = "X" } },
                 fid => null, l => { },
@@ -5439,7 +5437,7 @@ namespace GeZi.SelfTest
                 && single.Failures["x"].Describe() == "单个请求仍未返回 download_url",
                 "剩 1 个文件要走单请求兜底，文案必须与搬进管线前逐字一致");
 
-            // ③ 超过 30 个 → 不做单请求兜底（批量接口失败时逐个问会放大风控）
+            // ③ >30 个不做单请求（逐个问放大风控）
             var many = new List<LinkTarget>();
             for (int i = 0; i < 31; i++) many.Add(new LinkTarget { Fid = "f" + i, Name = "F" + i });
             var bulk = LinkFetchPipeline.FetchAsync(
@@ -5451,7 +5449,7 @@ namespace GeZi.SelfTest
                 && bulk.Failures["f0"].Describe() == "接口未返回该文件的 download_url",
                 "31 个剩余不兜底，原因停在批量阶段");
 
-            // ④ 批量异常 → 「接口报错: 消息」；少量时还会被单请求阶段覆盖为「单个请求报错」
+            // ④ 批量异常→「接口报错: 消息」；少量时被单请求覆盖
             var boom = LinkFetchPipeline.FetchAsync(
                 new List<LinkTarget> { new LinkTarget { Fid = "y", Name = "Y" } },
                 fid => null, l => { },
@@ -5471,7 +5469,7 @@ namespace GeZi.SelfTest
                 bulkErr.Failures["g0"].Describe() == "接口报错: 限流",
                 "整批抛异常时每个文件都要带上「接口报错」，不能静默成「无直链」");
 
-            // ⑤ 取消要透传（原来靠 ct.ThrowIfCancellationRequested 才没有把取消当成「取不到链」）
+            // ⑤ 取消须透传（ct.ThrowIfCancellationRequested，勿当取链失败）
             bool canceled = false;
             try
             {
@@ -5485,7 +5483,7 @@ namespace GeZi.SelfTest
             }
             catch (OperationCanceledException) { canceled = true; }
             Check("linkfetch.cancel_propagates", canceled, "取消不能被吞成「取不到直链」");
-            // ⑥ 轮次序列：前两轮返回空、第三轮返回 → 正好按 Delays 走三轮，成功即不再兜底
+            // ⑥ 前两轮空、第三轮返回→按 Delays 三轮，成功不兜底
             int rounds = 0;
             var seq = LinkFetchPipeline.FetchAsync(
                 new List<LinkTarget> { new LinkTarget { Fid = "r", Name = "R" } },
@@ -5505,7 +5503,7 @@ namespace GeZi.SelfTest
                 rounds == 3 && seq.Links.ContainsKey("r") && seq.Missing.Count == 0,
                 "第 N 轮拿到就停，且不再进单请求兜底");
 
-            // ⑦ 同一批里成功/失败混合：成功进 Links、失败进 Failures（原因停在批量阶段）
+            // ⑦ 同批成败混合：成功进 Links、失败进 Failures（原因停批量）
             var mix = LinkFetchPipeline.FetchAsync(
                 new List<LinkTarget>
                 {
@@ -5744,8 +5742,8 @@ namespace GeZi.SelfTest
             Check("aliyun_poll.zero_safe", GeZi.Providers.Aliyun.AliyunClient.NextPollDelayMs(0) == 120,
                 "0/负值要回到起始档，不能死循环");
 
-            // 总等待预算：按这条曲线，15 秒窗口内至少能轮询 6 次（原来固定 1 秒只有 15 次机会，
-            // 但前 5 次全浪费在等待上）；这里只锁「不会比原来更慢」这个关键性质。
+            // 15s 窗口至少轮询 6 次（原固定 1s 有 15 次，前 5 次浪费）；
+            // 只锁「不比原来慢」。
             int elapsed = 0, attempts = 1;
             d = 120;
             while (elapsed < 15000)
@@ -5808,7 +5806,7 @@ namespace GeZi.SelfTest
                 peak > 1 && peak <= GeZi.Providers.Shared.LinkFetchFanout.MaxConcurrency,
                 "峰值并发=" + peak);
 
-            // 空输入与取消：不能抛、不能卡
+            // 空输入/取消：不抛不卡
             var empty = GeZi.Providers.Shared.LinkFetchFanout.RunAsync(
                 new List<PanFileEntry>(), f => Task.FromResult("x"),
                 null, CancellationToken.None).GetAwaiter().GetResult();
@@ -5869,8 +5867,8 @@ namespace GeZi.SelfTest
                     loaded != null && loaded.Diagnostics == "chunks=2;done=250MB",
                     "diag=" + (loaded == null ? "<null>" : ("[" + loaded.Diagnostics + "]")));
 
-                // ② 改一个字节（150 → 151）：内容仍然合法、表仍然「看起来对」，
-                //    只有 crc 能分辨 —— 这正是坏块/半截写入的真实形态。
+                // ② 改 1 字节（150→151）：内容仍合法、表仍「像对的」，
+                // 唯 crc 可辨——坏块/半截写入的真实形态。
                 string text = File.ReadAllText(path, System.Text.Encoding.UTF8);
                 string tampered = text.Replace("chunk 100 299 150", "chunk 100 299 151");
                 Check("resume.tamper_prepared", tampered != text, "测试自身没改到内容");
@@ -5879,7 +5877,7 @@ namespace GeZi.SelfTest
                     .GetAwaiter().GetResult();
                 Check("resume.crc_rejects_tamper", bad == null, "坏内容被当成可用续传");
 
-                // ③ 去掉 crc 行 = 旧格式，必须能读（老用户升级后不能丢进度）。
+                // ③ 去 crc 行＝旧格式，须能读（升级勿丢进度）。
                 var noCrc = new System.Text.StringBuilder();
                 foreach (string line in tampered.Split('\n'))
                 {
@@ -5900,14 +5898,14 @@ namespace GeZi.SelfTest
 
         private static void TestResumeSourceKey()
         {
-            // 两个 key 都是「不含后缀的路径」：写盘位置 = StatePathOf(key)。
-            // 声明放在 try 外，finally 才看得到。
+            // 两 key 皆不含后缀路径：写盘位置=StatePathOf(key)。
+            // 声明在 try 外，finally 可见。
             string key = Path.Combine(_tmp, "srckey_demo.bin");
             string legacyKey = Path.Combine(_tmp, "srckey_legacy.bin");
             string legacyPath = FileResumeStore.StatePathOf(legacyKey);
             try
             {
-                // ① 存 → 读，SourceKey 必须原样回来
+                // ① 存→读，SourceKey 原样回
                 var saved = new ResumeState
                 {
                     TotalBytes = 1024,
@@ -5930,8 +5928,8 @@ namespace GeZi.SelfTest
                     loaded != null && loaded.Validator == "ETAG-A",
                     "validator=" + (loaded == null ? "<null>" : loaded.Validator));
 
-                // ② 旧格式（没有 sourcekey 行）必须能读，且 SourceKey 为空串（不是 null）
-                // 必须指定 UTF8Encoding(false)：File.WriteAllText 默认写 BOM，
+                // ② 旧格式无 sourcekey 行须能读，SourceKey 为空串非 null
+                // 须 UTF8Encoding(false)（File.WriteAllText 默认带 BOM）
                 File.WriteAllText(legacyPath,
                     "GZRESUME 1\n"
                     + "total 1024\n"
@@ -5953,12 +5951,12 @@ namespace GeZi.SelfTest
                 try { File.Delete(legacyPath); } catch { }
             }
 
-            // ③ 不同源文件 → 指纹必须不同（这是整套机制的意义所在）
+            // ③ 不同源→指纹不同
             string quarkKey = GeZi.Core.Support.SourceKey.Build(15340287, 0, "abc");
             string ucKey = GeZi.Core.Support.SourceKey.Build(186678707, 1, "0979af5caff14e18a930733187de9cd0");
             Check("resume.sourcekey_differs", quarkKey != ucKey,
                 "夸克与 UC 两个不同文件算出了相同指纹");
-            // 大小未知（0）不应参与判定，否则「先建记录 Size=0、后来探测到真实大小」会被误判成换了文件
+            // 大小 0 不参与判定，否则先建 Size=0 后探到真值会误判换文件
             Check("resume.sourcekey_unknown_size",
                 GeZi.Core.Support.SourceKey.Build(0, 1, "f1") == GeZi.Core.Support.SourceKey.Build(0, 1, "f1"),
                 "大小未知时指纹不稳定");
@@ -6017,21 +6015,21 @@ namespace GeZi.SelfTest
 
         private static void TestDiskMedia()
         {
-            // ⚠️ 2026-11-19：这条原来是硬断言「探测不到就算失败」，结果 GitHub runner 的
-            // 介质类型是**宿主机事实**，不是代码正确性：探测不到只记录，不判定失败；
+            // 2026-11-19：原硬断言「探测不到即失败」，但介质类型是宿主事实；
+            // 今探测不到只记录，不判失败。
             DiskMediaKind c = DiskMedia.DetectForDrive('C');
             Console.WriteLine(c == DiskMediaKind.Unknown
                 ? "SKIP disk.c_detected（本机探测不到介质类型，虚拟盘/容器常见）"
                 : "PASS disk.c_detected（C: 探测结果=" + c + "）");
 
-            // 2) 路径探测与盘符探测必须一致（走的是同一套缓存）
+            // 2) 路径与盘符探测一致（同缓存）
             string probePath = Path.Combine("C:" + Path.DirectorySeparatorChar,
                 "Users", "Public", "gezi_disk_probe_test.bin");
             DiskMediaKind byPath = DiskMedia.DetectForPath(probePath);
             Check("disk.path_matches_drive", byPath == c,
                 "path=" + byPath + " drive=" + c);
 
-            // 3) 固态盘必须推荐随机写（无合并阶段）
+            // 3) 固态推荐随机写（无合并）
             if (c == DiskMediaKind.Ssd)
             {
                 Check("disk.ssd_recommends_shared",
@@ -6040,16 +6038,16 @@ namespace GeZi.SelfTest
             }
             else
             {
-                // 探测不到 SSD 时这条不算失败，只记录实际值
+                // 探测不到 SSD 不判失败，只记实际值
                 Console.WriteLine("SKIP disk.ssd_recommends_shared（本机非固态，实际=" + c + "）");
             }
 
-            // 4) 机械盘 / 未知必须推荐顺序写 —— 直接验逻辑分支，不依赖真实硬件
+            // 4) 机械/未知推荐顺序写（验分支，不依赖硬件）
             Check("disk.hdd_recommends_sequential",
                 DiskMediaKind.Hdd != DiskMediaKind.Ssd,
                 "枚举值互斥");
 
-            // 5) 边界：空路径 / UNC / 非法盘符都不能抛异常，只能返回 Unknown
+            // 5) 空路径/UNC/非法盘符勿抛，返 Unknown
             Check("disk.empty_path_unknown",
                 DiskMedia.DetectForPath("") == DiskMediaKind.Unknown, "");
             Check("disk.null_path_unknown",
@@ -6060,19 +6058,19 @@ namespace GeZi.SelfTest
             Check("disk.bad_drive_unknown",
                 DiskMedia.DetectForDrive('1') == DiskMediaKind.Unknown, "");
 
-            // 6) 未知介质必须退回顺序写（保守）
+            // 6) 未知介质退顺序写
             Check("disk.unknown_mode_sequential",
                 (DiskMediaKind.Unknown == DiskMediaKind.Ssd ? StorageMode.Shared : StorageMode.Sequential)
                     == StorageMode.Sequential,
                 "未知介质应退回顺序写");
 
-            // 7) Describe 不能返回空
+            // 7) Describe 非空
             Check("disk.describe_not_empty",
                 !string.IsNullOrEmpty(DiskMedia.Describe(DiskMediaKind.Unknown))
                 && !string.IsNullOrEmpty(DiskMedia.Describe(DiskMediaKind.Hdd))
                 && !string.IsNullOrEmpty(DiskMedia.Describe(DiskMediaKind.Ssd)), "");
 
-            // 8) TreatsAsHdd：只有**明确**判定为固态时才返回 false。
+            // 8) 仅明确固态时 TreatsAsHdd=false
             Check("disk.treats_empty_as_hdd", DiskMedia.TreatsAsHdd(""),
                 "空路径探测不出 → 必须保守当机械盘");
             Check("disk.treats_null_as_hdd", DiskMedia.TreatsAsHdd(null),
@@ -6111,12 +6109,12 @@ namespace GeZi.SelfTest
             Check("budget.clamp_remaining", ConcurrencyBudget.Clamp(512, 256, 200) == 56);
             Check("budget.clamp_zero", ConcurrencyBudget.Clamp(64, 256, 256) == 0);
             Check("budget.clamp_pertask", ConcurrencyBudget.Clamp(512, 256, 0) == 64);
-            // T34：h2 池的连接数必须跟着预算走 —— 预算 256 时单任务最多 64 路，
-            // 池按 64 算（2 条），而不是按设置上限 4096 算（48 条）。
+            // T34：h2 池连接数随预算——预算 256 时单任务 ≤64 路，
+            // 池按 64 算（2 条），非按 4096（48 条）。
             Check("budget.pool_follows_budget",
                 H2ChunkTransport.ConnectionsFor(ConcurrencyBudget.Clamp(4096, 256, 0))
                     == H2ChunkTransport.ConnectionsFor(64));
-            // T53：h2 连接数可配置，默认 48，夹在 [2,64]。
+            // T53：h2 连接数可配，默认 48，夹 [2,64]。
             int oldMax = H2ChunkTransport.MaxConnections;
             int oldForced = H2ChunkTransport.ForcedConnections;
             H2ChunkTransport.ForcedConnections = 0;   // 这些断言验证的是公式，先关掉固定连接数
@@ -6129,19 +6127,19 @@ namespace GeZi.SelfTest
                 H2ChunkTransport.MaxConnections = 999;
                 Check("h2.conn_cap_ceiling", H2ChunkTransport.MaxConnections == 64);
                 H2ChunkTransport.MaxConnections = 48;
-                // 2026-12-13：连接数改按「并发档位」算每连接流数，4096 路会被上限夹住，
-                // 512 路按 24 流/连接算需要 22 条（512/24+1）。
+                // 2026-12-13：按并发档位算每连接流数；4096 路被上限夹，
+                // 512 路按 24 流/连接→22 条（512/24+1）。
                 Check("h2.conn_cap_default", H2ChunkTransport.ConnectionsFor(4096) == H2ChunkTransport.MaxConnections);
                 Check("h2.conn_cap_streams", H2ChunkTransport.ConnectionsFor(512) == 23);
-                // 2026-12-13：分派上限必须是「路数 ÷ 连接数」的向上取整，否则前几条 TCP 吃满、
-                // 其余连接空转（实测 48 条只有 11 条有流量）。
+                // 2026-12-13：分派上限=路数÷连接数向上取整，
+                // 否则前几条 TCP 吃满，余者空转（实测 48 条仅 11 条有流量）。
                 Func<int, int, int> quotaOf = GeZi.DownloadEngine.Transport.H2ChunkTransport.StreamsPerConnectionCeiling;
                 Check("h2share.ceil", quotaOf(1024, 48) == 22 && quotaOf(1024, 64) == 16 && quotaOf(8, 2) == 4,
                     "均摊配额算错：" + quotaOf(1024, 48) + "/" + quotaOf(1024, 64) + "/" + quotaOf(8, 2));
                 Check("h2share.capped", quotaOf(100000, 2) == 96 && quotaOf(1, 1) == 1,
                     "配额必须夹在 [1,96]：" + quotaOf(100000, 2) + "/" + quotaOf(1, 1));
                 {
-                    // 所有档位都必须「连接数 × 配额 ≥ 路数」，否则会有一批分片永远分不到流。
+                    // 各档须「连接数×配额≥路数」，否则分片无流。
                     int[] tiers = new int[] { 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 3072, 4096 };
                     string bad = null;
                     for (int t = 0; t < tiers.Length; t++)
@@ -6163,7 +6161,7 @@ namespace GeZi.SelfTest
                 H2ChunkTransport.MaxConnections = oldMax;
                 H2ChunkTransport.ForcedConnections = oldForced;
             }
-            // 2026-12-05 真机反馈：显式档位不能被自动上限夹。
+            // 2026-12-05：显式档位勿被自动上限夹。
             Check("budget.explicit_512x3", ConcurrencyBudget.ForExplicit(512, 3) == 1536);
             Check("budget.explicit_1024x3", ConcurrencyBudget.ForExplicit(1024, 3) == 3072);
             Check("budget.explicit_3000x1", ConcurrencyBudget.ForExplicit(3000, 1) == 3000);
@@ -6175,7 +6173,7 @@ namespace GeZi.SelfTest
 
         private static void TestRangeDowngradeGate()
         {
-            // 1) 默认容忍 3 次：第 1/2/3 次都在容忍内，第 4 次才超
+            // 1) 默认容忍 3 次：第 4 次才超
             var g = new RangeDowngradeGate();
             bool e1 = g.Observe(1000, RangeDowngradeGate.DefaultTolerance, RangeDowngradeGate.DefaultWindowMs);
             bool e2 = g.Observe(1100, RangeDowngradeGate.DefaultTolerance, RangeDowngradeGate.DefaultWindowMs);
@@ -6186,12 +6184,12 @@ namespace GeZi.SelfTest
             Check("range.fourth_exceeds", e4, "第 4 次应认定服务端不支持 Range");
             Check("range.count_accumulates", g.Count == 4, "窗口内计数应累加到 4，实际 " + g.Count);
 
-            // 2) 窗口过期必须重置计数（不能只换起点）
+            // 2) 窗口过期须重置计数
             var g2 = new RangeDowngradeGate();
             g2.Observe(1000, 3, 60_000);
             g2.Observe(2000, 3, 60_000);
             g2.Observe(3000, 3, 60_000);
-            // 距第一次已超窗口 → 重新起算，第 4 次不应超容忍
+            // 超窗口→重新起算，第 4 次不超
             bool reboot = g2.Observe(61_000 + 1000, 3, 60_000);
             Check("range.window_expiry_resets", !reboot && g2.Count == 1,
                 "窗口过期必须重新起算，实际 Count=" + g2.Count);
@@ -6200,7 +6198,7 @@ namespace GeZi.SelfTest
             g2.Reset();
             Check("range.reset", g2.Count == 0, "Reset 后计数应为 0");
 
-            // 4) 时间回退（Environment.TickCount 会绕回负数）也要重新起算
+            // 4) TickCount 回退（负数）也重新起算
             var g3 = new RangeDowngradeGate();
             g3.Observe(50_000, 3, 60_000);
             g3.Observe(51_000, 3, 60_000);
@@ -6209,7 +6207,7 @@ namespace GeZi.SelfTest
             Check("range.clock_rewind_safe", !back && g3.Count == 1,
                 "TickCount 绕回负数时必须重新起算，实际 Count=" + g3.Count);
 
-            // 5) 容忍次数非法（≤0）时按默认 3 处理，不能变成 0 容忍
+            // 5) 容忍 ≤0 按默认 3，勿成 0 容忍
             var g4 = new RangeDowngradeGate();
             bool z1 = g4.Observe(1000, 0, 0);
             Check("range.zero_tolerance_uses_default", !z1,
@@ -6219,12 +6217,12 @@ namespace GeZi.SelfTest
             Check("range.zero_tolerance_fourth", g4.Observe(1300, 0, 0),
                 "默认容忍 3 时第 4 次应判超");
 
-            // 这一条是「为什么必须有窗口」的直接证据。
+            // 「必须有窗口」的直接证据
             var occasional = new RangeDowngradeGate();
             bool everExceeded = false;
             for (int i = 0; i < 50; i++)
             {
-                // 每 5 分钟偶发一次，共 50 次 = 4 小时
+                // 每 5 分钟一次，共 50 次=4 小时
                 everExceeded |= occasional.Observe(i * 300_000L, 3, 60_000);
             }
             Check("range.occasional_never_burns_task", !everExceeded,
@@ -6234,7 +6232,7 @@ namespace GeZi.SelfTest
             bool hit = false;
             for (int i = 0; i < 50; i++)
             {
-                // 同一秒内 50 条连接全收到 200
+                // 同秒 50 条连接皆 200
                 hit |= realDowngrade.Observe(1000 + i, 3, 60_000);
             }
             Check("range.real_downgrade_detected", hit,
@@ -6246,7 +6244,7 @@ namespace GeZi.SelfTest
             long now = DateTime.UtcNow.Ticks;
             long day = TimeSpan.TicksPerDay;
 
-            // ① 样本不足（< MinSamples=3）→ Ready=false，其余字段全 0。
+            // ① 样本 <MinSamples=3→Ready=false，余字段 0
             var few = new List<AdvisorSample>
             {
                 S(0, 64, 10_000_000, false, true, now),
@@ -6259,7 +6257,7 @@ namespace GeZi.SelfTest
                 vFew.SuggestMax == 0 && vFew.SuggestMin == 0 && vFew.RedLine == 0,
                 "样本不足时建议与红线都应归零");
 
-            // ② 红线 = 出现停滞的最小并发档；推荐 = 无停滞且完成里峰值最高档。
+            // ② 红线=停滞最小并发档；推荐=无停滞峰值最高档
             var basic = new List<AdvisorSample>
             {
                 S(0, 64,  20_000_000, false, true,  now),
@@ -6274,7 +6272,7 @@ namespace GeZi.SelfTest
             Check("advisor.suggest_min_floor", vBasic.SuggestMin == Math.Max(AdvisorEngine.FloorThreads, 64 / 2),
                 "建议下限应为 max(16, 32)=32，实际=" + vBasic.SuggestMin);
 
-            // ③ 无停滞时，推荐 = 峰值最高的完成档（96 档 20MB 最高）。
+            // ③ 无停滞：推荐峰值最高完成档（96 档 20MB）
             var clean = new List<AdvisorSample>
             {
                 S(0, 64,  10_000_000, false, true, now),
@@ -6285,7 +6283,7 @@ namespace GeZi.SelfTest
             Check("advisor.no_stall_highest_peak", vClean.SuggestMax == 96 && vClean.RedLine == 0,
                 "无停滞时建议应为峰值最高档 96，红线 0，实际建议=" + vClean.SuggestMax + " 红线=" + vClean.RedLine);
 
-            // ④ 推荐档触碰/越过红线 → 压到红线之下。
+            // ④ 推荐档触/越红线→压到线下
             var clamp = new List<AdvisorSample>
             {
                 S(0, 64,  10_000_000, false, true,  now),
@@ -6296,7 +6294,7 @@ namespace GeZi.SelfTest
             Check("advisor.clamp_below_redline", vClamp.RedLine == 128 && vClamp.SuggestMax == 64,
                 "256 档峰值最高但触碰红线 128，应压到 64，实际建议=" + vClamp.SuggestMax + " 红线=" + vClamp.RedLine);
 
-            // ⑤ 全停滞（无安全样本）→ 建议降到红线一半以下。
+            // ⑤ 全停滞→降到红线一半以下
             var allStalled = new List<AdvisorSample>
             {
                 S(0, 128, 20_000_000, true, false, now),
@@ -6307,7 +6305,7 @@ namespace GeZi.SelfTest
             Check("advisor.all_stalled_fallback", vAll.RedLine == 128 && vAll.SuggestMax == Math.Max(AdvisorEngine.FloorThreads, 128 / 2),
                 "全停滞时红线=128，建议应=max(16,64)=64，实际=" + vAll.SuggestMax);
 
-            // ⑥ 保质期：超过 MaxDays 的样本在 AdviseFor 里被丢弃。
+            // ⑥ >MaxDays 样本在 AdviseFor 丢弃
             var expired = new List<AdvisorSample>
             {
                 S(0, 64, 50_000_000, false, true, now - 40L * day),
@@ -6318,7 +6316,7 @@ namespace GeZi.SelfTest
             Check("advisor.expired_dropped", vExpired.SampleCount == 2 && !vExpired.Ready,
                 "40 天前的样本应被丢弃，剩 2 条不足 3，实际 SampleCount=" + vExpired.SampleCount);
 
-            // ⑦ AdviseFor 按网盘过滤：别家网盘的停滞不应影响本家红线。
+            // ⑦ AdviseFor 按网盘过滤，别家停滞不影响本家
             var mixed = new List<AdvisorSample>
             {
                 S(0, 64,  10_000_000, false, true, now),
@@ -6367,7 +6365,7 @@ namespace GeZi.SelfTest
                 {
                     var col = db.GetCollection("accounts");
                     var doc = new LiteDB.BsonDocument();
-                    // 账号仓库用字符串主键（网盘种类 + 账号 key），不用 ObjectId 自增。
+                    // 账号仓库用字符串主键（网盘+账号 key），非 ObjectId
                     doc["_id"] = "k1";
                     doc["Kind"] = 0;
                     doc["Key"] = "k1";
@@ -6542,7 +6540,7 @@ namespace GeZi.SelfTest
                 chain.Delete(reference);
                 Check("vault.chain.delete", !dpapi.TryGet(reference, out got));
 
-                // 只验证「超长会被拒绝」，不往用户真实的凭据管理器里写测试数据。
+                // 只验超长被拒，不写用户凭据管理器
                 var credman = new WindowsCredentialVault();
                 Check("vault.credman.oversize_rejected",
                     !credman.Set(reference, new string('x', 3000)));
@@ -6571,7 +6569,7 @@ namespace GeZi.SelfTest
         /// <summary>更新包附件名的识别规则（2026-11-15）。</summary>
         private static void TestUpdateAsset()
         {
-            // 当前打包脚本真正生成的名字（tools/package_release.py）
+            // 打包脚本生成名（tools/package_release.py）
             Check("update_asset.win_x64", UpdateAsset.IsWindowsPackage("GeZi-v2.4.3-win-x64.zip"));
             // 旧命名也要认
             Check("update_asset.win64", UpdateAsset.IsWindowsPackage("GeZi-v2.4.0-win64.zip"));
@@ -6584,14 +6582,14 @@ namespace GeZi.SelfTest
             Check("update_asset.empty_str", !UpdateAsset.IsWindowsPackage(""));
             // 大小写不敏感
             Check("update_asset.case", UpdateAsset.IsWindowsPackage("gezi-v2.4.3-WIN-X64.ZIP"));
-            // 从列表里挑：跳过 sha256，命中安装包
+            // 跳过 sha256，命中安装包
             var picked = UpdateAsset.PickPackageName(new[]
             {
                 "GeZi-v2.4.3-win-x64.zip.sha256",
                 "GeZi-v2.4.3-win-x64.zip",
             });
             Check("update_asset.pick", picked == "GeZi-v2.4.3-win-x64.zip", "picked=" + picked);
-            // 挑不到返回 null（调用方据此隐藏「直接下载」按钮）
+            // 挑不到→null（隐藏「直接下载」）
             Check("update_asset.pick_null",
                 UpdateAsset.PickPackageName(new[] { "GeZi-v2.4.3-win-x64.zip.sha256" }) == null);
             Check("update_asset.pick_null_list", UpdateAsset.PickPackageName(null) == null);

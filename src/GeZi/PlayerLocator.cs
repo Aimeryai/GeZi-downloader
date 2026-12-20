@@ -24,8 +24,7 @@ namespace GeZi
             public bool Recommended; // 保留字段（现在恒为 true，只探测 VLC）
         }
 
-        // 2026-12-20：任务行每次绑定 CanPlay 都会问「有没有播放器」，而 FindVlc 要查注册表和各盘安装目录 —— 上百个任务行会把 UI 线程拖住。
-        // 这里缓存第一次的结果；用户点「重新检测」或新装 VLC 后由 Invalidate 清掉重探。
+        // 2026-12-20：CanPlay 每任务问 VLC，FindVlc 扫注册表+各盘，上百行卡 UI；缓存首查，重装/重检→Invalidate 清。
         private static readonly object CacheGate = new object();
         private static bool _cached;
         private static Player _value;
@@ -65,7 +64,7 @@ namespace GeZi
         /// <summary>三路探测：注册表 App Paths → 常见安装目录（含 32 位重定向）→ PATH。</summary>
         private static string Probe(string exeName, string relX64, string relX86)
         {
-            // ① 注册表 App Paths —— 安装程序正规登记的位置，最可靠
+            // App Paths：安装登记，最可靠
             foreach (var root in new[] { @"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\" + exeName,
                                          @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths\" + exeName })
             {
@@ -80,11 +79,11 @@ namespace GeZi
                 }
                 catch
                 {
-                    // 注册表读不到（权限或键不存在）就试下一个 App Paths 根；三路都失败时返回 null，调用方回退系统默认程序
+                    // 读不到（权限/缺键）试下一根；三路败→null，回退系统默认
                 }
             }
 
-            // ② 常见安装目录
+            // 安装目录
             foreach (var baseDir in new[]
                      {
                          Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
@@ -102,12 +101,12 @@ namespace GeZi
                     }
                     catch
                     {
-                        // 某个安装目录不可访问就跳过它，后面的 PATH 探测仍会兜底
+                        // 不可访问则跳过，PATH 兜底
                     }
                 }
             }
 
-            // ③ PATH —— 便携版 / 解压版常这么装
+            // PATH：便携/解压版
             try
             {
                 string pathVar = Environment.GetEnvironmentVariable("PATH") ?? "";
@@ -121,13 +120,13 @@ namespace GeZi
                     }
                     catch
                     {
-                        // 这个 PATH 目录拼接或存在性检查失败就跳过，继续下一个目录
+                        // 失败则跳过，试下一目录
                     }
                 }
             }
             catch
             {
-                // PATH 整体读不到时返回 null，由调用方回退系统默认程序
+                // 读不到→null，回退系统
             }
 
             return null;

@@ -178,7 +178,7 @@ namespace GeZi
                         var groups = new Dictionary<string, List<AccountProfile>>(StringComparer.Ordinal);
                         foreach (var a in list)
                         {
-                            // 昵称为空的档案不参与归并 —— 没有判断依据时宁可不动。
+                            // 昵称空者不归并（无依据勿动）。
                             if (string.IsNullOrEmpty(a.Nick))
                                 continue;
                             List<AccountProfile> g;
@@ -220,7 +220,7 @@ namespace GeZi
                     }
                     catch
                     {
-                        // 收敛失败只是多留几份历史档案，不影响登录与列表展示
+                        // 收敛失败仅多留历史档案，不影响登录。
                     }
                 }
             }
@@ -247,7 +247,7 @@ namespace GeZi
                         var o = LoadRaw(f);
                         if (o == null || string.IsNullOrEmpty(o.Key))
                             continue;
-                        // 用户手动改过备注的档案不自动删 —— 先留给人自己判断。
+                        // 改过备注的档案不自动删。
                         if (!string.IsNullOrEmpty(o.Remark))
                             continue;
 
@@ -316,9 +316,9 @@ namespace GeZi
         /// <summary>同上，并带上**账号 id**（阿里 user_id / 迅雷 sub）。</summary>
         public static void Save(string key, string nick, string cookie, int panKind, string accountId)
         {
-            // 2026-12-13：key 为空时**绝不能直接 return**。实测症状：登录成功、界面显示已登录，但档案根本没落盘，刷新/重启后账号列表里没有这个人（用户报「登录成功但没显示账号」）。
-            // key 来自账号指纹，指纹算不出来（凭证形态不认识、accountId 缺失）时就是空串。
-            // 现在按「账号 id → 凭证指纹 → 网盘+时间戳」三级兜底，保证一定落盘、且不会覆盖别人的档案；兜底本身记进 account-errors.log 方便追溯。
+            // 2026-12-13：key 为空绝不能直接 return。实测：登录成功、界面已登录，但档案未落盘，重启后列表无此人。
+            // key 源自账号指纹，指纹算不出（凭证形态不识/accountId 缺）即空串。
+            // 今按「账号 id→凭证指纹→网盘+时间戳」三级兜底，必落盘且不覆盖他人；兜底记 account-errors.log。
             if (string.IsNullOrEmpty(key))
             {
                 string fallback = null;
@@ -339,7 +339,7 @@ namespace GeZi
                 }
                 catch
                 {
-                    // 写错误日志失败不影响建档本身。
+                    // 错误日志失败不影响建档。
                 }
             }
             lock (Locker)
@@ -348,10 +348,9 @@ namespace GeZi
                 {
                     Directory.CreateDirectory(AccountsDir);
 
-                    // 🚨 同一账号不要重复建档：先按「稳定指纹」找有没有已存在的档案，
-                    // 有就沿用它的 Key 覆盖写。否则每次登录（昵称/AccountSig 拿不到时
+                    // 同账号勿重复建档：先按稳定指纹查重，有则沿用 Key 覆盖。
                     string fp = StableCookieFingerprint(cookie, accountId);
-                    // 真实账号 id（有就直接用；没有就从凭证串里解析，和指纹用的是同一份判据）
+                    // 真实账号 id：有则用，无则从凭证串解析（同指纹判据）。
                     string stableId = !string.IsNullOrEmpty(accountId)
                         ? accountId
                         : AccountIdOf(cookie ?? "");
@@ -359,7 +358,7 @@ namespace GeZi
                     {
                         try
                         {
-                            // 🚨 只在**本家目录**里查重：跨网盘比对毫无意义，
+                            // 仅本家目录查重（跨网盘无意义）。
                             string kindDir = KindDirPath(panKind);
                             if (Directory.Exists(kindDir))
                             {
@@ -368,8 +367,8 @@ namespace GeZi
                                     var old = LoadRaw(f);
                                     if (old == null || string.IsNullOrEmpty(old.Key))
                                         continue;
-                                    // ① 先比真实账号 id —— 阿里/迅雷的凭证串里没有 id，
-                                    //    只有这条能把「同一个账号」认出来（见 AccountProfile.AccountId 的注释）。
+                                    // ① 先比真实账号 id：阿里/迅雷凭证串无 id，
+                                    // 唯此能认出同账号（见 AccountProfile.AccountId）。
                                     if (!string.IsNullOrEmpty(stableId)
                                         && !string.IsNullOrEmpty(old.AccountId)
                                         && string.Equals(old.AccountId, stableId, StringComparison.Ordinal))
@@ -385,14 +384,14 @@ namespace GeZi
                                 }
                             }
                         }
-                        // 2026-12-04（T40）：原来这里是裸 catch，查重失败会静默退化成
-                        // 「同名不同号」——正是历史上冒出重复账号的根因之一。必须留日志。
+                        // 2026-12-04 T40：原裸 catch，查重失败退化成「同名不同号」，
+                        // 是重复账号根因之一；须留日志。
                         catch (Exception ex) { WriteAccountErrorLog(panKind, key, "查重(指纹)", ex); }
                     }
 
                     Directory.CreateDirectory(KindDirPath(panKind));
                     string profilePath = ProfilePath(panKind, key);
-                    // 🚨🚨 2026-12-06：阿里/迅雷**永远不要**靠凭证指纹区分账号。
+                    // 2026-12-06：阿里/迅雷勿靠凭证指纹区分账号。
                     if ((panKind == (int)PanKind.Aliyun || panKind == (int)PanKind.Xunlei)
                         && !string.IsNullOrEmpty(nick))
                     {
@@ -428,7 +427,7 @@ namespace GeZi
                         catch (Exception ex) { WriteAccountErrorLog(panKind, key, "同昵称归并", ex); }
                     }
 
-                    // 🚨 2026-10-28：同名不同号 —— 必须在这里挡住，否则直接销毁一个账号。
+                    // 2026-10-28：同名不同号须挡住，否则销毁账号。
                     try
                     {
                         if (!string.IsNullOrEmpty(fp) && File.Exists(profilePath))
@@ -449,7 +448,7 @@ namespace GeZi
                                     while (File.Exists(ProfilePath(panKind, candidate)))
                                     {
                                         var c = LoadRaw(ProfilePath(panKind, candidate));
-                                        // 撞到的是同一个账号（同一份凭证）→ 就用它，不要新建
+                                        // 同账号同凭证→沿用，勿新建
                                         if (c != null && StableCookieFingerprint(
                                                 SecretProtector.Unprotect(c.Cookie)) == fp)
                                             break;
@@ -464,7 +463,7 @@ namespace GeZi
                     }
                     catch (Exception ex) { WriteAccountErrorLog(panKind, key, "查重(设备号)", ex); }
 
-                    // 🚨🚨 2026-11-07 修「阿里/迅雷冒出好多个相同账号」的第二条根因：
+                    // 2026-11-07 修重复账号第二条根因：
                     if (fp.StartsWith("raw:", StringComparison.Ordinal)
                         && (panKind == (int)PanKind.Aliyun || panKind == (int)PanKind.Xunlei))
                     {
@@ -479,7 +478,7 @@ namespace GeZi
                                 {
                                     var o = LoadRaw(f2);
                                     if (o == null || string.IsNullOrEmpty(o.Key)) continue;
-                                    // 同名（Nick 相同）才归并，避免把两个真不同的账号并成一份。
+                                    // 仅 Nick 相同才归并，免并错账号。
                                     if (!string.IsNullOrEmpty(nick) && !string.IsNullOrEmpty(o.Nick)
                                         && !string.Equals(o.Nick, nick, StringComparison.Ordinal))
                                         continue;
@@ -498,7 +497,7 @@ namespace GeZi
                         }
                         catch
                         {
-                            // 归并扫描失败就按指纹算出的 key 继续建新档案，代价只是可能多一份档案，不会丢账号
+                            // 扫描失败则按指纹 key 新建，最多多一份，不丢账号
                         }
                     }
 
@@ -512,8 +511,7 @@ namespace GeZi
                         p.AccountId = stableId;
                     p.LastUsedUtc = DateTime.UtcNow;
 
-                    // 主账号标记：老档案沿用原值；新档案在「本家还没有主账号」时自动补位。
-                    // 这样第一次登录某家网盘就自然有主账号，不会出现空窗。
+                    // 主账号标记：老档案沿用；新档案在本家无主账号时补位。
                     if (!p.IsPrimary && !HasPrimaryFlag(panKind))
                         p.IsPrimary = true;
 
@@ -528,8 +526,8 @@ namespace GeZi
                     else
                         File.Move(tmp, profilePath);
 
-                    // 落盘后收敛同账号的重复档案（阿里/迅雷凭证轮换产生的历史残留）。
-                    // 必须在写完之后做：keepKey 就是刚写的那份，删别的不会动到它。
+                    // 落盘后收敛同账号重复档案（凭证轮换残留）；
+                    // 须写完再做，keepKey 即刚写那份。
                     if (panKind == (int)PanKind.Aliyun || panKind == (int)PanKind.Xunlei)
                     {
                         int dup = DedupeSameAccount(panKind, key, stableId, nick);
@@ -538,7 +536,7 @@ namespace GeZi
                                 new InvalidOperationException("删掉了 " + dup + " 份同一账号的历史档案"));
                     }
 
-                    // 迁移：同一个 key 的旧版档案（根目录下带前缀 / 无前缀）已经没用了，删掉避免重复。
+                    // 迁移：删同 key 旧版档案（根目录带/无前缀），避免重复。
                     try
                     {
                         foreach (var legacy in new[] { LegacyPrefixedPath(panKind, key), LegacyProfilePath(key) })
@@ -556,16 +554,16 @@ namespace GeZi
                     }
                     catch
                     {
-                        // 旧档案清理是迁移收尾；删不掉只会在根目录留一份过期文件，新档案已原子替换落盘
+                        // 旧档案删不掉最多留一份过期文件，新档案已原子落盘
                     }
 
-                    // 第 2 步：镜像写账号库。旧 XML 仍是读路径；镜像失败只记日志，不影响本次登录。
+                    // 第 2 步：镜像写账号库（旧 XML 仍为读路径）；失败只记日志。
                     AccountMirror.MirrorUpsert((PanKind)panKind, key, p.Nick, cookie ?? "",
                         stableId, p.IsPrimary);
                 }
                 catch (Exception ex)
                 {
-                    // 档案写失败不影响本次登录，但**必须留痕** ——
+                    // 档案写失败不影响登录，但须留痕——
                     LogSaveFailure(panKind, key, ex);
                 }
             }
@@ -580,7 +578,7 @@ namespace GeZi
         /// <summary>同上，但允许调用方**直接给出账号 id**（例如阿里的 user_id —— 它不在凭证串里，只能从接口响应拿）。</summary>
         public static string StableCookieFingerprint(string cookie, string accountId)
         {
-            // 🚨 2026-11-22：判据只剩**一份**实现，在 GeZi.Core.Support.AccountIdentity。
+            // 2026-11-22：判据仅一份，在 GeZi.Core.Support.AccountIdentity。
             return GeZi.Core.Support.AccountIdentity.Fingerprint(cookie, accountId);
         }
 
@@ -598,8 +596,8 @@ namespace GeZi
 
         private static string ExtractDeviceId(string credential)
         {
-            // 见 AccountIdentity.DeviceIdFrom 的注释：网页登录的凭证是
-            // `xlrec:at|rt|sub|dev|cap` 形态，原来这里只认 JSON，于是恒解析出空设备号。
+            // 见 AccountIdentity.DeviceIdFrom：网页凭证为
+            // `xlrec:at|rt|sub|dev|cap`，原只认 JSON→恒得空设备号。
             return GeZi.Core.Support.AccountIdentity.DeviceIdFrom(credential);
         }
 
@@ -678,8 +676,8 @@ namespace GeZi
         /// <summary>读取账号档案，按「最近使用」倒序。</summary>
         public static List<AccountProfile> LoadAll(PanKind? only)
         {
-            // 账号库优先：它是账号的单一真相源。库不可用 / 为空 / 读失败时回退旧 XML，
-            // 保证「升级首启」与「库损坏」两种情况下账号都不会凭空消失。
+            // 账号库优先（单一真相源）；不可用/空/读失败回退旧 XML，
+            // 升级首启与库损坏都不丢账号。
             List<AccountProfile> fromRepo = LoadFromRepository(only);
             if (fromRepo != null)
                 return fromRepo;
@@ -718,15 +716,15 @@ namespace GeZi
                         AvatarUrl = r.AvatarUrl,
                         AccountId = r.AccountId,
                         LastUsedUtc = r.LastUsedUtc,
-                        // 有引用但读不出（换机 / 凭据被清）：标出来，界面提示重新登录，
-                        // 而不是把它当成「本来就没凭证」。
+                        // 有引用读不出（换机/凭据清）：标记并提示重登，
+                        // 勿当「本来无凭证」。
                         CredentialUnreadable = string.IsNullOrEmpty(secret) && !string.IsNullOrEmpty(r.SecretRef),
                     });
                 }
             }
             catch
             {
-                // 读库失败一律回退旧档案：账号列表变空比用旧数据难看得多。
+                // 读库失败回退旧档案（空列表更糟）。
                 return null;
             }
 
@@ -745,7 +743,7 @@ namespace GeZi
             {
                 try
                 {
-                    // 先把根目录下遗留的旧版档案搬进各自子目录，再统一按目录读。
+                    // 先搬根目录旧档案入子目录，再按目录读。
                     MigrateLegacyFiles();
 
                     var kinds = new List<int>();
@@ -769,7 +767,7 @@ namespace GeZi
                             var p = LoadRaw(f);
                             if (p == null)
                                 continue;
-                            // 密文存在但解不开 = DPAPI 换了机器/用户。先记下来，别当成「本来就没凭据」。
+                            // 密文解不开＝DPAPI 换机/换用户；记下，勿当无凭据。
                             bool hadBlob = !string.IsNullOrEmpty(p.Cookie);
                             p.Cookie = SecretProtector.Unprotect(p.Cookie);
                             if (hadBlob && string.IsNullOrEmpty(p.Cookie))
@@ -784,10 +782,10 @@ namespace GeZi
                 }
                 catch
                 {
-                    // 目录读不到就返回已收集的
+                    // 目录读不到返已收集
                 }
             }
-            // 去重：同一个 (网盘, key) 只留最近使用的那份（迁移过程中可能出现两份）。
+            // 去重：(网盘,key) 只留最近使用的（迁移或有两份）。
             var dedup = new List<AccountProfile>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var seenCred = new HashSet<string>(StringComparer.Ordinal);
@@ -803,15 +801,15 @@ namespace GeZi
             }
             dedup.Sort((a, b) => b.LastUsedUtc.CompareTo(a.LastUsedUtc));
 
-            // 🚨🚨 2026-11-03 修「主账号标记停在很久以前那个账号上」：
-            // 根因：SetPrimary 只在**登录成功**时调用（MainWindow.Account.cs），
+            // 2026-11-03 修「主账号标记停在旧账号」：
+            // 根因：SetPrimary 仅在登录成功时调（MainWindow.Account.cs）。
             if (dedup.Count > 1)
             {
                 var primary = dedup.FirstOrDefault(x => x.IsPrimary);
-                // dedup 已按 LastUsedUtc 降序，第一份就是最近使用的
+                // dedup 按 LastUsedUtc 降序，首份即最近用。
                 if (primary != null && !ReferenceEquals(primary, dedup[0]))
                 {
-                    // 内存里先改对（界面立刻正确），落盘交给 SetPrimary
+                    // 内存先改（界面即刻正确），落盘交 SetPrimary。
                     primary.IsPrimary = false;
                     dedup[0].IsPrimary = true;
                     try { SetPrimary((int)dedup[0].PanKind, dedup[0].Key); } catch { /* 内存里的主账号标记已改对（界面立即正确）；落盘失败时下次 LoadAll 会按最近使用再纠正一次 */ }
@@ -847,7 +845,7 @@ namespace GeZi
 
                 if (!IsLegacyFileName(f))
                 {
-                    // {kind}-{key}.xml：前缀就是权威归属
+                    // {kind}-{key}.xml：前缀即归属
                     int dash = bare.IndexOf('-');
                     int parsed;
                     if (int.TryParse(bare.Substring(0, dash), out parsed) &&
@@ -877,7 +875,7 @@ namespace GeZi
                 }
                 catch
                 {
-                    // 迁移失败不影响使用，下次启动再试
+                    // 迁移失败下次启动再试
                 }
             }
         }
@@ -903,7 +901,7 @@ namespace GeZi
             }
             catch
             {
-                // 认不出来就当没找到 —— 调用方会退回到"不写档案"
+                // 认不出当没找到，调用方不写档案
             }
 
             return "";
@@ -954,7 +952,7 @@ namespace GeZi
                 }
                 if (!string.IsNullOrEmpty(key))
                 {
-                    // 顺带清掉同一标识的旧版档案与重复文件，避免下次启动又被迁移回来。
+                    // 清同标识旧版与重复文件，免下次迁回。
                     try
                     {
                         foreach (var legacy in new[] { ProfilePath(panKind, key), LegacyPrefixedPath(panKind, key), LegacyProfilePath(key) })
@@ -1000,14 +998,14 @@ namespace GeZi
                     var p = ProfilePath(panKind, key);
                     if (File.Exists(p))
                     {
-                        // 删之前先看它是不是主账号：删掉主账号必须立刻补位，
-                        // 否则会留下「还有账号、但一条都不是主账号」的不可预期状态
+                        // 删前看是否主账号：删主账号须立刻补位，
+                        // 否则「有账号但无主账号」。
                         var old = LoadRaw(p);
                         wasPrimary = old != null && old.IsPrimary;
                         File.Delete(p);
                         any = true;
                     }
-                    // 顺带清掉根目录下同名的旧版档案，避免下次启动又被迁移回来。
+                    // 清根目录同名旧档案，免迁移回来。
                     foreach (var legacy in new[] { LegacyPrefixedPath(panKind, key), LegacyProfilePath(key) })
                     {
                         if (!File.Exists(legacy))
@@ -1022,13 +1020,13 @@ namespace GeZi
                 }
                 catch (Exception ex)
                 {
-                    // 把真实原因带出去（权限 / 占用 / 路径 / 磁盘），不要吞。
+                    // 带真实原因（权限/占用/路径/磁盘），勿吞。
                     error = DescribeRemoveError(ex);
                     LogRemoveFailure(panKind, key, ex);
                 }
                 if (any)
                 {
-                    // 删档案的同时删账号库里的记录与密钥 —— 否则「档案删了、凭证还在」。
+                    // 删档案同时删库记录与密钥，否则档案删凭证还在。
                     AccountMirror.MirrorRemove((PanKind)panKind, key);
                 }
                 if (any && wasPrimary)
@@ -1089,7 +1087,7 @@ namespace GeZi
             }
             catch
             {
-                // 这是账号档案错误日志自身的最后兜底，再写失败已无处可写，档案操作结果不受影响
+                // 错误日志最后兜底，再失败无处写，不影响档案操作
             }
         }
 
@@ -1117,12 +1115,12 @@ namespace GeZi
                         WriteRaw(f, o);
                     }
 
-                    // 镜像：账号库的主账号标记跟着切。
+                    // 镜像：库主账号标记同切。
                     AccountMirror.MirrorSetPrimary((PanKind)panKind, key);
                 }
                 catch (Exception ex)
                 {
-                    // GetPrimary 会退回「最近使用」那份，行为有兜底；但标记为何没更新必须可查。
+                    // GetPrimary 兜底到最近使用；标记未更新须可查。
                     WriteAccountErrorLog(panKind, key, "设主账号", ex);
                 }
             }
@@ -1165,7 +1163,7 @@ namespace GeZi
                 }
                 catch (Exception ex)
                 {
-                    // 写盘失败后 rebuild 会从磁盘读回旧值：必须返回 false，让调用方别再报「已改为」。
+                    // 写盘失败 rebuild 读回旧值：须返 false，免报「已改为」。
                     WriteAccountErrorLog(panKind, key, "改备注", ex);
                     return false;
                 }
@@ -1181,7 +1179,7 @@ namespace GeZi
                 try { EnsurePrimaryForKind((int)k); }
                 catch
                 {
-                    // 单家网盘补标记失败不影响其余三家继续；界面读 GetPrimary 时仍会按最近使用兜底
+                    // 单家补标记失败不影响其余；GetPrimary 仍按最近使用兜底
                 }
             }
         }
@@ -1204,7 +1202,7 @@ namespace GeZi
             }
             catch
             {
-                // 读盘失败按没有主账号处理，调用方会补一个；下次启动 EnsurePrimaryFlags 还会再校一次
+                // 读盘失败当无主账号，调用方补；EnsurePrimaryFlags 下次再校。
             }
             return false;
         }
@@ -1223,7 +1221,7 @@ namespace GeZi
                 if (p.IsPrimary)
                     return;
             }
-            // LoadAll 已按最近使用倒序 → 第一个就是最该当主账号的
+            // LoadAll 按最近使用倒序，首个即主账号。
             SetPrimary(panKind, all[0].Key);
         }
 

@@ -156,7 +156,7 @@ namespace GeZi.DownloadEngine
             }
             catch
             {
-                // 计数器异常绝不拖垮下载
+                // 计数器异常勿拖垮下载
             }
         }
 
@@ -197,8 +197,8 @@ namespace GeZi.DownloadEngine
         /// </summary>
         private static SemaphoreSlim GlobalLease()
         {
-            // 显式档位：容量 = 档位 × 计划任务数 —— 单任务永远能拿满档位，
-            // 不再被自动推导的 256 夹成 256（2026-12-05 真机反馈后修正）。
+            // 显式档位：容量=档位×任务数，单任务拿满档位，
+            // 不再被自动推导夹成 256（2026-12-05 真机修正）。
             int budget = GeZi.Core.Support.ConcurrencyBudget.ForExplicit(ExplicitTier, PlannedTasks);
             if (budget <= 0)
             {
@@ -281,7 +281,7 @@ namespace GeZi.DownloadEngine
         /// </summary>
         public int HddMaxConcurrency { get; set; } = 128;
 
-        // ==================== 同路径互斥 ====================
+        // ==== 同路径互斥 ====
         private static readonly ConcurrentDictionary<string, DownloadJob> _activeDests =
             new ConcurrentDictionary<string, DownloadJob>(StringComparer.OrdinalIgnoreCase);
 
@@ -322,8 +322,8 @@ namespace GeZi.DownloadEngine
 
         public async Task RunAllAsync(IReadOnlyList<DownloadJob> jobs, IProgress<JobUpdate> progress, CancellationToken globalCancel)
         {
-            // 份额分母用**批次规模**：sem.CurrentCount 会被先到的任务读成初始值，三个任务各算 256/256/170 合计超预算。
-            // 2026-11-07：单文件批次分母按 1（否则 share=512/3≈170，用户填 512 也吃不满，实测在飞 163~177）；≥2 任务仍按原均分。
+            // 份额分母用批次规模：sem.CurrentCount 先到先读，三任务各算 256/256/170 超预算。
+            // 2026-11-07：单文件分母按 1（否则 512/3≈170 吃不满，实测在飞 163~177）；≥2 仍均分。
             int planned = GeZi.Core.Support.DownloadSizing.PlannedConcurrency(jobs.Count, _maxConcurrent);
             var tasks = jobs.Select(job => RunOneAsync(job, _sem, planned, progress, globalCancel)).ToArray();
             await Task.WhenAll(tasks).ConfigureAwait(false);
@@ -345,13 +345,13 @@ namespace GeZi.DownloadEngine
         private StorageMode ResolveStorageMode(DownloadJob job)
         {
             DiskMediaKind kind = DiskMedia.DetectForPath(job.Dest);
-            // 探测仍然做，只用于日志与并发上限（HddMaxConcurrency）。
+            // 探测只供日志与 HddMaxConcurrency。
             bool usb = DiskMedia.IsUsbAttached(job.Dest);
 
-            // 2026-11-22 顺序写已下架（用户拍板），恒走共写；恢复时改 DiskMedia.StorageModeForPath + 这里加回 FusionStorageMode 分支。
+            // 2026-11-22 顺序写下架，恒共写；恢复时改 DiskMedia.StorageModeForPath 并加回分支。
             StorageMode mode = DiskMedia.StorageModeForPath(job.Dest);
 
-            // 给 UI 用（TaskItem.CanPlay）。顺序写已下架 → 恒为 1（共写），播放不受限。
+            // UI 用（TaskItem.CanPlay）；恒 1（共写），播放不受限。
             job.ResolvedStorageMode = (int)mode;
 
             char drive;
@@ -395,7 +395,7 @@ namespace GeZi.DownloadEngine
             DownloadService svc;
             if (!_activeServices.TryGetValue(destPath, out svc) || svc == null)
             {
-                // 还没开始下载：先记下位置，等服务实例一创建就补设。
+                // 未开下：记位置，服务实例创建后补设。
                 _playbackHints[destPath] = offset;
                 return false;
             }
@@ -438,8 +438,8 @@ namespace GeZi.DownloadEngine
     // / <summary>
     public long ReadableEndFrom(string destPath, long from, long limit)
     {
-        // 任务已经不在下载（完成/取消/还没建服务）= 文件是完整可读的，返回 MaxValue 放行。
-        // 返回 from-1 会被代理当成「一个字节都没有」，反而把能播的文件挡掉。
+        // 任务不在下载（完成/取消/未建服务）＝文件完整，返 MaxValue 放行。
+        // 返 from-1 会被当「零字节」，挡住能播的文件。
         if (string.IsNullOrEmpty(destPath))
             return long.MaxValue;
         DownloadService svc;
@@ -512,7 +512,7 @@ namespace GeZi.DownloadEngine
 
         private async Task RunOneAsync(DownloadJob job, SemaphoreSlim sem, int plannedConcurrency, IProgress<JobUpdate> progress, CancellationToken globalCancel)
         {
-            // 2026-11-22 排队等槽也必须能被单任务取消打断，否则删第 5 位任务要等前 4 个跑完（「正在删除…」挂几分钟）。
+            // 2026-11-22：排队等槽须可被取消打断，否则删第 5 位要等前 4 个跑完。
             Task waitSlot = sem.WaitAsync(globalCancel);
             bool cancelledWhileQueued = false;
             using (var slotWatch = CancellationTokenSource.CreateLinkedTokenSource(job.Cancel.Token))
@@ -520,15 +520,14 @@ namespace GeZi.DownloadEngine
                 Task cancelSignal = Task.Delay(Timeout.Infinite, slotWatch.Token);
                 cancelledWhileQueued = await Task.WhenAny(waitSlot, cancelSignal).ConfigureAwait(false) != waitSlot;
 
-                // 拆掉那个无限等待的定时器，并把它抛出的 TaskCanceledException 观察掉
+                // 拆无限等待定时器，观察 TaskCanceledException
                 slotWatch.Cancel();
                 try { await cancelSignal.ConfigureAwait(false); } catch { /* 这是我们自己取消的无限等待定时器，TaskCanceledException 是预期结果，只需 observe 掉避免未观察异常。 */ }
             }
 
             if (cancelledWhileQueued)
             {
-                // 槽位如果后来还是给了，必须还回去 —— 否则并发槽永久泄漏，
-                // 后面的任务会一直排在这一格后面（表现为「明明没任务在跑却排不进」）。
+                // 槽位后到也须归还，否则永久泄漏、后续任务排不进。
                 _ = waitSlot.ContinueWith(
                     t => { if (t.Status == TaskStatus.RanToCompletion) sem.Release(); },
                     TaskScheduler.Default);
@@ -538,23 +537,23 @@ namespace GeZi.DownloadEngine
 
             await waitSlot.ConfigureAwait(false);
 
-            // 同路径互斥，抢不到就跳过。只有**自己登记成功**（owned）才能在 finally 移除，否则会删掉别人的锁、互斥失效。
+            // 同路径互斥抢不到则跳过；仅 owned 可 finally 移除，否则删别人的锁。
             string destKey = DestKey(job.Dest);
             bool owned = false;
             int leased = 0;
-            // 全局在飞额度（T09）：与网盘租约分开记，finally 里逐份归还。
+            // 全局在飞额度 T09：与网盘租约分记，finally 逐份归还。
             SemaphoreSlim glease = null;
             int leasedGlobal = 0;
-            // 本网盘在跑数进出必须成对（try/finally，路径互斥失败也要减），否则份额越摊越小、假死在跑数。
+            // 本盘在跑数须成对（finally 也减），否则份额越摊越小。
             bool panEntered = false;
-            // 磁盘「在跑任务数」的成对登记标记（与 panEntered 同理，
-            // 只在自己登记成功后才能在 finally 里减，否则会把别人的计数减掉）。
+            // 磁盘在跑数成对标记（同 panEntered）：
+            // 仅在登记成功后才在 finally 减，免减别人的计数。
             bool diskEntered = false;
             try
             {
                 if (!_activeDests.TryAdd(destKey, job))
                 {
-                    // 用户已经删了文件、又点了重新下载，这里必须放行，不能报「同一文件正在下载中」。
+                    // 删后重下须放行，勿报「同一文件正在下载」。
                     DownloadJob holder;
                     bool stale = _activeDests.TryGetValue(destKey, out holder)
                                  && holder != null && holder.DeleteAndRemoveRequested;
@@ -567,25 +566,26 @@ namespace GeZi.DownloadEngine
                 }
                 owned = true;
 
-                // 登记本网盘「在跑任务数」：必须在自己算份额**之前**登记，
-                // 这样 share 里算的就是真实同网盘并发数（含自己）。
+                // 算份额前登记本盘在跑数，
+                // 使 share 反映真实并发（含自己）。
                 EnterPan(job.PanKind);
                 panEntered = true;
 
-                // 本盘在跑数必须在自己算磁盘软上限**之前**登记，否则 3 任务同盘会各按「只有我一个」拿满 128 路。
+                // 磁盘软上限前登记在跑数，否则 3 任务同盘各拿满 128 路。
                 EnterDisk(job.Dest);
                 diskEntered = true;
 
-                // 本网盘连接预算租约：额度不足就等别人释放，不让三个任务各开 256 路顶穿账号连接数。
+                // 网盘连接租约：额度不足等释放，免三任务各开 256 顶穿账号。
                 int want = job.Threads > 0 ? job.Threads : QuarkConstants.DownloadThreads;
-                // 先夹到本网盘天花板（夸克 512/UC 256/阿里 64/迅雷 16），否则「迅雷要 100」会走到 MaxParallelCount 才被夹、日志出现假申请值。
+                // 先夹网盘天花板（夸克512/UC256/阿里64/迅雷16），
+                // 否则迅雷要 100 会到 MaxParallelCount 才夹，日志假申请。
                 int panCap = GeZi.Core.Support.PanConnBudget.BudgetFor(job.PanKind);
                 if (want > panCap) want = panCap;
                 if (want > ThreadAllocator.DefaultBudget) want = ThreadAllocator.DefaultBudget;
 
-                // 机械盘按**盘**聚合限并发：HDD 随机写受寻道限制（512 并发约 6 MB/s、32 并发约 60 MB/s），并发越低越快。
-                // 单任务软上限 = min(盘配额 ÷ 本盘任务数 × 2, 盘配额)；本盘只有 1 个任务时等于盘配额（与逐任务版等价）。
-                // 2026-11-07 前是逐任务判定，3 任务同盘 = 384 路，比单任务 512 路还糟。
+                // 机械盘按盘聚合：HDD 随机写受寻道限（512 并发约 6 MB/s、32 并发约 60 MB/s）。
+                // 单任务软上限=min(盘配额÷任务数×2, 盘配额)，单任务时即配额。
+                // 2026-11-07 前逐任务判，3 任务同盘 384 路，比单任务 512 还糟。
                 if (DiskMedia.TreatsAsHdd(job.Dest))
                 {
                     int diskCap = GeZi.Core.Support.DiskConnBudget.DiskCapFor(true, HddMaxConcurrency);
@@ -601,8 +601,8 @@ namespace GeZi.DownloadEngine
                     }
                 }
 
-                // 按网盘封顶（2026-10-25）：迅雷单 IP 约 16 路（137 片全开时 CDN 大面积 503、退避后只剩 1 MB/s，16 路实测 12.98 MB/s）；
-                // 阿里单 IP 约 2.5 MB/s，64 路已够；夸克/UC 不限，256 路能跑满。
+                // 2026-10-25 网盘封顶：迅雷单 IP 16 路（137 片全开 503，退避后 1 MB/s；16 路实测 12.98 MB/s）；
+                // 阿里单 IP 约 2.5 MB/s，64 路足；夸克/UC 不限，256 跑满。
                 if (job.MaxParallelCount > 0 && want > job.MaxParallelCount)
                 {
                     Log("[并发] 该网盘上限 " + job.MaxParallelCount + " 条连接，本任务 "
@@ -611,15 +611,14 @@ namespace GeZi.DownloadEngine
                     want = job.MaxParallelCount;
                 }
 
-                // 预算按**网盘**独立结算（2026-11-07）：四家服务端配额各算各的，共用一份 512 只会互相侵占（夸克设 512 + 迅雷设 16 同跑，夸克永远拿不到 512）。
-                // budget = 本网盘预算（512/256/64/16），running = 本网盘在跑任务数；16 是保底。
-                // 更早的坑：全局 512 下 3 个任务各要 256 → 第 3 个永远阻塞在 WaitAsync（界面「排队中 / 0 B/s」）；
-                // 以及 `RecommendedMaxThreads = 256` 把设置页的 512 永久压回 256。
+                // 预算按网盘独立（2026-11-07）：四家配额各算，共用 512 会互相侵占（夸克 512+迅雷 16，夸克永远拿不到 512）。
+                // budget=本盘预算(512/256/64/16)，running=本盘在跑数，16 保底。
+                // 旧坑：全局 512 下 3 任务各要 256→第 3 个卡 WaitAsync；RecommendedMaxThreads=256 把 512 压回 256。
                 int panBudget = GeZi.Core.Support.PanConnBudget.BudgetFor(job.PanKind);
                 int running = RunningInPan(job.PanKind);
 
-                // 2026-10-25：不能把 want 硬压到 share。实测 20GB+5GB+100MB 三任务：Allocate 得 256/249/6=511（用满预算），
-                // 硬压后 170/170/6=346，闲置 166 条（32%）。改成**软上限**（最多 2× 平均份额，防一个大文件吃光整批），硬上限仍是本网盘固定租约。
+                // 2026-10-25：勿把 want 硬压到 share。实测 20GB+5GB+100MB：Allocate 256/249/6=511，
+                // 硬压后 170/170/6=346，闲置 166 条（32%）。改软上限（≤2× 平均份额），硬上限仍为网盘租约。
                 int softCap = GeZi.Core.Support.PanConnBudget.SoftCap(panBudget, running);
                 if (want > softCap)
                 {
@@ -628,9 +627,9 @@ namespace GeZi.DownloadEngine
                     want = softCap;
                 }
 
-                // 记录「申请值/实际拿到值」纯日志：leased≈want 说明客户端开满、慢在服务端配额；leased≪want 说明被预算或分母卡住。
-                // 保底若干条阻塞拿（否则第 3 个任务永远轮不到），超出只拿空闲额度；
-                // blockingFloor = 本网盘预算 ÷ 本网盘在跑数：迅雷预算 16，两个任务都阻塞要 16 会互相等死。
+                // 记申请/实得，纯日志：leased≈want＝服务端配额慢；leased≪want＝预算/分母卡。
+                // 保底几条阻塞拿，余者拿空闲；
+                // blockingFloor=本盘预算÷在跑数（迅雷 16，两任务各要 16 会互等死）。
                 int blockingFloor = GeZi.Core.Support.PanConnBudget.BlockingMinimum(panBudget, running);
                 SemaphoreSlim lease = LeaseOf(job.PanKind);
                 int wantedLease = want;
@@ -647,7 +646,7 @@ namespace GeZi.DownloadEngine
                     leased++;
                 }
 
-                // 全局在飞额度（T09）：网盘租约只管一家，四家各 4096 仍会挂满整机。至少拿 1 条，其余尽量，拿不满立刻把网盘租约还回去。
+                // 全局在飞额度 T09：四家各 4096 会挂满整机；至少 1 条，拿不满即还网盘租约。
                 glease = GlobalLease();
                 for (int i = 0; i < leased; i++)
                 {
@@ -682,13 +681,13 @@ namespace GeZi.DownloadEngine
                     var perFile = new JobProgressAdapter(job, progress);
                     DownloadResult res;
 
-                    // 融合引擎：bezzad 调度框架 + 我们的分片/传输/落盘/校验零件。
-                    // 它自己管分片并发，所以不走 using 块。
+                    // 融合引擎：bezzad 调度+自有分片/传输/落盘/校验；
+                    // 它自管并发，不走 using。
                     StorageMode resolvedMode = ResolveStorageMode(job);
                     string nameForLog = job.Name;
 
-                    // 2026-11-14 任务级自动重试（用户要求「任何文件都不可以轻易说失败」）：网络抖动不该判死。
-                    // 失败自动重试 3 次（间隔 3s/8s），只有 IsRetryableFailure 判为无意义才立刻收手；每次从 .geziresume 断点续传、不重下。
+                    // 2026-11-14 任务级重试（用户：任何文件不可轻言失败）：网络抖动勿判死。
+                    // 重试 3 次（3s/8s），IsRetryableFailure 判无意义即止；从 .geziresume 续传。
                     const int MaxAttempts = 3;
                     for (int attempt = 1; ; attempt++)
                     {
@@ -698,9 +697,9 @@ namespace GeZi.DownloadEngine
                             job.Md5, job.Sha1, job.Sha256, Log,
                             svc =>
                             {
-                                // 登记到表里：UI 才能在下载过程中随时调整优先级。
+                                // 登记到表，UI 可随时调优先级。
                                 _activeServices[destKey] = svc;
-                                // 下单前就设过窗口的（用户先点播放再开始下载），这里补一次。
+                                // 先点播放再下载的，这里补设窗口。
                                 long ps, pl;
                                 if (_playbackHints.TryGetValue(destKey, out ps))
                                 {
@@ -712,13 +711,13 @@ namespace GeZi.DownloadEngine
 
                         if (res.Ok)
                             break;
-                        // 用户取消 / 暂停到取消：立刻收手，绝不重试。
+                        // 取消/暂停→取消：立刻收手，勿重试。
                         if (linked.IsCancellationRequested)
                             break;
                         // 已经试满 3 次。
                         if (attempt >= MaxAttempts)
                             break;
-                        // 这类失败重试也没用（内容校验不符 / 磁盘满 / 没权限 / 文件不存在）。
+                        // 此类失败重试无用（校验不符/磁盘满/无权限/文件不存在）。
                         if (!IsRetryableFailure(res.Message))
                             break;
 
@@ -738,8 +737,7 @@ namespace GeZi.DownloadEngine
                     }
 
                     if (res.Ok)
-                        // 把校验结果带到 UI：完成不等于“已验证”，用户要能一眼看到
-                        // “内容校验通过”还是“未校验（接口没给哈希）”。
+                        // 校验结果带到 UI：完成≠已验证，须见「校验通过」或「未校验（无哈希）」。
                         Report(progress, job, JobState.Completed, res.Message);
                     else if (linked.IsCancellationRequested)
                         Report(progress, job, JobState.Cancelled, res.Message);
@@ -749,24 +747,23 @@ namespace GeZi.DownloadEngine
             }
             finally
             {
-                // 先还连接额度，再放并发槽：下一个任务一进来就能拿到刚释放的额度。
-                // 全局额度也必须还 —— 漏一份就是永久泄漏，后面的任务会慢慢排死。
+                // 先还连接额度再放并发槽，下个任务即可拿；
+                // 全局额度也须还，漏一份永久泄漏、后续排死。
                 if (leasedGlobal > 0 && glease != null)
                     glease.Release(leasedGlobal);
                 if (leased > 0)
                     LeaseOf(job.PanKind).Release(leased);
-                // 本网盘在跑数要在额度归还之后再减，否则新任务按「少一个」算份额、拿到过大的 want 却抢不到额度（日志对不上）。
+                // 在跑数须在额度归还后减，否则新任务份额偏大、抢不到额度。
                 if (panEntered)
                     LeavePan(job.PanKind);
-                // 退出本盘的「在跑任务数」。同样放在额度归还之后。
+                // 退出本盘在跑数，同样在归还后。
                 if (diskEntered)
                     LeaveDisk(job.Dest);
-                // 下载结束（含成功/失败/取消/异常）必然走到这里，
-                // 立即释放目标路径，供"删除后重下"继续。
+                // 下载结束必到此，释放目标路径供「删除后重下」。
                 if (owned)
                 {
-                    // 只移除**自己那份**：占位可能已被「删除后重下」的新任务接手，
-                    // 无脑按 key 删会把新任务的锁删掉，互斥随即失效。
+                    // 只移自己那份：占位或已被重下任务接手，
+                    // 按 key 删会删新任务的锁，互斥失效。
                     DownloadJob held;
                     if (_activeDests.TryGetValue(destKey, out held) && ReferenceEquals(held, job))
                     {
@@ -774,7 +771,7 @@ namespace GeZi.DownloadEngine
                         _activeDests.TryRemove(destKey, out _);
                     }
                 }
-                // 服务实例必须摘掉，否则续传/重下时 UI 会拿到已完成的旧实例
+                // 须摘服务实例，否则续传/重下拿到旧实例
                 {
                     DownloadService dead;
                     _activeServices.TryRemove(destKey, out dead);
@@ -846,8 +843,8 @@ namespace GeZi.DownloadEngine
                     return;
                 }
 
-                // 这两类帧必须原样透传，合并会毁掉既有修复：① 阶段变化（「正在合并分片」是保活唯一兜底信号，吞掉会在合并期间释放保活、电脑睡过去）；
-                // ② 总长从 0 变正（OnJobUpdate 靠这一刻落盘 Size，吞掉就是「重启后大小未知」）。已下字节不必单独透传：合并窗口 10 帧/秒，Done 会被带出去。
+                // 两类帧须原样透传，合并会毁修复：① 阶段变化（「正在合并分片」是保活唯一兜底，吞了会释放保活、电脑睡）；
+                // ② 总长 0→正（OnJobUpdate 据此落盘 Size，吞了重启大小未知）。已下字节可由 Done 带出（10 帧/秒）。
                 bool mustPass = !string.Equals(value.Phase ?? "", _lastPhase ?? "", StringComparison.Ordinal)
                     || (_lastTotal <= 0 && value.Total > 0);
 

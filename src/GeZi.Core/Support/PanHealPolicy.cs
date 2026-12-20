@@ -72,8 +72,7 @@ namespace GeZi.Core.Support
 
         public static SlowHealAction ActionFor(int panKind)
         {
-            // 四家统一换链（2026-11-22 第二轮）。None 保留给将来真要按网盘关掉时用，
-            // 目前没有任何一家走这条分支 —— 链池轮换是有用的，只是换完必须让连接跟上。
+            // 2026-11-22 二轮：四家统一换链。None 留按网盘关（现无人走）；轮换有效，换完须连接跟上。
             return SlowHealAction.HotSwitchLink;
         }
 

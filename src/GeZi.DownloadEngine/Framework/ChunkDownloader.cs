@@ -50,7 +50,7 @@ internal class ChunkDownloader
         _logger?.LogDebug($"配置项 {e.PropertyName} 已变更");
         if (e.PropertyName == nameof(_configuration.MaximumBytesPerSecond))
         {
-            // 全局限速器直接吃总速率，不再按并发均分。
+            // 全局限速器吃总速率，不按并发均分
             GlobalRateLimiter.Instance.SetRate(_configuration.MaximumBytesPerSecond);
             if (_sourceStream?.CanRead == true)
                 _sourceStream.BandwidthLimit = _configuration.MaximumSpeedPerChunk;
@@ -67,14 +67,13 @@ internal class ChunkDownloader
         }
         catch (FatalChunkException)
         {
-            // 资源变更 / 区间不符 —— 重试无意义，直接上抛让任务失败并作废
+            // 资源变更/区间不符：重试无益，直接上抛作废
             _logger?.LogCritical($"分片 {Chunk.Id} 致命错误：源文件已变化或区间不符");
             throw;
         }
         catch (RangeIgnoredException ignored)
         {
-            // 🚨🚨 2026-11-07 新增：「服务端这次没按规矩回 206，但还在容忍范围内」。
-            // 因为它确实是「一次失败的请求」，不是主动放弃。
+            // 2026-11-07：服务端未回 206 但在容忍内——按失败请求计，非主动放弃。
             _logger?.LogWarning(
                 $"分片 {Chunk.Id} 服务端忽略了 Range（第 {ignored.Occurrence} 次，仍在容忍范围内），"
                 + "本次按普通失败重试，不判定下载失败");
@@ -82,7 +81,7 @@ internal class ChunkDownloader
         }
         catch (LinkRefreshedException refreshed)
         {
-            // 这不是失败，只是这条链的签名到期了。下一次 DownloadChunk 会用新地址
+            // 非失败：链签名到期，下次 DownloadChunk 用新地址
             _logger?.LogInfo(
                 $"分片 {Chunk.Id} 直链已更新（{refreshed.StatusCode}），原地继续，进度 "
                 + Chunk.Position + "/" + Chunk.Length);
@@ -90,47 +89,47 @@ internal class ChunkDownloader
         }
         catch (SlowReconnectException slow)
         {
-            // 🚨🚨 2026-11-05 新增：慢连接换连接 —— **零退避、零代价**。
-            // 与下面几个 catch 的关键区别（照抄 refs/YunX 的 PreemptedException 语义）：
+            // 2026-11-05：慢连接换连接——零退避零代价。
+            // 区别见 YunX PreemptedException 语义：
             int slowDelay = _configuration.SlowReconnectDelayMs;
             _logger?.LogWarning(
                 $"分片 {Chunk.Id} 慢连接换连接（" + (slowDelay > 0 ? slowDelay + "ms 退避" : "零退避")
                 + "），已下 " + Chunk.Position + "/" + Chunk.Length
                 + "，剩余 " + Chunk.EmptyLength + "，实测 " + slow.MeasuredBps.ToString("F0") + " B/s");
-            // 🚨 2026-11-22：所有直链在同一主机时，零退避等于对同一台机器反复握手。
+            // 2026-11-22：直链同主机时零退避＝反复握手。
             if (slowDelay > 0)
             {
                 await Task.Delay(slowDelay, cancelToken).ConfigureAwait(false);
             }
             return await Download(downloadRequest, pause, cancelToken).ConfigureAwait(false);
         }
-        // 🚨🚨 2026-11-07 修「主动暂停/删除却刷几十条 [critical] 分片 N 发生致命错误」：
-        // 正解：**任何**异常只要取消已请求，就静默重抛（不打日志、不重试、不计失败）。
+        // 2026-11-07 修「暂停/删除刷几十条 [critical] 分片 N 致命错误」：
+        // 取消已请求则任何异常静默重抛（不打日志/不重试/不计失败）。
         catch (Exception) when (cancelToken.IsCancellationRequested)
         {
             throw;
         }
         catch (TaskCanceledException error) // when stream reader timeout occurred 
         {
-            // 取消和「读超时」抛的是同一种异常，必须分开：
+            // 取消与读超时同异常，须分开：
             if (cancelToken.IsCancellationRequested) throw;
             _logger?.LogError(error, $"分片 {Chunk.Id} 读取超时，准备重试");
             return await ContinueWithDelay(downloadRequest, pause, cancelToken).ConfigureAwait(false);
         }
         catch (ObjectDisposedException error) // when stream reader cancel/timeout occurred 
         {
-            // 同上：取消时 cancelToken 注册的 stream.Close 也会抛这个。
+            // 同上：取消时 cancelToken 注册的 stream.Close 也抛此异常。
             if (cancelToken.IsCancellationRequested) throw;
             _logger?.LogError(error, $"分片 {Chunk.Id} 连接被关闭，准备重试");
             return await ContinueWithDelay(downloadRequest, pause, cancelToken).ConfigureAwait(false);
         }
-        // 🚨 2026-12-04（T17）：**顺序不能反**。
+        // 2026-12-04 T17：顺序勿反。
         catch (Exception error) when (error.IsMomentumError() && Chunk.CanTryAgainOnFailover())
         {
             _logger?.LogError(error, $"分片 {Chunk.Id} 下载出错，准备重试");
 
-            // 🚨🚨 2026-11-14 「失败永不判死」的熔断：连续若干轮一个字节都没下动就收手。
-            // 被 CDN 限速到 0 的连接会永远在「失败 → 退避 → 重连 → 再失败」里打转，
+            // 2026-11-14 熔断：连续数轮零字节则收手。
+            // CDN 限 0 的连接会在失败→退避→重连→再失败里打转。
             int stallRounds = _configuration.StalledChunkRounds;
             if (stallRounds > 0)
             {
@@ -139,8 +138,8 @@ internal class ChunkDownloader
                 {
                     int cooldown = _configuration.StalledChunkCooldownSeconds;
                     Chunk.MarkCooldown(cooldown);
-                    // 计数当场清零：冷却结束重试时重新给满一整窗机会，
-                    // 否则它带着 30 回来，第一次失败就又是 31 → 立刻再熔断，永远循环。
+                    // 计数清零：冷却后重试给满整窗，
+                    // 否则带 30 回来，首败即 31→再熔断，永远循环。
                     Chunk.TouchProgress();
                     _logger?.LogWarning(
                         $"分片 {Chunk.Id} 连续 {rounds} 轮没有任何进展"
@@ -163,7 +162,7 @@ internal class ChunkDownloader
         {
             _logger?.LogDebug($"分片 {Chunk.Id} 下载方法退出");
 
-            // 🚨 2026-12-04（优化）：退订配置变更。
+            // 2026-12-04：退订配置变更。
             try { _configuration.PropertyChanged -= ConfigurationPropertyChanged; } catch { }
 
             await Task.Yield();
@@ -175,8 +174,8 @@ internal class ChunkDownloader
         _logger?.LogDebug($"分片 {Chunk.Id} 进入退避重试");
         await request.ThrowIfIsNotSupportDownloadInRange().ConfigureAwait(false);
 
-        // 🚨 重试间隔必须是指数退避，不能直接等 Chunk.Timeout（2026-10-24 实测）。
-        // 一旦 CDN 限流（迅雷 32 并发时大面积返回 HTTP 503），每个失败分片都要
+        // 重试须指数退避，勿等 Chunk.Timeout（2026-10-24 实测）。
+        // CDN 限流（迅雷 32 并发大面积 503）时，每个失败分片
         int attempt = Chunk.FailoverCount;
         if (attempt < 0) attempt = 0;
         if (attempt > 10) attempt = 10;
@@ -194,10 +193,10 @@ internal class ChunkDownloader
         if (delay > _configuration.RetryMaxDelayMs)
             delay = _configuration.RetryMaxDelayMs;
 
-        // 退避期间仍然响应取消，避免卡在等待里退不出去
+        // 退避期间响应取消，免卡在等待
         await Task.Delay((int)delay, cancelToken).ConfigureAwait(false);
 
-        // 读超时继续放大，减少「正常但慢」的连接被误判为超时
+        // 读超时放大，免「正常但慢」误判超时
         Chunk.Timeout += _timeoutIncrement;
         // re-request and continue downloading
         return await Download(request, pause, cancelToken).ConfigureAwait(false);
@@ -209,13 +208,13 @@ internal class ChunkDownloader
         _logger?.LogDebug($"开始下载分片 {Chunk.Id}");
         if (Chunk.IsDownloadCompleted() == false)
         {
-            // 取流走 IChunkTransport：默认 SChannel（HttpWebRequest），
-            // UC 换成 OpenSSL —— 它的 CDN 会按 TLS ClientHello 指纹拒绝 SChannel。
+            // 取流走 IChunkTransport：默认 SChannel；
+            // UC 换 OpenSSL——其 CDN 按 TLS ClientHello 指纹拒 SChannel。
             ChunkRequest chunkRequest = BuildChunkRequest(downloadRequest);
             using (ChunkResponse response = await _transport.OpenAsync(chunkRequest, cancelToken).ConfigureAwait(false))
             {
-                // 🚨 2026-11-22 用户诉求「换链要无形」：
-                // 签名过期时不要让整个任务失败、更不要重建服务实例（那会把速度曲线
+                // 2026-11-22 用户要求「换链无形」：
+                // 签名过期勿毁任务、勿重建服务实例（速度曲线
                 if (response.StatusCode == 401 || response.StatusCode == 403 || response.StatusCode == 412)
                 {
                     string fresh = await _configuration.TryRefreshLinkAsync(cancelToken)
@@ -227,8 +226,8 @@ internal class ChunkDownloader
                     }
                 }
 
-                // 🚨 2026-11-22：502/503/504 也走换链。
-                // ⚠️ 与 401/403 的关键差别：这里**记一轮无进展**。
+                // 2026-11-22：502/503/504 也换链。
+                // 与 401/403 差异：此处记一轮无进展。
                 if (response.StatusCode == 502 || response.StatusCode == 503 || response.StatusCode == 504)
                 {
                     string fresh = await _configuration.TryRefreshLinkAsync(cancelToken)
@@ -248,8 +247,8 @@ internal class ChunkDownloader
                     ChunkGuardResult guard = _validator.GuardChunk(chunkRequest, response);
                     if (guard == ChunkGuardResult.ResourceChanged)
                     {
-                        // 🚨🚨 2026-11-07 修「大文件下到 90% 因为一次偶发 200 全部作废」：
-                        // ClearResumeAsync()，任务失败 + 续传文件一并删除。
+                        // 2026-11-07 修「单次偶发 200 致 90% 全部作废」：
+                        // 直接 ClearResumeAsync()，任务失败+续传文件删除。
                         GeZi.Core.Support.RangeDowngradeGate gate = _configuration.RangeDowngrade;
                         if (gate != null)
                         {
@@ -280,7 +279,7 @@ internal class ChunkDownloader
                     _logger?.LogDebug($"分片 {Chunk.Id} 已连接：HTTP {response.StatusCode}，通道 {_transport.Name}");
                     if (response.Stream != null)
                     {
-                        // 走全局限速：所有分片共享一个令牌桶，而不是每片均分的固定额度。
+                        // 走全局限速：分片共享令牌桶，非每片均分额度。
                         using (_sourceStream = new ThrottledStream(response.Stream,
                             _configuration.MaximumSpeedPerChunk, GlobalRateLimiter.Instance))
                         {
@@ -308,7 +307,7 @@ internal class ChunkDownloader
         if (idx < 0) idx = 0;
         string picked = alts[idx];
         if (string.IsNullOrEmpty(picked)) return primary;
-        // 索引与 AlternateUrls 的下标对齐，供分链速度统计区分「这是第几条链」。
+        // 索引对齐 AlternateUrls，供分链速度统计。
         linkIndex = idx;
         return picked;
     }
@@ -319,14 +318,14 @@ internal class ChunkDownloader
         int linkIndex;
         chunkRequest.Url = PickChunkUrl(downloadRequest.Address.AbsoluteUri, out linkIndex);
         _linkIndex = linkIndex;
-        // 多链时按链分池：同域名也能各走各的 TCP 连接，否则三条链挤一个池等于没分流。
+        // 多链按链分池：同域名各走 TCP，否则三链一池＝没分流。
         if (linkIndex > 0)
             chunkRequest.PoolKey = chunkRequest.Host + "#" + (linkIndex + 1);
 
         var startOffset = Chunk.Start + Chunk.Position;
         chunkRequest.Start = startOffset;
 
-        // 与原 SetRequestRange 一致：只有「多片 / 已读了一部分 / 显式指定区间」才限制上界
+        // 同 SetRequestRange：多片/已读部分/显式区间才限上界
         bool limitRange = Chunk.End > 0 &&
             (_configuration.ChunkCount > 1 || Chunk.Position > 0 || _configuration.RangeDownload);
         if (limitRange && startOffset < Chunk.End)
@@ -366,8 +365,8 @@ internal class ChunkDownloader
             }
         }
 
-        // 探测阶段捕获的强 ETag / Last-Modified 在这里补上 If-Range；
-        // 调用方显式指定过 Headers["If-Range"] 时 Guard 不会覆盖。
+        // 探测期捕获的 ETag/Last-Modified 在此补 If-Range；
+        // 调用方显式 Headers["If-Range"] 时 Guard 不覆盖。
         _validator.Guard(chunkRequest, _validatorValue);
 
         return chunkRequest;
@@ -378,32 +377,32 @@ internal class ChunkDownloader
         int readSize = 1;
         CancellationToken? innerToken = null;
 
-        // 🚨🚨 2026-11-05 改：慢阈值 = max(绝对下限, 动态相对阈值)。
+        // 2026-11-05：慢阈值 = max(绝对下限, 动态相对阈值)。
         int lowestSpeedSeconds = _configuration.LowestSpeedLimitSeconds;
         bool speedWatchEnabled = _configuration.MaxSpeedReconnects > 0;
         long speedWindowStartTicks = DateTime.UtcNow.Ticks;
         long speedWindowBytes = 0;
 
-        // 2026-12-20：读缓冲提到循环外并走池。原来在 while 里每读一次就 new 一块 64KB，
-        // 2048 条连接时每秒几万次大对象分配，GC 是「开高线程就卡」的头号原因。
+        // 2026-12-20：读缓冲移出循环并走池。原每读 new 64KB，
+        // 2048 连接每秒数万次大对象分配，GC 是「高线程就卡」首因。
         byte[] readBuffer = GeZi.Core.Support.ByteArrayPool.Rent(_configuration.BufferBlockSize);
 
         try
         {
-            // close stream on cancellation because, it's not work on .Net Framework
+            // 取消时关流（.NET Framework 不自动）
             using var _ = cancelToken.Register(stream.Close);
             while (readSize > 0 && Chunk.CanWrite)
             {
                 cancelToken.ThrowIfCancellationRequested();
                 await pauseToken.WaitWhilePausedAsync().ConfigureAwait(false);
 
-                // 🚨🚨 2026-11-05 新增：检查「外部请求换连接」。
-                // 否则一条被 CDN 稳定限速的连接会无限重连，把带宽全花在握手。
+                // 2026-11-05：检查外部换连接请求，
+                // 否则被稳定限速的连接无限重连，带宽耗于握手。
                 bool forcedReconnect = Chunk.TakeForcedReconnect();
                 if (Chunk.TakeExternalReconnectRequest())
                 {
-                    // 🚨 2026-11-22：这条路径原来只查「每片重连次数」，没查整体限速与全局限速闸门 ——
-                    // 慢检测分支（下面那段）早就有这两道闸，这里口径必须一致。
+                    // 2026-11-22：此路径原只查每片重连次数，未查整体/全局限速闸门
+                    // 慢检测分支已有两闸，口径须一致。
                     if (Chunk.SpeedReconnectCount < _configuration.MaxSpeedReconnects
                         && (forcedReconnect
                             || (!_configuration.SuppressSlowReconnect && SpeedReconnectGovernor.TryAcquire())))
@@ -417,8 +416,8 @@ internal class ChunkDownloader
                             $"chunk {Chunk.Id} preempted by external watchdog (peer-relative slow)",
                             0);
                     }
-                    // 额度用尽：忽略这次请求，让这条连接继续慢慢啃。
-                    // 剩余区间会由 PreemptRound 的**切片**分支摊给别的 worker。
+                    // 额度用尽：忽略此请求，连接继续慢啃；
+                    // 剩余区间由 PreemptRound 切片分支摊给别 worker。
                 }
                 byte[] buffer = readBuffer;
                 using var innerCts = CancellationTokenSource.CreateLinkedTokenSource(cancelToken);
@@ -426,7 +425,7 @@ internal class ChunkDownloader
                 innerCts.CancelAfter(Chunk.Timeout);
                 using (innerToken.Value.Register(stream.Close))
                 {
-                    // if innerToken timeout occurs, close the stream just during the reading stream
+                    // innerToken 超时：仅读流期间关流
                     readSize = await stream.ReadAsync(buffer, 0, buffer.Length, innerToken.Value).ConfigureAwait(false);
                 }
 
@@ -435,18 +434,18 @@ internal class ChunkDownloader
                 {
                     await _storage.WriteAsync(Chunk.Start + Chunk.Position - _configuration.RangeLow, buffer, readSize).ConfigureAwait(false);
                     Chunk.Position += readSize;
-                    // 分链速度统计：这笔字节记在本分片所属的那条直链上（null = 没开统计）。
+                    // 分链统计：字节记所属直链（null＝未开）。
                     _configuration.LinkCounter?.Add(_linkIndex, readSize);
 
-                    // 🚨 2026-11-08：分片可能在写期间被抢占/末段补片切分（End 缩小）。
+                    // 2026-11-08：分片写期间或被抢占/补片切分（End 缩小）。
                     long clampLen = Chunk.Length;
                     if (Chunk.Position > clampLen)
                         Chunk.Position = clampLen;
 
-                    // 2026-11-14：这一轮真的读进数据了，把「连续零进展」熔断计数清零
+                    // 2026-11-14：本轮读到数据，零进展熔断计数清零
                     Chunk.TouchProgress();
 
-                    // 🚨 2026-11-21：不再每次进度都复制一份字节数组。
+                    // 2026-11-21：进度不再复制字节数组。
                     OnDownloadProgressChanged(new DownloadProgressChangedEventArgs(Chunk.Id) {
                         TotalBytesToReceive = Chunk.Length,
                         ReceivedBytesSize = Chunk.Position,
@@ -462,21 +461,21 @@ internal class ChunkDownloader
                         if (elapsedMs >= lowestSpeedSeconds * 1000L)
                         {
                             double bps = speedWindowBytes * 1000.0 / elapsedMs;
-                            // 🚨🚨 2026-11-07 重做（用户实测日志坐实）：旧逻辑会自伤。
+                            // 2026-11-07 重做（实测坐实）：旧逻辑自伤。
                             long dynamicFloor = _configuration.DynamicSlowThresholdBps;
                             long absoluteFloor = _configuration.LowestSpeedLimit;
-                            // 判慢线计算已抽成纯函数（GeZi.Core.Support.SlowWatchdog），
+                            // 判慢线抽为纯函数（GeZi.Core.Support.SlowWatchdog），
                             long lowestSpeed = GeZi.Core.Support.SlowWatchdog.EffectiveFloor(
                                 dynamicFloor, absoluteFloor, _configuration.SlowDeathFloorBps);
-                            // 🚨 判据必须按「时间」而不是「字节数」：
-                            // 🚨🚨 2026-11-08 修「收尾卡死、必须暂停再恢复才动」：
+                            // 判据按时间非字节数：
+                            // 2026-11-08 修「收尾卡死、暂停恢复才动」：
                             bool worthReconnect = GeZi.Core.Support.SlowWatchdog.ShouldReconnect(
                                 bps, Chunk.EmptyLength,
                                 _configuration.EndgameNow
                                     ? GeZi.Core.Support.SlowWatchdog.EndgameReconnectCostMs
                                     : GeZi.Core.Support.SlowWatchdog.ReconnectCostMs);
-                            // R-4（2026-12-10）：0 B/s 不再「一个窗口就换」。限速期实测：唯一下载中的分片被判 0 B/s → 换连接 → 还是 0 B/s → 再换，在飞数越换越少。
-                            // 要求连续 2 个窗口（约 6 秒）都没字节才换：真正的死连接 6 秒也足够触发，慢启动首包延迟不再被误换。
+                            // R-4 2026-12-10：0 B/s 不再一窗就换。限速期唯一下载分片被判 0→换→仍 0→再换，在飞越换越少。
+                            // 须连续 2 窗（约 6s）无字节才换；死连接 6s 够触发，慢启动首包不误换。
                             if (bps <= 0)
                             {
                                 Chunk.ZeroSpeedWindows++;
@@ -486,8 +485,8 @@ internal class ChunkDownloader
                             {
                                 Chunk.ZeroSpeedWindows = 0;
                             }
-                            // 🚨 2026-11-21：整体限速时**不因慢而重连**。
-                            // 🚨 2026-11-22：头片（覆盖当前已刷盘位置的那一片）是顺序写流水线的咽喉。
+                            // 2026-11-21：整体限速时不因慢重连。
+                            // 2026-11-22：头片（覆盖已刷盘位置）是顺序写流水线咽喉。
                             bool isHeadChunk = false;
                             try
                             {
@@ -508,14 +507,14 @@ internal class ChunkDownloader
                                     $"分片 {Chunk.Id} 速度 {bps:F0} B/s 低于下限 {lowestSpeed} B/s，" +
                                     $"主动断开重连（第 {Chunk.SpeedReconnectCount}/{_configuration.MaxSpeedReconnects} 次），" +
                                     $"已下 {Chunk.Position}/{Chunk.Length}，剩余 {Chunk.EmptyLength}");
-                                // 🚨🚨 2026-11-05 改：抛**专用异常**，不再抛 TaskCanceledException。
+                                // 2026-11-05：抛专用异常，不抛 TaskCanceledException。
                                 stream.Close();
                                 throw new SlowReconnectException(
                                     $"分片 {Chunk.Id} 读取速度过慢（{bps:F0} B/s），已重新连接",
                                     bps);
                             }
 
-                            // 无论判不判慢，都开新窗口继续观察
+                            // 无论判慢与否，开新窗观察
                             speedWindowStartTicks = nowTicks;
                             speedWindowBytes = 0;
                         }
@@ -540,8 +539,8 @@ internal class ChunkDownloader
             GeZi.Core.Support.ByteArrayPool.Return(readBuffer);
         }
 
-        // 🚨🚨 2026-11-14 修「结尾卡 99%」兜底：
-        // 连接但没抛异常（短读）。必须转成可重试异常让 Download() 重连续传，
+        // 2026-11-14 修「结尾卡 99%」兜底：
+        // 短读须转可重试异常，让 Download() 重连续传，
         if (!Chunk.IsDownloadCompleted())
             throw new IOException(
                 $"连接已关闭（分片 {Chunk.Id} 读到 EOF 但未下满，已下 {Chunk.Position}/{Chunk.Length} 字节）");

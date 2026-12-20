@@ -34,23 +34,22 @@ namespace GeZi.Services
             if (!string.IsNullOrEmpty(dir))
                 Directory.CreateDirectory(dir);
 
-            // 先写临时文件再改名：中断也不会留下一个"看起来正常但打不开"的 zip。
+            // 先临时文件再改名：中断不留「像正常却打不开」的 zip。
             string tmp = full + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
                 {
-                    // 2026-12-04（T48）：所有文本在**写进包之前**统一走深度脱敏。
+                    // 2026-12-04 T48：所有文本进包前深度脱敏。
                     var entries = new List<KeyValuePair<string, string>>
                     {
                         new KeyValuePair<string, string>("info.txt", BuildInfo(appName, appVersion, extraInfo)),
                         new KeyValuePair<string, string>("runtime.log",
                             string.IsNullOrEmpty(runtimeLog) ? "(无运行日志)" : runtimeLog),
                     };
-                    // 2026-12-07：**详细日志（GeZi.log）必须进包**。之前只带界面日志 runtime.log，而真正定位问题的那几行（验证码刷新失败原因、换链决策、落盘细节）只写在落盘日志里 ——
-                    // 用户把包发过来还得回头再要日志，而报告问题的人往往联系不上第二次。两条硬约束同时成立：① 诊断包必须自足；② 隐私不能因此外泄 ——
-                    // 这里同样过 PackRedactor 深度脱敏（路径中间层、邮箱、手机号、IP、签名 token 全抹）。
+                    // 2026-12-07：GeZi.log 须进包。原仅带 runtime.log，定位用的验证码/换链/落盘细节只在落盘日志。
+                    // 硬约束：① 包须自足；② 隐私不外泄——同样过 PackRedactor（路径、邮箱、手机、IP、签名 token 全抹）。
                     if (!string.IsNullOrEmpty(detailLog))
                     {
                         entries.Add(new KeyValuePair<string, string>("detail.log", detailLog));
@@ -96,7 +95,7 @@ namespace GeZi.Services
             }
             catch
             {
-                // 清理诊断包临时文件失败不能掩盖原始异常：把异常原样抛给调用方（生成失败原因由上一层提示）
+                // 清理临时文件失败勿掩盖原异常，原样上抛
                 try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
                 throw;
             }
@@ -123,8 +122,8 @@ namespace GeZi.Services
                         || kv.Key.StartsWith("并发连接数", StringComparison.Ordinal)
                         || kv.Key.StartsWith("全局连接预算", StringComparison.Ordinal)
                         || kv.Key.StartsWith("当前网盘", StringComparison.Ordinal)
-                        // 2026-12-04：资源快照放摘要第一屏 —— 用户报「内存高/卡」时，
-                        // 打开包就该看到工作集、句柄、线程这几个数，不用去 info.txt 里翻。
+                        // 2026-12-04：资源快照置摘要首屏——
+                        // 报「内存高/卡」时直接见工作集/句柄/线程。
                         || kv.Key.StartsWith("资源快照", StringComparison.Ordinal)
                         || kv.Key.StartsWith("最近慢操作", StringComparison.Ordinal))
                     {
@@ -210,7 +209,7 @@ namespace GeZi.Services
                     sb.Append("线程数: ").Append(p.Threads.Count).Append('\n');
                 }
             }
-            // 取进程内存信息失败就跳过这几行：诊断包其它段落（GC/线程池/连接）照常生成，缺项不影响排查
+            // 进程内存失败则跳过；GC/线程池/连接照常。
             catch { }
             sb.Append("GC 已用托管内存: ").Append(GC.GetTotalMemory(false) / (1024 * 1024)).Append(" MB\n");
             AppendMemorySection(sb);
@@ -239,7 +238,7 @@ namespace GeZi.Services
                 sb.Append("累计分配: ").Append(AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize / (1024 * 1024)).Append(" MB\n");
                 sb.Append("存活托管: ").Append(AppDomain.CurrentDomain.MonitoringSurvivedMemorySize / (1024 * 1024)).Append(" MB\n");
             }
-            // AppDomain 分配统计需要宿主允许 MonitoringIsEnabled，取不到就跳过这两行，其余诊断项继续
+            // AppDomain 统计需 MonitoringIsEnabled，取不到跳过。
             catch { }
 
             try
@@ -249,7 +248,7 @@ namespace GeZi.Services
                   .Append(" gen2=").Append(GC.CollectionCount(2)).Append('\n');
                 sb.Append("GC 模式: ").Append(System.Runtime.GCSettings.IsServerGC ? "Server（按核数建堆，内存 ×核数）" : "Workstation").Append('\n');
             }
-            // GC 次数/模式读取失败就跳过这两行：它只用于解释内存占用，不影响下载与其它诊断段
+            // GC 次数/模式失败跳过（只解释内存占用）。
             catch { }
 
             try
@@ -261,7 +260,7 @@ namespace GeZi.Services
                 sb.Append("线程池: 活跃 worker≈").Append(maxW - availW).Append('/').Append(maxW)
                   .Append("，最小保留 ").Append(minW).Append('\n');
             }
-            // 线程池查询失败就跳过这一行：线程池数值只是参考，缺了不影响其它段落
+            // 线程池查询失败跳过（仅供参考）。
             catch { }
 
             try
@@ -271,7 +270,7 @@ namespace GeZi.Services
                 foreach (var wp in Process.GetProcessesByName("msedgewebview2"))
                 {
                     try { count++; total += wp.WorkingSet64; }
-                    // 单个 WebView2 子进程取不到工作集（进程刚好退出/权限不足）就跳过它，计数与合计仍按其余进程给出
+                    // WebView2 子进程取不到工作集（退出/权限）则跳过，合计按其余计。
                     catch { }
                     finally { wp.Dispose(); }
                 }
@@ -280,7 +279,7 @@ namespace GeZi.Services
             }
             catch
             {
-                // 枚举子进程可能被沙箱拒绝；失败也要留一行，否则自检与用户都会以为这一节没实现
+                // 枚举或遭沙箱拒；失败也留一行，否则像没实现。
                 sb.Append("WebView2 子进程: 查询失败（枚举进程被拒绝）\n");
             }
 

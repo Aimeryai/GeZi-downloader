@@ -43,11 +43,10 @@ public class DownloadService : AbstractDownloadService
         }
         catch
         {
-            // 存储层已释放时调不到，忽略：暂停语义仍由基类的 PauseToken 保证。
+            // 释放→忽略；PauseToken 保底
         }
 
-        // 2026-12-13：光停写队列不够，网络侧必须立刻断。限速期实测 512 条在途请求每条剩几十 KB、合计几十 MB，在 100 KB/s 的总量下要几分钟才排空，体感就是「暂停了还在下」。
-        // 给在飞分片打「强制换连接」标记，ReadStream 下一轮消费时立刻断流；已收字节都在 Chunk.Position 里，恢复后从断点续传，一个字节不重下。
+        // 2026-12-13：停写队列不够，网络须即断：100KB/s 数分钟排空 ⇒ 暂停仍下；在飞片打「强制换连接」，ReadStream 下轮断，Chunk.Position 续传零重下。
         try
         {
             var active = _activeChunks;
@@ -62,7 +61,7 @@ public class DownloadService : AbstractDownloadService
         }
         catch
         {
-            // 尽力而为：拿不到 active 就退回原来的闸门式暂停（读完当前缓冲再阻塞）。
+            // 无 active→退回闸门式暂停
         }
     }
 
@@ -76,7 +75,7 @@ public class DownloadService : AbstractDownloadService
         }
         catch
         {
-            // 存储层已释放时不需要恢复写盘（与 Pause() 同一个理由）；恢复语义仍由基类的 PauseToken 保证。
+            // 释放→不恢复写盘；PauseToken 保底
         }
 
         base.Resume();
@@ -92,7 +91,7 @@ public class DownloadService : AbstractDownloadService
     /// </summary>
     private const long SequentialHeadPriorityBytes = 16L * 1024 * 1024;
 
-    // ---- 阶段3：续传 + 内容校验 ----
+    // 阶段3：续传+校验
     private string _resumeKey;
 
     /// <summary>
@@ -116,26 +115,22 @@ public class DownloadService : AbstractDownloadService
     /// </summary>
     private string _sourceKeyValue = "";
 
-    // 2026-11-08：md5 不可信的「源文件指纹」缓存（进程级、跨任务共享）。夸克 getDownloadUrl 返回的 md5 字段与实际内容不符，但内容本身是好的，这种「元数据问题」对同一个源文件（SourceKey 相同）每次都一样。
-    // 第一次复核确认「抽样逐字节一致」后记下指纹，后续同一源文件直接跳过抽样，不再每个文件白跑十几秒网络复核。key = SourceKey（空时退回 ExpectedMd5）。
-    // 进程重启即失效（可接受：重启后第一次只跑 4 段，几秒就回来）。
+    // 2026-11-08：md5 不可信缓存（进程级）。夸克 getDownloadUrl md5 不符而内容完好，同一 SourceKey 恒如此。首次抽样一致即记指纹，后续同源跳过。key=SourceKey（空则 ExpectedMd5）。重启失效。
     private static readonly ConcurrentDictionary<string, byte> Md5Untrusted =
         new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
 
     private CancellationTokenSource _resumeSaveCts;
     private Task _resumeSaveTask;
 
-    // ---- 停滞看门狗（2026-11-22）：实测形态（issue #33），直链失效后最后几个分片的请求被 CDN 反复拒绝，全程没有 4xx 可判、重试又没有终点 —— 任务停在 99.x%，不报成功也不报失败，用户看到速度冻在最后一帧、八分钟不动，只能杀进程。
-    // 判据用**产物级**（已收字节数），不是请求级：worker 卡在 ReadAsync 里根本没有请求级事件，只有「字节总数有没有涨」这件事还能观察到。
-    // 为什么挂在续传快照心跳上：那是唯一与下载数据流无关、每秒都会醒的循环，读循环死了它照样跑。
+    // ---- 停滞看门狗（2026-11-22，issue #33）：直链失效→CDN 反复拒末几片，无 4xx、重试无终点 ⇒ 停 99.x% 八分钟，只能杀进程。
+    // 判据取产物级（已收字节）：卡 ReadAsync 无请求事件，只看字节涨否。
+    // 挂续传心跳：唯一不依赖数据流、每秒醒的循环。
     private const int StallAbortSeconds = 360;
     private long _stallLastBytes = -1;
     private DateTime _stallLastAdvanceUtc = DateTime.UtcNow;
     private bool _stallAbortRequested;
 
-    // ---- 慢连接抢占切出来的分片：抢占会「先改原分片 End，再把后半段作为新 Chunk 入队」，但 Package.Chunks 是规划阶段定下的原始数组，新片不会进数组。
-    // 若保存续传时只看 Package.Chunks，原片 End 已被改小、后半段却缺失 → 分片表出现空洞 → ResumeState.IsUsable() 判不连续 → 整份续传被丢弃（实测「取消后完全没有 .geziresume」就是这个原因）。
-    // 所以这里单独登记，保存时合并。
+    // ---- 抢切断片：改原片 End、后半段作新 Chunk 入队，但 Package.Chunks 为规划期数组 ⇒ 保存只读它则空洞 ⇒ ResumeState.IsUsable() 判不连续 ⇒ 整份续传丢弃（实测取消后无 .geziresume）。故单独登记、保存时合并。
     private readonly ConcurrentDictionary<string, Chunk> _splitChunks =
         new ConcurrentDictionary<string, Chunk>(StringComparer.Ordinal);
 
@@ -268,15 +263,14 @@ public class DownloadService : AbstractDownloadService
     /// </summary>
     private void UpdateEndgameCap(ChunkQueue queue, ConcurrentDictionary<string, Chunk> active)
     {
-        // 与 workerCount 同口径：多链时目标并发也要按链数放大，否则收尾期会把
-        // 512 个 worker 压回 256，等于把多链的并发优势又收回去了。
+        // 同 workerCount：多链并发按链放大，免收尾 512→256 丢优势。
         int linkCount = (Options.AlternateUrls != null && Options.AlternateUrls.Count > 1)
             ? Options.AlternateUrls.Count : 1;
         int target = Options.ParallelCount * linkCount;
         if (target < 1) target = 1;
         if (target > ChunkSplitter.MaxRealConcurrency) target = ChunkSplitter.MaxRealConcurrency;
 
-        // 可领片数 = 正在跑的 + 队列里排着的。这就是「现在最多能喂饱几路」。
+        // 可领片数=在跑+排队（能喂几路）
         long afford = (long)active.Count + queue.Count;
         long cap = afford + RefillProbeHeadroom;
         if (cap > target) cap = target;
@@ -289,8 +283,7 @@ public class DownloadService : AbstractDownloadService
         int old = _climbCap;
         _climbCap = newCap;
 
-        // 只在「真的降到了目标以下」时记一条：开局 cap 等于目标并发是正常态，不必刷日志。
-        // 收尾期只降不涨，所以一条就够，不会刷屏。
+        // 仅真降目标下记一条：开局 cap=目标属常态；收尾只降不涨。
         if (newCap < target && (old == 0 || newCap < old))
         {
             _logger?.LogInfo(string.Format(
@@ -344,47 +337,39 @@ public class DownloadService : AbstractDownloadService
         {
             await _singleInstanceSemaphore.WaitAsync();
             _splitChunks.Clear();
-            // 抢占尾巴分片的字节计数与阶段说明都必须在每次新下载开始时归零，
-            // 否则上一轮残留的尾巴字节会让进度条一开始就超过 0%。
+            // 抢尾巴字节计数与阶段说明每轮归零，免上轮残留使进度开局 >0%。
             Package.ExtraReceivedBytes = 0;
             Package.Phase = null;
-            // 看门狗计数每轮必须复位：同一个实例会被反复复用，上一轮的「已停滞」
-            // 留着的话，下一次用户手动取消会被误报成停滞中止。
+            // 看门狗计数每轮复位：实例复用，残留「已停滞」误报取消中止。
             _stallLastBytes = -1;
             _stallLastAdvanceUtc = DateTime.UtcNow;
             _stallAbortRequested = false;
-            // 准备阶段全程给可见状态：这几步都是网络往返，没有进度事件，
-            // 界面会停在上一帧 —— 用户以为卡死了。400ms 后显示，快的话不闪。
+            // 准备步皆网络往返、无进度，界面停帧似卡死；400ms 后显示，快则不闪。
             SchedulePhase("正在获取文件信息…");
             Package.TotalFileSize = await _requestInstances.First().GetFileSize().ConfigureAwait(false);
             Package.IsSupportDownloadInRange = await _requestInstances.First().IsSupportDownloadInRange().ConfigureAwait(false);
-            // 探测资源标识（强 ETag 优先，回退 Last-Modified），两个用途：① 每个分片请求带 If-Range，资源一变服务端就回 200 让我们停手；② 判断上次的续传状态是不是同一份文件。
+            // 探标识（ETag 优先，回退 Last-Modified）：① 每片 If-Range，变则 200 停手；② 判续传同文件。
             _validatorValue = await ProbeValidatorAsync(_globalCancellationTokenSource.Token).ConfigureAwait(false);
-            // 2026-11-04：源文件指纹由调用方给（本地算的，不依赖服务端响应头）。
-            // 见 ResumeState.SourceKey 的注释 —— 它兜住 Validator 探测不到时的空档。
+            // 2026-11-04：源指纹本地算；见 ResumeState.SourceKey 兜 Validator 空档。
             _sourceKeyValue = Options.SourceKey ?? "";
             CancelScheduledPhase();
             Package.Phase = null;
 
-            // 续传：命中就用保存的分片表**覆盖** Planner 的结果。
-            // 必须用原表，否则 Position 与区间对不上，写出来是错位的坏文件。
+            // 续传命中用原分片表覆盖 Planner：否则 Position 错位、产坏文件。
             _resumeKey = Package.InMemoryStream ? null : Package.FileName;
             ResumeState resume = await LoadResumeAsync(Package.TotalFileSize, _validatorValue, _globalCancellationTokenSource.Token).ConfigureAwait(false);
 
-            // 落盘层必须在知道「有没有续传」之后创建：顺序落盘默认用 FileMode.Create，会清空目标文件；续传时那等于把已下好的数据删掉，而分片表还指着旧偏移，最终产出一个「长度对、内容坏」的文件。
-            // 续传时还要把「已可信的连续前缀」告诉落盘层：ApplyResume 会按安全余量把某些已完成区域退回去重下，那段在文件里是旧数据；若落盘层把文件长度当成已刷盘，重下的数据会被「已写过就丢弃」整段吃掉，worker 仍把 Position 推到片尾 → 报完成但文件没变长。
+            // 落盘层须在知「有无续传」后建：顺序落盘默认 FileMode.Create 清空目标，续传即删已下数据、分片表仍指旧偏移 ⇒「长度对、内容坏」。续传还须告「可信连续前缀」：ApplyResume 退回重下段为旧数据，若当已刷盘则重下数据被丢、worker 仍推 Position 到片尾。
             long safeOffset = resume != null ? SafeResumeOffset(resume) : -1;
             Package.BuildStorage(Options.ReserveStorageSpaceBeforeStartingDownload, Options.MaximumMemoryBufferBytes,
             _logger, Options.StorageMode, Options.SequentialWindowBytes, resume != null, safeOffset,
             Options.BatchMaxCount, Options.BatchMaxBytes, Options.SequentialFragmentMerge);
             ValidateBeforeChunking(resume);
 
-            // 「moov 优先」：MP4 的索引表常在文件末尾，先把它单独抓下来写到正确偏移，用户下到几 MB 就能开始看。只在全新下载时做（续传时索引要么已在文件里，要么等自然下完即可），任何失败都静默降级，绝不影响主流程。
-            // 位置必须在主下载**之前**（串行），但内部必须**并行分块**，缺一不可：放到主下载之后并行跑 → 主下载的 64~256 条连接已把 CDN 单 IP 带宽吃满，moov 那 16 路只能抢到残渣（实测 45 秒才写进 26%），永远抓不完；内部只用 1 条连接串行读 → 夸克分享直链单连接仅 ~51 KB/s，5.5 MB 的 moov 要 113 秒，期间一个分片都没开始、文件长度 0、日志空，用户看到的就是「点了下载一直没反应」。
-            // 现在：主下载开始前、连接池空闲时，16 路并行把 5.5 MB 拉满带宽 ≈ 2 秒。
+            // 「moov 优先」：MP4 索引常在尾，先抓下写到正确偏移，下几 MB 即播。仅全新下载做，失败静默降级。须在主下载**前**（串行）、内部**并行分块**：放其后 → 连接吃满 CDN 单 IP 带宽，16 路只得残渣（45 秒仅 26%）；单连接串行 → 夸克 ~51KB/s，5.5MB 要 113 秒。现 16 路 ≈2 秒。
             if (resume == null && Options.StorageMode != StorageMode.Sequential)
             {
-                // 2026-11-19：顺序写不参与边下边看。moov 优先是把文件尾的索引块提前抓下来写到正确偏移，本质是乱序写，在机械盘上等于给顺序写塞进一次远距离寻道，而且用户已明确「顺序写不需要边下边看」，所以顺序写任务直接跳过这一段。
+                // 2026-11-19：顺序写不参与边下边看。moov 优先是乱序写，机械盘上给顺序写塞远距离寻道；用户已明确顺序写不需边看。
                 SchedulePhase("正在准备边下边看…");
                 await TryFetchMoovFirstAsync(_globalCancellationTokenSource.Token).ConfigureAwait(false);
                 CancelScheduledPhase();
@@ -404,7 +389,7 @@ public class DownloadService : AbstractDownloadService
 
             StartResumeSaver();
 
-            // firing the start event after creating chunks
+            // start event after chunks
             OnDownloadStarted(new DownloadStartedEventArgs(Package.FileName, Package.TotalFileSize));
 
             if (Options.ParallelDownload)
@@ -416,12 +401,10 @@ public class DownloadService : AbstractDownloadService
                 await SerialDownload(_pauseTokenSource.Token).ConfigureAwait(false);
             }
 
-            // 取消必须在这里显式转成异常，不能指望 ParallelDownload 抛 OCE：bezzad 的 ChunkDownloader 把「已取消」当成单个分片失败，打一条 critical 日志、记到 chunk.FailoverCount，然后正常返回 —— 于是 WhenAll 正常完成，代码继续走到下面的「内容校验 + ClearResumeAsync」，把用户的续传状态当成下载成功删掉（实测现象：取消后既没有 .geziresume，又报「未校验」）。
+            // 取消须显式转异常，勿指望 ParallelDownload 抛 OCE：bezzad ChunkDownloader 视「已取消」为单片失败，记 critical+chunk.FailoverCount 后正常返回 ⇒ WhenAll 完成、续走 ClearResumeAsync，续传当成功删（实测无 .geziresume）。
             _globalCancellationTokenSource.Token.ThrowIfCancellationRequested();
 
-            // 2026-12-10 收尾守卫（诊断包实测）：全局没被取消 **不等于** 已经下完。现场（90 GB 夸克任务，IP 限速 100~200 KB/s）：掉队连接换连接用尽额度、换链把全部未完成分片断流之后，worker 循环退出，而这里唯一检查的是「是否被取消」—— 只剩 262 KB 没下满的分片被当成「下完了」送进校验，报「内容校验失败：分片 [...] 还差 268721 字节」。
-            // 现在：没下完就再开一轮下载（最多 VerifyGuardRounds 轮）；仍不完整就抛 LinkStalledException（属于「可续」的失败，续传记录保留，上层换链接着下）。
-            // 四家网盘共用这条路径。
+            // 2026-12-10 收尾守卫：未取消 ≠ 已下完。90GB 夸克、IP 限 100~200KB/s：换连接用尽、换链断未完成片后 worker 退出，只查取消 ⇒ 差 262KB 的片当完成。现未满再开一轮（最多 VerifyGuardRounds），仍不全抛 LinkStalledException（可续）。四网盘共用。
             for (int guardRound = 0; guardRound < VerifyGuardRounds && !AllChunksDone(); guardRound++)
             {
                 _logger?.LogWarning("收尾守卫：仍有分片没有下满，继续下载（第 "
@@ -437,13 +420,11 @@ public class DownloadService : AbstractDownloadService
                 throw incomplete;
             }
 
-            // 收尾：停保存器 → 最终保存 → 校验内容 → 清续传
+            // 收尾：停存→终存→校验→清续传
             await StopResumeSaverAsync().ConfigureAwait(false);
             await SaveResumeSnapshotAsync(CancellationToken.None, finalSave: true).ConfigureAwait(false);
 
-            // 校验之前必须先把落盘层的队列排空（2026-10-24 修的真 bug）：共写模式（SharedFileStorage → ConcurrentStream）把 packet 交给后台 Watcher 线程异步写，「所有分片都下完」只代表数据进了队列，不代表数据到了磁盘。
-            // 不刷就校验 = 拿半截文件算哈希 → 间歇性报「长度对、内容错」，实测每次丢的都是最后一批里约一个 16KB packet，sha 失败率约 2/3；顺序写不受影响，它的 WriteAsync 内部就同步刷盘了。
-            // 刷盘阶段要排空几百 MB 的写队列（几秒、无网络流量），必须显式告诉界面「在干本地活」；2026-11-22：顺序写的合并线程要把临时片按序拼进目标文件，没等完就校验必然失败（用户实测长度核对拿到 -1 → 判失败 → 整份重下），所以先等合并完并显示「正在合并分片：x%」。
+            // 校验前必排空落盘队列（2026-10-24 真 bug）：共写（SharedFileStorage→ConcurrentStream）由 Watcher 线程 WriteAsync 异步写，「片下完」只入队。不刷即校验=半截哈希⇒「长度对、内容错」，实测 sha 失败率 2/3。顺序写合并未等完校验必失败（长度 -1），先等合并。
             if (Package?.Storage is Storage.FragmentMergeStorage merging)
             {
                 await WaitFragmentMergeAsync(merging).ConfigureAwait(false);
@@ -457,7 +438,7 @@ public class DownloadService : AbstractDownloadService
             CancelScheduledPhase();
             _logger?.LogInfo("收尾：刷盘耗时 " + flushClock.ElapsedMilliseconds + " ms");
 
-            // 校验阶段：SHA-256 几百 MB 要数秒，同样没有网络流量。
+            // SHA-256 几百 MB 数秒、无网络
             RefreshExtraReceivedBytes(force: true);
             SchedulePhase("正在校验文件完整性…");
             var verifyClock = System.Diagnostics.Stopwatch.StartNew();
@@ -467,11 +448,10 @@ public class DownloadService : AbstractDownloadService
             _logger?.LogInfo("收尾：内容校验耗时 " + verifyClock.ElapsedMilliseconds + " ms");
             Package.Phase = null;
 
-            // 哈希不符 != 文件坏了（2026-10-24 全量比对坐实）：夸克 getDownloadUrl 返回的 md5 字段与实际内容不符，本地与服务器逐字节一致，但两者都不等于接口声称的 md5，直接判「文件可能已损坏」会把好文件误杀。
-            // 先抽样逐字节复核：全一致 = 元数据不可信；有不一致 = 真损坏。
+            // 哈希不符≠文件坏（2026-10-24 全量比对）：夸克 getDownloadUrl md5 与内容不符，本地=服务器；直接判损坏误杀。先抽样：全一致⇒元数据不可信，有差异⇒真损坏。
             if (verify.HashMismatch)
             {
-                // 2026-11-08：同一源文件「哈希不符」的复核结论做进程级缓存 —— 夸克 md5 元数据不可信是**确定性**的（同一 SourceKey 每次都一样），第一次抽样确认后，后续同一源文件直接套用结论，跳过网络复核。
+                // 2026-11-08：同 SourceKey「哈希不符」结论进程级缓存 —— 夸克 md5 不可信是确定性的，首次抽样确认即套用。
                 string md5CacheKey = string.IsNullOrEmpty(_sourceKeyValue)
                     ? (Options.ExpectedMd5 ?? "")
                     : _sourceKeyValue;
@@ -481,12 +461,12 @@ public class DownloadService : AbstractDownloadService
                 int check = CrossCheckMatched;
                 if (cachedUntrusted)
                 {
-                    // 已确认过「元数据不可信、内容可用」，不再抽样。
+                    // 已确认元数据不可信→不抽样
                     _logger?.LogInfo("哈希不符（同一源文件已确认元数据不可信），跳过抽样复核，按文件可用处理。");
                 }
                 else
                 {
-                    // 复核也是网络活，可能几秒；给个可见阶段，别让界面看起来像死掉。
+                    // 复核是网络活、数秒；给可见阶段
                     SchedulePhase("正在复核文件内容…");
                     check = await CrossCheckAsync(_globalCancellationTokenSource.Token).ConfigureAwait(false);
                     CancelScheduledPhase();
@@ -498,7 +478,7 @@ public class DownloadService : AbstractDownloadService
                     await ClearResumeAsync().ConfigureAwait(false);
                     throw new InvalidDataException(verify.Message);
                 }
-                // 2026-11-07：抽样 16 段全未取到时，补一条本地长度确认日志。纯日志、零行为：不改放行结论（红线：不在内容校验里用 Fail 拦长度），只让「长度对内容坏」这类共写固有风险在现场可被直接读出来。
+                // 2026-11-07：16 段全未取到补长度日志；不改放行（红线：校验不用 Fail 拦长度），只让「长度对内容坏」可读。
                 if (check == CrossCheckUnverified)
                 {
                     try
@@ -515,13 +495,12 @@ public class DownloadService : AbstractDownloadService
                 }
                 else if (check == CrossCheckMatched)
                 {
-                    // 抽样逐字节一致 → 元数据不可信成立，记缓存供后续同源文件复用。
+                    // 抽样一致⇒元数据不可信，记缓存复用
                     if (!string.IsNullOrEmpty(md5CacheKey))
                         Md5Untrusted.TryAdd(md5CacheKey, 1);
                 }
 
-                // 2026-11-14：三种结论的文案彻底分开，不再一律写「文件可用」。原来 CrossCheckUnverified（一段样本都没取到）也写「按元数据问题处理，文件可用」—— 可我们**根本没验证过内容**，只是长度对；用户日志里反复出现「抽样 16 段 x 256 KB，一致 0 段…」紧跟着「文件可用」，这是拿「无法验证」冒充「验证通过」。
-                // 现在：能证明的才说「可用」，证不了的就明说「未校验」。
+                // 2026-11-14：三种结论分开，不再一律「文件可用」。CrossCheckUnverified 原也写「按元数据问题、可用」—— 未验证、仅长度对；日志「一致 0 段」紧跟「文件可用」，是以无法验证冒充通过。能证明才说可用，证不了明说未校验。
                 if (check == CrossCheckMatched)
                 {
                     verify = VerifyOutcome.Warn(
@@ -530,12 +509,12 @@ public class DownloadService : AbstractDownloadService
                 }
                 else if (check == CrossCheckDamaged)
                 {
-                    // 这条分支上面已经 throw 了，这里只是兜底，保证不会误写「可用」
+                    // 上面已 throw，此处兜底，勿误写「可用」
                     verify = VerifyOutcome.Fail("抽样复核", "文件内容与服务器不一致（抽样逐字节复核发现差异）。请重新下载。");
                 }
                 else
                 {
-                    // 未校验：长度对得上，但没有证据说明内容正确。用 Skip 语义（Skipped=true）而不是 Warn，让上层和界面能把它单独标出来，不再显示成「已校验通过」。
+                    // 未校验：长度对、无内容证据。用 Skip（Skipped=true）非 Warn，便于上层单标。
                     verify = VerifyOutcome.Skip(
                         "未完成内容校验（抽样复核没能取到远端样本，可能是直链已过期或网络受限）；"
                         + "文件已按服务器声明的长度下完，但内容尚未逐字节确认，建议打开检查后再决定是否保留");
@@ -544,8 +523,7 @@ public class DownloadService : AbstractDownloadService
 
             if (!verify.Ok)
             {
-                // 2026-12-10：区分「没下完」与「下错了」。覆盖不全（还差几个分片字节 / 不连续 / 长度不到）说明数据本身没问题，只是还有分片没写满 —— 这时**绝不能清续传**，否则 90 GB 下到 40 GB 的进度会因为差 262 KB 被整份作废，用户点重试只能从头下。
-                // 真损坏（哈希或抽样逐字节不一致）仍然作废。
+                // 2026-12-10：区分「没下完」与「下错了」。覆盖不全（差几片/不连续/长度不足）数据没问题，**绝不能清续传**，否则 90GB 到 40GB 因差 262KB 整份作废。真损坏仍作废。
                 if (verify.Resumable)
                 {
                     var incomplete = new LinkStalledException(verify.Message
@@ -553,14 +531,13 @@ public class DownloadService : AbstractDownloadService
                     _logger?.LogError(incomplete, "内容校验未通过但可以续传，保留续传记录。");
                     throw incomplete;
                 }
-                // 内容不对：续传状态已无意义，必须清掉，否则下次接着往坏文件里续
+                // 内容不对：续传无意义，必清
                 await ClearResumeAsync().ConfigureAwait(false);
                 throw new InvalidDataException(verify.Message);
             }
 
             await ClearResumeAsync().ConfigureAwait(false);
-            // 补一帧 Done = Total 的最终进度：完成帧不带 Progress，
-            // 界面否则会停在最后一帧的 99.9%。此时校验已通过，Total 是真实值。
+            // 补 Done=Total 终帧：完成帧无 Progress，界面停 99.9%；此时校验已过，Total 真实。
             RaiseCompletedProgress();
             _logger?.LogInfo("内容校验：" + verify.Message);
 
@@ -568,12 +545,10 @@ public class DownloadService : AbstractDownloadService
         }
         catch (OperationCanceledException exp) // or TaskCanceledException
         {
-            // 用户取消：保留续传状态（很小），下次重新添加同一任务可从断点续。
-            // 想彻底清干净由上层调 ResumeStore.ClearAsync 决定。
+            // 取消留续传，下次可续；彻底清由上层 ResumeStore.ClearAsync 定。
             await StopResumeSaverAsync().ConfigureAwait(false);
 
-            // 2026-11-07 修「下载途中右键删除并移除，.geziresume 又回来」：取消分支原本**无条件写一次最终快照**，与删除线程删文件形成竞态，谁后跑谁赢 —— 实测删完又冒出「已暂停」、续传命中 177 片。
-            // 用户明确「删除并移除」时不再写快照，反而主动清一次；默认（普通暂停/取消）该回调为 null 或返回 false，行为逐字不变。
+            // 2026-11-07 修「删除并移除后 .geziresume 又回」：取消分支原**无条件写终快照**，与删除竞态 —— 实测删完又冒「已暂停」、续传命中 177 片。用户明确删除则不写、反清一次。
             bool deleteRemove = false;
             try
             {
@@ -589,19 +564,17 @@ public class DownloadService : AbstractDownloadService
             }
             else
             {
-                // 必须补一次最终快照：周期保存器默认 3 秒一轮，短任务被取消时可能一次都没跑过，
-                // 只停保存器而不落盘 = 取消后完全没有续传信息（实测 24MB / 0.3 秒的下载就命中）。
+                // 必补终快照：保存器 3 秒一轮，短任务取消可能没跑过；只停不落盘⇒无续传（实测 24MB/0.3 秒）。
                 await SaveResumeSnapshotAsync(CancellationToken.None, finalSave: true).ConfigureAwait(false);
             }
-            // 2026-11-22：这次「取消」不是用户点的，是停滞看门狗发起的。报「已取消」界面会显示成「已暂停」，用户看不出发生了什么；改成报失败并带上专门的异常类型，上层 FusionDownloader 认得它 —— 先换一张链试一次，再不行就把这条明确的原因交给用户（进度已保留，点重试接着下）。
-            // 续传快照上面已经写过了，这里不需要重复保存。
+            // 2026-11-22：此「取消」乃停滞看门狗发起。报「已取消」界面显示「已暂停」；改报失败+专用异常，FusionDownloader 认得 —— 先换链试一次，再不行明示（进度留）。
             if (_stallAbortRequested)
             {
                 var stalled = new LinkStalledException(
                     "连续 " + (StallAbortSeconds / 60) + " 分钟没有任何字节落盘：最后几个分片的请求被服务端反复拒绝，"
                     + "直链多半已经失效。进度已保留，重新取链或点「重试下载」可以接着下。");
                 _logger?.LogError(stalled, "本次下载因长期无进展被中止，交由上层重新取链。");
-                // 走引擎自己的终态通道（而不是直接抛）：这条路径会刷盘、释放 Storage、把 Error 送进 DownloadFileCompleted，上层才拿得到原因；直接抛会跳过 Storage 释放，正是 671509b 修的那个终结器刷盘崩溃。
+                // 走引擎终态通道：刷盘、释放 Storage、把 Error 送 DownloadFileCompleted；直接抛跳过释放，即 671509b 修的终结器崩溃。
                 await SendDownloadCompletionSignal(DownloadStatus.Failed, stalled).ConfigureAwait(false);
                 return null;
             }
@@ -612,9 +585,7 @@ public class DownloadService : AbstractDownloadService
         {
             await StopResumeSaverAsync().ConfigureAwait(false);
 
-            // 2026-12-10（用户硬性条件）：**续传文件永不主动删除**，只有两种情况允许清：① 任务完成；② 用户在界面上手动「删除并移除」这个任务。
-            // 原来这里对「资源变更 / 区间不符 / 内容校验失败」直接 ClearResumeAsync()，一次区间不符或抽样不一致就把几十 GB 的进度一起作废（实测 90 GB 任务差 262 KB 时，40.87 GB 被整份删掉）。
-            // 现在一律写一次最终快照再保留：下次续传由 LoadResumeAsync 自己的位图/长度/指纹判据决定要不要采信，采信不了也只是从头重下，不会丢用户盘上的进度记录。
+            // 2026-12-10（用户硬性）：**续传文件永不主动删**，仅完成或界面「删除并移除」可清。原对资源变更/区间不符直接 ClearResumeAsync，一次不符废几十 GB（实测 90GB 差 262KB，40.87GB 被删）。现写终快照保留，由 LoadResumeAsync 判采信。
             if (exp is FatalChunkException || exp is InvalidDataException)
             {
                 _logger?.LogWarning("本次失败不清续传（续传文件只能由任务完成或手动删除来清）："
@@ -643,8 +614,7 @@ public class DownloadService : AbstractDownloadService
         var isCancelled = state == DownloadStatus.Stopped;
         Package.IsSaveComplete = state == DownloadStatus.Completed;
         Status = state;
-        // 任务终态（完成/取消/失败）必须强制刷盘，不能因为处于暂停而跳过。
-        // 2026-12-04（T07 配套修复）：这里**必须吞掉** FlushTimeoutException —— 本方法在「取消」「失败」两条路径上也会被调用，而刷盘超时是收尾路径的失败，不吞的话用户点取消会收到一条「刷盘超时」异常，把真实的取消原因盖掉。
+        // 终态必强制刷盘，不因暂停跳过。2026-12-04（T07）：**必吞** FlushTimeoutException —— 取消/失败路径也调此处，不吞则「刷盘超时」盖掉真实原因。
         try
         {
             await (Package?.Storage?.FlushAsync(force: true) ?? Task.FromResult(true)).ConfigureAwait(false);
@@ -701,8 +671,7 @@ public class DownloadService : AbstractDownloadService
         Chunk[] chunks = Package != null ? Package.Chunks : null;
         bool forced = Options.StorageMode == StorageMode.Sequential;
 
-        // 2026-11-22：顺序写时把「已刷盘 / 窗口内待写」记一行，换链后能直接看出
-        // 有多少数据悬在内存窗口里（那也是「断流后磁盘不动」期间的真实数据量）。
+        // 2026-11-22：顺序写记「已刷盘/待写」一行，换链直见多少悬内存（断流期真实量）。
         if (chunks != null && Options.StorageMode == StorageMode.Sequential)
         {
             try
@@ -716,7 +685,7 @@ public class DownloadService : AbstractDownloadService
             }
             catch
             {
-                // 只写日志，失败不影响断流
+                // 失败仅记日志
             }
         }
         if (chunks != null)
@@ -724,16 +693,15 @@ public class DownloadService : AbstractDownloadService
             foreach (Chunk c in chunks)
             {
                 if (c == null || c.IsDownloadCompleted()) continue;
-                // 2026-11-22：必须重置慢连接换连接的额度，否则「全断」断不干净 —— ReadStream 消费标记时要过 MaxSpeedReconnects 那一关，额度用完的分片会把标记丢掉、连接继续挂着旧链（日志里「第 2/3 次」一百多条）。
+                // 2026-11-22：必重置换连接额度，否则全断不清 —— ReadStream 消费标记要过 MaxSpeedReconnects，额度尽者丢标记、旧链续挂。
                 c.ResetSpeedReconnects();
-                // 2026-11-22：只有顺序写需要「强制绕过限速闸门」—— 它的落盘前缀必须跟上，旧直链上挂着不换会永久卡住；共写不需要（每片独立位置，旧链能下就让它下），而且强制全断在共写里是纯亏：池里往往只有一条同主机直链，断了也换不到东西。
+                // 2026-11-22：仅顺序写需强制绕过限速闸门（落盘前缀须跟上）；共写能下就下，强制全断纯亏（池中常无备链）。
                 if (forced) c.RequestForcedReconnect(); else c.RequestExternalReconnect();
                 n++;
             }
         }
 
-        // 🚨 抢占切出来的后半段登记在 _splitChunks 里，不在 Package.Chunks 里。
-        //   漏掉它们 = 这些片继续用旧链接着下，用户看到的就是「换了链还有一部分没换」。
+        // 🚨 抢断后半段在 _splitChunks，不在 Package.Chunks；漏则继续走旧链，「换了链还有一部分没换」。
         foreach (var kv in _splitChunks)
         {
             Chunk extra = kv.Value;
@@ -763,7 +731,7 @@ public class DownloadService : AbstractDownloadService
             return "";
         }
 
-        // 先吃「已经抓过的响应头」：GetFileSize / IsSupportDownloadInRange 刚发过一次 Range: bytes=0-0，ETag 与 Last-Modified 都已经在 Request 的缓存里。再发一次一模一样的请求纯属浪费 —— 每次往返都要重新做 TCP+TLS 握手（OpenSSL 桥 200~600ms，夸克 CDN 慢时 1~2 秒），这正是用户说的「点了下载要等几秒才开始」的主因之一。
+        // 先吃已抓响应头：GetFileSize / IsSupportDownloadInRange 刚发 Range: bytes=0-0，ETag/Last-Modified 已在缓存。重发纯浪费 —— 每次重做 TCP+TLS（OpenSSL 200~600ms），即「点下载等几秒」主因。
         string cached = first.GetCachedValidator();
         if (string.IsNullOrEmpty(cached) == false)
         {
@@ -832,9 +800,7 @@ public class DownloadService : AbstractDownloadService
         if (Package.TotalFileSize <= 0) { _logger?.LogDebug("moov 优先：总长为 0，跳过"); return; }
         if (!Mp4Moov.LooksLikeMp4(Package.FileName)) { _logger?.LogDebug("moov 优先：不是 MP4（" + Package.FileName + "），跳过"); return; }
 
-        // 2026-11-07：顺序写默认**不做** moov 优先。moov 优先必须 EnsureLength(总长) 预分配才能把索引写到文件尾，那会让顺序写的文件第一秒就是 45MB 全零 —— 长度不再等于真实进度，播放器按索引读到中间全是零，只能播开头一小段（用户实测）。
-        // 「连续增长」与「边下边看」在顺序写下互斥，这里选前者（诚实降级为下完才能播）；共写（StorageMode.Shared）不受影响，照旧走 moov 优先（用户实测可用）。
-        // MoovFirstOnSequential 默认 false；置 true 才回到改造前行为。
+        // 2026-11-07：顺序写默认**不做** moov 优先。moov 须 EnsureLength(总长) 预分配才能写索引到尾部，令首秒即 45MB 全零 —— 长度≠进度。「连续增长」与「边看」互斥，选前者；共写照旧（StorageMode.Shared）。MoovFirstOnSequential 默认 false。
         if (Options.StorageMode == StorageMode.Sequential && !Options.MoovFirstOnSequential)
         {
             _logger?.LogInfo("顺序写：跳过 moov 优先以保持文件连续增长（视频下完即可播放）；"
@@ -851,9 +817,7 @@ public class DownloadService : AbstractDownloadService
         }
         _logger?.LogDebug("moov 优先：开始探测（总长 " + Package.TotalFileSize + "，文件 " + Package.FileName + "）");
 
-        // 必须有总预算兜底：实测夸克分享直链单连接只有 ~51 KB/s，而 moov 可以有 5 MB 以上（573 MB 样本实测 5,795,878 字节）；内部已改成 16 块并行，正常几秒就能抓完，这个预算只防极端情况无限拖。
-        // 注意 .NET Framework 的 ConnectStream.ReadAsync 不响应 CancellationToken，所以预算只能中断建连、中断不了正在传输的读 —— 真正保证「不卡」的是并行分块。
-        // 2026-11-14 修 issue #19：原来是 8000 ms，对「moov 在文件尾且体积大」的文件（用户实测 6,999,329 字节的 moov 在偏移 7,410,712,443）根本不够 —— 每块都要新建 TLS 连接（无连接池），7 MB / 64 块每块都要握手，8 秒必然超时，超时后原本是**永久放弃**。现在预算抬到 30 秒，且失败/超时后再起一次后台重试（不占主下载线程）。
+        // 须有总预算兜底：夸克直链 ~51KB/s，moov 可达 5MB+（573MB 样本 5,795,878 字节）；内部 16 块并行正常数秒。.NET Framework 的 ConnectStream.ReadAsync 不响应 CancellationToken，预算只能断建连 —— 防卡靠并行分块。2026-11-14 修 issue #19：原 8000ms 不够（6,999,329 字节、每块新建 TLS），现 30 秒。
         const int MoovBudgetMs = 30000;
         using (var budget = CancellationTokenSource.CreateLinkedTokenSource(cancel))
         {
@@ -871,7 +835,7 @@ public class DownloadService : AbstractDownloadService
             }
             catch (Exception ex)
             {
-                // 尽力而为：索引没抓到不影响正常下载，只是用户得多等一会儿才能播
+                // 索引丢不影响下载，只多等才能播
                 _logger?.LogWarning("moov 优先失败（不影响下载），转后台重试一次：" + ex.Message);
                 ScheduleMoovRetry(transport, first, cancel);
             }
@@ -904,7 +868,7 @@ public class DownloadService : AbstractDownloadService
             }
             catch (OperationCanceledException)
             {
-                // 用户取消或再次超时：静默放弃，不刷屏
+                // 取消/再超时→静默放弃
             }
             catch (Exception ex)
             {
@@ -918,7 +882,7 @@ public class DownloadService : AbstractDownloadService
     {
         long total = Package.TotalFileSize;
 
-        // ① 读头部 64 KB，找 mdat 的结束位置（= moov 的起点）
+        // ① 读 64KB 找 mdat 末=moov 起点
         long mdatEnd;
         bool hasTailMoov;
         using (ChunkResponse head = await OpenRangeAsync(transport, first, 0,
@@ -930,13 +894,12 @@ public class DownloadService : AbstractDownloadService
 
         if (!hasTailMoov)
         {
-            // 要么已经 faststart（moov 在头部），要么结构不认识 —— 都不用管
+            // 已 faststart 或结构不识，皆不管
             _logger?.LogDebug("moov 优先：头部没找到 mdat 结尾（可能已 faststart 或结构不认识），跳过");
             return;
         }
 
-        // ② 只读 16 字节拿到 moov 的 box 头（size + type），不读整个 moov
-        //    实测 573 MB 样本的 moov 有 5.5 MB，先整段读再判断会白等 100 秒以上。
+        // ② 只读 16 字节取 moov box 头（size+type）；573MB 样本 moov 5.5MB，整段读白等 100 秒+。
         Mp4MoovInfo info;
         using (ChunkResponse box = await OpenRangeAsync(transport, first, mdatEnd,
                    Math.Min(mdatEnd + 15, total - 1), cancel).ConfigureAwait(false))
@@ -955,9 +918,7 @@ public class DownloadService : AbstractDownloadService
             return;
         }
 
-        // ③ 并行分块抓取：实测夸克分享直链的 ~51 KB/s 是**每连接**上限，不是总带宽上限（16 路实测合计 816 KB/s ≈ 16×51，与理论完全吻合；单路串行读 5.5 MB 要 113 秒）。
-        // 并行度取 64：此时主下载尚未开始、连接池空闲，64 路能把 5.5 MB 在 ~2 秒内拉完；每块读完立即写到最终偏移，内存峰值 = 单块大小。
-        // 并发写安全：写的是文件里同一段字节，与分片下载内容完全一致，ConcurrentStream 的写路径有 _streamLock 串行化，重复写同一份数据无害。
+        // ③ 并行分块：夸克直链 ~51KB/s 是**每连接**上限，非总带宽（16 路实测 816KB/s≈16×51）。并行度 64：5.5MB ~2 秒；每块即写最终偏移。并发写同段字节、内容一致，ConcurrentStream 的 _streamLock 串行化。
         Package.Storage.EnsureLength(total);
 
         const int MoovParallel = 64;
@@ -1016,8 +977,7 @@ public class DownloadService : AbstractDownloadService
         int okCount = 0;
         for (int i = 0; i < written.Length; i++) okCount += written[i];
 
-        // 🚨 2026-12-04（T07 配套修复）：moov 优先是「锦上添花」，它自己的刷盘超时
-        //   绝不能把整条下载判死（本方法全程都按"不影响下载"处理）。
+        // 🚨 2026-12-04（T07）：moov 优先是锦上添花，其刷盘超时**绝不能**判死整条下载。
         try
         {
             await Package.Storage.FlushAsync(force: true).ConfigureAwait(false);
@@ -1065,7 +1025,7 @@ public class DownloadService : AbstractDownloadService
         }
         ChunkResponse response = await transport.OpenAsync(request, cancel).ConfigureAwait(false);
 
-        // 必须校验区间（2026-10-24 修的静默损坏隐患）：主下载路径有 ChunkDownloader 的 GuardChunk 守着，moov 优先这条路原来**完全没有校验** —— 若服务器对某个 Range 请求回 200（整个文件），ReadAllAsync 会把文件开头的数据写到 moov 的真实偏移上，文件长度对、内容错、哈希不符，而且抽样很容易漏掉文件尾部。
+        // 必校验区间（2026-10-24）：主路径有 ChunkDownloader 的 GuardChunk，moov 路径原**无校验** —— 服务器对某 Range 回 200 时 ReadAllAsync 会把开头写到 moov 偏移，长度对、内容错，抽样易漏尾。
         IContentValidator validator = Options.Validator;
         if (validator != null && response != null)
         {
@@ -1101,9 +1061,7 @@ public class DownloadService : AbstractDownloadService
 
     private async Task<int> CrossCheckAsync(CancellationToken cancel)
     {
-        // 2026-11-08：段数从 16 降到 4。16 段 × 256KB = 4MB，但夸克直链单连接 ~51KB/s，16 段并发也要 20 秒才勉强出结果，实测「一致 0 段，不一致 0 段，未取到 16 段」—— 纯白跑，还让界面挂「复核中」17 秒；配合 md5 不可信缓存，绝大多数夸克文件连这几段都不用跑。
-        // 2026-11-14：采样点从「4 段均匀分布」改成「头 + 尾 + 中间两段」。均匀 4 段在 22GB 上覆盖率是 1MB/22GB = 0.0045%，而且头尾完全没有保护 —— 头错了文件格式直接打不开（ftyp / 压缩包头），尾错了 MP4 的 moov、RAR/ZIP 的中心目录全丢（表现为「能解压但最后报错」），中间错了反而容易被用户当场发现。
-        // 现在固定采样：偏移 0 起 1MB、末尾 1MB、以及 1/3 与 2/3 处各 512KB，总采样 3MB（覆盖率 0.0136%），但头尾是**确定性覆盖**。
+        // 2026-11-08：段数 16→4。16×256KB=4MB，夸克单连接 ~51KB/s，16 段并发也要 20 秒，实测「一致 0 段，未取到 16 段」—— 白跑。2026-11-14 改「头+尾+中间两段」：均匀 4 段覆盖率 0.0045%，头错格式打不开、尾错丢 moov/中央目录。现固定 0 起 1MB、末 1MB、1/3 与 2/3 各 512KB，共 3MB（0.0136%）。
         const int Samples = 4;
         const int HeadTailBytes = 1024 * 1024;
         const int MidBytes = 512 * 1024;
@@ -1124,8 +1082,7 @@ public class DownloadService : AbstractDownloadService
             return CrossCheckUnverified;
         }
 
-        // 计算四个采样区间（头 / 三分点 / 三分之二点 / 尾）。
-        // 文件很小时按比例收缩，避免区间互相重叠或越界。
+        // 算四区间（头/三分点/三分之二/尾）；文件小按比例缩，免重叠越界。
         long[] starts = new long[Samples];
         long[] ends = new long[Samples];
         {
@@ -1147,7 +1104,7 @@ public class DownloadService : AbstractDownloadService
             starts[3] = Math.Max(0, total - tailLen);
             ends[3] = total - 1;
 
-            // 去重：文件太小时相邻区间可能重叠，重叠的跳过（记 3=没取到 之外单独标记不参与统计）
+            // 去重：重叠区间跳过（另标，不入统计）
             for (int i = 1; i < Samples; i++)
             {
                 if (starts[i] <= ends[i - 1])
@@ -1191,7 +1148,7 @@ public class DownloadService : AbstractDownloadService
             }
             catch
             {
-                // 单段异常已在 CompareSampleAsync 内部吞掉并记 3，这里兜底
+                // 单段异常已在 CompareSampleAsync 内吞记 3，此处兜底
             }
         }
 
@@ -1211,7 +1168,7 @@ public class DownloadService : AbstractDownloadService
             }
         }
 
-        // 日志按真实采样区间报告（头/尾 1MB + 中间 512KB，不再统一写 256KB）
+        // 按真实区间报（头/尾 1MB、中间 512KB）
         long sampledBytes = 0;
         for (int i = 0; i < Samples; i++)
         {
@@ -1231,8 +1188,7 @@ public class DownloadService : AbstractDownloadService
         {
             return CrossCheckMatched;
         }
-        // 一段都没取到：直链可能已被服务端限流/作废，无法比对。
-        // 绝不能当成「复核一致」去告诉用户，也绝不能当成「损坏」把好文件杀掉。
+        // 零段取到=无法比对：不可当「一致」，也不可当「损坏」。
         return CrossCheckUnverified;
     }
 
@@ -1369,8 +1325,7 @@ public class DownloadService : AbstractDownloadService
             return null;
         }
 
-        // 2026-11-01（方案 C）：不再要求「严格连续」。只要分片表**完整覆盖**整个文件（首片从 0 开始、末片覆盖到末尾），中间的洞就补成「待下分片」继续用 —— 用户「想怎么续传就怎么续传」，不会再因为一处 512KB 的空洞丢掉整份进度。
-        // 洞里的字节由补出来的分片负责下载，所以不会产出「长度对、内容坏」的文件。
+        // 2026-11-01（方案 C）：不再要求严格连续。分片表**完整覆盖**（首 0、末到尾部）即可用，中间洞补为待下片 —— 不再因一处 512KB 空洞丢整份进度。洞由补片下载。
         if (!state.IsUsable())
         {
             if (state.CoversAll())
@@ -1384,7 +1339,7 @@ public class DownloadService : AbstractDownloadService
             }
             else
             {
-                // 首尾都没盖住 → 状态真的坏了，整份作废
+                // 首尾未盖住→整份作废
                 return null;
             }
         }
@@ -1403,9 +1358,9 @@ public class DownloadService : AbstractDownloadService
             return null;
         }
 
-        // 2026-11-04 修「同名不同文件串进度」（用户实测 UC 续传 403）：原判据 `if (!string.IsNullOrEmpty(validatorValue) && !string.IsNullOrEmpty(state.Validator) && ...)` 要求**两边都非空**才比对，于是本次探测没拿到 validator（CDN 不回 ETag / OpenSSL 桥缺响应头 / 探测超时返回空串）时校验被整个跳过，旧状态被**无条件采信**。
-        // 事故：先下夸克「示例视频」(15,340,287 字节)、再从 UC 下同名另一文件 (186,678,707 字节)，UniquePath 把后者落成「示例视频 (1)」而 .geziresume 按路径定位 —— 长度不同会被上面挡住，长度恰好相同（同名不同内容）就拿旧进度续新文件、拼出坏文件。规则：本次有标识 → 必须与记录完全一致；本次没有而记录有 → 作废；两边都没有 → 只靠 TotalBytes（上面已判过）放行。
-        // 2026-11-22（用户反馈「换链时进度倒退」）：换链会重新 new DownloadService 重探标识，新 CDN 节点的签名地址 ETag 变是常态，原「标识变了就清续传」把正常换链当成换了文件、每换一次进度删光。现统一走 ResumeGuard.ValidatorUsable：一致 → 放行；不同 / 没探到 → 由**本地源文件指纹**（总长|网盘|fid）裁决，指纹也说不一致才丢弃 —— 资源标识只用来**证明相同**，不能单独用来**证明不同**。
+        // 2026-11-04 修「同名不同文件串进度」（UC 续传 403）：原判据要两边 validator 非空，本次探测空则跳过、旧状态**无条件采信**。
+        // 事故：夸克「示例视频」(15,340,287) 与 UC 同名 (186,678,707) 落同目录，UniquePath 成「(1)」而 .geziresume 按路径 —— 长度恰同则串。规则：本次有⇒必一致；本次无而记录有⇒作废；皆无⇒靠 TotalBytes。
+        // 2026-11-22：换链重 new DownloadService 重探，ETag 变是常态，原「标识变即清」删光；现走 ResumeGuard.ValidatorUsable，不同/未探到由**本地源指纹**（总长|网盘|fid）裁决。
         if (!ResumeGuard.ValidatorUsable(state.Validator, validatorValue,
                 state.SourceKey, _sourceKeyValue))
         {
@@ -1418,15 +1373,13 @@ public class DownloadService : AbstractDownloadService
         if (!string.IsNullOrEmpty(state.Validator) && !string.IsNullOrEmpty(validatorValue)
             && !string.Equals(state.Validator, validatorValue, StringComparison.Ordinal))
         {
-            // 走得到这里说明标识变了、但指纹证明是同一文件 —— 那就不许丢进度，只记一笔。
+            // 到此=标识变但指纹同文件 —— 不许丢进度，只记一笔。
             _logger?.LogWarning(string.Format(
                 "资源标识已变化（{0} → {1}，可能是换链换了 CDN 节点），但本地源文件指纹一致，保留续传进度",
                 state.Validator, validatorValue));
         }
 
-        // 2026-11-04 第二道保险：**源文件指纹**（本地算的，必然存在）。上面两道靠服务端 ETag，而 ETag 可能探测不到（CDN 不回 / 超时 / OpenSSL 桥）；指纹由 UI 层用「总长 + 网盘序号 + 源文件 Fid」拼成，与网络无关，永远有值。
-        // 真实事故同前：夸克「示例视频」(15,340,287) 与 UC 同名文件 (186,678,707) 下到同一目录，UniquePath 把后者落成「示例视频 (1)」，.geziresume 按路径定位 → 长度若恰好相同就会串进度。空串表示旧版本写的状态（没这个字段）或调用方没提供 → 跳过，向后兼容。
-        // 2026-11-22：用 SourceKeyRule.Same 而不是整串比较 —— 总长那一段可能是 "?"（建记录时还不确定大小），整串比会把它当成换了文件。
+        // 2026-11-04 第二道保险：**源文件指纹**（本地算、必有）。ETag 可能探不到；指纹由 UI 以「总长+网盘序号+源文件 Fid」拼成。事故同前：夸克 (15,340,287) 与 UC 同名 (186,678,707) 落同目录，UniquePath 成「(1)」，.geziresume 按路径定位，长度恰同则串。2026-11-22：用 SourceKeyRule.Same 而非整串比（总长段或为「?」）。
         bool sourceKeyKnown = !string.IsNullOrEmpty(_sourceKeyValue)
             && !string.IsNullOrEmpty(state.SourceKey);
         if (sourceKeyKnown && !SourceKeyRule.Same(state.SourceKey, _sourceKeyValue))
@@ -1438,8 +1391,7 @@ public class DownloadService : AbstractDownloadService
             return null;
         }
 
-        // 2026-12-03（T10）：位图可信 ≠ 数据还在。用户删掉目标文件、清理磁盘、或换了个同名空文件顶上去，`.geziresume` 却留在盘上 —— 这时分片表全是「已完成」，下载瞬间「成功」、长度核对失败，用户看到「下载完了但文件坏的」，再点一次还是同样的结局。
-        // 位图必须和数据文件对齐才有资格被采信；对不上就整份作废、从零重下。
+        // 2026-12-03（T10）：位图可信≠数据还在。删文件而 .geziresume 留盘 ⇒ 分片表全「已完成」，瞬间「成功」、长度核对失败。须与数据文件对齐；对不上整份作废。
         if (!ResumeGuard.DataFileMatchesResume(state, Package.FileName, out long needed, out long actual))
         {
             _logger?.LogWarning(string.Format(
@@ -1484,8 +1436,7 @@ public class DownloadService : AbstractDownloadService
 
             if (c.Start != expect)
             {
-                // 2026-11-01（方案 C）：表中间有洞时**不能**返回 -1。-1 的含义是「不敢相信任何前缀，让落盘层按文件长度处理」，而文件长度里可能包含洞里那段没下过的字节（预分配/空洞），那正是「长度对、内容坏」的来源。
-                // 正解：返回**洞之前那段连续可信前缀**的长度（expect）；落盘层从 expect 往后重新刷，洞里的字节由补出来的分片重新下载。
+                // 2026-11-01（方案 C）：有洞**不能**返 -1（-1=不信任何前缀、按文件长度处理，而长度可能含洞中未下字节）。正解返**洞前连续前缀**（expect），落盘层从 expect 往后刷，洞由补片重下。
                 return expect;
             }
 
@@ -1497,7 +1448,7 @@ public class DownloadService : AbstractDownloadService
             expect = c.End + 1;
         }
 
-        // 全部分片都已完成：整个文件都可信（收尾的长度校验会兜底）
+        // 全片完成→整文件可信（收尾校验兜底）
         return expect;
     }
 
@@ -1550,7 +1501,7 @@ public class DownloadService : AbstractDownloadService
             }
             else if (clock.ElapsedMilliseconds - lastChangeMs >= 60000)
             {
-                // 一分钟没有任何推进：把「谁没到」打出来，别让用户对着 100% 干等。
+                // 一分钟无推进：打出「谁没到」，勿让用户对 100% 干等。
                 _logger?.LogWarning("合并已 60 秒无进展：已合并 "
                     + FmtSize(merged) + " / " + FmtSize(total)
                     + "，未合并 " + FmtSize(storage.UnmergedBytes)
@@ -1624,8 +1575,7 @@ public class DownloadService : AbstractDownloadService
     {
         const long Align = 4L * 1024;
 
-        // 2026-12-03（P3-11）：安全余量不能只退 64 KB。`.geziresume` 记的是「已交给写队列」的字节，崩溃时全局写队列里最多还有一整批（默认 16 MB，机械盘 64 MB）没落盘；只退 64 KB 就会跳过这段没写进磁盘的区域，文件留空洞，而快速校验只看分片覆盖 + 长度，看不出来。
-        // 这批数据是在飞分片共同分摊的，所以按「有进度的分片数」摊（见 ResumeGuard 的说明）。
+        // 2026-12-03（P3-11）：安全余量不能只退 64KB。.geziresume 记「已入队」字节，崩溃时队列最多还剩一整批（默认 16MB，机械盘 64MB）；只退 64KB 跳过空洞，快速校验看不出。按「有进度的片数」摊（见 ResumeGuard）。
         long batchBytes = Options.BatchMaxBytes > 0 ? Options.BatchMaxBytes : 0;
         int partialChunks = 0;
         foreach (ResumeChunk rc0 in state.Chunks)
@@ -1655,8 +1605,7 @@ public class DownloadService : AbstractDownloadService
             }
             else if (firstIncomplete)
             {
-                // 第一个未完成片必须整片重下（Position 归 0），不能只退 64 KB：落盘层拿到的「可信前缀」是这一片的 Start（见 SafeResumeOffset），它会等一个恰好落在 Start 上的数据块才开始刷盘。
-                // 若这里留了非零 Position，Start..Start+Position 这段永远没人写，_flushed 就再也推不动 —— 现象是「worker 全部下完、报下载完成，但文件长度一动不动」。
+                // 首个未完成片必整片重下（Position 归 0）：落盘层可信前缀是本片 Start（SafeResumeOffset），要等恰落 Start 的块才开刷；留非零 Position 则 Start..+Position 永无人写，_flushed 推不动 ⇒ 报完成而文件不长。
                 position = 0;
                 firstIncomplete = false;
             }
@@ -1715,7 +1664,7 @@ public class DownloadService : AbstractDownloadService
                         return;
                     }
 
-                    // 2026-12-03（T06）：快照保存本身抛异常时不能让整个后台循环退出。原来这里裸调，一次 IOException 就让续传点从此不再更新，用户看到「续传了但进度退回很多」，日志里却什么都没有。
+                    // 2026-12-03（T06）：快照保存异常不能让后台循环退出。原裸调，一次 IOException 即续传点永不更新，用户见「续传了但进度退回」。
                     try
                     {
                         await SaveResumeSnapshotAsync(token).ConfigureAwait(false);
@@ -1735,8 +1684,7 @@ public class DownloadService : AbstractDownloadService
                         }
                     }
 
-                    // 借这趟心跳看一眼「是不是一个字节都不进了」。
-                    // 放在快照之后：此时 Package 一定已建好存储，读字节数才有意义。
+                    // 借心跳看「是否一字节不进」；放快照后：此时 Package 必已建存储，读字节数才有意义。
                     CheckStall();
                 }
             });
@@ -1774,7 +1722,7 @@ public class DownloadService : AbstractDownloadService
             }
             if (!string.IsNullOrEmpty(package.Phase))
             {
-                // 合并/写盘/校验：任务在正常干活，只是没有网络字节。
+                // 合并/写盘/校验：正常干活，无网络字节。
                 _stallLastBytes = -1;
                 return;
             }
@@ -1785,8 +1733,7 @@ public class DownloadService : AbstractDownloadService
 
             long done = package.ReceivedBytesSize;
 
-            // 2026-11-22：顺序写时「已收」和「已落盘」会差很多 —— 窗口满时 worker 阻塞在 WriteAsync 里，而 `Chunk.Position += readSize` 是在写完**之后**才执行，于是网络侧字节数冻住，磁盘其实还在往前写。
-            // 只看 ReceivedBytesSize 会把正常背压误判成「这条链取不动了」，六分钟后白白换一次链；共写模式文件是预分配的，Length 恒等于总长，那种情况不采信。
+            // 2026-11-22：顺序写「已收」与「已落盘」差很多 —— 窗口满时 worker 阻塞 WriteAsync，而 Chunk.Position += readSize 在写完后，网络字节冻住、磁盘仍写。只看 ReceivedBytesSize 会把背压误判「链取不动」；共写 Length 恒等总长，不采信。
             try
             {
                 long flushed = package.Storage != null ? package.Storage.Length : 0;
@@ -1797,7 +1744,7 @@ public class DownloadService : AbstractDownloadService
             }
             catch
             {
-                // 存储读长度失败不影响判据：退回只用网络侧字节数
+                // 存储读长失败不影响判据：退回只用网络字节
             }
 
             if (_stallLastBytes < 0 || done > _stallLastBytes)
@@ -1817,13 +1764,12 @@ public class DownloadService : AbstractDownloadService
                 + done + "/" + package.TotalFileSize + " 字节）。剩下的分片多半已经取不回来 —— "
                 + "直链过期，或 CDN 持续拒绝这几个区间。进度全部保留，接下来会重新取一张链再试。");
 
-            // 用取消把在途连接收干净：worker 看到取消就放手，
-            // 不会留下一堆占着连接却不再产数据的 socket。
+            // 用取消收干净在途连接：worker 见取消即放手，不留占连接不产数据的 socket。
             try { _globalCancellationTokenSource.Cancel(); } catch { }
         }
         catch
         {
-            // 看门狗自己出事绝不能影响下载主流程
+            // 看门狗自身出错不得影响主流程
         }
     }
 
@@ -1852,8 +1798,7 @@ public class DownloadService : AbstractDownloadService
             {
                 await Task.Delay(PhaseShowDelayMs, cts.Token).ConfigureAwait(false);
 
-                // 竞态防护（2026-10-25 修的真 bug）：CancelScheduledPhase() 会把 _phaseDelayCts 置空，但线程池调度有延迟 —— 可能出现「主流程已经走到 Package.Phase = null、甚至已经开始下一步，这个延迟任务才刚醒过来」，此时若无条件 RaisePhaseProgress 就会把已经清掉的 Phase 重新写回去，而后面再没有任何代码清它。
-                // 界面就永久停在「正在校验文件完整性…」，用户看到的是「永远不显示已完成」；用引用相等判定：只有自己仍是当前计时器时才允许上报。
+                // 竞态（2026-10-25 真 bug）：CancelScheduledPhase() 置空 _phaseDelayCts，但线程池调度有延迟 —— 主流程已至 Package.Phase=null，延迟任务才醒；RaisePhaseProgress 把已清 Phase 写回，再无代码清它。用引用相等：只有自己仍是当前计时器才上报。
                 if (!ReferenceEquals(_phaseDelayCts, cts))
                 {
                     return;
@@ -1862,11 +1807,11 @@ public class DownloadService : AbstractDownloadService
             }
             catch (OperationCanceledException)
             {
-                // 阶段在 400ms 内结束 —— 正常情况，什么都不显示
+                // 阶段 400ms 内结束 —— 正常，不显示
             }
             catch
             {
-                // 上报失败不能影响下载主流程
+                // 上报失败不影响主流程
             }
         });
     }
@@ -1909,7 +1854,7 @@ public class DownloadService : AbstractDownloadService
             }
             catch
             {
-                // 保存器退出时的异常不影响下载结果
+                // 保存器退出异常不影响结果
             }
         }
 
@@ -1932,8 +1877,7 @@ public class DownloadService : AbstractDownloadService
     /// </summary>
     private async Task SaveResumeSnapshotAsync(CancellationToken cancel, bool finalSave = false)
     {
-        // 🚨 2026-11-07：用户「删除并移除」后，周期保存器 / 收尾补写都不许再落盘，
-        //    否则与删除线程抢同一个 .geziresume，文件被反复写回来。
+        // 🚨 2026-11-07：「删除并移除」后，周期保存/收尾补写皆不得落盘，免与删除线程抢 .geziresume。
         try
         {
             var probe = Options.IsDeleteRemoveRequested;
@@ -1946,8 +1890,7 @@ public class DownloadService : AbstractDownloadService
             return;
         }
 
-        // 2026-12-04（T10 第二关）：暂停期间不做周期保存。暂停会刹住写盘闸门，FlushAsync 直接返回；而 worker 在「读到一半」的那个包仍可能入队并推进 Position，此刻记下来的位置就比磁盘上真实写出的字节多 ——「记录说下了、文件没写」。
-        // 暂停期间没有新数据，上一份快照仍然有效，跳过即可；收尾保存（完成/取消/失败）不受影响：CancelAsync 已经先 Resume()，闸门是开的。
+        // 2026-12-04（T10 第二关）：暂停期不周期保存。暂停刹住写盘闸门，FlushAsync 直接返回；而 worker「读到一半」的包仍可能入队并推 Position，记录就多于磁盘 ——「记录说下了、文件没写」。上份快照仍有效，跳过；收尾保存不受影响（CancelAsync 已先 Resume）。
         if (!ResumeSnapshotPolicy.ShouldSave(IsPaused, finalSave))
         {
             _logger?.LogDebug("续传快照：暂停期间跳过周期保存（写盘闸门关闭，记录的位置会比磁盘多）");
@@ -1960,14 +1903,12 @@ public class DownloadService : AbstractDownloadService
             return;
         }
 
-        // 必须把抢占切出来的新片一起算进去：原片的 End 已被改小，后半段只存在于 _splitChunks，漏了它就会在分片表里留下空洞，IsUsable() 判不连续后整份续传被丢弃。
-        // 2026-11-01（方案 E）：保存期间暂停切分 —— 锁已经保证原子性，但保存要遍历全表 + FlushAsync + 裁剪，可能几十毫秒；这段时间让切分线程直接跳过，比让它们阻塞在锁上更快、更安全。
-        // 必须在 try/finally 里复位，否则保存中途抛异常会让切分永久停摆。
+        // 须把抢断新片算进：原片 End 已改小，后半段只在 _splitChunks，漏则留洞、IsUsable() 判废、整份续传丢。2026-11-01（方案 E）：保存期暂停切分（保存要遍历+FlushAsync+裁剪）；须 try/finally 复位。
         _chunkSplitPaused = true;
         try
         {
 
-        // 2026-11-01（方案 A）：读分片表必须与「切分」互斥，否则可能读到「原片已改短、新片还没登记」的中间态 —— 那正好是一个空洞，会让整份续传被 IsUsable() 判废（实测每次都恰好缺 512KiB）。
+        // 2026-11-01（方案 A）：读分片表须与切分互斥，否则读到「原片已改短、新片未登记」的空洞，IsUsable() 判废（实测缺 512KiB）。
         Chunk[] sorted;
         long[] capturedPositions;
         long progressSignature;
@@ -1985,8 +1926,7 @@ public class DownloadService : AbstractDownloadService
 
             sorted = all.OrderBy(c => c.Start).ToArray();
 
-            // 2026-12-04（T10 第二关）：位置必须在**刷盘之前**拍。共写模式的 WriteAsync 只是把包塞进写队列就返回，Chunk.Position 记的是「已入队」而不是「已落盘」；若先刷盘再读 Position，刷盘期间 worker 推进的那部分会被记进快照，下次启动就跳过一段没写过的区间，产出「长度对、内容坏」。
-            // 先拍后刷，则拍摄时刻已入队的字节一定能被随后的 FlushAsync 排空落盘。
+            // 2026-12-04（T10）：位置须在**刷盘前**拍。共写 WriteAsync 只入队即返，Chunk.Position 记「已入队」；先刷后读则推进部分进快照，下次跳过未写区间⇒「长度对、内容坏」。先拍后刷，FlushAsync 必排空。
             capturedPositions = new long[sorted.Length];
             for (int i = 0; i < sorted.Length; i++)
             {
@@ -2004,24 +1944,20 @@ public class DownloadService : AbstractDownloadService
         {
             TotalBytes = Package.TotalFileSize,
             Validator = _validatorValue,
-            // 2026-11-04：源文件指纹（本地算的，不依赖服务端响应头）。
-            // 见 ResumeState.SourceKey 的注释：用于识别「同一路径换了另一个源文件」。
+            // 2026-11-04：源指纹（本地算，不依赖响应头）。见 ResumeState.SourceKey：识别同路径换源。
             SourceKey = _sourceKeyValue,
             SavedAtUtc = DateTime.UtcNow,
             Chunks = new ResumeChunk[sorted.Length],
         };
 
-        // 顺序落盘时 Chunk.Position 只是「已接收字节数」，而文件里真正落地的只有开头连续的一段（窗口里还在排队的块尚未写出）；若直接按 Position 记录续传点，下次就会从「文件其实还是空」的位置往后接，产出长度对、内容坏的中间文件，所以要用落盘层报告的连续刷盘偏移裁剪。
-        // 先把窗口里「能连续写出的部分」尽量刷掉：FlushAsync 只刷起点正好接上的块，遇到空洞立即返回，不会死等；不刷的话取消时续传点会被裁到接近 0，等于白下。
-        // 注意顺序：上面已经拍完 capturedPositions，这里才刷盘。
+        // 顺序写时 Chunk.Position 只是「已收」，盘上仅开头连续一段；按它记续传点 ⇒ 从「仍空」处接 ⇒ 长度对、内容坏。故用落盘层连续刷盘偏移裁剪：先刷掉窗口内能连续写出的部分（FlushAsync 遇洞即返）；capturedPositions 已先拍。
         IChunkStorage storage = Package?.Storage;
         bool flushOk = true;
         if (storage != null)
         {
             try
             {
-                // 收尾保存用 force：先放行暂停闸门再排空，尽量让最后一份快照贴近真实。
-                // 返回值必须当真（2026-12-04 修的真缺口）：非 force 刷盘等待超时只会告警、队列可能还没排空，此时拍摄的 Position 里混着「已入队未落盘」的字节 —— 把它们记进快照，下次续传就会跳过从没写过的区间，产出长度对、内容坏的文件；暂停时刷盘直接跳过，同样返回 false。
+                // 收尾用 force：先开暂停闸门再排空，让末份快照贴近真实。返回值须当真（2026-12-04）：非 force 刷盘超时只告警、队列未空，Position 混未落盘字节 ⇒ 下次跳过未写区间 ⇒「长度对、内容坏」。
                 bool drained = await storage.FlushAsync(finalSave).ConfigureAwait(false);
                 if (!drained)
                 {
@@ -2032,14 +1968,12 @@ public class DownloadService : AbstractDownloadService
             }
             catch
             {
-                // 顺序写还有 storage.Length 这个「已确认落盘」的连续前缀可裁剪；
-                // 共写没有 —— 见下面的处理。
+                // 顺序写另有 storage.Length 连续前缀可裁；共写没有 —— 见下。
                 flushOk = false;
             }
         }
 
-        // 2026-12-04（优化）：分片进度一个字节都没动 → 这一轮没有任何东西要记（典型：收尾只剩几片在飞、CDN 卡住、用户暂停 —— 暂停已被上面的策略挡掉）。
-        // 原来每 3 秒都要遍历全表 + 排序 + 写盘 + fsync，4096 片时是一次几毫秒到几十毫秒的写盘，全发生在下载线程上；收尾保存（finalSave）永远真存，不受这里影响。
+        // 2026-12-04（优化）：片进度一字节未动 ⇒ 本轮无可记（收尾剩几片、CDN 卡住、已暂停）。原每 3 秒遍历+排序+写盘+fsync，4096 片要几十毫秒、全在下载线程；finalSave 永远真存。
         if (!finalSave && progressSignature != 0 && progressSignature == _lastResumeSignature)
         {
             _logger?.LogDebug("续传快照：分片进度没有变化，跳过本轮保存");
@@ -2053,21 +1987,20 @@ public class DownloadService : AbstractDownloadService
             flushed = storage.Length;
         }
 
-        // 共写模式刷盘失败：此时 capturedPositions 是否真的落盘无法证明（写线程可能已经报错退出、队列里还有没写出的包）。宁可这一轮不保存、留上一份快照，也不能记下「没写过的字节」—— 那会直接产出坏文件。
+        // 共写刷盘失败：capturedPositions 是否真落盘无法证明（写线程或已退出、队列仍有包）。宁可不存留上份，也不记未写字节——那直接产坏文件。
         if (!flushOk && flushed < 0)
         {
             _logger?.LogWarning("续传快照：刷盘失败，本轮不保存（避免记录尚未落盘的字节）");
             return;
         }
 
-        // 2026-12-04：顺便累计「这一份快照一共记了多少字节」，写进续传文件的 diag 行。
-        // 用户报「续传没接上」时，一眼能看出上次到底存到哪 —— 而不是只能数分片表连不连续。
+        // 2026-12-04：顺带累计「本快照记了多少字节」写进 diag 行，报「续传没接上」时一眼见上次存到哪。
         long doneBytes = 0;
         for (int i = 0; i < sorted.Length; i++)
         {
             Chunk c = sorted[i];
             long length = c.End - c.Start + 1;
-            // 用**刷盘之前**拍下的位置：它只包含已入队的字节，随后的 FlushAsync 保证它们落盘。
+            // 用刷盘前位置：仅含已入队字节，随后 FlushAsync 落盘。
             long position = ResumeSnapshotPolicy.ClampToFlushed(
                 capturedPositions[i], c.Start, rangeLow, flushed);
 
@@ -2080,8 +2013,7 @@ public class DownloadService : AbstractDownloadService
             doneBytes += position;
         }
 
-        // 2026-11-01（方案 B）：先尝试**吃掉小空洞**再判可用性。原来是一处空洞就让整份作废（实测那空洞恰好只有 512KiB，却让 178MB 的续传从零重下），补洞的代价只是重下那几百 KB。
-        // 只有 gap 超过 16MB（说明状态真坏了）才仍然整份作废 —— 那是正确的。
+        // 2026-11-01（方案 B）：先吃小空洞再判可用。原一处洞即整份作废（实测洞恰 512KiB，178MB 续传从零重下），补洞只重下几百 KB。仅 gap >16MB 才整份作废。
         if (!state.IsUsable())
         {
             int filled = state.NormalizeGaps();
@@ -2095,15 +2027,14 @@ public class DownloadService : AbstractDownloadService
 
         if (!state.IsUsable())
         {
-            // 2026-11-01（方案 C）：补洞后仍不连续时，只要**完整覆盖**就照样存 —— 加载侧会把它补成待下分片继续用（见 LoadResumeAsync）；真正要丢弃的只有「首尾都没盖住」这种彻底坏掉的状态。
+            // 2026-11-01（方案 C）：补洞后仍不连续，只要**完整覆盖**照样存 —— 加载侧补成待下片（见 LoadResumeAsync）；只「首尾未盖住」才丢。
             if (state.CoversAll())
             {
                 _logger?.LogDebug("续传表带空洞但完整覆盖，已保存（加载时会补成待下分片）");
             }
             else
             {
-                // 首尾没盖住 → 存下去也没用，只会让下次白读一次。
-                // 这条日志很关键：没有它，「取消后没有续传文件」看起来就像保存根本没被调用。
+                // 首尾没盖住⇒存也无用，只让下次白读。此日志关键：无它，「取消后无续传」似保存未被调用。
                 long expect = 0;
                 string firstGap = "";
                 foreach (var rc in state.Chunks)
@@ -2127,8 +2058,7 @@ public class DownloadService : AbstractDownloadService
             }
         }
 
-        // 现场摘要：只写进文件、只给人看（不参与可用性判定），
-        // 用来回答「上次的快照到底停在哪、是不是只存了一半」。
+        // 现场摘要：只进文件、只给人看（不参与判定），答「上次快照停在哪」。
         state.Diagnostics = string.Format(
             System.Globalization.CultureInfo.InvariantCulture,
             "chunks={0};done={1}MB;total={2}MB;flushed={3};flushOk={4};mode={5}",
@@ -2146,17 +2076,17 @@ public class DownloadService : AbstractDownloadService
         }
         catch (OperationCanceledException)
         {
-            // 收尾阶段传 CancellationToken.None，正常不会走到这里
+            // 收尾传 CancellationToken.None，正常不到此
         }
         catch (Exception ex)
         {
-            // 状态存不下不影响下载本身，但必须留痕 —— 否则「续传丢失」无法归因。
+            // 存不下不影响下载，但须留痕，否则「续传丢失」无法归因。
             _logger?.LogWarning("续传快照保存失败（本次进度没能落盘）：" + ex.GetType().Name + " " + ex.Message);
         }
         }
         finally
         {
-            // 无论成功/失败/异常，都必须恢复切分，否则引擎会永久不再切分。
+            // 无论成败/异常必恢复切分，否则引擎永不切。
             _chunkSplitPaused = false;
         }
     }
@@ -2181,7 +2111,7 @@ public class DownloadService : AbstractDownloadService
 
     private async Task ClearResumeAsync()
     {
-        // 续传被清空后必须让下一次保存真的落盘：签名归零 = 「还没存过」。
+        // 续传清空后签名归零（=未存过），下次保存才真落盘。
         _lastResumeSignature = 0;
 
         if (string.IsNullOrEmpty(_resumeKey))
@@ -2195,7 +2125,7 @@ public class DownloadService : AbstractDownloadService
         }
         catch
         {
-            // 清不掉只是留个残留文件，不影响结果
+            // 清不掉仅残留文件，不影响结果
         }
     }
 
@@ -2207,9 +2137,9 @@ public class DownloadService : AbstractDownloadService
             return VerifyOutcome.Skip("未校验（内存流或没有目标路径）");
         }
 
-        // 2026-11-06「假完成」的诊断：实测日志（45.45MB 文件）进度显示 100%、哈希复核「本地只读到 0/262144 字节」，却因为「按服务器声明的长度下完 + 抽样拿不到远端样本」被判「文件可用」。
-        // 根因是 ReceivedBytesSize / VerifyChunkCoverage 都只看 Chunk.Position 这个**内存计数**，顺序写窗口被队头阻塞时它可以是满的、磁盘文件仍是 0 字节。
-        // 这里**只记日志、不改判定**：真正的拦截在 FusionDownloader 完成后的 LinkLengthMismatchException 长度硬校验（它会触发重新取链自愈）；若在这里直接返回 Fail，会变成 InvalidDataException → 不触发自愈 → 用户看到「下载失败」而不是自动重来。进度显示已由 DownloadPackage.EffectiveReceivedBytes 改用真实刷盘长度，不会再出现「界面 20MB / 磁盘 0KB」。
+        // 2026-11-06「假完成」：45.45MB 实测进度满、哈希只读到 0/262144 仍判可用。
+        // 根因：ReceivedBytesSize/VerifyChunkCoverage 只信 Chunk.Position（内存计数），队头阻塞时它满而盘上为 0。
+        // 只记日志不改判定：拦截靠 FusionDownloader 的 LinkLengthMismatchException；此处返 Fail 变 InvalidDataException、自愈失效。进度已改 EffectiveReceivedBytes（真实刷盘）。
         try
         {
             if (Package.TotalFileSize > 0 && System.IO.File.Exists(Package.FileName))
@@ -2233,8 +2163,7 @@ public class DownloadService : AbstractDownloadService
             Md5 = Options.ExpectedMd5,
         };
 
-        // 快速校验（设置页「严格校验」关闭时）：四家网盘统一只做「分片覆盖 + 长度」，不跑全量哈希（UC/阿里/迅雷原来读整个文件，机械盘 110~220 秒），也不跑网络抽样（夸克原来 4 段复核，5~6 秒）→ 收尾校验压到毫秒级。
-        // 「长度不符 → 自动换链」的自愈在 FusionDownloader 外层，这里不受影响。
+        // 快速校验（严格校验关）：四网盘只做「覆盖+长度」，不跑全量哈希（UC/阿里/迅雷原读整文件，机械盘 110~220 秒），不跑网络抽样（夸克原 4 段，5~6 秒）⇒ 毫秒级。自愈在 FusionDownloader 外层。
         if (Options.QuickVerify)
         {
             VerifyOutcome coverage = VerifyChunkCoverage();
@@ -2247,9 +2176,7 @@ public class DownloadService : AbstractDownloadService
             return VerifyOutcome.Skip("快速校验：" + coverage.Message);
         }
 
-        // 2026-10-28 补的兜底（原实现这里直接返回 Skip，等于「没哈希就什么都不查」）：共写模式会**预分配成满尺寸**（FusionDownloader 硬编码 ReserveStorageSpaceBeforeStartingDownload = true → ConcurrentStream 里 SetLength(总长)），于是目标文件长度一开始就等于总大小，「文件长度对不对」这条判据彻底失效。
-        // 而四个网盘的直链大多不返回 md5/sha，HashExpectation 全空 → validator 返回 Skip → 下载残缺也照样报「下载完成」。
-        // 所以这里用**分片表**当判据：所有分片都写满、且拼起来正好覆盖 [0, 总长)，才算真的下完 —— 分片表的 Position 是内存里的真实计数，与预分配无关，骗不了。
+        // 2026-10-28 兜底（原返 Skip=「没哈希就不查」）：共写**预分配满尺寸**（FusionDownloader 的 ReserveStorageSpaceBeforeStartingDownload=true → ConcurrentStream SetLength(总长)），长度判据失效；四网盘直链多不返 md5，HashExpectation 空 → Skip → 残缺也报完成。故用**分片表**：全片写满且恰覆盖 [0, 总长) 才算真下完 —— Position 是内存真实计数。
         if (expect.Sha256 == null && expect.Sha1 == null && expect.Md5 == null)
         {
             VerifyOutcome coverage = VerifyChunkCoverage();
@@ -2259,14 +2186,11 @@ public class DownloadService : AbstractDownloadService
                 return coverage;
             }
             _logger?.LogInfo("分片覆盖校验通过：" + coverage.Message);
-            // 覆盖校验通过后仍然交给 validator 跑一遍：
-            // 它没有哈希时只会返回 Skip，但保留了「将来网盘开始返回哈希」的升级路径。
+            // 覆盖校验过后仍交 validator：无哈希只返 Skip，但留「将来网盘返哈希」升级路。
         }
         else if (!Options.TrustExpectedHash)
         {
-            // 2026-11-14：哈希来源不可信时**不跑全量哈希**。目前只有夸克的 md5 字段与真实内容不符（2026-10-24 全量逐字节比对坐实：一次 9.54GB 文件下完后，本地 SHA-256 与服务器逐字节一致，但两者都不等于接口声称的 md5）。
-            // UC 曾被一并划进来，理由只是「同协议族」—— 2026-11-14 复查发现那条证据其实是夸克的，UC 从未做过同等实测（日志里 UC 反而出现过「MD5 校验通过」）。已按 AGENTS.md 一·6 / 一·8 把 UC 移出名单，见 DownloadSizing.TrustsExpectedHash。
-            // 全量哈希此时唯一作用就是「算出一个不符的值 → 触发抽样复核 → 判定元数据不可信 → 放行」，结论恒为「文件可用」，代价却是把整个文件顺序读一遍（22GB × 托管 SHA-256 100~200 MB/s = 110~220 秒，用户看到「进度 100% 但一直不结束」）。改为两条**不读全文件**的判据：① 分片覆盖校验（片片写满 + 首尾相接 + 总长吻合）；② 4 段抽样逐字节复核（走网络取远端样本，几秒，最多 12 秒预算）—— 比「全量哈希 + 抽样」判得更严（元数据不可信时全量哈希不产生有效信息，抽样才真能发现本地与服务器不一致）。
+            // 2026-11-14：哈希不可信时**不跑全量哈希**。仅夸克 md5 与内容不符（2026-10-24 全量逐字节：9.54GB 本地 SHA-256=服务器，皆≠接口 md5）。UC 原因「同协议族」误划入，证据属夸克，已按 AGENTS.md 一·6/一·8 移出（DownloadSizing.TrustsExpectedHash）。全量哈希只产生「不符→抽样→放行」，代价 110~220 秒；改两条**不读全文件**判据：① 覆盖；② 4 段抽样（≤12 秒）。
             VerifyOutcome coverage = VerifyChunkCoverage();
             if (!coverage.Ok)
             {
@@ -2291,7 +2215,7 @@ public class DownloadService : AbstractDownloadService
 
             if (check == CrossCheckDamaged)
             {
-                // 抽样发现本地内容与服务器不一致 —— 这是**真损坏**，必须判失败。
+                // 抽样发现本地与服务器不一致 —— **真损坏**，必判失败。
                 return VerifyOutcome.Fail("抽样复核",
                     "文件内容与服务器不一致（抽样逐字节复核发现差异）。请重新下载。");
             }
@@ -2301,8 +2225,7 @@ public class DownloadService : AbstractDownloadService
                 Md5Untrusted.TryAdd(_sourceKeyValue, 1);
             }
 
-            // 必须返回 Skip 而不是 Warn：上面的 CrossCheckAsync 已经把「抽样逐字节复核」跑完了（有差异 → 上一行已返回 Fail；没差异 / 没取到 → 到这里），若返回 Warn（HashMismatch = true），外层 StartDownload 的 `if (verify.HashMismatch)` 会**再跑一遍** CrossCheckAsync，又花最多 12 秒、又占用带宽，而且 CrossCheckUnverified 时不写 Md5Untrusted 缓存，第二次必然也不会被缓存短路，是纯粹的重跑。
-            // Skip 的语义（HashMismatch = false, Skipped = true）正好表达「本次没有做全量哈希校验，但已经在函数内判定完毕」。
+            // 必须返 Skip 而非 Warn：CrossCheckAsync 已跑完抽样（有差异→已返 Fail）。返 Warn 会让外层 StartDownload 的 if (verify.HashMismatch) **再跑一遍**，再花 12 秒；CrossCheckUnverified 不写 Md5Untrusted，第二次必不被短路。Skip（HashMismatch=false, Skipped=true）=「未做全量哈希，已在函数内判完」。
             return VerifyOutcome.Skip(check == CrossCheckMatched
                 ? "跳过全量哈希（该网盘接口给的哈希与实际内容不符，属元数据问题）；"
                   + "已按服务器返回完整下载，抽样逐字节复核一致，文件可用"
@@ -2342,8 +2265,7 @@ public class DownloadService : AbstractDownloadService
             if (extra != null) all.Add(extra);
         }
 
-        // 先逐片看有没有没写满的 —— 这条能直接指出「哪一片还差多少字节」，比只报「覆盖不连续」更容易定位。
-        // 2026-12-10（R-5 观测）：不只看第一片。实测一次失败只报「分片 [x, y] 还差 262KB」，无法判断是「只有这一片断了」还是「换链把一大批片都打断了」；这里扫全表，把「未下满片数 + 合计缺口 + 首片详情」一起写进结论，下一轮限速任务就能直接读出是「零星断路」还是「成片丢失」。
+        // 先逐片看谁没写满 —— 直接指出「哪片差多少字节」。2026-12-10（R-5）：不只看首片；实测只报「[x,y] 还差 262KB」无法辨「只此片断」还是「换链打断一大批」，故扫全表，写「未满片数+合计缺口+首片详情」。
         int unfinishedChunks = 0;
         long missingBytes = 0;
         Chunk firstUnfinished = null;
@@ -2365,7 +2287,7 @@ public class DownloadService : AbstractDownloadService
                     firstLeft, Interlocked.Read(ref firstUnfinished.PositionRaw), firstUnfinished.Length));
         }
 
-        // 再验「首尾相接 + 总长吻合」：分片全写满但互相重叠/有空洞时，拼出来的文件是错的。
+        // 再验「首尾相接+总长吻合」：片片满但重叠/有洞，拼出仍坏。
         Chunk[] sorted = all.ToArray();
         Array.Sort(sorted, (a, b) => a.Start.CompareTo(b.Start));
 
@@ -2412,7 +2334,7 @@ public class DownloadService : AbstractDownloadService
 
             if (Options.RangeHigh < Options.RangeLow)
             {
-                // 高低给反了 → 交换回来。原实现写的是 `RangeLow = RangeHigh - 1`：用户想下 [100, 50]（51 字节），结果被改成 [49, 50]（2 字节），静默只下 2 个字节还报成功。
+                // 高低写反→交换。原 RangeLow = RangeHigh - 1：要 [100,50]（51 字节）变成 [49,50]（2 字节），静默下 2 字节还报成功。
                 long swap = Options.RangeLow;
                 Options.RangeLow = Options.RangeHigh;
                 Options.RangeHigh = swap;
@@ -2445,7 +2367,7 @@ public class DownloadService : AbstractDownloadService
     {
         if (Options.CheckDiskSizeBeforeDownload && !Package.InMemoryStream)
         {
-            // 2026-12-03（T02）：按「还需要多少」做硬检查，而不是整份文件大小。共写会预分配成满尺寸，续传时盘上已经占了已下部分；再要求「可用 ≥ 全量」等价于要求双倍空间 —— 25GB 文件在剩 25.5GB 的盘上会直接报"There is not enough space"（诊断包里 4 个包实锤）。
+            // 2026-12-03（T02）：盘空间按「还需多少」查，非整份大小。共写预分配满尺寸、续传已占已下部分，要求「可用≥全量」等於要双倍空间 —— 25GB 文件在剩 25.5GB 的盘上报 not enough space（4 个诊断包实锤）。
             long already = resume != null && resume.ReceivedBytes > 0 ? resume.ReceivedBytes : 0;
             long remain = Package.TotalFileSize - already;
             if (remain < 0) remain = 0;
@@ -2455,7 +2377,7 @@ public class DownloadService : AbstractDownloadService
 
     private void CheckSingleChunkDownload()
     {
-        // 只把「未知/负数大小」归一成 0。原来是 `<= 1`，把 1 字节的文件也当成 0 字节 —— 那种文件一个字节都不会下，最后落一个空文件还报成功。
+        // 只把「未知/负数」归一为 0。原 <= 1 把 1 字节文件当 0 字节 —— 不下、落空文件还报成功。
         if (Package.TotalFileSize < 0)
             Package.TotalFileSize = 0;
 
@@ -2478,9 +2400,7 @@ public class DownloadService : AbstractDownloadService
 
     private async Task ParallelDownload(PauseToken pauseToken)
     {
-        // 未启用抢占、也没开播放优先级时走 bezzad 原生路径（chunk = task，SemaphoreSlim 限并发），行为完全不变。
-        // 播放优先级必须走队列路径：原生路径是「每个 chunk 一个 Task」，分片在开始前就全部派发出去了，没有队列可重排，SetPriorityWindow 会静默失效。
-        // 2026-11-01 修正：去掉「片数 < 4 就走原生路径」的短路 —— 它把**小文件/片数少**的任务整个排除在队列路径之外，而末段补片（TryRefillTail）只在队列路径里存在，这些任务恰恰是「末段只剩 2~3 片、永远用不满线程」的那批，永远救不到。队列路径对片少同样正确（worker 抢队列而已），代价仅是多几个每 50ms 醒一次的空转 worker。
+        // 未启用抢占、未开播放优先级 → bezzad 原生路径（chunk=task，SemaphoreSlim），行为不变。播放优先级须走队列：原生路径每 chunk 一 Task、全派发，SetPriorityWindow 静默失效。2026-11-01：去掉「片数<4 走原生」短路 —— 它把**片少**任务排除在队列外，而 TryRefillTail 只在队列路径。
         if ((!Options.EnableSlowChunkPreemption && !Options.EnablePlaybackPriority)
             || Package.Chunks == null || Package.Chunks.Length == 0)
         {
@@ -2519,17 +2439,14 @@ public class DownloadService : AbstractDownloadService
         foreach (var chunk in Package.Chunks)
             queue.Enqueue(chunk);
 
-        // 播放优先级窗口可能在下单前就已经设好（用户点了「边下边看」再开始下载），
-        // 这里先按当前窗口重排一次，让窗口内的分片一开始就排在高优先级队列。
+        // 播放窗口可能下单前已设（点「边下边看」再开始），此处按当前窗口重排，让窗口片进高优先级队列。
         ApplyPriorityWindowToQueue(queue);
 
-        // 活跃分片（正在下载的）：抢占监控要看它们的进度
+        // 活跃片（正在下）：抢占监控看进度
         var active = new ConcurrentDictionary<string, Chunk>();
         _activeChunks = active;
 
-        // 2026-11-01（用户反馈「末段严重掉速、只能用极少线程」的**直接根因之一**）：原来这里把 worker 数夹到 `Package.Chunks.Length`，本意是「片数比连接少时多开 worker 也空转」，但配合**末段补片**就变成死锁式塌缩 —— 剩余片数 = 3、workerCount 也被夹成 3，最多 3 条连接；补片能把 3 片切成 16 片，但 worker 只有 3 个，多出来的片没人领，速度永远 = 3 × 单连接速度。迅雷尤其明显（并发封顶 16，本来就少，再被夹到个位数就彻底爬不动）。
-        // 正解：worker 数按 **Options.ParallelCount** 开满，只受 MaxRealConcurrency 限制；片数不够时 worker 会自然阻塞在 queue.TryTake 上（50ms 轮询），一旦补片切出新片就立刻能领到活 —— 这正是 refs/YunX「线程按需创建」的同一思路。空转成本极低：每个空闲 worker 每 50ms 醒一次，几百个也只是几微秒。
-        // 多直链时**每条链各吃一份并发**：用户设 256 路、两条链就是 512 个 worker（分片按 Chunk.Start % 链数 落到各条链上），所以池子要按链数放大，否则 256 个 worker 平分给两条链、每条只有 128 —— 用户明确要的是「每链 256」。
+        // 2026-11-01（「末段严重掉速、只用极少线程」直接根因）：原把 worker 数夹到 Package.Chunks.Length，配合**末段补片**成死锁 —— 剩 3 片、worker 也 3，速度恒=3×单连接。正解：worker 按 **Options.ParallelCount** 开满，只受 MaxRealConcurrency 限；片不够则阻塞 queue.TryTake（50ms）；多直链**每链各吃一份并发**（refs/YunX 思路，片按 Chunk.Start % 链数落链）。
         int linkCount = (Options.AlternateUrls != null && Options.AlternateUrls.Count > 1)
             ? Options.AlternateUrls.Count : 1;
         int workerCount = Options.ParallelCount * linkCount;
@@ -2558,12 +2475,11 @@ public class DownloadService : AbstractDownloadService
 
                 try
                 {
-                    // 抢占切出来的新分片先进普通队列，这里按当前播放窗口重新提升一次。播放窗口是运行期可变的（用户可能拖动进度），所以每轮都看一次，成本只有一次 List 扫描，不含 I/O。
+                    // 抢断新片先进普通队列，此处按当前播放窗口再提升。窗口运行期可变（拖进度），每轮看一眼，成本仅一次 List 扫描。
                     ApplyPriorityWindowToQueue(queue);
 
-                    // ---- 2026-11-07：动态慢阈值改由 PreemptRound 用**中位数**更新 ----
-                    // 这里原来按「总速度 ÷ 在飞连接数」算平均值，有两个致命缺陷：① 平均值会被少数快连接拉高 —— 用户日志实测「170/254 路低于 12KB/s，但平均单连接 33.0 KB/s」，平均值 33 时判慢线 16.5，那 170 路全部落在判慢线以下、于是全部重连；② `_liveWorkers` 是「领过活的 worker 数」而不是「正在跑连接的数」，空闲 worker 也进分母，平均值被稀释得更低。
-                    // 中位数没有这两个毛病，且已经由 PreemptRound 里的逐片采样算好了。
+                    // ---- 2026-11-07：动态慢阈值改 PreemptRound 用**中位数** ----
+                    // 原按「总速度÷在飞数」算平均：少数快连接拉高平均 —— 实测「170/254 路低于 12KB/s，平均 33.0KB/s」，判慢线 16.5，170 路全线下→全重连；_liveWorkers 又含空闲者。中位数无此二病。
 
                     PreemptRound(active, queue, lastPos, lastTick, cancel);
                 }
@@ -2575,15 +2491,14 @@ public class DownloadService : AbstractDownloadService
             }
         }, stopMonitor.Token);
 
-        // ---- 慢启动闸门（2026-11-05，对齐 refs/gopeed 的 slowStartController）----
-        // 为什么需要：worker 池是一次性 Task.Run 开满的，于是下载开始那一瞬间会同时发生 256 次 DNS 解析 + 256 次 TCP 握手 + 256 次 TLS 握手 + 256 个 HTTP Range 请求；任何一个环节抖动（DNS 超时、CDN 判异常流量回 503）都会让这一大批连接**同时**失败、同时退避、同时重连 —— 吞吐周期性塌陷。
-        // 分批放行（1 → 2 → 4 → 16 → 256）能把「同时失败」变成「局部失败」，而且 4 步就爬满，用户感知不到启动变慢。
+        // ---- 慢启动闸门（2026-11-05，对齐 refs/gopeed slowStartController）----
+        // worker 池一次开满 → 开局 256 DNS+256 TCP+256 TLS+256 Range；任一抖动令大批连接**同时**失败、退避、重连 ⇒ 吞吐塌陷。分批放行（1→2→4→16→256）变「局部失败」。
         SlowStartGate slowGate = Options.EnableSlowStart ? new SlowStartGate(workerCount) : null;
-        // 已真正领到过活的 worker 数（慢启动推进判据，见下方驱动器）。
+        // 已领过活的 worker 数（慢启动判据，见驱动器）
         int slowStartStarted = 0;
 
-        // 小文件豁免：片数本来就少（≤ 8 片）时，慢启动只会让「本该 8 路并行」退化成「1 路慢慢爬」—— 爬坡的收益（防握手风暴）远小于损失（串行下载）。
-        // 判据用「片数 ≤ 8」而不是「文件大小」：分片规划器对小文件本来就会切得很少，片数才是决定「能开几路并行」的那个量。
+        // 小文件豁免：片数 ≤8 时慢启动让「本该 8 路并行」退化成「1 路慢慢爬」—— 防握手风暴收益远小于串行损失。
+        // 判据用片数非文件大小：规划器对小文件本就切得少，片数才决定「能开几路」。
         if (slowGate != null && Package.Chunks.Length <= 8)
         {
             slowGate.OpenAll();
@@ -2601,18 +2516,17 @@ public class DownloadService : AbstractDownloadService
                     {
                         await Task.Delay(150, stopMonitor.Token).ConfigureAwait(false);
 
-                        // 放行下一批的判据：**当前已放行的车道都已经被 worker 占满**（_liveWorkers ≥ 已放行数），说明这一批连接已经真的在传数据；只看「有没有开出来」不看「快不快」—— 慢启动的职责是防止握手风暴，不是判断链路质量。
-                        // 必须先判「全部下完」：否则 worker 会在闸门前干等，Task.WhenAll 永远不返回 → stopMonitor 不被取消 → 闸门永远不放行，形成死锁（片数少于并发数时必然踩到）。
+                        // 放行下批判据：**已放行车道被 worker 占满**（_liveWorkers ≥ 已放行数），说明真在传；不判快慢。须先判「全部下完」，否则 worker 干等、Task.WhenAll 不返 → stopMonitor 不取消 → 死锁。
                         if (AllChunksDone())
                         {
                             slowGate.OpenAll();
                             break;
                         }
 
-                        // 判据用「已经真正领到过活的 worker 数」而不是「此刻在飞数」：在飞数会随着单个 worker 下载完一片而回到 0，若只看在飞数，1 路放行时 worker 下完一片就再也推不动闸门，只能干等 10 秒硬超时 —— 等于把慢启动变成 10 秒卡顿。
+                        // 判据用「已真正领过活的 worker 数」非「此刻在飞数」：在飞数随单片下完归 0，只看它则 1 路放行时下完一片后闸门再无推动，只干等 10 秒硬超时 —— 慢启动变 10 秒卡顿。
                         int started = Volatile.Read(ref slowStartStarted);
                         bool healthy = started >= slowGate.Allowed;
-                        // 硬超时兜底：CDN 卡住不返回数据时不能无限等，否则下载被慢启动自己卡死。
+                        // 硬超时兜底：CDN 卡住不返数据不能无限等，否则被慢启动卡死。
                         bool timedOut = slowStartClock.ElapsedMilliseconds >= Options.SlowStartMaxWaitMs;
                         if (healthy || timedOut)
                             slowGate.Advance();
@@ -2622,15 +2536,14 @@ public class DownloadService : AbstractDownloadService
                 catch (Exception ex) { _logger?.LogDebug("慢启动推进失败: " + ex.Message); }
                 finally
                 {
-                    // 无论怎么退出，都必须放开全部车道 ——
-                    // 否则一旦推进任务异常，剩下的 worker 会永远卡在闸门前。
+                    // 无论怎样退出必放开全部车道，否则推进任务异常时剩余 worker 永卡闸门前。
                     slowGate.OpenAll();
                 }
             });
         }
 
         // ---- worker 池 ----
-        // 抢占路径不走信号量，活跃数只能自己数（见 LiveActiveChunks 的注释）。
+        // 抢占路径不走信号量，活跃数自数（见 LiveActiveChunks）。
         Volatile.Write(ref _liveWorkers, 0);
         var workers = new Task[workerCount];
         for (int w = 0; w < workerCount; w++)
@@ -2638,7 +2551,7 @@ public class DownloadService : AbstractDownloadService
             int workerIndex = w;   // 闭包捕获：不能直接捕获循环变量
             workers[w] = Task.Run(async () =>
             {
-                // 慢启动：轮到自己之前先等一等（每 30ms 看一次闸门，成本可忽略）。这个等待必须**在 while 之外**：worker 只等一次，一旦放行就一直跑到下载结束，不会被反复挡回去。
+                // 慢启动：轮到自己前先等（每 30ms 看闸门）。等待须在 while **之外**：只等一次，放行后跑到结束。
                 while (slowGate != null && !slowGate.IsAllowed(workerIndex))
                 {
                     if (cancel.IsCancellationRequested)
@@ -2647,9 +2560,7 @@ public class DownloadService : AbstractDownloadService
                     catch (OperationCanceledException) { return; }
                 }
 
-                // 2026-11-07 新增：放行后**错峰建连**（对齐 refs/YunX 的 `min(i, 8) × 25ms`，见 `DownloadManager.kt` 的 STAGGER_CAP / STAGGER_MS）。慢启动闸门一批一批放行（1 → 2 → 4 → 16 → 256），最后一跳一次放行 240 个 worker、它们**同时**发起 TCP + TLS 握手：TLS 握手是 CPU 密集的（RSA/ECDHE），240 个同时做会把 CPU 打满、期间没有一个字节在下载；绝大部分家用宽带/家宽路由的 NAT 表与 PPS 也吃不下瞬时 240 个新建，表现为「前面速度慢、要等好几秒才爬起来」。
-                // 做法：只对前 8 个 worker 拉开 25ms 间隔（第 9 个起跟第 8 个一起走），总延迟最多 175ms —— 相对「爬满 512 路要 3~5 秒」可忽略，但足以把瞬时握手的山峰削平。
-                // 上限 8 是照抄 YunX 的实测值：超过 8 之后削峰收益递减，再拉长只会拖慢起步。
+                // 2026-11-07：放行后**错峰建连**（对齐 refs/YunX `min(i, 8)×25ms`，见 DownloadManager.kt STAGGER_CAP/STAGGER_MS）。240 worker 同时 TCP+TLS，握手 CPU 密集、期间零下载；家宽 NAT/PPS 也吃不下。仅前 8 个拉开 25ms，总延迟 ≤175ms。上限 8 照抄 YunX 实测。
                 {
                     const int staggerCap = 8;
                     const int staggerMs = 25;
@@ -2664,14 +2575,13 @@ public class DownloadService : AbstractDownloadService
                 }
 
                 bool tookFirstChunk = false;
-                // 连续空转轮数（2026-11-08）：用于空闲 worker 指数退避，见下面的 Task.Delay 分支。
+                // 连续空转轮数（2026-11-08）：用于空闲 worker 指数退避，见 Task.Delay 分支。
                 int idleRounds = 0;
 
                 while (!cancel.IsCancellationRequested)
                 {
-                    // 2026-11-08：连接数爬坡的「刹车」。爬山控制器（ConnectionClimber）只允许 ≤ _climbCap 条连接同时在飞，这里让超额的 worker 在取片前等一等 —— 效果等于降低并发，但**不打断任何已经在跑的连接**（不重连、不重排分片、续传零影响）。
-                    // 安全阀：只有在「真的已有 _climbCap 条在飞」时才等，否则万一 _climbCap 很小而实际连接数上不去（比如全断了），所有 worker 都在这儿排队 ⇒ 死锁；用 active.Count 而不是 _liveWorkers 也是同一个目的 —— active 才是「真正拿着连接」的那批。
-                    // 2026-11-08 第二次修正：降并发改按 **worker 序号** 放行。之前那版用 `active.Count >= capNow` 做判据，数学上是死代码（cap = 可领片数 + 余量 = active + queue + 8 恒大于 active，判据永远不成立，一个 worker 都拦不住）；现在只有序号前 _climbCap 的 worker 参与抢片：收尾期可领片数只剩几十时，几千个高序号 worker 全部睡死，不再每秒数万次抢 _tailRefillGate 锁，而低序号 worker 里总有空闲的、照样能走到 TryRefillTail 补片，不会把「切大片救收尾」这条路锁死。
+                    // 2026-11-08：爬坡「刹车」。ConnectionClimber 只许 ≤_climbCap 在飞，超额 worker 等 —— 降并发但**不打断在跑连接**。安全阀：仅「真有 _climbCap 条在飞」才等，否则全断⇒死锁；用 active.Count 而非 _liveWorkers。
+                    // 二次修正：按 **worker 序号**放行；旧版 `active.Count >= capNow` 是死代码（cap 恒 >active）。收尾高序号睡死、不再抢 _tailRefillGate，低序号仍能 TryRefillTail。
                     int capNow = _climbCap;
                     if (capNow > 0 && workerIndex >= capNow)
                     {
@@ -2683,21 +2593,18 @@ public class DownloadService : AbstractDownloadService
                     Chunk chunk;
                     if (!queue.TryTake(out chunk))
                     {
-                        // 队列空：如果所有分片都下完了就收工，否则等一等（可能有抢占切出来的新片）
+                        // 队列空：全下完则收工，否则等（或有抢断新片）
                         if (AllChunksDone())
                             break;
 
-                        // 2026-11-01 新增「末段补片」（对齐 refs/YunX 的尾部收缩，见 TryRefillTail）：原来这里只会傻等 50ms 再试，而末段的特征是「队列空、但还剩几个大片」，于是大量 worker 空转、速度塌到「剩余片数 × 单连接速度」。
-                        // 现在让**第一个发现空闲的 worker** 主动把剩余大片切碎填回队列，其余 worker 下一轮就能领到活。
+                        // 2026-11-01 新增「末段补片」（refs/YunX 尾部收缩，见 TryRefillTail）：原只傻等 50ms，末段「队列空、剩几个大片」⇒ worker 空转、速度塌到「剩余片数×单连接」。现首个空闲 worker 把大片切碎回队。
                         if (TryRefillTail(queue, active))
                         {
                             idleRounds = 0;
                             continue;
                         }
 
-                        // 2026-11-08 新增：空闲 worker **指数退避**。用户实测（443MB / 4096 路）：收尾只剩 1% 时队列里最多几十片，其余 4000+ 个 worker 全部空转，原来它们每 50ms 醒一次、每次都要抢 `_tailRefillGate` 锁、遍历 active 找最大片 —— 一秒钟 8 万次无效加锁 + 8 万次字典遍历，纯烧 CPU，反而让那几十条真正在下载的连接抢不到 CPU 时间片（日志里「3.39 MB/s → 845 KB/s → 414 KB/s」的下坡路有一部分就是这么来的，不是网盘给的更少）。
-                        // 做法：连续空转的轮数越多，睡得越久（50→100→200→400，封顶 500ms），一旦领到活就清零 —— 3000+ 空转 worker 的唤醒次数从 8 万次/秒降到 6 千次/秒，两个数量级。
-                        // 封顶 500ms 而不是更长：真有人切出新片时最坏多等半秒，相对「收尾阶段本身就要几秒」可接受。
+                        // 2026-11-08：空闲 worker **指数退避**。实测（443MB/4096 路）：收尾剩 1% 时队列最多几十片，4000+ worker 空转、每 50ms 抢 _tailRefillGate 遍历 active —— 每秒 8 万次无效加锁（「3.39→845→414 KB/s」下坡一部分源于此）。做法：空转越多睡越久（50→400，封顶 500ms），领活清零。
                         if (idleRounds < 6)
                             idleRounds++;
                         int idleDelayMs = 50 << Math.Min(idleRounds, 3);   // 50/100/200/400
@@ -2709,8 +2616,7 @@ public class DownloadService : AbstractDownloadService
                         continue;
                     }
 
-                    // 慢启动判据：这个 worker 第一次领到活 = 它已经真的跑起来了
-                    //（见 slowStartDriver 的注释）。只记第一次，不按领活次数累加。
+                    // 慢启动判据：此 worker 首次领活=真跑起来了（见 slowStartDriver），只记第一次。
                     if (!tookFirstChunk)
                     {
                         tookFirstChunk = true;
@@ -2744,11 +2650,10 @@ public class DownloadService : AbstractDownloadService
                         Chunk ignored;
                         active.TryRemove(chunk.Id, out ignored);
 
-                        // 2026-11-14 修「结尾卡 99%、重启续传才恢复」的根治：正常路径返回但分片没下满时，必须把它放回队列，否则它会「不在 queue、不在 active、IsDownloadCompleted()==false」，让 AllChunksDone() 恒 false → 所有 worker 空转死循环（卡 99%）；正常情况第 1/2 层已把提前 EOF 转成可重试异常，这里只是最后一道保险，任何漏网之鱼都不会让分片永久脱离队列。
-                        // 2026-11-22：被熔断「让路」的分片先歇着、到点再放回队列 —— 连接立刻释放给健康分片、任务一秒都不中断，冷却结束自己回来，续传点还在，一个字节都不重下。
+                        // 2026-11-14 修「结尾卡 99%」：片未下满必须回队，否则「不在 queue、不在 active、IsDownloadCompleted()==false」⇒ AllChunksDone() 恒 false ⇒ worker 空转死循环。2026-11-22：被熔断「让路」的片到点回队。
                         if (!chunk.IsDownloadCompleted())
                         {
-                            // 2026-12-10（R-5 观测）：分片被打断后「已收但没下满」的情况必须留痕 —— 它是「过程出错」的最小证据单位：换链断流、掉队换连接、h2 流被 RST，最终都长成这样一行。只记「已经收到了字节」的（Position>0）且 15 秒最多一条，避免预热阶段的分片把日志淹掉。
+                            // 2026-12-10（R-5）：片被打断「已收未满」必留痕 —— 它是最小证据单位：换链断流、掉队换连接、h2 流 RST 终成此行。只记 Position>0 且 15 秒最多一条。
                             try
                             {
                                 long receivedNow = Interlocked.Read(ref chunk.PositionRaw);
@@ -2764,7 +2669,7 @@ public class DownloadService : AbstractDownloadService
                             }
                             catch
                             {
-                                // 纯观测：统计本身失败不能影响回队，否则分片会永久脱离队列。
+                                // 纯观测：统计失败不得影响回队，否则片永久脱队。
                             }
                             long cooldownMs = chunk.CooldownRemainingMs;
                             if (cooldownMs > 0)
@@ -2800,8 +2705,7 @@ public class DownloadService : AbstractDownloadService
             try { await monitor.ConfigureAwait(false); } catch { /* monitor 已被 stopMonitor 取消、内部异常都降级成 Detail；这里只等它退出，真正的错误由 firstError 抛出。 */ }
             if (slowStartDriver != null)
             {
-                // 先放开全部车道再等它退出：驱动器退出时也会 OpenAll，
-                // 这里提前放开可以避免「驱动器正卡在 Task.Delay 里、worker 还在等闸门」的窗口。
+                // 先放全部车道再等退出：驱动器退出也 OpenAll，提前放可避「驱动器卡 Task.Delay、worker 等闸门」窗口。
                 slowGate.OpenAll();
                 try { await slowStartDriver.ConfigureAwait(false); } catch { /* 慢启动驱动器同理：先 OpenAll 再等它收尾，取消导致的异常不能盖住 firstError。 */ }
             }
@@ -2812,7 +2716,7 @@ public class DownloadService : AbstractDownloadService
             throw firstError;
     }
 
-    // ================= 播放优先级（边下边看） =================
+    // ===== 播放优先级（边下边看） =====
 
     /// <summary>
     /// 播放窗口起点（字节偏移）。-1 表示未设置，队列不做任何重排。
@@ -2896,8 +2800,7 @@ public class DownloadService : AbstractDownloadService
 
         long covered = from;
 
-        // ① 顺序写：文件是从 0 连续增长的，Storage.Length 就是「已连续刷盘偏移」，
-        //    它之前的字节一定在盘上 —— 不必等整片收满。
+        // ① 顺序写：文件自 0 连续增长，Storage.Length=已连续刷盘偏移，其前字节必在盘上 —— 不必等整片。
         if (Package != null
             && Package.Storage is SequentialFileStorage
             && to < Package.FlushedBytes)
@@ -2921,7 +2824,7 @@ public class DownloadService : AbstractDownloadService
             }
         }
 
-        // 抢占切出来的子分片不在 Package.Chunks 里，用它补上剩下的那一段。
+        // 抢断子分片不在 Package.Chunks，用它补剩余段。
         if (covered <= to && _splitChunks.Count > 0)
         {
             var pending = new List<Chunk>();
@@ -2959,7 +2862,7 @@ public class DownloadService : AbstractDownloadService
         if (from < 0)
             from = 0;
 
-        // 代理把 from-1 理解成「一个字节都没有」→ 等超时 → 断开连接，
+        // 代理把 from-1 当「零字节」→ 等超时 → 断连
         long total = Package != null ? Package.TotalFileSize : 0;
         if (total <= 0)
             return long.MaxValue;
@@ -3164,8 +3067,7 @@ public class DownloadService : AbstractDownloadService
 
         target.RequestForcedReconnect();
 
-        // 换链额度用完了（这条 Range 区间被限速，换哪条连接都一样慢）：
-        // 登记「请切片」，让 PreemptRound 用更小的下限把剩余区间摊给别的 worker。
+        // 换链额度尽（此 Range 被限速，换哪条都慢）：登记「请切片」，让 PreemptRound 以更小下限摊剩余区间。
         if (target.SpeedReconnectCount >= Options.MaxSpeedReconnects)
             Interlocked.Exchange(ref _playbackSplitOffset, offset);
 
@@ -3275,7 +3177,7 @@ public class DownloadService : AbstractDownloadService
             return;
         }
         Interlocked.Exchange(ref _priorityLength, length);
-        // 先写长度再写起点：读取方先看到起点非 -1 时，长度一定已经是新的。
+        // 先写长度再写起点：读到起点非 -1 时长度必已新。
         Interlocked.Exchange(ref _priorityStart, start);
         _logger?.LogDebug($"已设置播放优先区间：[{start}, {start + length})");
     }
@@ -3302,7 +3204,7 @@ public class DownloadService : AbstractDownloadService
                 return false;
             if (!task.Wait(timeoutMs))
             {
-                // 超时：盘很慢或在等下一位数据，让播放器先打开，数据继续刷。
+                // 超时：盘慢或等下一位数据，让播放器先开，数据继续刷。
                 _logger?.LogDebug("边下边看刷盘超过 " + timeoutMs + " ms，先放行播放");
                 return false;
             }
@@ -3351,17 +3253,14 @@ public class DownloadService : AbstractDownloadService
 
         if (sequential)
         {
-            // 2026-11-05：顺序写「边下边看」+ 消除队头卡住的关键改动。顺序写只在「连续前缀」上推进 _flushed：第 0 片那块数据没到，后面 200 条快连接下的数据全堆在内存窗口里，窗口一满就全员背压，表现为「下了几兆突然卡着不动」—— 这是队头阻塞（head-of-line blocking），不是磁盘慢，也不是网络慢。
-            // 解法：不管用户有没有点「边下边看」，都默认把**紧接已刷盘偏移的头部区间**提到队列最前，让 _flushed 持续推进 —— ① 窗口不再被后面的乱序数据塞满，卡住消失；② 文件开头几 MB 很快落盘，配合已有的 moov 优先（EnsureLength + WriteBypass 把索引写到文件尾），顺序写也能边下边看；③ 用户显式拖了播放进度时，仍优先尊重用户窗口（取两者较靠前的起点）。
-            // 这段**只在 Sequential 分支**执行，共写（Shared）走下面的原逻辑，一个字节都不改，避免影响已经实测达标的主路径。
+            // 2026-11-05：顺序写「边下边看」+ 消除队头卡住。顺序写只在连续前缀推进 _flushed：第 0 片未到，后 200 条快连接数据堆内存窗口，满则全员背压 ⇒「下几兆突然卡死」。解法：默认把**紧接已刷盘偏移的头部区间**提到队首，令 _flushed 持续前进；配合 moov 优先（EnsureLength+WriteBypass）也能边看。**仅 Sequential**，共写零改动。
             long flushed = Package.Storage.Length;
             long headEnd = Math.Min(Package.TotalFileSize,
                 flushed + SequentialHeadPriorityBytes) - 1;
 
             if (hasWindow)
             {
-                // 用户在播放器里拖了进度：以用户窗口为准，但起点不能退到
-                // 已刷盘之前（那部分已经写完了，提了也没用）。
+                // 用户拖进度：以用户窗口为准，但起点不退到已刷盘前。
                 if (start < flushed) start = flushed;
                 if (start > end) return;
             }
@@ -3378,8 +3277,8 @@ public class DownloadService : AbstractDownloadService
             return;
         }
 
-        // 2026-12-13：边下边看「跟随空洞」（只在共写/预分配这条路径生效）。播放器从头往后顺序读，卡在第一个没下的区间上；这里每轮把它提到最前，补上之后窗口自然推进到下一个洞，播放就能一直往前。
-        // 它优先于普通播放窗口 —— 普通窗口的起点是「已下载字节数」，对从头播没有意义。
+        // 2026-12-13：边下边看「跟随空洞」（仅共写/预分配）。播放器从头顺序读，卡在首个未下区间；每轮提到最前，补上后窗口推进到下一洞。
+        // 优先于普通播放窗口（后者起点是「已下载字节数」，对从头播无意义）。
         if (_playbackFollow)
         {
             Chunk gapChunk = FirstIncompleteChunk(Interlocked.Read(ref _playbackFollowAnchor));
@@ -3388,13 +3287,12 @@ public class DownloadService : AbstractDownloadService
 
             long gap = gapChunk.Start;
 
-            // 开播两分钟内给完整窗口，之后降级成小窗口 —— 播放器缓存早攒够了，
-            // 继续占着大队列只会拖慢整体速度。
+            // 开播两分钟内给完整窗口，之后降级小窗口 —— 缓存已够，占大队列只拖慢整体。
             long windowBytes = (DateTime.UtcNow - _playbackFollowUtc).TotalSeconds < PlaybackFollowFullSeconds
                 ? PlaybackWindowBytes
                 : PlaybackWindowDegradedBytes;
 
-            // 片数封顶：小片场景（尾巴片 256KB/64KB）不能把上百片吸进窗口。
+            // 片数封顶：小片场景（尾片 256KB/64KB）不能吸上百片进窗口。
             if (gapChunk.Length > 0)
             {
                 long byCount = gapChunk.Length * PlaybackWindowMaxChunks;
@@ -3417,7 +3315,7 @@ public class DownloadService : AbstractDownloadService
 
         if (Package != null && Package.TotalFileSize > 0 && start >= Package.TotalFileSize)
         {
-            // 随机写 + 预分配：文件长度已经是总长，调用方按「当前文件长度」算出来的起点会落在文件末尾之外，窗口里一个待下载分片都没有；这时退化为从头开始 —— 播放器一般从头播，保证开头连续可读才有意义。
+            // 随机写+预分配：文件长度已总长，按「当前长度」算的起点落在末尾外，窗口无待下片；退化为从头 —— 播放器多从头播，保开头可读。
             start = 0;
         }
 
@@ -3476,8 +3374,7 @@ public class DownloadService : AbstractDownloadService
             return false;
         }
 
-        // 2026-11-07 修「前快后慢 / 卡在 99% 却永远等下去」的一个分支：抢占与末段补片会把一个分片从中间切开 —— 原片 End 被改小、后半段作为新片登记进 _splitChunks，此时原片的 IsDownloadCompleted() 立刻变 true；若只看 Package.Chunks，就会在尾巴片还没下完时判定「全部完成」，让所有 worker 退出，尾巴片留在 _splitChunks 里没人管（数据最终会被 VerifyChunkCoverage 拦下报失败 —— 等于白下）。
-        // 所以必须把 _splitChunks 一起算上。
+        // 2026-11-07 修「前快后慢/卡 99% 永等」：抢占与末段补片把片切两半 —— 原片 End 改小、后半段登记 _splitChunks，原片 IsDownloadCompleted() 立变 true；只看 Package.Chunks 则尾片未完就判完成，worker 全退（终被 VerifyChunkCoverage 拦下）。故须算上 _splitChunks。
         foreach (var kv in _splitChunks)
         {
             Chunk extra = kv.Value;
@@ -3544,13 +3441,12 @@ public class DownloadService : AbstractDownloadService
         if (active.Count == 0)
             return;
 
-        // 2026-11-08 第三次修正：**关闭「收尾期主动降并发」**（用户实测它才是尾部速度骤降的真凶）。日志铁证（GeZi.log 15:51~15:52）：15:51:51 收尾期降并发可领片数 157 → 压到 165（89.7%，6.28 MB/s）；15:51:59 可领片数 70 → 压到 78（97.2%，712 KB/s）；15:52:31 100.0% 时 98.53 KB/s 还在下；15:52:45 任务已全部结束（没有「全部完成」）。
-        // 服务端按 IP 限速、总带宽固定 ≈ 8 MB/s，而「可领片数 → 降并发」把 1024 路硬压到 78 路（总速度 = 路数 × 单连接速度），尾部从 6 MB/s 掉到 98 KB/s 主要是这里主动砍了并发；关闭后 worker 全开，末段补片（TryRefillTail）与空闲 worker 的指数退避（idleRounds）互补，无需再降并发。回退：取消注释下面这行。
+        // 2026-11-08 第三次修正：**关闭「收尾期主动降并发」**（用户实测此乃尾部骤降真凶）。日志：157→165（6.28MB/s）、70→78（712KB/s）、100% 时 98.53KB/s 仍在下。服务端按 IP 限速、总带宽 ≈8MB/s，「可领片数→降并发」把 1024 路压到 78，尾部从 6MB/s 掉到 98KB/s。关闭后 worker 全开，末段补片 TryRefillTail 与空闲退避 idleRounds 互补。回退：取消下面这行注释。
         // UpdateEndgameCap(queue, active);
 
         int now = Environment.TickCount;
 
-        // 1) 采样：算出每个活跃分片本轮的速度（字节/秒）
+        // 1) 采样：各活跃片本轮速度（字节/秒）
         var speeds = new List<KeyValuePair<string, double>>();
         foreach (var kv in active)
         {
@@ -3573,53 +3469,44 @@ public class DownloadService : AbstractDownloadService
             lastTick[kv.Key] = now;
         }
 
-        // 2026-11-07 修「前面很快、最后特别慢」的最后一个分支：原来这里是无条件 `if (speeds.Count < 2) return;`，于是收尾期（只剩 1 路在磨最后几 MB）**整轮抢占直接返回**，谁都不会被换掉 —— 而收尾恰恰是最需要抢占的时刻：那一路的速度就是用户此刻看到的总速度。
-        // 现在只在「非收尾期」要求至少 2 个样本（1 个样本算不出中位数、也无法判断谁掉队）；收尾期允许 1 个样本，改用**绝对下限**判定 —— 只剩一路时没有同伴可比，只能问「它是不是真的慢」。
+        // 2026-11-07 修「前快后慢」最后分叉：原 `if (speeds.Count < 2) return;`，收尾只剩 1 路时整轮抢占返回、无人被换 —— 而收尾恰最需抢占。现非收尾要 ≥2 样本；收尾允许 1 个，改**绝对下限**。
         bool endgameNow = active.Count <= Options.PreemptEndgameInflight;
-        // 2026-11-08 第三次修正：关闭「收尾放缓慢重连」。原来这行把 EndgameNow 同步给 ChunkDownloader，让收尾期重连成本从 1000ms 放大到 5000ms，想「让慢连接硬下完别反复重连」；但实测尾部正是靠「快速换连接 + 多路并行」才冲得动，放慢重连反而把最后几片钉死在几条慢连接上（日志 15:52 98.53 KB/s 磨 40 秒）。
-        // 关闭后重连成本统一回到 ReconnectCostMs=1000ms，由 ShouldReconnect 按剩余字节自行判断；endgameNow 局部变量仍用于下面「收尾期允许 1 个样本抢占」的早退，那个是对的，保留。回退：取消注释下面这行。
+        // 2026-11-08 第三次修正：关闭「收尾放缓慢重连」。原 EndgameNow 同步给 ChunkDownloader，重连 1000→5000ms；实测尾部靠「快速换连接+多路并行」，放慢反钉死末几片。关闭后 ReconnectCostMs=1000ms，由 ShouldReconnect 自判；endgameNow 仍用于「收尾允许 1 样本抢占」早退。回退：取消下面这行注释。
         // Options.EndgameNow = endgameNow;
 
-        // 2026-11-21：收尾期放宽「每片可换连接次数」3 → 8。收尾时剩余分片已经切到最小（16 KB 起），每个片能拿到的带宽就是它那一条流的全部分配；aria2 issue #1950 的结论是「最后一块永远由最慢的那条链接决定」，而作者给的解法就是「断开重连」—— 那条 socket 往往已经被中间设备降了优先级，每片只给 3 次换连接机会在 99% 之后明显不够用。
-        // 非收尾期保持原值，避免正常下载时被换连接打断。
+        // 2026-11-21：收尾期每片可换连接 3→8。剩余片已切到最小（16KB），每片带宽即其流全部分配；aria2 issue #1950 结论「最后一块由最慢链决定」，解法即断开重连。非收尾保持原值。
         Options.MaxSpeedReconnects = endgameNow ? 8 : 3;
 
         if (speeds.Count < 2 && !(endgameNow && speeds.Count == 1))
             return;
 
-        // 2) 中位数（每连接）—— **不是平均值**。2026-11-07 改（用户日志坐实）：原来用平均值，被少数快连接拉高以后判慢线跟着抬高，把大批正常连接一起判成慢 —— 实测日志「170/254 路都低于阈值 12.0 KB/s（本轮实测平均单连接 33.0 KB/s）」：平均值 33 时判慢线 = 33×0.5 = 16.5 KB/s，那 170 路（大多 12~14 KB/s）全部落在线下 → 全部重连 → 握手烧掉带宽 → 下一轮平均值更低 → 更糟。
-        // 中位数不受少数极快/极慢连接影响，代表「典型同伴」的速度，这才是判断「某条连接是否掉队」该用的参照系。
-        // 中位数只在样本 ≥ 2 时才有意义（已在上面早退），且这里**不做任何平滑** —— 平滑会让阈值滞后于真实变化，而采样窗口本身就是 2 秒一轮，已经足够稳；计算逻辑已抽到 GeZi.Core.Support.SlowWatchdog.Median（有自检）。
+        // 2) 中位数（每连接）—— **非平均值**。2026-11-07 改：原用平均，被少数快连接拉高后判慢线抬高、大批正常连接被判慢 —— 实测「170/254 路低于 12.0KB/s（平均 33.0KB/s）」，判慢线 16.5，170 路全线下→全重连。中位数代表「典型同伴」，且**不做平滑**（GeZi.Core.Support.SlowWatchdog.Median，有自检）。
         var speedValues = new List<double>(speeds.Count);
         foreach (var s in speeds) speedValues.Add(s.Value);
         double median = GeZi.Core.Support.SlowWatchdog.Median(speedValues);
         if (median <= 0)
             return;
 
-        // 把中位数写进动态阈值，供 ChunkDownloader 的看门狗使用。语义：判慢线 = 中位数 × DynamicSlowRatio（默认 0.5）—— 全员 13.5 KB/s → 6.75 KB/s，谁都不算慢；个别掉到 4 KB/s 才被抓。
+        // 中位数写进动态阈值供 ChunkDownloader 看门狗：判慢线=中位数×DynamicSlowRatio（默认 0.5）—— 全员 13.5KB/s→6.75KB/s 皆不慢，个别 4KB/s 才抓。
         Options.DynamicSlowThresholdBps = GeZi.Core.Support.SlowWatchdog.DynamicFloorFromMedian(
             median, Options.DynamicSlowRatio);
 
-        // 2026-11-21：死亡底线也随中位数收缩。固定 4 KB/s 的假设是「正常 CDN 单连接最低也有 40~80 KB/s」，但 h2 下 512 条流压在 8 条 TCP 上、服务端把整条 IP 压到 3 MB/s 时单流就是 3 KB/s —— 全员都在死亡底线附近，于是轮番断开重连，每次重发 HEADERS 抢窗口，越救越慢（用户日志里成片「低于下限 4096 B/s」）。
-        // 规则：min(4 KB/s, max(512 B/s, 中位数 × 0.5)) —— 正常期中位数 30 KB/s → 15 KB/s > 4 KB/s，仍是 4 KB/s、判据不变；限速期中位数 4 KB/s → 2 KB/s，只抓真正卡死的流；极慢期中位数 1 KB/s → 512 B/s，几乎不再误伤。
+        // 2026-11-21：死亡底线随中位数收缩。固定 4KB/s 假设「单连接最低 40~80KB/s」，但 h2 下 512 流压 8 TCP、单流仅 3KB/s —— 全员近底线、轮番重连（「低于下限 4096 B/s」）。规则：min(4KB/s, max(512B/s, 中位数×0.5))。
         long deathFloor = GeZi.Core.Support.SlowWatchdog.DeathFloorBps;
         long shrunkFloor = (long)(median * 0.5);
         if (shrunkFloor < 512L) shrunkFloor = 512L;
         Options.SlowDeathFloorBps = shrunkFloor < deathFloor ? shrunkFloor : deathFloor;
 
-        // 2026-11-22 已撤销：下面这段「即时抑制」是全模式共用的，而且中位数在 6KB/s 边界上来回抖时会每隔几秒开关一次 —— 开着的时候把「换连接」这条自救手段关掉，用户实测共写 2.3 MB/s 的一轮里它开/关/开/关四次（日志见 18:01:54 ~ 18:02:22）。
-        // 共写的慢是服务端按 IP/会话限速，靠客户端抑制重连换不来速度，只会更糟；顺序写的重连问题改由新的落盘层（分片独立落盘 + 流式合并）解决，不再需要这个全局开关。
+        // 2026-11-22 已撤销：下面「即时抑制」全模式共用，中位数在 6KB/s 抖动时每隔几秒开关 —— 实测共写 2.3MB/s 一轮开/关四次。共写之慢是服务端限速，抑制重连无效；顺序写改由新落盘层解决。
         /* 旧实现（保留说明，不启用）
-        // 下面的 OverallSlowGate 要连续 30 秒（OverallSlowHoldMs）才肯抑制，理由是「别被瞬时抖动骗了」。可服务端按 IP 限速时，中位数从 30KB/s 掉到 4KB/s 是**一秒内**的事，而用户的任务常常十几秒就被暂停/结束 —— 那个 30 秒永远等不到。实测日志：19 秒的样本里单流中位数 4.5KB/s、死亡底线塌到 2279 B/s，几十路同时判慢、每秒数十次重连，每条都要握手 200~600ms，换回来还是 4KB/s（同一个 IP 配额）—— 纯自伤。
-        // 判据取「中位数 < 6KB/s」：正常限速期（4.5MB/s ÷ 512 路）单流是 8~9KB/s，不该抑制；真被压到 6KB/s 以下时，换连接不可能变快。
-        // 收尾期豁免：那时在飞只剩几路，中位数天然低，抑制会拖死收尾。只拦「慢→重连」，超时/断连与头片（顺序写咽喉）的换连接不受影响，见 ChunkDownloader 的两道闸与 isHeadChunk 例外。
+        // OverallSlowGate 要连续 30 秒（OverallSlowHoldMs）才抑制；但 IP 限速时中位数 30→4KB/s 在一秒内，任务常十几秒就结束。实测 19 秒样本中位数 4.5KB/s、死亡底线 2279 B/s，几十路同判慢、每秒数十次重连。判据「中位数 <6KB/s」：正常 8~9KB/s 不抑制；真压到 6 以下换连接不可能变快。收尾豁免；只拦「慢→重连」（见 ChunkDownloader 两道闸与 isHeadChunk）。
         */
 
-        // 3) 慢的判定阈值 = max(绝对下限, 中位数 × 比例)。绝对下限 PreemptMinBps(12KB/s) 不是可选项：收尾阶段只剩一两路时，中位数就是那一两路自己，「低于自己 × 0.34」永远成立不了，谁都不会被判慢 —— 阈值会自己塌掉；加了下限后，收尾那几路只要真的慢就会被抓出来换掉。
-        // 2026-11-07：这里仍然是「选哪几路去抢」的判据，不是「看门狗判慢」的判据。看门狗用的是 Options.DynamicSlowThresholdBps（= 中位数 × 0.5，无绝对下限），两者故意分开：抢占要保守（宁可少抢，抢错会打断正常连接），看门狗要宽松（全员慢时绝不能全部重连）。
+        // 3) 慢阈值 = max(绝对下限, 中位数×比例)。下限 PreemptMinBps(12KB/s) 必需：收尾剩一两路时中位数即自身，「低于自身×0.34」永不成立、阈值自塌。
+        // 2026-11-07：此判据只管「选哪几路去抢」，非看门狗判慢（后者用 DynamicSlowThresholdBps = 中位数×0.5、无下限）。抢占宜保守，看门狗宜宽松。
         double threshold = Math.Max((double)Options.PreemptMinBps, median * Options.PreemptSpeedRatio);
 
-        // 4) 整体限速判定（规则见 OverallSlowGate，收尾期自动豁免）
+        // 4) 整体限速（见 OverallSlowGate，收尾豁免）
         int slowCount = 0;
         foreach (var s in speeds)
         {
@@ -3636,7 +3523,7 @@ public class DownloadService : AbstractDownloadService
 
         if (newlyLogged)
         {
-            // 2026-11-07：把「目标并发 / 当前在飞」一起打出来（纯日志、零行为）—— 用户问「为什么吃不满线程」时，这条能直接区分两种情况：① 在飞数 ≈ 目标并发但全员慢 → 服务端按 IP 的整体配额低（正常）；② 在飞数远小于目标并发 → 客户端侧没开出来，需另查慢启动 / 闸门。
+            // 2026-11-07：打出「目标并发/当前在飞」（纯日志）—— ① 在飞≈目标但全员慢 ⇒ 服务端 IP 配额低；② 在飞≪目标 ⇒ 客户端没开出来，查慢启动/闸门。
             int targetConn = Options.ParallelCount;
             if (targetConn < 1) targetConn = 1;
             _logger?.LogInfo(string.Format(
@@ -3649,10 +3536,9 @@ public class DownloadService : AbstractDownloadService
 
         if (skip)
         {
-            // 抑制期间也要同步标记：ChunkDownloader 会据此**丢掉绝对下限**，只按「相对同伴」判慢 —— 否则 16KB/s 的绝对线会把全员判慢，整体限速判定白做（实测日志里 151 次重连全是这么来的）。
+            // 抑制期同步标记：ChunkDownloader 据此丢掉绝对下限、只按相对同伴判慢 —— 否则 16KB/s 绝对线把全员判慢（实测 151 次重连皆由此）。
             Options.OverallSlowActive = _overallSlow.Active;
-            // 2026-11-21：整体限速时同时抑制「因慢而重连」—— 服务端按 IP 限速时，
-            // 换连接只是再握一次手，换完还是慢，纯属自伤。
+            // 2026-11-21：整体限速时同时抑制「因慢重连」—— 服务端按 IP 限速时换连接只是再握手，换完仍慢，纯自伤。
             Options.SuppressSlowReconnect = _overallSlow.Active;
             return;
         }
@@ -3664,8 +3550,7 @@ public class DownloadService : AbstractDownloadService
         Options.OverallSlowActive = false;
         Options.SuppressSlowReconnect = false;
 
-        // 2.5) 播放器卡住的那一片：它已经换过链、额度也用完了，剩下的只能是切片。
-        //    用 64KB 下限（正常期是 512KB），否则 1MB 的片剩余 700KB 根本切不动。
+        // 2.5) 播放器卡住的那片：已换链、额度用尽，只剩切片。用 64KB 下限（正常 512KB），否则 1MB 片剩 700KB 切不动。
         long playbackStall = Interlocked.Read(ref _playbackSplitOffset);
         if (playbackStall >= 0)
         {
@@ -3684,9 +3569,7 @@ public class DownloadService : AbstractDownloadService
             }
         }
 
-        // 3) 挑最慢的分片：**先请求换连接，换不动才切片**。2026-11-05 改（对齐 refs/YunX 的 preemptSlowChunks）：原来这里只有「切片」一种手段 —— 把慢片的剩余区间切一半给别的 worker，但切片的本质是**把同一条慢连接的工作分给更多连接**，如果慢的根因是「这条 TCP 连接落在慢节点上」，切片治不了本；而 YunX 的做法是**直接换一条新连接** —— 换连接本身就可能落到快节点。
-        // 两者都保留，但顺序反过来：① 先请求换连接（成本：一次 TCP+TLS 握手，200~600ms）；② 该分片已经换过太多次（SpeedReconnectCount 达上限）→ 才切片。
-        // 这样「个别连接掉队」能真正换到快节点，而「这条 Range 区间本身被限速」时才退化成分片摊薄。
+        // 3) 挑最慢分片：**先请求换连接，换不动才切片**。2026-11-05 改（refs/YunX preemptSlowChunks）：原只有切片，本质是**把同一慢连接的工作分给更多连接**，若慢因是「TCP 落在慢节点」治标不治本。顺序反转：① 先换连接（一次 TCP+TLS，200~600ms）；② SpeedReconnectCount 达上限 → 才切片。
         speeds.Sort((a, b) => a.Value.CompareTo(b.Value));
         int done = 0;
         foreach (var s in speeds)
@@ -3700,7 +3583,7 @@ public class DownloadService : AbstractDownloadService
             if (!active.TryGetValue(s.Key, out c))
                 continue;
 
-            // ① 优先换连接：只要这个分片还有换连接额度，就交给它自己重连 —— worker 在 ReadStream 的每轮循环开头会读到这个标志并主动断流；注意用 >= 而不是 >：达到上限后不再请求，避免无意义的重连风暴。
+            // ① 优先换连接：片有额度就让它自己重连 —— worker 在 ReadStream 每轮开头读标志主动断流；用 >= 而非 >：达上限不再请求。
             if (c.SpeedReconnectCount < Options.MaxSpeedReconnects)
             {
                 c.RequestExternalReconnect();
@@ -3708,8 +3591,7 @@ public class DownloadService : AbstractDownloadService
                 continue;
             }
 
-            // ② 换连接额度用完 → 退化为切片（把剩余区间摊给别的 worker）。
-            //    用保守下限（512KB），避免正常下载期把片切太碎。
+            // ② 换链额度尽→退化切片（剩余区间摊给别 worker）。保守下限 512KB，免正常期切碎。
             if (!TrySplitChunk(c, queue, cancel, Options.PreemptMinBytes))
                 continue;
             done++;
@@ -3743,8 +3625,7 @@ public class DownloadService : AbstractDownloadService
             return;
         }
 
-        // 2026-11-14：按 500ms 节流。尾巴分片片长降到 64KB 后，末段可能有上千片，而本方法由**每次分片进度回调**（每 64KB 一次，满速约每秒数百次）触发 → 每次全量遍历上千项。
-        // 它只写 Package.ExtraReceivedBytes（纯显示统计），不参与任何判定，所以按时间节流完全等价；关掉节流也只会更卡，不会更准。
+        // 2026-11-14：按 500ms 节流。尾片 64KB 后末段可能上千片，本法由**每次分片进度回调**（每 64KB 一次）触发 ⇒ 每次全量遍历。只写 Package.ExtraReceivedBytes，纯显示、不参与判定，节流等价。
         if (!force)
         {
             int now = Environment.TickCount;
@@ -3810,7 +3691,7 @@ public class DownloadService : AbstractDownloadService
     {
         try
         {
-            // 用「动态慢阈值 / 比例」反推平均单连接速度：DynamicSlowThresholdBps = avgPerConn × DynamicSlowRatio，所以 avgPerConn = 阈值 / 比例 —— 不用再单独维护一份速度采样，避免两处口径漂移。
+            // 用「动态慢阈值/比例」反推平均单连接速：DynamicSlowThresholdBps = avgPerConn × DynamicSlowRatio ⇒ avgPerConn = 阈值/比例 —— 不必另维护速度采样，免两处口径漂移。
             double ratio = Options.DynamicSlowRatio;
             long floor = Options.DynamicSlowThresholdBps;
             if (ratio <= 0 || floor <= 0)
@@ -3820,8 +3701,7 @@ public class DownloadService : AbstractDownloadService
             if (avgPerConn <= 0)
                 return 0;
 
-            // 🚨 2026-11-06：把算式抽到 Core 的纯计算类，算式与常量逐字不变，
-            //    目的只是让它能被自检直接断言边界（可验证化），行为零变化。
+            // 🚨 2026-11-06：算式抽到 Core 纯计算类，算式与常量逐字不变，只为让自检断言边界，行为零变化。
             return GeZi.Core.Support.DownloadSizing.AdaptiveSliceBytes(avgPerConn, Options.TailRefillMinBytes);
         }
         catch
@@ -3833,17 +3713,17 @@ public class DownloadService : AbstractDownloadService
 
     private bool TryRefillTail(ChunkQueue queue, ConcurrentDictionary<string, Chunk> active)
     {
-        // 队列里已经有活（别的 worker 刚塞进去的），不必再切。
+        // 队列已有活（别的 worker 刚塞），不必再切
         if (queue.Count > 0)
             return true;
 
         lock (_tailRefillGate)
         {
-            // 二次检查：等锁期间别的 worker 可能已经补过片了。
+            // 二次检查：等锁期别的 worker 或已补片
             if (queue.Count > 0)
                 return true;
 
-            // 找「剩余量最大」的活跃分片。只切最大的那一刀，避免一次切太碎。
+            // 找剩余最大的活跃片，只切最大一刀，免切太碎
             Chunk victim = null;
             long bestRemain = 0;
             foreach (var kv in active)
@@ -3863,15 +3743,14 @@ public class DownloadService : AbstractDownloadService
             if (victim == null)
                 return false;
 
-            // 剩余太小就别切了：切片本身要发一次新的 Range 请求（重新建连 + 握手），
-            // 剩余不足 2×TailRefillMinBytes 时切出来的两半都太小，纯亏。
+            // 剩余太小别切：切片要发新 Range（重建连+握手），剩余不足 2×TailRefillMinBytes 时两半太小，纯亏。
             if (bestRemain < Options.TailRefillMinBytes * 2)
                 return false;
 
-            // 只在「确实有空闲 worker」时才补 —— 否则正常并发下载时每轮都切，会把分片切得极碎，每片都要重新握手，反而更慢（这是 YunX 注释里「块太小会产生海量 Range 请求 → 拖慢快连接」的同一个坑）。
+            // 只在真有空闲 worker 时补 —— 否则正常并发每轮都切，片极碎、每片重握手，反更慢（YunX 同坑）。
             int live = Volatile.Read(ref _liveWorkers);
-            // 这里**不能**再拿 Package.Chunks.Length 夹 target（2026-11-01 修）：原始片数恰恰是「末段片少」的那个数，用它当上限缺口永远算成 0 —— 例如 9.5GB/16 并发起始有 128 片、末段只剩 3 片在跑，若 target 被夹成 3，则 live=3 >= target=3 直接 return false、一片都不补，这正是「末段只用极少线程」的核心成因之一。
-            // 上限只受 MaxRealConcurrency 约束（与 workerCount 的算法保持一致）。
+            // 不能拿 Package.Chunks.Length 夹 target（2026-11-01）：原始片数正是「末段片少」那个数，其上缺口恒 0。9.5GB/16 起 128 片、末段剩 3 片，target 夹成 3 → live=3>=3 直接 return、一片不补，即「末段只用极少线程」。
+            // 上限只看 MaxRealConcurrency（与 workerCount 一致）。
             int target = Options.ParallelCount;
             if (target < 1) target = 1;
             if (target > ChunkSplitter.MaxRealConcurrency)
@@ -3879,15 +3758,12 @@ public class DownloadService : AbstractDownloadService
             if (live >= target)
                 return false;
 
-            // 关键：**按缺口数切**，而不是每次只切一刀。一刀一刀切的话，每个 worker 发现队列空都要走一轮「加锁 → 找最大片 → 切一刀」，而 worker 之间是并发抢的 —— 16 路迅雷要切 15 刀才能填满，每刀都要重新握手，收尾那几秒全耗在建立连接上（实测这类「逐个补」在末段几乎补不上）。
-            // 这里一次性把缺口（target - live）补满：从最大的片子开始切，每切一刀就多一个可领的分片，直到队列里的片数够所有空闲 worker 领 —— 迅雷并发封顶 16，最多切 15 刀就满；夸克 256 并发时缺口虽大，但此时剩余数据通常已经不足（下面 minBytes 判断会自然收敛）。
+            // 关键：**按缺口数切**，非每次一刀。逐个切则每 worker 发现空队列都「加锁→找最大→切一刀」，16 路迅雷要 15 刀、每刀重握手。此处一次补满 target-live，从最大片起直到够所有空闲 worker。
             int deficit = target - live;
             if (deficit <= 0)
                 return false;
 
-            // 核心算法：把**所有活跃分片的剩余总量**按缺口数均分，而不是对单片二分。二分在末段无效（2026-11-01 实测）：末段往往只剩 2~3 个大片在跑（例如 768KB、448KB），二分一次 768 变 384+384，再切就 384 < 2×256KB 门槛、切不动 → 循环 break，总共只多出 1 个可领分片，14 个空闲 worker 依然没活干（诊断实测 539 次补片调用、每次都只切 1 刀，末段连接数始终 2~4）。
-            // 正确做法（对齐 refs/YunX 的 ElasticAllocator「尾部收缩」）：算出剩余总量 remainTotal，均分成 deficit 份、每份 = remainTotal / deficit，只要每份 ≥ TailRefillMinBytes 就从最大的片子开始按「份」切出来 —— 2 个大片也能被摊成 16 份，让全部 worker 并行冲完最后一段。关键：**先算总量再决定切不切**，而不是「切一刀看还剩多少」。
-            // 2026-11-14：这里原来要**两遍**全量扫 active（一遍算 remainTotal、一遍算 maxRemain），而下面切片的 while 循环里每一刀还要再扫一遍找最大片 —— 片数上千时一轮就是几十万次字典遍历，抢占监控每 2 秒跑一次；现在合并成一遍，顺带把候选列表缓存下来（按剩余量降序），后面切片只按缓存顺序走。
+            // 核心：把**所有活跃片剩余总量**按缺口均分，非单片二分。二分末段无效（2026-11-01）：剩 2~3 大片（768KB、448KB），再切 <2×256KB 门槛 ⇒ 只多 1 片，14 worker 无活（539 次补片）。正解（refs/YunX ElasticAllocator「尾部收缩」）：算 remainTotal，均分 deficit 份，≥TailRefillMinBytes 即从最大片按「份」切。**先算总量再决定切否**。
             long remainTotal = 0;
             long maxRemain = 0;
             var candidates = new List<Chunk>(active.Count);
@@ -3908,12 +3784,12 @@ public class DownloadService : AbstractDownloadService
             if (remainTotal <= 0 || maxRemain <= 0)
                 return false;
 
-            // 按剩余量从大到小排：先从最大的片开始切，小片留到最后。
+            // 按剩余降序：先切最大片，小片留最后。
             candidates.Sort((a, b) => RemainingOf(b).CompareTo(RemainingOf(a)));
 
-            // 每份大小用 DownloadSizing.TailShrink 算，基准是**剩余总量**，不是单片最大量。2026-11-14 修正：原来 sliceBytes = maxRemain / slicesWanted 只看「单片最大剩余」、完全不看总剩余量，两种极端 —— 66MB 全在一个 2MB 片之外（真实末段）算出 256KB、片数上限 264，1024 路里 760 个 worker 空转，尾部只剩 264 × 单连接速度；1.1GB 散在 50 个 22MB 片上算出 64KB，变成 17000 个 Range 请求 + 握手。
-            // TailShrink(remaining, workers, baseSlice, minBytes) 语义（对齐 refs/YunX ElasticAllocator.take）：只有「剩余量 ≤ workers × baseSlice」才收缩成 remaining/workers（夹在 [minBytes, baseSlice]），否则就用 baseSlice —— 剩余量足够时不会切碎，剩余量见底时才细分成「每个 worker 一份」。baseSlice 取自适应值（单连接 5 秒能下完的量，夹 [minBytes, 4MB]），取不到速度时退回 TailRefillMinBytes，不能让「还没测出速度」把块算成 0。
-            // 2026-11-21：末段的最小份从 64 KB 降到 16 KB。末段的物理极限是「剩余字节 ÷ 最小分片」—— 剩 5 MB、最小 64 KB 最多切出 78 片，512 路里 434 个 worker 无事可做、速度塌成「78 × 单连接速度」（日志「99.9% 时 83 KB/s」就是这条线）；降到 16 KB 后同样 5 MB 能铺开 312 片。代价是每小片一次 Range 请求（h2 下只是新开一条流、不握手），而末段本就没别的活可干、值得换；只在剩余 ≤ 32 MB 时生效，更大的剩余量用 64 KB 更划算、别把中间段切碎。
+            // 每份用 DownloadSizing.TailShrink，基准为**剩余总量**。2026-11-14 修正：原只看 maxRemain —— 66MB 全在一个 2MB 片外算出 256KB、上限 264 片，760 worker 空转。
+            // TailShrink：剩余≤workers×baseSlice 才收缩成 remaining/workers（夹 [minBytes,baseSlice]），否则 baseSlice；baseSlice=单连接 5 秒量，测不到则 TailRefillMinBytes。
+            // 2026-11-21：最小份 64KB→16KB —— 剩 5MB 时 78 片→312 片。仅剩余 ≤32MB 生效。
             long effMinBytes = Options.TailRefillMinBytes;
             if (remainTotal <= 32L * 1024 * 1024 && effMinBytes > 16L * 1024)
                 effMinBytes = 16L * 1024;
@@ -3926,9 +3802,7 @@ public class DownloadService : AbstractDownloadService
             if (sliceBytes <= 0)
                 sliceBytes = effMinBytes;
 
-            // 按「份」切：从剩余量最大的片开始，每片切出 sliceBytes 一段塞回队列。
-            // 2026-11-14 修两个问题：① 原来 while 循环里每一刀都要重新全量扫一遍 active 找最大片（片数上千时一轮几十万次字典遍历，而抢占监控每 2 秒跑一次）—— 现在直接用循环外排好序的 candidates，一刀都不再扫表。
-            // ② 原来「切不动最大片」就 break 整体退出 —— 可 TrySplitChunkTail 失败未必是因为它太小（可能是保存快照期间暂停切分），第二、第三个大片明明能切却被一起放弃，填满 worker 白等十几轮；现在只有「剩余量真的不够」才收工，切失败就换下一个继续。
+            // 按「份」切：从剩余最大片起，每片切 sliceBytes 塞回队列。2026-11-14 修两问题：① 原每刀重扫 active 找最大（一轮几十万次遍历）—— 改用循环外排序的 candidates；② 原「切不动最大片」即 break（TrySplitChunkTail 失败未必因太小），现只有「剩余真不够」才收工。
             int produced = 0;
             int budget = deficit < target ? deficit : target;
             foreach (Chunk c in candidates)
@@ -3936,11 +3810,11 @@ public class DownloadService : AbstractDownloadService
                 if (produced >= budget)
                     break;
 
-                // candidates 已按剩余量降序：这个不够切，后面只会更小 → 真的收工。
+                // candidates 已按剩余降序：此片不够切，后面更小⇒真收工。
                 if (RemainingOf(c) < sliceBytes + effMinBytes)
                     break;
 
-                // 从尾部切出 sliceBytes 一段（不是切一半）。切失败换下一个，不整体退出。
+                // 从尾部切 sliceBytes（非切半）。切失败换下一个，不整体退。
                 if (TrySplitChunkTail(c, queue, sliceBytes))
                     produced++;
             }
@@ -3984,11 +3858,11 @@ public class DownloadService : AbstractDownloadService
     /// <param name="tailBytes">要切出的尾巴大小（字节）。</param>
     private bool TrySplitChunkTail(Chunk chunk, ChunkQueue queue, long tailBytes)
     {
-        // 保存快照期间不切分（方案 E）：切分是「下次再切也行」的优化，跳过一轮无感知。
+        // 保存快照期间不切分（方案 E）：可下次再切，跳一轮无感。
         if (_chunkSplitPaused) return false;
 
-        // 2026-11-08 修「进度 100% 却还在下载、必须重启续传才完成」的真根因：之前在**锁外**读 Position/End，并发写该片的 worker 会在「读」与「改 End」之间推进 Position，造成「原片 Position 越过新 End（多算）+ 尾片从 0 开始（少算）」，一加一减总量碰巧 = 总长 → 进度 100%，但逐片看尾片没下满 → AllChunksDone 恒 false。
-        // 现在所有读都挪进锁内，并用 ChunkSplitAccounting 把「原片已写但越过新 End」的字节转记到尾片，进度与完成判据永远同源。
+        // 2026-11-08「进度 100% 却仍在下载」真根因：锁外读 Position/End，worker 在读写间推进 Position → 原片越过新 End 多算、尾片从 0 少算，恰好抵平总长；尾片未满则 AllChunksDone 恒 false。
+        // 修法：读全进锁，ChunkSplitAccounting 把越界字节转记尾片，进度与完成同源。
         lock (_chunkTableLock)
         {
             long start = chunk.Start;
@@ -3996,14 +3870,14 @@ public class DownloadService : AbstractDownloadService
             long curEnd = chunk.End;
 
             long remain = curEnd - (start + pos) + 1;
-            // 切完尾巴后，原片剩下的部分也得够看（至少还能跑一小段）。
+            // 切完尾巴后原片剩余也须够跑一小段。
             if (remain <= tailBytes)
                 return false;
 
             long tailStart = curEnd - tailBytes + 1;
             long newEnd = tailStart - 1;
 
-            // 对账：原片已写但越过新 End 的字节，转记到尾片（这些字节实际落在尾片区间）。
+            // 对账：原片已写但越新 End 的字节转记尾片。
             long newPos, carried;
             GeZi.Core.Support.ChunkSplitAccounting.Reconcile(start, pos, newEnd, out newPos, out carried);
 
@@ -4041,7 +3915,7 @@ public class DownloadService : AbstractDownloadService
         // 保存快照期间不切分（方案 E）。
         if (_chunkSplitPaused) return false;
 
-        // 2026-11-08：与 TrySplitChunkTail 同一个竞态 —— 锁外读 Position、锁内改 End，worker 并发推进会漏算/多算；改成锁内读 + ChunkSplitAccounting 对账（原片超额字节转记到尾片）。
+        // 2026-11-08：同 TrySplitChunkTail 竞态 —— 锁外读 Position、锁内改 End，并发推进会漏算；改锁内读+ChunkSplitAccounting 对账。
         lock (_chunkTableLock)
         {
             long start = chunk.Start;
@@ -4054,7 +3928,7 @@ public class DownloadService : AbstractDownloadService
 
             long mid = start + pos + remain / 2 - 1;
 
-            // 对账：原片已写但越过新 End 的字节，转记到尾片。
+            // 对账：原片越新 End 的字节转记尾片。
             long newPos, carried;
             GeZi.Core.Support.ChunkSplitAccounting.Reconcile(start, pos, mid, out newPos, out carried);
 

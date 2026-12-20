@@ -1,6 +1,6 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
 
-// ---- 本文件是 MainWindow 的 partial 之一（代码规范化拆分，2026-10-24） ----
+// MainWindow partial（2026-10-24）
 
 using System;
 using System.Collections.Generic;
@@ -87,7 +87,7 @@ namespace GeZi
         /// <summary>日志**入队**，不直接写控件 —— 由 攒批刷入 LogBox。</summary>
         private void Log(string msg)
         {
-            // 🚨 2026-11-07：只抑制**明确的高频过程类**日常日志（白名单），
+            // 🚨2026-11-07：仅抑制白名单高频过程日志。
             if (IsDuplicateCandidate(msg))
             {
                 string key = "ui:" + LogDupKey(msg);
@@ -95,7 +95,7 @@ namespace GeZi
                 string summary = null;
                 lock (_logDupGate)
                 {
-                    // 2026-12-04 优化：去重字典只增不减，key 含文件名/路径，
+                    // 2026-12-04：去重字典只增不减。
                     if (_logDupSince.Count > MaxDupKeys)
                     {
                         _logDupSince.Clear();
@@ -135,7 +135,7 @@ namespace GeZi
         /// <summary>**诊断级**：只进诊断包（GeZi.log），「简单」和「详细」两个视图都不显示。</summary>
         private static bool IsDiagnosticOnly(string msg)
         {
-            // 2026-12-05：判据搬到 GeZi.Core.Support.LogClassify —— 这里只留转发。
+            // 2026-12-05：判据归 GeZi.Core.Support.LogClassify。
             return GeZi.Core.Support.LogClassify.IsDiagnosticOnly(msg);
         }
 
@@ -157,7 +157,7 @@ namespace GeZi
         /// <summary>这个网盘**当前允许**的并发天花板。</summary>
         private int MaxParallelFor(PanKind kind)
         {
-            // 2026-12-05：判据搬进 DownloadPolicy（可断言），这里只转发。
+            // 2026-12-05：判据归 DownloadPolicy。
             return UiPolicy.MaxParallelFor();
         }
 
@@ -229,15 +229,15 @@ namespace GeZi
             }
             catch
             {
-                // 日志落盘失败绝不能影响下载
+                // 落盘失败不影响下载
             }
         }
 
         /// <summary>来自下载工作线程的日志。</summary>
         private void LogFromWorker(string msg)
         {
-            // 🚨 引擎的「调试」级日志一律不进界面。
-            // ⚠️ 2026-11-06：级别标签已中文化，判据必须跟着改成 [调试]；
+            // 🚨引擎「调试」级不上屏。
+            // ⚠️2026-11-06：标签中文化，判据改 [调试]。
             if (msg != null && (msg.StartsWith("[调试]", StringComparison.Ordinal)
                                 || msg.StartsWith("[debug]", StringComparison.Ordinal)))
             {
@@ -245,7 +245,7 @@ namespace GeZi
                 return;
             }
 
-            // 🚨 2026-11-07：重复抑制（只作用于引擎专业级日志，核心结果永不拦）。
+            // 🚨2026-11-07：重复抑制仅专业级。
             if (!LogDupExempt(msg))
             {
                 string key = LogDupKey(msg);
@@ -284,8 +284,7 @@ namespace GeZi
                     return;
             }
 
-            // 下载内核的过程日志（换链、抢占、停滞…）整体算专业级 ——
-            // 日常视图只看任务最终结果（失败/取消走 OnTaskUpdate，是日常级）。
+            // 内核过程算专业级；日常只看结果（OnTaskUpdate）。
             EnqueueLog(msg, detail: true);
         }
 
@@ -293,19 +292,18 @@ namespace GeZi
         /// <summary>把攒下的日志一次性刷进 LogBox（由定时器在 UI 线程上调用）。</summary>
         private void FlushLogs()
         {
-            // 🚨 不能只判队列空：上一轮可能已经 dirty 但队列空了，
-            //    此时用户刚切回日志页，不重建就永远是旧内容。
+            // 🚨队列空≠已重建：上轮 dirty 仍留旧内容。
             if (_logQueue.IsEmpty && !_logViewDirty)
                 return;
 
             var sb = new StringBuilder();
             LogLine item;
             int n = 0;
-            // 单次上限 500 条：万一积压太多，也不让一次刷新占住 UI 太久
+            // 单次 500 条。
             while (n < 500 && _logQueue.TryDequeue(out item))
             {
                 _logAll.Add(item);   // 全量历史始终收（切「详细」要能补显）
-                // 诊断级永不上屏；专业级只在「详细」模式显示
+                // 诊断级不上屏，专业级仅详细。
                 if (!item.Trace && (_logVerbose || !item.Detail))
                 {
                     sb.Append(item.Text).Append(Environment.NewLine);
@@ -313,23 +311,23 @@ namespace GeZi
                 n++;
             }
 
-            // 先做纯内存裁剪（它可能报告「需要整体重建」）
+            // 先内存裁剪（或报重建）
             bool trimmed = TrimLogLines();
 
-            // 🚨 2026-11-22：增量 AppendText 会让 LogBox 的行数无限长下去，
+            // 🚨2026-11-22：AppendText 致行无限增长，
             if (!_logViewDirty && _logAll.Count - _logRenderedCount >= 200)
                 _logViewDirty = true;
 
             if (!IsLogViewOnScreen())
             {
-                // 没人在看 —— 不碰控件。这样就彻底消掉了「后台每 200ms 全量折行」。
+                // 无人看则不动控件，免 200ms 折行。
                 _logViewDirty = true;
                 return;
             }
 
             if (trimmed || _logViewDirty)
             {
-                // 整体重建一次：一次赋值、一次折行（比逐行 AppendText 便宜一个数量级）
+                // 整体重建省一个数量级。
                 _logViewDirty = false;
                 RebuildLogBox();
                 return;
@@ -337,7 +335,7 @@ namespace GeZi
 
             if (sb.Length > 0)
             {
-                // 可见时的常规增量：只有新攒的这几百行，折行成本可忽略
+                // 可见时仅增量几百行。
                 LogBox.AppendText(sb.ToString());
                 LogBox.ScrollToEnd();
             }
@@ -370,7 +368,7 @@ namespace GeZi
             {
                 if (_logAll.Count <= LogMaxLines)
                     return false;
-                // 一次腾出一整批，避免高频重建（见上面注释）
+                // 一次腾一批。
                 int target = LogMaxLines - TrimSweep;
                 if (target < TrimSweep) target = TrimSweep;
                 int cut = _logAll.Count - target;
@@ -391,8 +389,8 @@ namespace GeZi
         {
             try
             {
-                // 🚨🚨 2026-11-07 再修「切换简要/详细还是卡」：
-                // 🚨🚨 2026-11-22 修「切到详细卡两秒、切回简单不卡」（用户实测）：
+                // 🚨🚨2026-11-07「切简要/详细卡」：
+                // 🚨🚨2026-11-22「切详细卡两秒」：
                 var visible = new List<LogLine>(LogVisibleMaxLines);
                 int omitted = 0;
                 for (int i = _logAll.Count - 1; i >= 0; i--)
@@ -416,7 +414,7 @@ namespace GeZi
                 }
                 string text = sb.ToString();
                 _logRenderedCount = _logAll.Count;
-                // 反复快速切档位时内容没变就不重新赋值，避免无谓布局
+                // 内容未变不重赋值。
                 if (!string.Equals(LogBox.Text, text, StringComparison.Ordinal))
                 {
                     LogBox.Text = text;
@@ -425,7 +423,7 @@ namespace GeZi
             }
             catch
             {
-                // 重画失败只让界面停在上一版文本；_logAll 未受影响，攒够 200 行或切回日志页时 _logViewDirty 会再次触发 RebuildLogBox。
+                // 重画失败停上一版；_logAll 未变，200 行后再 RebuildLogBox。
             }
         }
 
@@ -434,8 +432,7 @@ namespace GeZi
         {
             try
             {
-                // 🚨 2026-11-03：启动时先清理过期日志（用户要求「只保留一天」）。
-                //   放在读取之前：这样即使要删的正好是即将恢复的文件，也不会先读进来再删。
+                // 🚨2026-11-03：启动清过期日志（留一天），先清后读。
                 try { LogStore.PurgeOldLogs(); } catch { }
 
                 var lines = LogStore.LoadTail(LogMaxLines);
@@ -443,7 +440,7 @@ namespace GeZi
                 foreach (var raw in lines)
                 {
                     if (string.IsNullOrEmpty(raw)) continue;
-                    // 🚨 2026-11-22：诊断级历史**不回填**。
+                    // 🚨2026-11-22：诊断级不回填。
                     if (raw.StartsWith("[诊] ", StringComparison.Ordinal))
                         continue;
                     bool detail = raw.StartsWith("[详] ", StringComparison.Ordinal);
@@ -459,7 +456,7 @@ namespace GeZi
             }
             catch
             {
-                // LogStore.LoadTail 内部已 catch 并返回已读到的行，RebuildLogBox 自己也兜底；最坏是本次启动日志区为空，GeZi.log 文件本身还在。
+                // LogStore.LoadTail/RebuildLogBox均兜底；最坏日志区空，GeZi.log仍在。
             }
         }
 
@@ -467,7 +464,7 @@ namespace GeZi
         /// <summary>日志档位分段控件（简要 / 详细）切换。</summary>
         private void OnLogLevelChanged(object sender, RoutedEventArgs e)
         {
-            // 两个 RadioButton 共用这一个处理器，只认「详细」那个是否选中。
+            // 两 RadioButton 共用，认「详细」。
             bool verbose = LogVerboseRadio != null && LogVerboseRadio.IsChecked == true;
             if (verbose == _logVerbose) return;
             _logVerbose = verbose;
@@ -494,7 +491,7 @@ namespace GeZi
                 string logText = null;
                 try
                 {
-                    // 🚨 用**全量历史** `_logAll`，不能用 `LogBox.Text`（2026-11-01 修）。
+                    // 🚨用 _logAll，勿 LogBox.Text（2026-11-01）。
                     var logSb = new StringBuilder();
                     for (int i = 0; i < _logAll.Count; i++)
                     {
@@ -507,8 +504,7 @@ namespace GeZi
                 }
                 catch { logText = null; }
 
-                // 把 startup-error.log（全局异常堆栈）一并打进包 —— 界面上只显示一句中文，
-                // 真正的堆栈只在这个文件里。不带上它，用户反馈的异常就没法定位。
+                // startup-error.log 堆栈入包，界面只显中文。
                 try
                 {
                     string fatalPath = System.IO.Path.Combine(
@@ -527,7 +523,7 @@ namespace GeZi
                 }
                 catch
                 {
-                    // 这一节只是给诊断包补 startup-error.log 尾部，读不到就少一节；诊断包仍会生成，同方法末尾的 catch 还会记「导出诊断包失败」。
+                    // 补 startup-error.log 尾部；读不到少一节。
                 }
 
                 string version = "";
@@ -535,14 +531,13 @@ namespace GeZi
 
                 var info = new List<KeyValuePair<string, string>>
                 {
-                    // 🚨 2026-11-07：全局并发下拉已删，这里改成报四家**实际生效**的连接数，
-                    //    否则诊断包里那个数已经不是"当前生效值"，排查时会误导。
+                    // 🚨2026-11-07：改报四家实际连接数，免误导。
                     new KeyValuePair<string, string>("并发连接数（夸克/UC/阿里/迅雷）",
                         string.Format("{0} / {1} / {2} / {3}",
                             ThreadsFor(PanKind.Quark), ThreadsFor(PanKind.Uc),
                             ThreadsFor(PanKind.Aliyun), ThreadsFor(PanKind.Xunlei))),
                     new KeyValuePair<string, string>("同时下载任务数", EffectiveConcurrentTasks().ToString()),
-                    // 2026-12-04（T54）：把这几个「当前生效值」写进诊断包。
+                    // 2026-12-04（T54）：生效值入包。
                     new KeyValuePair<string, string>("全场限速",
                         _settings.MaxTotalSpeedKb > 0 ? (_settings.MaxTotalSpeedKb + " KB/s") : "不限"),
                     new KeyValuePair<string, string>("慢连接下限（夸克/UC/阿里/迅雷）",
@@ -553,11 +548,10 @@ namespace GeZi
                             Util.FormatSize(SlowFloorFor(PanKind.Xunlei)))),
                     new KeyValuePair<string, string>("机械盘并发上限", _settings.HddMaxConcurrency.ToString()),
                     new KeyValuePair<string, string>("下载目录", _settings.OutDir ?? ""),
-                    // 2026-11-22：介质判定与生效的落盘方式写进诊断包。
+                    // 2026-11-22：介质/落盘入包。
                     new KeyValuePair<string, string>("下载目录磁盘介质", DescribeOutDirMedia()),
                     new KeyValuePair<string, string>("落盘方式", DescribeStorageModeChoice()),
-                    // 2026-11-01（方案 B）：设置页的分片根目录输入框已删除，
-                    // 诊断包里改成如实描述「历史残留目录」，避免用户以为它还影响下载。
+                    // 2026-11-01（B）：根目录框已删，改述历史残留。
                     new KeyValuePair<string, string>("历史分片残留目录",
                         _settings.PartsDirsKnown != null && _settings.PartsDirsKnown.Count > 0
                             ? string.Join("；", _settings.PartsDirsKnown)
@@ -570,7 +564,7 @@ namespace GeZi
                         ThreadAllocator.DefaultBudget.ToString()),
                 };
 
-                // 🚨 2026-10-26：原来这里只有「已登录 是/否」一行，是**单网盘时代**的写法。
+                // 🚨2026-10-26：原仅「已登录」，单网盘时代。
                 info.Add(new KeyValuePair<string, string>("当前网盘",
                     IsLoggedInAny ? PanUrlParser.DisplayNameOf(_panAccount.ActiveKind) : "(未登录)"));
                 info.Add(new KeyValuePair<string, string>("当前模式", ShareMode ? "分享链接" : "我的网盘"));
@@ -593,7 +587,7 @@ namespace GeZi
                         PanUrlParser.DisplayNameOf(k), state));
                 }
 
-                // 2026-12-04：现场快照。用户报「卡/慢/内存高」时，光有日志文本看不出当时的状态，
+                // 2026-12-04：现场快照，补日志所缺状态。
                 info.Add(new KeyValuePair<string, string>("资源快照", DiagProbe.DescribeResources()));
                 string slow = DiagProbe.DescribeRecentSlowOps();
                 info.Add(new KeyValuePair<string, string>("最近慢操作",
@@ -627,10 +621,10 @@ namespace GeZi
                 }
                 catch
                 {
-                    // 任务现场是尽力采集：某一项取值抛了就少几条现场信息，同方法末尾的 catch 会把整次导出失败记进日志。
+                    // 现场尽量采集，失败少几条。
                 }
 
-                // 🚨 2026-12-07：落盘的详细日志（GeZi.log）一起进包 —— runtime.log 只是界面框里的内容，专业级以外的细节（验证码刷新失败原因、换链决策、落盘判据）只在落盘日志里；不带它，别人发来的诊断包没法定位问题（对方通常联系不上第二次）；脱敏仍由 DiagnosticsPack 统一做。
+                // 🚨2026-12-07：GeZi.log 入包；runtime.log 仅界面文本，验证码/换链细节只在此；脱敏归 DiagnosticsPack。
                 string detailLog = null;
                 try
                 {
@@ -640,7 +634,7 @@ namespace GeZi
                 }
                 catch
                 {
-                    // 读不到落盘日志就只少 detail.log 这一份；诊断包其余内容照常导出
+                    // 读不到少 detail.log。
                 }
 
                 string path = DiagnosticsPack.Create(dlg.FileName, "鸽子下载 GeZi", version, logText, info, detailLog);
@@ -676,8 +670,7 @@ namespace GeZi
         {
             try
             {
-                // 2026-11-22：顺序写已下架，产品恒走共写；这里只报实际行为，
-                // 不再报「自动/固定」那个已经不存在三态。
+                // 2026-11-22：顺序写下架，恒共写。
                 return "共写（先按大小预分配、分段写入；落盘方式已无其它选项）";
             }
             catch (Exception ex)
@@ -697,8 +690,7 @@ namespace GeZi
                                       DriveRefreshBtn, DriveUpBtn, FetchLinksBtn })
             {
                 if (b == null) continue;
-                // 加载中 → 保持原色。⚠️ 可终止的加载态（「入队中」）还必须**保持可点**，
-                // 不能被 SetBusy(false) 之外的东西影响 —— IsEnabled 本身不动它。
+                // 可终止态须可点（SetBusy外不影响IsEnabled）。
                 if (_busyButtons.Contains(b)) continue;
                 b.IsEnabled = !busy;
             }
@@ -739,11 +731,11 @@ namespace GeZi
 
             _busyButtons.Add(btn);
             _busySavedContent[btn] = btn.Content;
-            // 冻结最小宽度：忙时文案通常比原文案短，不冻结的话按钮会突然缩一下
+            // 冻结最小宽度。
             if (btn.ActualWidth > 0)
                 btn.MinWidth = Math.Max(btn.MinWidth, btn.ActualWidth);
             btn.Content = UiBusy.BuildContent(busyText, btn);
-            // 可终止的加载态：按钮仍可点击（点击 = 终止）；普通加载态则挡住重入。
+            // 可终止仍可点；普通态挡重入。
             btn.IsHitTestVisible = cancelable;
             return true;
         }
@@ -763,7 +755,7 @@ namespace GeZi
                 btn.Content = saved;
             _busySavedContent.Remove(btn);
             _busyButtons.Remove(btn);
-            // 还原后按钮回到"正常可点"（含「正在终止…」阶段被临时收回可点的情况）。
+            // 还原后可点（含临时收回）。
             btn.IsHitTestVisible = true;
         }
 
@@ -785,7 +777,7 @@ namespace GeZi
             }
             catch
             {
-                // _tray?.ShowBalloon 对空托盘是空操作，ShowBalloon 内部也自带 try/catch；失败只少一条气泡，窗口可见时本来就不该弹。
+                // _tray 空操作且自带 catch；失败少气泡。
             }
         }
 
@@ -793,8 +785,7 @@ namespace GeZi
         /// <summary>列表底部那行提示：还有没加载完的就说清楚。</summary>
         private void UpdateDirMoreHint()
         {
-            // 删除「已显示 N 项 · 下面还有，下滑继续加载」这行提示。
-            // 分页加载逻辑本身保留（滚到底自动续），只是不再显示这行文字。
+            // 删「已显示 N 项」提示，分页保留。
             if (FileMoreHint != null) FileMoreHint.Visibility = Visibility.Collapsed;
         }
 
@@ -828,7 +819,7 @@ namespace GeZi
         private void OnDiagnostics(DiagnosticsSnapshot snap)
         {
             if (snap == null) return;
-            // 必须先封送到 UI 线程，否则后面整段都是白干。
+            // 须先封送 UI。
             if (!Dispatcher.CheckAccess())
             {
                 Dispatcher.BeginInvoke(new Action<DiagnosticsSnapshot>(OnDiagnostics), snap);
@@ -839,7 +830,7 @@ namespace GeZi
                 string key = string.IsNullOrEmpty(snap.Name) ? "(未命名)" : snap.Name;
                 _diagLatest[key] = snap;
 
-                // 匹配键必须用**目标文件完整路径**，不能用文件名。
+                // 匹配键用完整路径。
                 TaskItem hit = null;
                 foreach (var t in _tasks)
                 {
@@ -862,28 +853,28 @@ namespace GeZi
                 {
                     hit.ActiveConnections = snap.ActiveConnections;
                     hit.WorkerCount = snap.WorkerCount;
-                    // 风控参谋：任一快照判「停滞」就永久记一次（供任务结束采集判定触雷）。
+                    // 快照停滞即永久记一次。
                     if (snap.Stalled) hit.StalledOnce = true;
                 }
             }
             catch
             {
-                // 这次快照没落到任务行没关系：引擎每隔一段时间推一次，同一批 ActiveConnections/WorkerCount 会被下一次快照覆盖。
+                // ActiveConnections/WorkerCount下次覆盖。
             }
         }
 
 
-        // 2026-11-02（用户拍板）：诊断面板 UI 已整体删除。
+        // 2026-11-02：诊断面板已删。
 
 
 
-        // ---------------- 播放器探测（边下边播用） ----------------
+        // ---- 播放器探测 ----
 
         /// <summary>刷新设置页的播放器状态文案（同步版，供启动阶段调用）。</summary>
         private void RefreshPlayerStatus()
         {
             ApplyPlayerStatus(PlayerLocator.Find());
-            // 2026-12-06：播放器能不能用不只看 VLC 在不在，还看下载目录是什么盘。
+            // 2026-12-06：还看下载盘类型。
             RefreshPlayerHddMask();
         }
 
@@ -897,7 +888,7 @@ namespace GeZi
                 string dir = (_settings != null ? _settings.OutDir : null ?? "").Trim();
                 if (dir.Length == 0) dir = EffectiveOutDir();
 
-                // 原来判的是 kind == Hdd，虚拟盘/网络盘探测出来是 Unknown 就不遮；
+                // 原判 Hdd，Unknown 不遮；
                 bool hdd = GeZi.DownloadEngine.Storage.DiskMedia.TreatsAsHdd(dir);
 
                 PlayerHddVeil.Visibility = hdd ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
@@ -925,7 +916,7 @@ namespace GeZi
             }
             catch
             {
-                // 遮罩是**显示层**判断：探测失败时按「可用」处理（不遮），不能因为一块盘探不出转速就把播放器卡封掉。
+                // 显示层：探测失败按可用，勿封播放器。
             }
         }
 
@@ -944,8 +935,7 @@ namespace GeZi
             {
                 if (p == null)
                 {
-                    // 🚨 只提 VLC（2026-10-04 用户要求）：全项目只对 VLC 做过参数适配，
-                    //    其它播放器（mpv / PotPlayer）可能行为不一致 → 干脆不提，避免给出错误预期。
+                    // 🚨仅提 VLC（2026-10-04）：余者未适配。
                     PlayerStatusText.Text = "未检测到 VLC";
                     if (PlayerPathText != null)
                     {
@@ -1020,7 +1010,7 @@ namespace GeZi
             }
             catch
             {
-                // 颜色串解析失败立刻落到下面的 TextPrimaryBrush ?? Brushes.Black，状态文字仍有可读颜色。
+                // 失败落 TextPrimaryBrush，仍可读。
             }
 
             return (TryFindResource("TextPrimaryBrush") as System.Windows.Media.Brush)

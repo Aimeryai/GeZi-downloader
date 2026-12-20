@@ -76,7 +76,7 @@ namespace GeZi
 
         private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr param);
 
-        // ---------------- URL ----------------
+        // ---- URL ----
 
         /// <summary>
         /// 等价于 Python 的 <c>webbrowser.open(url)</c>（Windows 下即 <c>os.startfile(url)</c>）：
@@ -89,16 +89,16 @@ namespace GeZi
             long code = Fire("open", url, null);
             if (code > ShellExecuteErrorThreshold) return true;
 
-            // 返回值可疑时再走 Windows 自带的 URL 协议桥接器
+            // 可疑时再走 Windows URL 协议桥
             long code2 = FireViaRundll32(url);
             if (code2 == 0) return true;
 
-            // 只在真的失败时留日志，避免每次点击都刷屏
+            // 仅真失败留日志，免点击刷屏
             Report("OpenUrl 失败 ShellExecute=" + code + " rundll32=" + code2 + "  url=" + url);
             return false;
         }
 
-        // ---------------- 文件夹 ----------------
+        // ---- 文件夹 ----
 
         /// <summary>等价于 Python 的 <c>_open_dir_front</c>（不选中具体文件）。</summary>
         /// <summary>
@@ -162,14 +162,14 @@ namespace GeZi
             string folder = Path.GetFileName(dir.TrimEnd(
                 Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
 
-            // ① 快路径：ShellExecute 返回成功码就直接采信，不轮询、不卡界面
+            // ① ShellExecute 成功即采信，不轮询
             long code = Fire("open", dir, null);
             if (code > ShellExecuteErrorThreshold) return true;
 
-            // ② 返回码可疑时，才用"窗口是否真的出现"复核（ShellExecute 的返回码并不总可靠）
+            // ② 可疑时以窗口出现复核（返回码不可靠）
             if (WaitForExplorerWindow(before, folder, 1200)) return true;
 
-            // ③ 兜底：explore 动词，同样先看返回码再看窗口
+            // ③ 兜底 explore：先返回码后窗口
             long code2 = Fire("explore", dir, Path.GetDirectoryName(dir));
             if (code2 > ShellExecuteErrorThreshold) return true;
             if (WaitForExplorerWindow(before, folder, 1200)) return true;
@@ -178,16 +178,16 @@ namespace GeZi
             return false;
         }
 
-        // ---------------- 文件 ----------------
+        // ---- 文件 ----
 
         /// <summary>打开本地文件：优先用探测到的播放器（边下边播需要它宽容的共享模式）。</summary>
         public static bool OpenFile(string file)
         {
             if (string.IsNullOrWhiteSpace(file) || !File.Exists(file)) return false;
 
-            // 症状：VLC 开了但没播，还得手动用它自己的「打开文件」。根因：**路径里混了正/反斜杠** —— 设置页下载目录是用户手输的文本框（可能是 `C:/Users/<用户名>/Downloads`），
-            // 而 .NET 的 Path.Combine 拼文件名用 `\` → 最终 `C:/Users/<用户名>/Downloads\xxx.mp4`；Windows 自己认（File.Exists 为 true，下载/写入都正常），但 VLC 把 `C:/…` 当成 URL 协议头（c: scheme），打不开、只显示交通锥。
-            // → 交给任何外部程序之前，一律用 Path.GetFullPath 规范化（分隔符统一成 `\`）。
+            // VLC 开了不播（须手动「打开文件」）：路径混正/反斜杠，如 C:/Users/<用户名>/Downloads\xxx.mp4。
+            // Windows 认（File.Exists true），VLC 把 C:/ 当 c: 协议头，打不开只显示交通锥。
+            // → 交外部程序前一律 Path.GetFullPath 规范化（分隔符统一 \）。
             try { file = Path.GetFullPath(file); } catch { }
 
             var player = PlayerLocator.Find();
@@ -196,9 +196,9 @@ namespace GeZi
                 Process p = null;
                 try
                 {
-                    // 症状：「点播放调用的是 VLC，VLC 开了但没播」。原因：VLC 是**单实例**程序 —— 已有 VLC 在跑时执行 `vlc.exe "文件"` 只会把文件塞进那个实例的播放列表就退出（窗口出来但不播）。
-                    // 资源管理器双击/右键「用 VLC 打开」正常，因为走文件关联命令行，本机实测：`"D://VLC//vlc.exe" --started-from-file "%1"`。
-                    // `--started-from-file` 告诉 VLC「从文件关联启动，直接播」→ 这里把参数对齐资源管理器那一套（VLC 专用参数）。
+                    // VLC 单实例：已有实例时 vlc.exe "文件" 只入播放列表即退（窗口出但不播）。
+                    // 资源管理器走文件关联命令行（实测 "D://VLC//vlc.exe" --started-from-file "%1"）正常。
+                    // --started-from-file 使 VLC 直接播；此处参数对齐资源管理器。
                     string args = Quote(file);
                     if (!string.IsNullOrEmpty(player.ExePath)
                         && Path.GetFileName(player.ExePath)
@@ -220,14 +220,14 @@ namespace GeZi
                 finally { if (p != null) p.Dispose(); }
             }
 
-            // 没有播放器：交给系统的"打开方式"
+            // 无播放器→系统「打开方式」
             long code = Fire("openas", file, null);
             if (code > ShellExecuteErrorThreshold) return true;
             Report("OpenFile 失败 ShellExecute=" + code + "  file=" + file);
             return false;
         }
 
-        // ---------------- 供 ShellReveal 复用 ----------------
+        // ---- 供 ShellReveal 复用 ----
 
         /// <summary>当前所有可见的 Explorer 顶层窗口句柄。</summary>
         internal static List<IntPtr> ExplorerWindows()
@@ -250,14 +250,14 @@ namespace GeZi
                     }
                     catch
                     {
-                        // 进程已退出或取不到进程名时跳过这个窗口，枚举继续；新窗口判定还会用标题匹配
+                        // 进程退出/取不到名则跳过，枚举继续；新窗判定还看标题
                     }
                     return true;
                 }, IntPtr.Zero);
             }
             catch
             {
-                // EnumWindows 失败返回已收集的列表；调用方主要判据是 ShellExecute 返回码，窗口枚举只是复核
+                // EnumWindows 失败返回已收集列表；主判据是 ShellExecute 返回码
             }
             return list;
         }
@@ -297,7 +297,7 @@ namespace GeZi
             return false;
         }
 
-        // ---------------- 内部 ----------------
+        // ---- 内部 ----
 
         /// <summary>
         /// 在**普通后台线程**调用 ShellExecute（对齐 Python 的线程模型：不显式初始化 COM），
@@ -350,7 +350,7 @@ namespace GeZi
             }
             catch
             {
-                // 置前失败不影响窗口已出现的判定，用户可自己在任务栏点开
+                // 置前失败不影响「窗口已出现」判定
             }
         }
 

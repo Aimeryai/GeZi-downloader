@@ -172,8 +172,8 @@ namespace GeZi
             if (app == null)
                 return (null, null, null);
 
-            // 内嵌登录窗口正开着 → 同一个 profile 抢不到，直接放弃。
-            // 返回 null 让调用方走「暂时没有 captcha」的降级，而不是去开一个必然失败的窗口。
+            // 内嵌登录窗开着→同 profile 抢不到，直接放弃。
+            // 返 null 让调用方走「暂无 captcha」降级，勿开必败窗口。
             try
             {
                 var blocked = IsBlocked;
@@ -207,9 +207,9 @@ namespace GeZi
                 {
                     Width = 420,
                     Height = 320,
-                    // 放到屏幕外 + 不抢焦点：用户点「刷新列表」时不该突然弹一个窗口。
-                    // 2026-12-13：原来写死 -4000，多显示器（副屏在负坐标）/ 高 DPI 下会落进某块屏幕，用户能看到一排「迅雷验证码」窗口（实测截图）→ 改用 Win32 惯例的隐藏位置 -32000，任何显示器布局下都在可视区之外。
-                    // ⚠️ 不能用 WindowState=Minimized 或 Visibility=Hidden —— WebView2 不渲染就取不到 localStorage。
+                    // 放屏幕外+不抢焦点：点「刷新列表」勿弹窗。
+                    // 2026-12-13：原 -4000，多显示器/高 DPI 会落进副屏，用户见一排「迅雷验证码」窗（实测）→ 改用 Win32 惯例 -32000。
+                    // 勿用 WindowState=Minimized/Visibility=Hidden——WebView2 不渲染取不到 localStorage。
                     Left = -32000,
                     Top = -32000,
                     ShowInTaskbar = false,
@@ -233,21 +233,20 @@ namespace GeZi
                 }
                 catch
                 {
-                    // UA 只决定网页给我们哪套页面；设不上时用 WebView2 默认 UA，网页仍会把 captcha 写进 localStorage
+                    // UA 只决定网页给哪套页面；设不上用默认 UA，网页仍写 captcha 进 localStorage
                 }
 
                 web.CoreWebView2.Navigate(LoginUrl);
 
-                // 键名候选：先用 token 自己声明的 client_id，再退回网页默认值。
-                // aud 不是默认值时键名就不同，写死默认值会取不到对应体系的 captcha。
+                // 键名：先用 token 自声明 client_id，再退网页默认值。
+                // aud 非默认时键名不同，写死取不到对应 captcha。
                 string cid = string.IsNullOrEmpty(clientId) ? XunleiConstants.ClientId : clientId.Trim();
                 string[] captchaKeys = cid == XunleiConstants.ClientId
                     ? new[] { "captcha_" + cid }
                     : new[] { "captcha_" + cid, "captcha_" + XunleiConstants.ClientId };
 
                 DateTime deadline = DateTime.UtcNow.AddMilliseconds(WaitMs);
-                // 第一次发现过期 captcha 时，清掉那个键并让网页重新加载，
-                // 逼它重新签发一枚新的（实测网页每次打开都会自己写新的 captcha_xxx）。
+                // 首次遇过期 captcha：清键并重载网页，逼其重签（实测每次打开都会写新 captcha_xxx）。
                 bool askedReload = false;
                 while (DateTime.UtcNow < deadline)
                 {
@@ -273,8 +272,8 @@ namespace GeZi
 
                     if (IsExpired(cap))
                     {
-                        // 2026-11-15 修：以前直接 continue，于是永远拿到这一枚旧的，服务端回 captcha_invalid / detail="no client info found"。
-                        // 现在把过期的键删掉并让网页重载，逼它重新签发一枚新的（实测网页每次打开都会自己写新的 captcha_xxx）。
+                        // 2026-11-15 修：原直接 continue，永远拿到旧值，服务端回 captcha_invalid / "no client info found"。
+                        // 今删过期键并重载网页，逼其重签（实测每次打开写新 captcha_xxx）。
                         if (!askedReload)
                         {
                             askedReload = true;
@@ -284,21 +283,20 @@ namespace GeZi
                         continue;
                     }
 
-                    // 设备号两份都取：localStorage 那份原样，Cookie 那份按 refs/YunX 归一。
+                    // 设备号两份都取：localStorage 原样，Cookie 按 refs/YunX 归一。
                     string dev = await ReadStorageAsync(web, "deviceid").ConfigureAwait(true);
                     dev = string.IsNullOrEmpty(dev) ? null : dev.Trim();
 
                     string cookieDev = NormalizeCookieDeviceId(await ReadCookieDeviceIdAsync(web).ConfigureAwait(true));
 
-                    // 首选 localStorage 那份（我们自己存的 XunleiWebDeviceId 也是它，保持一致），
-                    // 备用 Cookie 那份（refs/YunX 的取法）。
+                    // 首选 localStorage（同 XunleiWebDeviceId），备用 Cookie（refs/YunX 取法）。
                     string primary = !string.IsNullOrEmpty(dev) ? dev : cookieDev;
                     string alt = !string.IsNullOrEmpty(dev) && !string.IsNullOrEmpty(cookieDev) && cookieDev != dev
                         ? cookieDev
                         : null;
 
-                    // 设备号必须跟这枚 captcha 同源：服务端把 captcha 和「签发它的那台设备」绑定，拿别的设备号带着它请求一定被判 device not match。
-                    // 把新设备号回写给上层，下次启动就不用再拿旧的试错。
+                    // 设备号须与 captcha 同源：服务端绑定签发设备，异号必判 device not match。
+                    // 新设备号回写上层，下次启动免试错。
                     try
                     {
                         var sink = DeviceIdSink;
@@ -307,7 +305,7 @@ namespace GeZi
                     }
                     catch
                     {
-                        // 回写设备号失败只影响下次启动的初始设备号；本次仍把 primary 返回给调用方
+                        // 回写失败只影响下次启动初始设备号；本次仍返 primary。
                     }
 
                     FileLog.Write(LogLevel.Detail,
@@ -339,7 +337,7 @@ namespace GeZi
                 }
                 catch
                 {
-                    // 收尾：WebView2 随隐藏窗口关闭，Dispose 失败只是进程回收
+                    // 收尾：WebView2 随隐藏窗关闭，Dispose 失败仅进程回收。
                 }
                 try
                 {
@@ -350,7 +348,7 @@ namespace GeZi
                 }
                 catch
                 {
-                    // 收尾：屏幕外的隐藏窗口，关不掉也不可见，进程退出会回收
+                    // 收尾：屏外隐藏窗，关不掉亦不可见，进程退回收。
                 }
             }
         }
@@ -465,16 +463,16 @@ namespace GeZi
                 return false;
             string s = raw.Trim();
 
-            // 去掉尾部括号里的时区名，例如「(中国标准时间)」
+            // 去尾部时区名，如「(中国标准时间)」
             int paren = s.IndexOf('(');
             if (paren > 0 && s.EndsWith(")"))
                 s = s.Substring(0, paren).Trim();
 
-            // GMT+0800 → +08:00；单独的 GMT → +00:00
+            // GMT+0800 → +08:00；单独 GMT → +00:00
             s = Regex.Replace(s, "GMT([+-])(\\d{2})(\\d{2})", "$1$2:$3");
             s = Regex.Replace(s, "\\bGMT\\b", "+00:00");
 
-            // 去掉星期前缀（Sun/Mon/... ）
+            // 去星期前缀（Sun/Mon/...）
             s = Regex.Replace(s, "^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)[a-z]*,?\\s+", "", RegexOptions.IgnoreCase);
 
             return DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture,
@@ -494,7 +492,7 @@ namespace GeZi
             }
             catch
             {
-                // 删键失败时循环继续读，过期 captcha 会被 IsExpired 跳过，超时后返回 null 由上层换路线
+                // 删键失败则继续读，过期 captcha 由 IsExpired 跳过，超时返 null 换路线
             }
         }
 

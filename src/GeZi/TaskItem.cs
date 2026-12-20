@@ -38,26 +38,23 @@ namespace GeZi
             Job = job;
             Name = name;
 
-            // 第二级分组：没传就退化成"这个文件自成一组"（用文件名兜底）。
-            // 这样即使某个调用点忘了传，列表也不会崩成一级 —— 只是那几条各自成组。
+            // 二级分组：未传则本文件自成一组（文件名兜底），不崩成一级。
             TaskGroupId = string.IsNullOrWhiteSpace(taskGroupId)
                 ? "single:" + (name ?? "")
                 : taskGroupId;
-            // ⚠️ 分组头显示的**就是这个字段**（CollectionViewGroup.Name 就是分组键），
-            //    所以它必须是人话。ID 只用来区分"同名但不同任务"的两批文件。
+            // 分组头即此字段（CollectionViewGroup.Name），须人话；ID 仅分同名任务。
             TaskGroupName = string.IsNullOrWhiteSpace(taskGroupName)
                 ? (name ?? "")
                 : taskGroupName;
 
-            // 分组名：兜底必须和 PanUrlParser.DisplayNameOf 的返回值**完全一致**，
-            // 否则同一家网盘会裂成两个分组（历史上兜底写的是「夸克」，而正常路径
+            // 分组名兜底须同 PanUrlParser.DisplayNameOf，否则同盘裂两组（曾误写「夸克」）。
             string group = PanUrlParser.DisplayNameOf(GeZi.Core.Api.PanKind.Quark);
             try
             {
                 if (job != null && job.Pending != null)
                     group = PanUrlParser.DisplayNameOf((GeZi.Core.Api.PanKind)job.Pending.PanKind);
             }
-            // 取不到网盘显示名时退回夸克默认名：Pending 为空是刚入队还没解析，分组排序仍可用
+            // 无显示名退回夸克：Pending 空＝刚入队，排序可用
             catch { }
             PanGroup = string.IsNullOrWhiteSpace(group)
                 ? PanUrlParser.DisplayNameOf(GeZi.Core.Api.PanKind.Quark)
@@ -70,8 +67,6 @@ namespace GeZi
             get => _state;
             set { _state = value; OnChanged(nameof(State)); OnChanged(nameof(StatusText)); OnChanged(nameof(DetailText)); OnChanged(nameof(SpeedText)); OnChanged(nameof(CanPlay)); }
         }
-
-        // ─────────────────────────────────────────────────────────────
 
         /// <summary>车道格子总数（固定 20，按比例映射并发数）。</summary>
         public const int LaneSlots = 20;
@@ -86,8 +81,7 @@ namespace GeZi
                 bool changed = _activeConns != value;
                 _activeConns = value;
 
-                // 🚨🚨 2026-11-22：换链时连接会全部断开重连，诊断快照（5 秒一次）
-                // 真停下来（暂停/完成/失败）不走这条，立刻清零。
+                // 2026-11-22：换链连接全断重连，诊断快照 5s；真停立刻清零。
                 if (value > 0)
                 {
                     _laneShown = value;
@@ -145,13 +139,11 @@ namespace GeZi
             get
             {
                 int wc = _workerCount;
-                // 2026-11-22：用 _laneShown 而不是 _activeConns —— 换链空窗期里
-                // 真实活跃数是 0，但界面要保持上一次的亮灯数，否则就是「一瞬全灰」。
+                // 2026-11-22：用 _laneShown 非 _activeConns：换链空窗活跃 0，保上次亮灯免全灰。
                 int ac = _laneShown;
                 if (ac < 0) ac = 0;
                 if (wc > 0 && ac > wc) ac = wc;
-                // 小并发时按比例四舍五入会得到 0 → 20 格全灰，看起来像「车道根本没显示」。
-                // 只要确实有活跃连接就至少点亮一格，让用户看得到「连接在跑」。
+                // 小并发四舍五入得 0→全灰；有活跃连接至少亮一格。
                 int filled;
                 if (wc > 0)
                 {
@@ -159,8 +151,7 @@ namespace GeZi
                 }
                 else
                 {
-                    // 上限还没送到（内核要等分片规划完），但有活跃连接 → 先亮一格占位，
-                    // 避免整条车道看起来是空的。
+                    // 上限未到，有活跃连接→亮一格占位。
                     filled = ac > 0 ? 1 : 0;
                 }
                 if (ac > 0 && filled < 1) filled = 1;
@@ -197,15 +188,13 @@ namespace GeZi
             {
                 if (Job == null) return false;
 
-                // 2026-12-05：顺序写（ResolvedStorageMode == 0）已下架、恒走共写，
-                // 原来那个「顺序写不下完不给播」的分支永远不会命中，已删。
+                // 2026-12-05：顺序写下架、恒共写，旧「不下完不给播」分支已删。
 
-                // 2026-12-05 用户拍板：目标盘是**机械硬盘**时，没下完一律不给播放入口。
+                // 2026-12-05：机械盘未下完不给播放。
                 if (State != JobState.Completed && IsHddTarget)
                     return false;
 
-                // 2026-12-20（用户：「没检测到 VLC 的时候本来就没有播放按钮」）：播放只有两条路 —— 内置窗口（要 libvlc）或外部 VLC。
-                // 两样都没有时点「播放」只会弹一句「无法打开」，所以入口直接收起。
+                // 2026-12-20：播放仅内置窗口（libvlc）/外部 VLC；皆无则入口收起。
                 if (!LibVlc.Available && PlayerLocator.Find() == null)
                     return false;
 
@@ -238,7 +227,7 @@ namespace GeZi
             get => _percent;
             set
             {
-                // 🚨 值没变就什么都不做（2026-10-31）。进度帧每秒上百次，
+                // 2026-10-31：值未变即返（帧上百/秒）
                 if (value == _percent) return;
                 _percent = value;
                 OnChanged(nameof(Percent));
@@ -265,10 +254,10 @@ namespace GeZi
         public double Speed
         {
             get => _speed;
-            // SpeedText 要看它决定显示速度还是「0 B/s」/留空（见下）。
+            // SpeedText 据此显速度/0 B/s/留空
             set
             {
-                // 值没变就别推（暂停中、卡住、0 速度时这一帧毫无意义）
+                // 值未变不推（暂停/卡住/0 速）
                 if (value == _speed) return;
                 _speed = value;
                 OnChanged(nameof(SpeedText));
@@ -311,7 +300,7 @@ namespace GeZi
             {
                 _displaySpeed = value;
 
-                // 掉到幽灵值的三分之一以下（换链空窗 / 断流重连）：保持幽灵、只触发刷新，
+                // 跌破幽灵值 1/3（换链/断流）：保幽灵、仅刷新
                 if (State == JobState.Downloading && _speedGhost > value * 3)
                 {
                     OnChanged(nameof(SpeedText));
@@ -388,7 +377,7 @@ namespace GeZi
             get => _done;
             set
             {
-                // 只有才刷新时间戳。
+                // 值变才刷时间戳
                 if (value != _done)
                 {
                     _done = value;
@@ -411,7 +400,7 @@ namespace GeZi
             get => _total;
             set
             {
-                // 总大小在一次任务里基本恒定，每帧无条件刷 DoneText 纯浪费
+                // 大小恒定，每帧刷 DoneText 浪费
                 if (value == _total) return;
                 _total = value;
                 OnChanged(nameof(DoneText));
@@ -422,23 +411,22 @@ namespace GeZi
         {
             get
             {
-                // 删除优先于一切状态：用户已经点了删除，这时显示「下载中」「取消中…」都会让人
-                // 以为是操作没生效。等行真的消失，才是"删掉了"。
+                // 删除优先：显示「下载中/取消中」会以为没生效；行消失才算删掉。
                 if (DeletePending) return "正在删除…";
 
                 switch (State)
                 {
                     case JobState.Queued: return "排队中";
                     case JobState.Downloading:
-                        // 收尾（合并分片）阶段：核心层会上报阶段说明。
+                        // 收尾（合并分片）：核心层报阶段说明
                         return string.IsNullOrEmpty(_phase) ? "下载中" : _phase;
                     case JobState.Paused:
-                        // 暂停**即时**生效：取消「暂停中…」这个中间态。
+                        // 暂停即时生效，取消「暂停中…」
                         return "已暂停";
                     case JobState.Completed: return "完成";
                     case JobState.Failed: return "失败";
                     case JobState.Cancelled: return "已取消";
-                    // 去重跳过：不是失败，没有出错，只是同一个文件已经在下了。
+                    // 去重跳过：非失败，同文件已在下
                     case JobState.Skipped: return "已跳过";
                     case JobState.Cancelling: return "取消中…";
                     default: return "";
@@ -453,7 +441,7 @@ namespace GeZi
             {
                 if (State == JobState.Failed && !string.IsNullOrEmpty(Error))
                     return "失败: " + Error;
-                // 「已跳过」带上原因，否则用户只看到三个字，不知道该怎么办。
+                // 「已跳过」须带原因。
                 if (State == JobState.Skipped && !string.IsNullOrEmpty(Error))
                     return "已跳过: " + Error;
                 if (State == JobState.Completed && !string.IsNullOrEmpty(Error))
@@ -480,16 +468,16 @@ namespace GeZi
         {
             get
             {
-                // 暂停时明确显示「0 B/s」：
+                // 暂停显示 0 B/s
                 if (State == JobState.Paused)
                     return "0 B/s";
                 if (State != JobState.Downloading)
                     return "";       // 完成/失败/取消：不留残余速度
-                // 🚨 2026-11-22：停滞必须由界面自己承认。引擎没字节就不再抛帧，
+                // 2026-11-22：停滞须界面自认，引擎无字节不抛帧
                 if (string.IsNullOrEmpty(Phase)
                     && (DateTime.UtcNow - LastProgressUtc).TotalSeconds >= SpeedStallSeconds)
                     return "0 B/s";
-                // 🚨 2026-11-07：显示用 5 秒平滑值，调度仍用瞬时 Speed。
+                // 2026-11-07：显示 5s 平滑，调度用瞬时 Speed
                 double shown = DisplaySpeed;
                 if (shown < 1.0)
                     return "…";

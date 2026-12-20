@@ -120,15 +120,14 @@ namespace GeZi.DownloadEngine
                 return new DownloadResult { Ok = false, Message = "目标路径为空" };
             }
 
-            // 🚨 2026-12-03（P1-5）：开跑前先看链龄 —— 排队太久的任务换一张新链再启动，
-            //   别先吃一次 401/403 再自愈。预检也要用新链，所以这段必须放在 PreflightProbe 之前。
+            // 2026-12-03：开跑查链龄，久排换新链免 401/403；须前置 PreflightProbe
             string agedUrl = await RefreshAgedLinkAsync(job, cancel, log).ConfigureAwait(false);
             if (!string.IsNullOrWhiteSpace(agedUrl))
             {
                 job.Url = agedUrl;
             }
 
-            // 下载前连通性预检（DNS+TCP，带退避重试）：融合引擎一次开满 256 条连接同时做同步 DNS，抖动一下 1 秒内全灭并把英文原始异常抛上界面；预检把它变成「多等几百毫秒」（原因见 PreflightProbe 注释）。
+            // 预检 DNS：256 连接同步，抖动 1 秒全灭、异常上界面⇒改多等几百毫秒（PreflightProbe）
             string preflight = await PreflightProbe
                 .CheckAsync(job.Url, cancel, log)
                 .ConfigureAwait(false);
@@ -151,15 +150,14 @@ namespace GeZi.DownloadEngine
                 eff = 1;
             }
 
-            // 直链自愈（2026-10-28）：四网盘直链都是带签名的临时地址，夸克/UC TTL 仅 300 秒；9.5 GB 按 26 MB/s 也要 6 分钟以上，必然中途过期。
-            // 老引擎一直有这条路径（Legacy/SegmentedDownloader.Download.cs:97-123），融合引擎没有 ⇒ 「下到一半突然失败：直链已失效或没有权限，请重新取链」。
-            // 修法：签名类错误（401/403/412）→ job.LinkRefresher 重取链 → 新链重试；进度不丢（FileResumeStore 快照按**目标文件路径**存，FileResumeStore.cs:49-52，与 URL 无关，重试自动 LoadResumeAsync 接续，DownloadService.cs:796）；上限按文件大小算（与老引擎同一套 ComputeMaxLinkRefreshes，防死循环）。
+            // 直链自愈（2026-10-28）：签名直链，夸克/UC TTL 300 秒；9.5GB 26MB/s 必过期
+            // 老引擎有（SegmentedDownloader.Download.cs:97-123），融合缺⇒下到一半「直链失效」。
+            // 法：401/403/412→LinkRefresher 重取；FileResumeStore.cs:49-52 续传（LoadResumeAsync）；上限 ComputeMaxLinkRefreshes。
             int maxRefreshes = MaxLinkRefreshes;
             bool maxRefreshesSized = false;
             int refreshes = 0;
             int quickFailStreak = 0;
-            // 停滞换链单独一张配额：停滞一次要等 6 分钟，绝不能和 4xx 共用那 400 次上限，
-            // 否则一条给不动数据、换链也救不回来的线路会让用户干等几个小时。
+            // 停滞换链单列：一次 6 分钟，不与 4xx 共用 400 次，免干等小时。
             bool stallRefreshUsed = false;
             string currentUrl = job.Url;
             long expectedTotal = 0;
@@ -167,21 +165,21 @@ namespace GeZi.DownloadEngine
             bool wasCancelled = false;
             var sw = Stopwatch.StartNew();
 
-            // ---------------- 降速自愈 ----------------
-            // 现象（2026-11-21 实测）：每轮开局十秒能到 18~19 MB/s，之后回落到 4~8；服务端降速回的是正常 206，永远走不到 401/403/412 的换链路径，降速本身不触发任何恢复。
-            // 做法：速度跌到本轮峰值一半以下且连续 30 秒没起色，就中断当轮、重取直链续传（取链零点几秒，服务端把「新签名+新连接」当新会话，重开突发窗口）；三重限流：冷却 5 分钟（直链 300 秒有效，更勤只白取）、全程最多 3 次、只降速才动。
+            // ---- 降速自愈 ----
+            // 2026-11-21：开局 10 秒 18~19 MB/s，后落 4~8；降速回 206，不走 401/403/412。
+            // 法：低于峰值半且 30 秒无起色⇒断当轮、重取续传；限流三重：冷却 5 分钟、3 次、只降速。
             int selfHealCount = 0;
             int selfHealNeeded = 0;
-            // 跨轮全局峰值只增不减，用来判断「这一轮还有没有希望」。
-            // 原来 5 分钟时间冷却太钝（用户一轮测试跑不满 5 分钟，只换一次就再无动作）；改按速度后只看两件事：① 本轮开局是否仍接近全局峰值（否则服务端整体变慢，换了白换）② 当前速度是否已跌到本轮峰值的 40% 以下且持续 6 秒。
+            // 跨轮全局峰值只增不减，判本轮有无希望。
+            // 原 5 分钟冷却太钝；改看：①开局仍近全局峰值 ②现速<本轮峰值 40% 且续 6 秒。
             double globalPeakBps = 0;
 
-            // ---------------- 直链池（轮换）：2026-11-21 实测新直链突发窗口只有 20~40 秒（13:40 那轮 40.55 MB/s 20 秒内掉到 4.15），之后回落到 shaping，换链确实提速（用户实测每次换链速度都回升）；但夸克 23018 风控按取链频率触发，越勤越被判异常、配额越低 ⇒ 取链/换链解耦：一次取 N 条进池、换链轮换下一条、池空才重取，换链频率不变、取链次数降 1/N。
-            // 2026-11-22 定稿**单向消费**（三条轮流、用完立刻重取三条新的，取链频率仍由一次取 N 条摊薄，换链勤、接口调用少）；带冷却的轮换已被实测否定：15:27~15:31 七次换链全是池内复用，均速 7.2/4.1/4.3/3.7/4.6，一次都没过 5 MB/s 掉速线，同日新链单次 16.11、新任务 28.10 ⇒ **快的是新签发的链，不是哪条链**，复用旧链全断重连也还是低配额。
-            // 同时间只用一条链：并行分流本来就没收益（同 IP 共用配额，三链峰值 16.7 低于单链 20.95），还要多付几个连接池的握手成本，故退回单链。
+            // ---- 直链池（轮换）：2026-11-21 实测新链突发窗口 20~40 秒（40.55 MB/s 20 秒落 4.15）；夸克 23018 按取链频率风控⇒取链/换链解耦：取 N 条入池轮换，取链降 1/N。
+            // 2026-11-22 单向消费（三条轮用、用完重取）。15:27~15:31 七次换链皆池内复用，均速 7.2/4.1/4.3/3.7/4.6 未过 5 MB/s；同日新链 16.11⇒快的是新签发链。
+            // 同时只跑一链：三链峰值 16.7<单链 20.95。
             var linkPool = new System.Collections.Generic.List<string>();
             int linkPoolCursor = 0;
-            // 热切换换链会在任务线程里取链，而外层重建路径也在动这两个字段 —— 用一把锁互斥开。
+            // 取链与重建同动这两字段⇒加锁互斥。
             var linkPoolGate = new object();
             if (job.AlternateUrls != null)
             {
@@ -194,8 +192,7 @@ namespace GeZi.DownloadEngine
             {
                 currentUrl = linkPool[0];
                 linkPoolCursor = 1;
-                // 清掉多链配置：轮换模式下同一时间只跑一条链，
-                // 否则引擎会把分片按取模摊到 N 条链上，等于并行消耗同一批突发窗口。
+                // 清多链：轮换只跑一链，否则分片按模摊 N 链、同耗一窗。
                 job.AlternateUrls = null;
             }
 
@@ -205,15 +202,14 @@ namespace GeZi.DownloadEngine
                 lock (linkPoolGate) return Math.Max(0, linkPool.Count - linkPoolCursor);
             }
 
-            // ---- 换链后的采样窗口（结算「这条链到底行不行」用）----
-            // 跳过前 5 秒：全断重连后新连接初始速率必然冲高，把冲高算进平均就会永远判「换链有效」（15:13 那轮连环换链就是这么来的）。
+            // 换链后采样窗口：跳前 5 秒（重连初速冲高，计入平均则永判有效，15:13 连环换链之因）。
             string sampleUrl = currentUrl;
             long sampleStartTicks = Environment.TickCount;
             double sampleSumBps = 0;
             int sampleCount = 0;
             const long SampleSkipMs = 5000;
 
-            // ---- 取下一条链：池里轮换（单向消费），池用完才打取链接口重新取 ----
+            // 取下一条链：池内轮换，池空才打接口。
             async System.Threading.Tasks.Task<(string Url, bool FromPool)> ResolveNextLinkAsync()
             {
                 lock (linkPoolGate)
@@ -230,7 +226,7 @@ namespace GeZi.DownloadEngine
                     }
                 }
 
-                // 池空：重新取一批（多链取链器一次给 N 条，取链次数因此降到 1/N）。
+                // 池空再取 N 条（降 1/N）。
                 if (job.AlternateUrlsRefresher != null)
                 {
                     try
@@ -282,8 +278,7 @@ namespace GeZi.DownloadEngine
                 return (null, false);
             }
 
-            // 分链速度：计数器跨轮存活（自愈重连不该把「哪条链下了多少」清零），
-            // 每 2 秒做一次差分，结果随进度一起报给 UI。
+            // 分链速度：计数跨轮存活，每 2 秒差分随进度报 UI。
             int linkSlots = 0;
             if (job.AlternateUrls != null && job.AlternateUrls.Count > 1)
                 linkSlots = job.AlternateUrls.Count;
@@ -292,18 +287,15 @@ namespace GeZi.DownloadEngine
             var linkSpeeds = new double[LinkByteCounter.MaxLinks];
             long linkPrevTicks = 0;
 
-            // 连续取链失败次数：失败多了就拉长判定窗口，避免网络故障时疯狂空转打接口。
+            // 取链连败数：多则拉窗免空转。
             int healFailStreak = 0;
-            // 连续「换链后仍然爬不到 9 MB/s」的次数：换链救不回来时逐步拉长判定间隔，
-            // 免得在一份给不动的配额上无限重建连接（那会把进度彻底卡死）。
+            // 连续「换链后仍不到 9 MB/s」次数：拉窗，免死配额无限重连。
             int healFutileStreak = 0;
-            // 2026-11-22：确认限速期后既不永久停手也不几秒一换，用户定的节奏是「5 分钟后再试一次，没提速就再等 5 分钟」。
-            // 冷却期内掉速只记录；到点允许真换一次（不再看主机是否相同）。
+            // 2026-11-22：限速期 5 分钟一试、无提速再 5 分钟；冷却内只记，到点真换一次。
             DateTime nextHealAllowedUtc = DateTime.MinValue;
 
-            // 上一轮留下的下载包必须在下一轮开始前显式释放。2026-11-22 实测崩溃根因之一：Service.Dispose() 只清服务状态、**不清 Storage**（见 AbstractDownloadService.Clear），
-            // 而 Storage 攥着目标文件的 FileStream：E: 盘掉线后三次重试各留一个无人释放的写句柄，GC 终结时 FileStream.Finalize → FlushWrite 再抛「卷被外部更改」，
-            // 终结器里抛异常无法 catch → 进程直接终止（00:00:40 那条 [异常]）。
+            // 上轮包释放。2026-11-22：Service.Dispose() 不清 Storage（AbstractDownloadService.Clear）攥着 FileStream；
+            // 掉线重试各留句柄，FileStream.Finalize→FlushWrite 抛「卷被外部更改」⇒直杀
             DownloadPackage pendingPackage = null;
 
             while (true)
@@ -314,42 +306,39 @@ namespace GeZi.DownloadEngine
                 Exception failure = null;
                 bool cancelled = false;
 
-                // 本次尝试活了多久 —— 用来区分「TTL 到期」和「一刷新就挂」。
+                // 存活时长，辨 TTL 到期/一刷即挂
                 var attemptSw = Stopwatch.StartNew();
 
                 DownloadConfiguration options = BuildOptions(
                     job, eff, storageMode, sequentialWindowBytes, expectedMd5, expectedSha1, expectedSha256,
                     linkCounter);
 
-                // 每轮重新起算峰值 —— 重连之后速度曲线是新的，拿上一轮的峰值比会立刻误判。
+                // 每轮重算峰值：比上轮必误判
                 double peakBps = 0;
-                // 平滑峰值单独记：换链后速度是**慢慢爬**上去的，爬升期平滑值远低于瞬时值。
-                // 拿瞬时峰值当「这轮能跑多快」的证据，会让爬升期被误判成降速。
+                // 平滑峰值单记：换链渐爬，爬升期平滑≪瞬时，以瞬时作证必误判。
                 double peakSmoothBps = 0;
                 int lowStreak = 0;
                 long lastEvalTicks = 0;
                 long roundStartTicks = Environment.TickCount;
 
-                // 2026-11-22 降速自愈按网盘分流（用户原话「不同的网盘有不同策略」）：夸克多链在同一台 CDN 主机、UC/阿里按 IP 限速，换链对这三家纯空转（实测夸克 30 MB/s 掉到 4.4，换链后一动不动），只有迅雷多链可能跨节点。
-                // 2026-12-13：用户关掉「链接池换链加速下载」时降速自愈一并关掉，之后只有直链失效才换链（见 DownloadJob.EnableSpeedHeal 注释）。
+                // 2026-11-22：夸克多链同 CDN、UC/阿里按 IP 限速⇒换链空转（30→4.4）；唯迅雷跨节点
+                // 2026-12-13：关「链接池换链加速」则自愈同关（DownloadJob.EnableSpeedHeal）。
                 GeZi.Core.Support.SlowHealAction healAction =
                     GeZi.Core.Support.PanHealPolicy.ActionFor(job.PanKind, job.EnableSpeedHeal);
 
                 var service = new DownloadService(options);
                 if (onServiceReady != null)
                 {
-                    // 先把实例交出去，UI 才能在整个下载期间随时调整播放优先级窗口。
+                    // 交实例⇒UI 调播放优先级。
                     try { onServiceReady(service); }
                     catch { /* 回调异常不能影响下载本身 */ }
                 }
                 if (log != null)
                 {
-                    // 把框架内部的分级日志接到调用方的回调：续传命中/丢弃、内容校验结果、
-                    // 抢占切分这些「静默分支」全靠它才看得出为什么。
+                    // 框架分级日志接回调：续传/校验/抢占等静默分支靠它可查。
                     service.AddLogger(new ActionLogger(log));
 
-                    // h2 通道的档位变化（在途上限升降）也走这条线 ——
-                    // 否则「速度为什么稳在 4MB/s 不回升」只能靠猜。
+                    // h2 在途上限升降同报，否则 4MB/s 不回升
                     if (job.UseH2) H2ChunkTransport.Log = log;
                 }
 
@@ -371,11 +360,10 @@ namespace GeZi.DownloadEngine
 
             if (progress != null || diagnostics != null)
             {
-                // 诊断节流：进度事件每个分片完成都会触发（256 并发时非常密），
-                // 而车道只需要 2 秒粒度 —— 不节流会把 UI 线程打满。
+                // 节流：分片完成即报（256 并发），车道需 2 秒粒度。
                 var diagClock = Stopwatch.StartNew();
                 int workerCount = options.ParallelCount;
-                // 上一次上报时刻（毫秒）。初值取很大的负数，保证**第一个进度事件就立即上报** —— 小文件几十毫秒下完，等满 2 秒则快照数永远 0、车道永远空着。
+                // 上次上报 ms，初值大负⇒首事件即报；数十毫秒小文件，等 2 秒快照 0
                 long lastDiagMs = long.MinValue / 2;
                 service.DownloadProgressChanged += (sender, e) =>
                 {
@@ -383,24 +371,23 @@ namespace GeZi.DownloadEngine
                     {
                         return;
                     }
-                    // ---- 降速自愈采样：每 10 秒评估一次，连续 3 次（30 秒）低于峰值一半才动手 ----
+                    // 采样 10 秒一评，连 3 次低于峰值半才动。
                     try
                     {
                         double bpsNow = e.BytesPerSecondSpeed;
-                        // 判定要用**平滑速度**：日志行显示的也是它。拿瞬时值判定会出现
-                        // 「日志写着 11.9 MB/s 却已经触发换链」的错位（瞬时早就掉坑了）。
+                        // 判定用平滑（日志同）：瞬时判则「日志 11.9 MB/s 却换链」。
                         double smoothNow = e.DisplaySpeed > 0 ? e.DisplaySpeed : bpsNow;
                         if (bpsNow > peakBps) peakBps = bpsNow;
                         if (smoothNow > peakSmoothBps) peakSmoothBps = smoothNow;
                         if (bpsNow > globalPeakBps) globalPeakBps = bpsNow;
 
-                        // 2 秒一次、连续 3 次 = 6 秒确认，满足「降速后尽快反应」。
+                        // 2 秒×3=6 秒确认
                         long nowTicks = Environment.TickCount;
                         if (nowTicks - lastEvalTicks >= 2000)
                         {
                             lastEvalTicks = nowTicks;
 
-                            // 分链速度差分：只在开了多链时算，2 秒窗口。
+                            // 分链 2 秒差分
                             if (linkCounter != null)
                             {
                                 if (linkPrevTicks > 0)
@@ -423,7 +410,7 @@ namespace GeZi.DownloadEngine
                                 }
                             }
 
-                            // 采样：跳过前 5 秒的冲高期，之后的平滑速度累加，换链时结算平均。
+                            // 跳前 5 秒，累平滑速，换链结均值
                             if (!string.IsNullOrEmpty(sampleUrl)
                                 && nowTicks - sampleStartTicks > SampleSkipMs)
                             {
@@ -431,33 +418,26 @@ namespace GeZi.DownloadEngine
                                 sampleCount++;
                             }
 
-                            // 判据一：平滑速度跌破 5 MB/s。2026-11-21 从 9 降到 5：20:10-20:25 实测高速期 12~18 MB/s，真正完蛋是掉到 2~4，4~9 是「半速但仍在跑」；
-                            // 换链代价实打实（每次中断在途连接、速度归零 3~5 秒再爬升，14 次换链空转吃掉 8% 时长；QuarkAutoDownloader 同类策略是「低于 10 MB/s 且短时间下不完才换，最多 2 次」），降到 5 让半速期不再触发、换链次数砍一半。
-                            // 只在「本轮平滑峰值摸到 5 兆」后启用（换链后从 0 慢慢爬，爬升期必低于 5，判了就是无限换链、进度卡死；也不拿全局峰值比，历史峰值 40 会让每轮判「不值得」，用户要的是「这一轮掉速就换」）；2026-11-22 掉速线按网盘分开：迅雷 16 路峰值实测 0.6~1.5 MB/s、阿里单 IP 2.5 MB/s 硬限，拿 5 当线永远触发不了。
+                            // 判据一：平滑速跌破 5 MB/s。2026-11-21 由 9 降 5：高速 12~18，完蛋 2~4，4~9 半速仍跑；换链代价（归零 3~5 秒，14 次空转吃 8% 时长）⇒半速不触发。
+                            // 仅本轮平滑峰值摸到 5 兆后启用（换链从 0 爬，判则无限换链卡死）；2026-11-22 分线：迅雷 16 路 0.6~1.5、阿里 2.5，5 永不触发。
                             double AbsoluteFloorBps = GeZi.Core.Support.PanHealPolicy.FloorBpsFor(job.PanKind);
-                            // 2026-11-22 第三轮：「够不够格判掉速」用**全局峰值**，不用本轮峰值（本轮峰值每次换链后清零，拿它当门槛则换完链没爬过掉速线就永远不再判掉速 → 卡死低速）。
-                            // 全局峰值跨轮存活、永不清零，既能判「该不该换」又不会自锁。
+                            // 2026-11-22 三：资格用全局峰值——本轮峰值每换链清零，未爬过线即永不判、卡死；全局存活，不自锁。
                             bool absArmed = globalPeakBps >= AbsoluteFloorBps;
                             bool lowAbs = absArmed && smoothNow < AbsoluteFloorBps;
 
-                            // 判据二（兜底）：瞬时跌破本轮峰值的 30%。2026-11-21 从 40% 放到 30%：20:35-20:37 那轮两次自愈第一次是这条相对判据触发的，
-                            // 峰值 16.6 时 40% 算出 6.64，比新定的 5 MB/s 绝对线还高，永远抢先触发、绝对阈值降到 5 等于白改。
-                            // 放到 30% 后同峰值下判据线变 4.98，两者才一致；峰值 27 时线是 8.1，介于 5 和旧值之间，不漏真掉速。
+                            // 判据二：瞬时<本轮峰值 30%。2026-11-21 由 40% 降 30%：峰值 16.6 时 40%=6.64>5，抢先触发；30% 线 4.98 与 5 一致；峰值 27 时 8.1。
                             bool lowRel = peakBps > 0 && bpsNow < peakBps * 0.3;
 
-                            // 爬升期豁免：换链后的头 12 秒不算降速。这段时间连接刚重建、
-                            // 分片还在排队，速度天然很低，判了只会连环换链。
+                            // 爬升豁免：换链后 12 秒不判（连接新建、分片排队）。
                             bool inRampUp = (nowTicks - roundStartTicks) < 12000;
 
                             bool low = !inRampUp && (lowAbs || lowRel);
                             lowStreak = low ? lowStreak + 1 : 0;
 
-                            // 这一轮还有没有希望：本轮平滑峰值必须真的摸到过 9 兆，且用平滑值而非瞬时值（瞬时在爬升期虚高，曾冲到 14 而平滑只有 8，拿它当证据会让「换链救不回来」的轮次反复触发）。
-                            // 也不拿全局峰值比：历史峰值 40 时那个 0.6 门槛会让每轮都判「不值得」，用户要的是「这一轮掉速就换」，不是和历史最好成绩比。
+                            // 有无希望：平滑峰值须摸过 9 兆（曾瞬时 14/平滑 8）；不比全局峰值（历史 40→0.6 门槛），要本轮掉速即换。
                             bool worthHealing = globalPeakBps >= AbsoluteFloorBps;
 
-                            // 换链**不限次数**（用户 2026-11-21 要求：大文件可能降速很多次）。
-                            // 但连续取链失败、或连续换链后仍爬不到 9 兆时，逐步拉长窗口。
+                            // 换链不限次（2026-11-21）；连败或连续不到 9 兆则拉窗。
                             int neededStreak = 3;
                             if (healFailStreak >= 3 || healFutileStreak >= 3) neededStreak = 15;
                             else if (healFutileStreak >= 1) neededStreak = 8;
@@ -470,8 +450,7 @@ namespace GeZi.DownloadEngine
                             {
                                 if (healAction == GeZi.Core.Support.SlowHealAction.None)
                                 {
-                                    // 这家换链无效：只记录，不动作。下载照常跑，等配额自己回来。
-                                    // 走 [诊断] 前缀 → 只进 GeZi.log，不刷界面。
+                                    // 无效：只记不动，等配额自回；[诊断]进 GeZi.log。
                                     log?.Invoke("[诊断] 降速观察：" + string.Format(
                                         "平滑 {0:0.0} MB/s（本轮峰值 {1:0.0}）持续 {2:0} 秒，{3}，"
                                         + "不做换链，继续等待服务端配额。",
@@ -491,9 +470,9 @@ namespace GeZi.DownloadEngine
                                     smoothNow / 1048576.0, peakBps / 1048576.0, globalPeakBps / 1048576.0,
                                     neededStreak * 2, selfHealCount + 1));
 
-                                // 2026-11-22 换链不再中断本轮（用户实测「换链时速度根本不是平稳过渡」）。原来一句 service.CancelAsync() 判死整个 DownloadService、外层 new 实例，四层代价同时发生：
-                                // 连接层 16 路一起断（16 次 TCP+TLS 握手、期间零字节）、统计层速度计从 0 起（5 秒平滑重新积累）、显示层活跃连接 0（车道全灰）、判定层 roundStartTicks 重置（12 秒爬升豁免什么都不算）；
-                                // 用户日志「13:38:58 自愈 → 13:39:01 总速度 0 B/s → 13:39:11 才回 2%」就是这四层叠出的十几秒断崖。现在异步取新链，HotSwitchLink 只改**后续请求**地址，在传连接继续用旧链下完手里分片（Request.Redirect 语义），连接池/速度计/进度适配器原地不动、曲线是过渡不是断崖；取不到链才退回 CancelAsync 重建，兜底还在。
+                                // 2026-11-22 换链不再断本轮。原 CancelAsync 判死 DownloadService、外层 new，四层代价并发：
+                                // 16 路同断、速度计归 0、活跃连接 0、roundStartTicks 重置（12 秒豁免全废）；日志「13:38:58→0 B/s→13:39:11 回 2%」即断崖。
+                                // 现异步取链：HotSwitchLink 只改后续请求（Request.Redirect）。
                                 var healService = service;
                                 int healAttempt = selfHealCount + 1;
                                 _ = System.Threading.Tasks.Task.Run(async () =>
@@ -504,15 +483,14 @@ namespace GeZi.DownloadEngine
                                         string healed = picked.Url;
                                         bool fromPool = picked.FromPool;
 
-                                        // 同一主机只记录、不拦：冷却制已把换链压到 5 分钟一次，再叠一层「同主机跳过」会让冷却到点那次也被吞掉，永远不真换。
+                                        // 同主机只记不拦：再叠跳过滤则冷却到点亦被吞，永不真换。
                                         string newHost = HostOf(healed);
                                         bool sameHost = !string.IsNullOrEmpty(newHost)
                                             && string.Equals(newHost, HostOf(currentUrl), StringComparison.OrdinalIgnoreCase);
 
                                         if (!string.IsNullOrEmpty(healed) && healService.HotSwitchLink(healed))
                                         {
-                                            // 2026-11-22 第四轮：结算「上一条链到底行不行」用**平均**速度、不用峰值 —— 全断重连后初始速率必然冲高（日志里 12.18、16.11 都是这么来的），拿峰值判永远得到「有效」、节流清零，
-                                            // 于是 6 秒一次连环换链（15:13 那轮连换 7 次）；采样刻意跳过换链后前 5 秒冲高期。
+                                            // 2026-11-22 四：结算上条链用平均非峰值（初速冲高 12.18/16.11，峰值恒判有效⇒6 秒连环换，15:13 连换 7 次）。
                                             double linkAvgBps = sampleCount > 0 ? sampleSumBps / sampleCount : 0;
 
                                             currentUrl = healed;
@@ -522,30 +500,27 @@ namespace GeZi.DownloadEngine
                                             sampleCount = 0;
                                             Interlocked.Increment(ref selfHealCount);
 
-                                            // 2026-11-22 修「热切换后永远卡在低速」（用户实测 14:38 那轮）：原来这里把 peakSmoothBps 清零，而自愈前提是 `worthHealing = peakSmoothBps >= 掉速线` —— 清零后新速度只有 4.4 MB/s、峰值永远够不到线，**再也不会自愈**；
-                                            // 清零本是为「重建一轮、从 0 爬回峰值」设计的，热切换不重建、速度连续下降，旧峰值仍可比，所以不清零。2026-11-22 第三轮（用户实测纠正）：真正起作用的是「把连接全部换新」——
-                                            // 分批重建窗口（8 批 × 8 秒 = 64 秒）比换链判定周期（6 秒连击、16 秒一轮）还长，三批叠着跑、全程「正在重建」，速度在 3.7~5.2 晃、一次没回 20 兆（15:04 实测），而新任务一次建 512 条全新连接 11 秒就到 28.10 MB/s ⇒ 改回**一次性全断**（全部未完成分片立刻断流、512 条同时用新直链重建，速度一次到位；那几秒真实低谷由界面层 TaskItem 平滑掉，引擎不为「好看」牺牲重建速度）。
+                                            // 2026-11-22 修「热切换后永卡低速」：原清零 peakSmoothBps，而自愈前提 worthHealing = peakSmoothBps >= 掉速线⇒新速仅 4.4 MB/s、永不自愈。
+                                            // 热切换不重建、旧峰值仍可比⇒不清零。2026-11-22 三：「连接全换新」——分批 8×8=64 秒>6 秒连击判定，速 3.7~5.2，
+                                            // 而 512 新连接 11 秒达 28.10 MB/s⇒改回一次性全断（分片断流；低谷由 TaskItem 平滑）。
                                             int reconnect = healService.RequestReconnectUnfinished();
 
                                             roundStartTicks = Environment.TickCount;
-                                            // 本轮峰值清零：新链从 0 算，「换链到底有没有用」才能用 peakBeforeReset 判（爬不到掉速线算一次无效、节流拉长窗口）。
-                                            // 允许换链的门槛已改用 globalPeakBps，清零不会再导致自锁。
+                                            // 峰值清零：新链从 0 算，peakBeforeReset 判有效；门槛改 globalPeakBps。
                                             peakBps = 0;
                                             peakSmoothBps = 0;
                                             lowStreak = 0;
                                             lastEvalTicks = 0;
                                             if (linkAvgBps >= AbsoluteFloorBps)
                                             {
-                                                // 换链有效：回到正常节奏，但至少隔 60 秒再考虑下一次 ——
-                                                // 否则计数清零后会被 6 秒掉速立刻再次触发（三分钟 12 次就是这么来的）。
+                                                // 有效：隔 60 秒再议，否则清零后 6 秒再触（三分钟 12 次）。
                                                 healFutileStreak = 0;
                                                 nextHealAllowedUtc = DateTime.UtcNow.AddSeconds(MinHealIntervalSeconds);
                                             }
                                             else
                                             {
                                                 healFutileStreak++;
-                                                // 确认处于限速期：5 分钟后再试一次，没提速就再等 5 分钟。
-                                                // 2026-12-10：无效换链按次数指数退避（300 → 600 → 1200，封顶 1800）。
+                                                // 5 分钟一试；2026-12-10 退避 300→600→1200→1800。
                                                 int backoff = LimitCooldownSeconds;
                                                 int steps = healFutileStreak - 1;
                                                 if (steps > 2) steps = 2;
@@ -575,7 +550,7 @@ namespace GeZi.DownloadEngine
                                         }
                                         else
                                         {
-                                            // 取不到链：退回原来的整轮重建（那里有完整的失败文案与退避）。
+                                            // 无链⇒整轮重建（有退避）。
                                             log?.Invoke("降速自愈：没拿到新直链，退回重建本轮。");
                                             try { healService.CancelAsync(); } catch { /* 取不到新链就退回整轮重建：取消辅助服务时的回调异常不能改变这个决定。 */ }
                                         }
@@ -591,7 +566,7 @@ namespace GeZi.DownloadEngine
                     }
                     catch
                     {
-                        // 采样失败绝不能影响下载
+                        // 采样无碍
                     }
 
                     if (progress != null)
@@ -603,19 +578,18 @@ namespace GeZi.DownloadEngine
                                 Done = e.ReceivedBytesSize,
                                 Total = e.TotalBytesToReceive,
                                 Speed = e.BytesPerSecondSpeed,
-                                // 🚨 2026-11-07：界面显示用 5 秒平滑值，调度仍用 Speed。
+                                // 2026-11-07 显示平滑，调度 Speed
                                 DisplaySpeed = e.DisplaySpeed > 0 ? e.DisplaySpeed : e.BytesPerSecondSpeed,
-                                // 收尾/校验阶段没有网络流量，速度必然是 0；
-                                // 带上 Phase 让界面显示「正在校验文件完整性…」而不是卡在「下载中」。
+                                // 校验期无流量⇒速度 0；带 Phase 显「正在校验…」。
                                 Phase = e.Phase,
-                                // 分链速度明细（未开多链时为 null，UI 退回单链格式）。
+                                // 分链明细（单链 null）
                                 LinkSpeeds = linkCounter != null ? (double[])linkSpeeds.Clone() : null,
                                 LinkCount = linkSlots,
                             });
                         }
                         catch
                         {
-                            // 进度回调抛异常不能影响下载本身。
+                            // 异常勿碍下载
                         }
                     }
                     if (diagnostics != null)
@@ -643,13 +617,13 @@ namespace GeZi.DownloadEngine
                         }
                         catch
                         {
-                            // 诊断上报失败绝不能影响下载。
+                            // 上报无碍
                         }
                     }
                 };
             }
 
-            // 取消 → bezzad 的 CancelAsync。注册完记得 Dispose，否则 DownloadService 会被令牌长期持有。
+            // 取消→CancelAsync；Dispose，否则 DownloadService 被令牌长持
             CancellationTokenRegistration cancelReg = default(CancellationTokenRegistration);
             if (cancel.CanBeCanceled)
             {
@@ -661,13 +635,12 @@ namespace GeZi.DownloadEngine
                     }
                     catch
                     {
-                        // 已经结束的情况下 CancelAsync 可能抛，忽略。
+                        // 已结束时 CancelAsync 可能抛，忽略。
                     }
                 });
             }
 
-            // 暂停 → 轮询我们的 PauseToken 并映射到 bezzad 的 Pause/Resume。
-            // 为什么用轮询而不是事件：PauseToken 没有变更事件，而 100ms 的轮询开销可以忽略。
+            // 暂停→轮询 PauseToken 映射 Pause/Resume（无事件，100ms 可忽略）。
             var pauseWatchCts = new CancellationTokenSource();
             Task pauseWatch = WatchPauseAsync(service, pause, pauseWatchCts.Token);
 
@@ -696,7 +669,7 @@ namespace GeZi.DownloadEngine
                     }
                     catch
                     {
-                        // ignore
+                        // 略
                     }
                     try
                     {
@@ -704,7 +677,7 @@ namespace GeZi.DownloadEngine
                     }
                     catch
                     {
-                        // 监控任务被取消是正常路径
+                        // 属正常
                     }
                     cancelReg.Dispose();
                     try
@@ -713,7 +686,7 @@ namespace GeZi.DownloadEngine
                     }
                     catch
                     {
-                        // ignore
+                        // 略
                     }
                     pauseWatchCts.Dispose();
                 }
@@ -724,12 +697,12 @@ namespace GeZi.DownloadEngine
                     break;
                 }
 
-                // 自愈中断：不是用户取消，重新取链后用新直链继续（已下部分全部保留）。
+                // 自愈中断：非用户取消，续跑。
                 if (Interlocked.Exchange(ref selfHealNeeded, 0) == 1)
                 {
                     selfHealCount++;
 
-                    // 2026-11-22：与热切换路径共用同一套取链逻辑（池轮换优先、池里都在冷却才打接口）。
+                    // 2026-11-22：与热切换同套取链。
                     var pickedOuter = await ResolveNextLinkAsync().ConfigureAwait(false);
                     string healed = pickedOuter.Url;
                     bool fromPool = pickedOuter.FromPool;
@@ -737,13 +710,12 @@ namespace GeZi.DownloadEngine
                     if (!string.IsNullOrEmpty(healed))
                     {
                         currentUrl = healed;
-                        // 轮换模式下始终单链：清掉多链配置，避免分片被取模摊到 N 条链上，
-                        // 那等于并行消耗同一批突发窗口。
+                        // 轮换恒单链：清多链，免按模摊 N 链烧一窗。
                         job.AlternateUrls = null;
                         cancelled = false;
                         healFailStreak = 0;
-                        // 本轮换链前平滑峰值摸到过 5 兆 → 换链有效，清零；否则说明这条线路给不到 5 兆、救不回来，累计退避。
-                        // ⚠️ 5 必须与上面 AbsoluteFloorBps 一致：那边降到 5 后，峰值 5~9 的轮次其实「有救」，再用 9 当判据会误判「换链无效」，neededStreak 被拉到 8/15、窗口越拖越长。
+                        // 换链前平滑峰值摸过 5 兆⇒有效清零，否则退避。
+                        // ⚠️5 须同 AbsoluteFloorBps：用 9 判则误判、neededStreak 8/15。
                         if (peakSmoothBps >= 5.0 * 1024 * 1024) healFutileStreak = 0;
                         else healFutileStreak++;
                         log?.Invoke(string.Format(
@@ -754,7 +726,7 @@ namespace GeZi.DownloadEngine
                         continue;
                     }
 
-                    // 没拿到链：记一笔，连续 3 次后把确认窗口从 6 秒拉到 30 秒。
+                    // 无链 3 次⇒窗 6→30 秒
                     healFailStreak++;
                     log?.Invoke("降速自愈：没拿到新直链，保持原链继续。");
                     cancelled = false;
@@ -768,9 +740,9 @@ namespace GeZi.DownloadEngine
 
                 if (failure == null)
                 {
-                    // 「200 + 错误页」：过期直链不一定回 4xx，有些 CDN 直接回 200 加几十字节错误页，框架当正常下完、只有长度能看出来；必须走重新取链，否则用户看到「完成」但文件打不开。
+                    // 「200+错误页」：过期链回 200 加几十字节，框架当正常下完、唯长度可辨⇒必重取链。
                     long actualLen = TryFileLength(job.Dest);
-                    // 2026-11-06（S0 观测）：收尾时把「应有长度 / 磁盘实际长度」一起记下，纯日志、零行为变化，让「假完成 / 进度与磁盘背离」现场可读，判定逻辑一行未动。
+                    // 2026-11-06（S0）：收尾记应有/实长，纯日志零行为，判定未动。
                     if (log != null && package.TotalFileSize > 0)
                     {
                         log(string.Format(
@@ -779,8 +751,8 @@ namespace GeZi.DownloadEngine
                             actualLen < 0 ? "（读不到长度）"
                             : actualLen == package.TotalFileSize ? "（一致）" : "（不一致，走长度硬校验）"));
                     }
-                    // 2026-12-04（T45）：共写模式没有合并阶段，预分配又让文件长度从第一秒就等于总长 —— 长度核对在共写下是「瞎的」，漏写一段也照样相等。
-                    // 这里额外做「写入区间并集」审计，**只记日志、不判失败**：账本记的是「落盘层接受了」而非「已落盘」，刷盘超时可能丢包，直接判坏会把正常文件判坏、触发无限重下；等真机数据证明零误报再升级成判据。
+                    // 2026-12-04（T45）：共写无合并、预分配令长度首秒即总长⇒长度核对失明（漏写仍相等）
+                    // 加写入区间并集审计，只记不判：账本证「接受」非「落盘」，误判即无限重下
                     if (log != null && package.TotalFileSize > 0)
                     {
                         try
@@ -809,8 +781,7 @@ namespace GeZi.DownloadEngine
                             log("落盘覆盖审计失败（不影响结果）：" + ex.Message);
                         }
                     }
-                    // 🚨 2026-12-03（T08）：-1 = 文件不存在（TryFileLength 用 FileInfo，不打开文件）。
-                    //    原来的 `actualLen >= 0 &&` 会把「文件没了」当成「下载成功」直接放行。
+                    // 2026-12-03 -1=不存在（TryFileLength）；`actualLen >= 0` 把 -1 当成功
                     if (package.TotalFileSize > 0 && actualLen < 0)
                     {
                         failure = new LinkLengthMismatchException(
@@ -824,14 +795,13 @@ namespace GeZi.DownloadEngine
                     }
                     else
                     {
-                        // 本次尝试成功，记住总长（后面做长度硬校验）并跳出重试循环。
+                        // 成功：记总长，跳出重试。
                         expectedTotal = package.TotalFileSize;
                         break;
                     }
                 }
 
-                // ── 直链自愈判定：只有「签名/授权过期」类错误重取链才有意义，DNS 失败 / 磁盘写失败 / 校验不符重取一万次也没用。
-                // 首次失败才知道真实总长（DownloadJob 无大小字段），先按保守假设算一次上限，之后每次失败按实测速度重算。
+                // ──自愈判定：仅签名/授权过期可重取，DNS/写盘/校验错无用；首败方知总长（DownloadJob 无字段），估上限
                 if (!maxRefreshesSized)
                 {
                     maxRefreshesSized = true;
@@ -839,8 +809,7 @@ namespace GeZi.DownloadEngine
                 }
                 else
                 {
-                    // 🚨 按实测速度重算上限（2026-10-30）。固定按 2 MB/s 估会让低速大文件
-                    //    在中途耗尽刷新次数，表现成「下到一半就说直链失效」。
+                    // 2026-10-30 按实测速重算：固定 2 MB/s 令大文件耗尽刷新
                     double elapsedSecs = sw.Elapsed.TotalSeconds;
                     long doneBytes = TryFileLength(job.Dest);
                     if (elapsedSecs > 5.0 && doneBytes > 0)
@@ -850,7 +819,7 @@ namespace GeZi.DownloadEngine
                     }
                 }
 
-                // 刷新后几秒内又挂 = 不是 TTL 到期，别再浪费刷新次数。
+                // 几秒又挂=非 TTL 到期
                 if (attemptSw.Elapsed.TotalSeconds < QuickFailWindowSeconds)
                 {
                     quickFailStreak++;
@@ -862,7 +831,7 @@ namespace GeZi.DownloadEngine
 
                 LinkRefreshReason reason = ClassifyLinkError(failure);
 
-                // 停滞只给一次换链机会：等一次就是 6 分钟，救不回来的线路反复重试等于让用户干等几小时；第二次直接走失败出口，文案写清「进度已保留，点重试接着下」，决定权交回用户。
+                // 停滞仅一次换链（6 分钟）；二次即失败出口，文案「进度已保留，点重试接着下」。
                 bool stallFailure = failure is LinkStalledException;
                 bool stallExhausted = stallFailure && stallRefreshUsed;
 
@@ -905,13 +874,13 @@ namespace GeZi.DownloadEngine
                     if (!string.IsNullOrEmpty(fresh))
                     {
                         currentUrl = fresh;
-                        // 签名错误说明这一批直链真的过期了，池子里剩下的同批链也不可信，清空池子免得下一轮自愈切到同样失效的链上。
+                        // 签名错⇒整批过期，清池免下轮切到失效链。
                         lock (linkPoolGate)
                         {
                             linkPool.Clear();
                             linkPoolCursor = 0;
                         }
-                        // 不清空 package：进度在 .geziresume 里，下一次尝试会自动接续。
+                        // 不清 package，进度在 .geziresume
                         continue;
                     }
 
@@ -925,8 +894,7 @@ namespace GeZi.DownloadEngine
                 break;
             }
 
-            // 循环退出后把最后一轮的包也放掉（成功路径下 Storage 已被 OnDownloadFileCompleted 释放，
-            // 这里是幂等的兜底；失败/取消路径下就靠这一句收尾）。
+            // 末轮包兜底：Storage 已由 OnDownloadFileCompleted 释放
             DisposePackageQuietly(pendingPackage);
             pendingPackage = null;
 
@@ -943,7 +911,7 @@ namespace GeZi.DownloadEngine
                 return new DownloadResult { Ok = false, Message = DescribeFailure(finalFailure) };
             }
 
-            // 收尾硬校验：内容哈希由 IfRangeValidator 在框架内部做过（没给哈希则 Skip），但「长度是否等于源大小」必须再确认 —— 历史教训（verify1017）：分片长度涨上去了、目标文件长度却对不上，只比内容不比长度看不出来。
+            // 收尾硬校验：哈希 IfRangeValidator 已做（无则 Skip），长度须再核——verify1017：片长涨、目标长不对看不出
             long expect = expectedTotal;
             long actual = -1;
             try
@@ -972,9 +940,9 @@ namespace GeZi.DownloadEngine
             }
 
             double secs = sw.Elapsed.TotalSeconds;
-            // 2026-11-01（用户要求）：这里**不能**再带「完成」二字。Message 会一路传到 DownloadScheduler.Report(…, JobState.Completed, res.Message) → JobUpdate.Error → TaskItem.Error，
-            // 而 TaskItem.DetailText 完成分支是 StatusText + " · " + Error、StatusText 已是「完成」⇒ 界面成了「完成 · 完成，平均 1.66 MB/s」，同一个词出现两次。
-            // 现在只返回**附加信息**（平均速度），拼接交给 DetailText，最终显示「完成 · 平均 1.66 MB/s」。
+            // 2026-11-01：不带「完成」。Message→DownloadScheduler.Report(…, JobState.Completed)→JobUpdate.Error→TaskItem.Error。
+            // DetailText 完成分支 = StatusText + " · " + Error⇒「完成 · 完成，平均 1.66 MB/s」。
+            // 今只返平均速度⇒「完成 · 平均 1.66 MB/s」。
             string speedText = secs > 0.1 && actual > 0
                 ? string.Format("平均 {0:0.00} MB/s", actual / 1048576.0 / secs)
                 : "";
@@ -992,17 +960,14 @@ namespace GeZi.DownloadEngine
             string expectedSha256,
             LinkByteCounter linkCounter)
         {
-            // 全局限速器按总速率设置，所有分片共享一个令牌桶。
-            // 原来是「总速率 ÷ 并发数」每片各一份，跑不满的分片会把额度浪费掉。
+            // 限速按总速率设，共享一令牌桶；原每片一份会浪费额度。
             GlobalRateLimiter.Instance.SetRate(job.MaxTotalSpeedBytes);
 
-            // 设了限速才开 AIMD：目标就是用户设的那个速度。
-            // 没设限速说明用户"能吃多快吃多快"，那就别用闭环压着。
+            // 设限速才开 AIMD（目标即设定值），否则勿用闭环。
             H2ChunkTransport.EnableAimd(job.UseH2 && job.MaxTotalSpeedBytes > 0);
 
-            // 2026-11-21：把本次任务并发档位告诉 h2 通道，它据此决定开几条连接。h2 吞吐 = 连接数 × 连接窗口 ÷ RTT，连接数由「并发 ÷ 96」填满；
-            // 不传则池固定 8 条，1024 档会被硬封在 768 路（8 × 96）排队。
-            // T34：传 eff（调度器真正租到的并发），不要传 MaxParallelCount（**设置上限**，可能远大于实得：按它建池会白开连接、白付 TCP+TLS 握手、让服务端误判并发意图）；eff 已经过网盘租约 + 全局预算两层夹取，「池参数从预算推导」也顺带成立。
+            // 2026-11-21：并发档告 h2 定连接数（吞吐=连接数×窗口÷RTT，连接数=并发÷96）；不传则池定 8，1024 档封 768 路。
+            // T34：传 eff（实租），勿传 MaxParallelCount（上限≠实得，白开连接白付握手）。
             if (job.UseH2)
             {
                 H2ChunkTransport.SetTargetStreams(eff);
@@ -1017,9 +982,8 @@ namespace GeZi.DownloadEngine
             {
                 request.Referer = job.Referer;
             }
-            // Cookie 与 Origin 走 Headers：ChunkDownloader.BuildChunkRequest 从这里读，而 CookieContainer 还要按域匹配（夸克/UC/阿里/迅雷四个域各不相同，容易漏）。
-            // 2026-11-22：优先向宿主要「最新 Cookie」（会话续期后 __puus 会换）；宿主返回 null 表示「当前账号已不是创建任务时的那个，别给新的」，
-            // 这时退回任务快照 —— 宁可继续用旧账号的凭证，也不能拿别人的。
+            // Cookie/Origin 入 Headers：BuildChunkRequest 读，CookieContainer 按域匹配
+            // 2026-11-22 向宿主取最新 Cookie（__puus）；null=账号已换⇒用快照。
             string cookie = job.Cookie;
             if (job.CookieProvider != null)
             {
@@ -1031,7 +995,7 @@ namespace GeZi.DownloadEngine
                 }
                 catch
                 {
-                    // 回调异常绝不能影响下载：用快照继续
+                    // 异常用快照续
                 }
             }
             if (!string.IsNullOrEmpty(cookie))
@@ -1042,12 +1006,10 @@ namespace GeZi.DownloadEngine
             {
                 request.Headers["Origin"] = job.Origin;
             }
-            // Accept 是 WebHeaderCollection 的受限头，只能走强类型属性，
-            // 直接 Headers["Accept"] = ... 会抛「必须使用适当的属性或方法修改"Accept"标头」。
+            // Accept 系 WebHeaderCollection 受限头，须强类型属性，直赋抛。
             request.Accept = "*/*";
 
-            // 2026-11-05：把该网盘的客户端额外头透传到数据面 —— 原来下载层只有 UA/Referer/Origin/Cookie 四个头、取链层却带完整浏览器头，身份自相矛盾。
-            // 这些头经 ChunkDownloader.BuildChunkRequest 的 ExtraHeaders 原样发出，无需改动下载引擎。
+            // 2026-11-05：网盘额外头经 ExtraHeaders 原样发出（原仅 UA/Referer/Origin/Cookie）。
             if (job.ExtraHeaders != null)
             {
                 foreach (var kv in job.ExtraHeaders)
@@ -1063,26 +1025,24 @@ namespace GeZi.DownloadEngine
             }
             request.Timeout = 15000;
 
-            // 2026-11-05：顺序写重排窗口按并发数自适应 —— 默认 32 MB 在 256/512 路下太小（每连接 64 KB 缓冲，256 路两轮塞满；头部某片慢就全员背压，用户看到「下了几兆突然卡着不动」），
-            // 窗口放大到至少「并发 × 512 KB」（上限 128 MB），给慢片留等待余量；⚠️ 只在**顺序写**且调用方没显式指定（0）时生效，共写不走 SequentialWindowBytes，不受影响。
-            // ⚠️ 这是内存上限而非预分配：顺序写本来就永不预分配文件长度，放大窗口不占磁盘，只在乱序数据堆积时多用内存。
+            // 2026-11-05：顺序写重排窗口随并发自适应——32 MB 在 256/512 路过小（两轮塞满、头片慢则背压），放大到 ≥并发×512 KB（上限 128 MB）。
+            // ⚠️仅顺序写且未显式指定（0）；共写不走 SequentialWindowBytes。
             long effWindow = sequentialWindowBytes;
             if (storageMode == StorageMode.Sequential && effWindow <= 0)
             {
-                // 2026-11-22：公式抽到 DownloadSizing，分片规划要用同一份（片长 ≤ 窗口/并发）。
+                // 2026-11-22 DownloadSizing
                 effWindow = GeZi.Core.Support.DownloadSizing.SequentialWindowBytes(eff);
-                // 上限按并发分档（128 / 256 / 384 MB），公式在同名纯函数里。
-                // 窗口太小会背压（「冲到一半卡住不动」），太大则纯属白占内存。
+                // 上限按并发分档（128/256/384 MB），公式在同名纯函数。
             }
 
-            // 机械盘必须放大写合并批次（2026-10-24 补的缺口）：批次上限 64 时 512 条连接每批只凑到 64 个不同位置的孤立包、排序后仍 64 段 —— 每 4 MB 就要 64 次寻道（HDD 约 10 ms/次），理论上限约 6 MB/s，并发越高越糟；
-            // 放大到 512 个 / 64 MB 后同连接连续读出的多个 64 KB 能在批内拼成 1 MB 级长段，寻道次数降一个数量级。固态盘没有寻道代价，保持默认 64 / 16 MB 即可（省内存）。
-            // 2026-11-21：改用 TreatsAsHdd —— 探测失败也按机械盘走大批次，拿不准时给保守的机械盘参数比给固态安全（见 DiskMedia.TreatsAsHdd）。
+            // 机械盘须放大写合并批（2026-10-24）：上限 64 时每批仅 64 孤立包、每 4 MB 寻道 64 次（HDD 10 ms）⇒约 6 MB/s
+            // 512 个/64 MB 可拼 1 MB 段，寻道降一数量级；固态默认 64/16 MB
+            // 2026-11-21：改用 TreatsAsHdd（探测失败亦大批次）
             bool hdd = DiskMedia.TreatsAsHdd(job.Dest);
 
-            // 2026-11-14：给内存写缓冲**设上限**，超了就背压生产端（以前永不背压）。原实现 MaximumMemoryBufferBytes 保持 0 ⇒ ConcurrentPacketBuffer.BufferSize 取 long.MaxValue ⇒ StopAddingIfLimitationExceeded 永不触发：
-            // 写盘跟不上（机械盘 6 MB/s）时队列无限增长、内存涨到几 GB（「卡顿 / 内存暴涨」，严重时 OOM）；网络 24 MB/s 而盘只写 6 MB/s 时差额 18 MB/s 全堆内存，100 秒就是 1.8 GB —— 用户实测「越下越卡」的直接来源。
-            // 设限后：队列满 → 生产端（worker 的 TryAdd）等写盘腾空间 → 下载速度自动降到磁盘速度，不卡、不 OOM、速度不假高（进度与磁盘真实写入一致）。
+            // 2026-11-14 写缓冲设上限背压。原 MaximumMemoryBufferBytes=0⇒ConcurrentPacketBuffer.BufferSize=long.MaxValue⇒StopAddingIfLimitationExceeded 不触发：
+            // 写盘跟不上队列无限涨、内存几 GB；24 盘 6⇒18 MB/s。
+            // 队满⇒TryAdd 等腾位⇒降到盘速
             long memBufferBytes = GeZi.Core.Support.DownloadSizing.MemoryBufferBytes(hdd);
 
             return new DownloadConfiguration
@@ -1091,17 +1051,15 @@ namespace GeZi.DownloadEngine
                 ChunkCount = eff,
                 ParallelCount = eff,
                 MaximumMemoryBufferBytes = memBufferBytes,
-                // 0 = 不限速（setter 会把 <=0 归成 long.MaxValue）。
-                // 用户开了「全局限速」时由这里压住出口带宽，家里其他设备才不被拖死。
+                // 0=不限（setter 归 long.MaxValue）；全局限速压出口
                 MaximumBytesPerSecond = job.MaxTotalSpeedBytes,
-                // 64 KB 读缓冲：实测 64 KB / 256 KB / 1 MB 三者速度无差别，取中间值减少小包。
+                // 64 KB 读缓冲：实测各档无差，取中减小包。
                 BufferBlockSize = 64 * 1024,
-                // 必须显式设：bezzad 默认 1000ms，慢一点的连接会被判超时反复重试。
+                // 必设：bezzad 1000ms
                 Timeout = 15000,
                 RequestConfiguration = request,
                 Planner = AdaptiveChunkPlanner.Instance,
-                // UC 的 CDN 按 TLS ClientHello 指纹拦 SChannel，必须走 OpenSSL 桥；
-                // 其余网盘的 CDN 不查指纹，走原生 HttpWebRequest 更快。
+                // UC 按 ClientHello 拦 SChannel⇒OpenSSL 桥；余者原生 HttpWebRequest
                 Transport = job.UseH2
                     ? (IChunkTransport)H2ChunkTransport.Instance
                     : job.UseOpenSsl
@@ -1109,71 +1067,68 @@ namespace GeZi.DownloadEngine
                         : HttpChunkTransport.Instance,
                 StorageMode = storageMode,
                 SequentialWindowBytes = effWindow,
-                // 必须预分配（2026-10-24 修的真 bug，直接决定「边下边看」能不能用）：不预分配时目标文件长度 = 已写入最大偏移 —— 播放器看到的是一截不完整文件、读不到末尾 moov 索引，
-                // 下到 30% 点播放仍报「无法播放此文件」。预分配后文件从第一秒就是完整尺寸，moov 优先写进去就能立刻播；代价是磁盘立刻占用完整大小（大厂下载器全都这么做）。
+                // 必须预分配（2026-10-24 真 bug）：不预分配则长度=已写最大偏移，读不到末尾 moov 索引，
+                // 30% 点播即报「无法播放」；预分配后首秒即完整，代价磁盘立占满
                 ReserveStorageSpaceBeforeStartingDownload = true,
                 EnableSlowChunkPreemption = true,
-                // 播放优先级（边下边看）必须走队列路径，见 EnablePlaybackPriority 的注释。
+                // 走队列（EnablePlaybackPriority）
                 EnablePlaybackPriority = true,
-                // ★ 末段补片粒度（2026-11-01 新增，解决「最后阶段严重掉速、只用极少线程」）：与 PreemptMinBytes（512KB 慢片抢占）刻意分开，收尾剩下的大片要能切得比 512KB 更细才能填满空闲 worker；依据 refs/YunX 的 ElasticAllocator（尾部压到 remaining/workers，下限 MIN_TAIL_BLOCK = 64KB）。
-                // 2026-11-14：**这行原来写 256KB，是把上游修复整个覆盖掉的 bug** —— DownloadConfiguration._tailRefillMinBytes 已在 2026-11-08（提交 9846055）从 256KB 降到 64KB 并写明「修回归不是调参」，
-                // 但本行是 2026-10-29 五层重构（提交 6f0299b）留下的老值，一路覆盖回 256KB ⇒ 那次修复线上从未生效：2026-11-07 分片公式改造后常规片长 128KB，TryRefillTail 门槛 `maxRemain / 256KB < 2 → return false`，128KB 片算出 0 份 ⇒ 收尾一刀切不出、末段退化成「剩余片数 × 单连接速度」、界面卡 99.x% 磨很久。⇒ 必须与 DownloadConfiguration 默认一致（64KB，也是 refs/YunX MIN_TAIL_BLOCK 实测值）。
+                // ★末段补片粒度（2026-11-01，解「收尾掉速、只用极少线程」）：与 PreemptMinBytes 分开，尾块须更细才填满 worker
+                // 2026-11-14：原写 256KB 覆盖上游修复——DownloadConfiguration._tailRefillMinBytes 已于 2026-11-08 降 64KB，
+                // 2026-10-29 重构（6f0299b）老值压回 256KB⇒修复未生效：片长 128KB，TryRefillTail `maxRemain / 256KB` 算 0 份，
+                // 切不出、卡 99.x%⇒须同默认 64KB（refs/YunX ElasticAllocator）
                 TailRefillMinBytes = 64L * 1024,
-                // 慢连接看门狗：低于 16 KB/s 持续 10 秒就断开重连（换新 TCP）。实测（8MB/8 线程，首连接 8 KB/s、其余 60 KB/s）：关闭 126.6 秒 vs 开启 22.5 秒（快 5.6 倍）；全部正常时（60 KB/s 均速）17.5s vs 17.4s 无误伤；LowestSpeedLimit = 0 即完全关闭。
-                // 2026-11-05：绝对下限**按网盘分档**，不再写死 16KB/s —— 阿里/UC 是「单 IP 总配额」限流，256 路摊下来每路只有 10 KB/s，用 16KB/s 会把全部连接判慢、151 次重连全打在同一件事上（用户实测日志）；job.SlowFloorBps = 0（自检/老路径）时退回引擎默认 16 KB/s。
-                // h2 必须用另一把尺子（见文件顶部 H2SlowFloorBps）：h1 下一条连接 = 一个分片，12KB/s 就是连接吞吐；h2 下一条连接扛几十条流，单流 = 连接吞吐 ÷ 流数，512 路摊在 8 条连接上单流本来就只有 10KB/s 上下 ⇒ 用 12KB/s 会把 95% 分片判慢，重连/抢占风暴反而打爆连接。
+                // 慢连接看门狗：<16 KB/s 续 10 秒断重连。实测：关 126.6 秒 vs 开 22.5 秒（5.6 倍）；LowestSpeedLimit=0 即关。
+                // 2026-11-05：下限按网盘分档——阿里/UC 单 IP 配额，256 路摊下每路 10 KB/s，16 会判全慢（151 次重连）；job.SlowFloorBps=0 退回 16。
+                // h2 用 H2SlowFloorBps：一连接扛数十流，512 路摊 8 连接单流仅 10 KB/s⇒12 判 95% 慢、重连风暴打爆连接。
                 LowestSpeedLimit = job.UseH2
                     ? H2SlowFloorBps
                     : (job.SlowFloorBps > 0 ? job.SlowFloorBps : 16L * 1024),
                 LowestSpeedLimitSeconds = 10,
                 MaxSpeedReconnects = 3,
-                // 2026-11-22 已撤销「同主机 1500ms 退避」：用户实测共写 512 路时「慢连接换连接（1500ms 退避）」成片出现（同类 163 / 350 条已合并），每次换完空等 1.5 秒 —— 512 路每 10 秒换一轮 = 15% 并发时间在退避，纯拖慢。
-                // 重连次数交给 MaxSpeedReconnects（每片 3 次）与全局限速闸门约束。
+                // 2026-11-22 撤销「同主机 1500ms 退避」：512 路成片出现（350 条），空等 1.5 秒，
+                // 每 10 秒一轮⇒15% 退避（MaxSpeedReconnects 限次）。
                 SlowReconnectDelayMs = 0,
-                // 整体限速判定（2026-11-05 恢复老引擎的机制）：
-                // 大多数连接同时低于阈值 → 是服务端按 IP 的整体配额低，抢占无用。
+                // 整体限速：多数同低⇒IP 配额低，抢占无用。
                 OverallSlowMinSamples = 4,
                 OverallSlowHoldMs = 30_000,
                 PreemptEndgameInflight = 3,
-                // 同上：抢占用的绝对下限也换尺子。实测日志「分片慢速：488/512 · 阈值 12.0 KB/s」就是这行顶出来的 —— max(12KB/s, 中位数×0.5) 里中位数只有 10KB/s，永远取到 12KB/s。
-                // 降到 2KB/s 后判据由「中位数 × PreemptSpeedRatio」主导：全员 10KB/s → 阈值 5KB/s → 全员合格，真掉队的照抓。
+                // 同上：抢占下限亦换尺子。日志「488/512·12.0 KB/s」——中位数 10，恒取 12。
+                // 降 2KB/s 后 PreemptSpeedRatio 主导：全员 10⇒阈值 5
                 PreemptMinBps = job.UseH2 ? H2SlowFloorBps : 12L * 1024,
-                // 2026-11-21：h2 下把「慢」的相对判据压到地板，实质停掉抢占。理由：抢占收益建立在「换一条 TCP 可能落到更快边缘节点」（h1 模型，一条连接一个分片）；
-                // h2 下 512 个分片只压 8 条 TCP，AcquireAsync 换到的永远是这 8 条之一，取消一个流再开一个流、物理链路半点没变，慢是连接当前带宽分配决定的，重连不可能变快。
-                // 而每次都有实打实代价：取消 h2 流要发 RST_STREAM，512 路下十几二十个流同时被抢 = 一串 RST 砸向同一台 Tengine，服务端判客户端异常回 GOAWAY、整条连接剩余流一起失败，HttpRequestException 又把整轮任务带走（见 ExceptionHelper）。相对判据取 0.01：中位数 24KB/s 时阈值 = max(2KB/s, 240B) = 2KB/s，只回收真卡死的流、不误伤正常波动；h1 保持 0.34 不变。
+                // 2026-11-21：h2 下慢判据压到地板，实停抢占——h2 512 分片只压 8 条 TCP，AcquireAsync 换的总是这 8 条。
+                // 代价：取消发 RST_STREAM⇒RST 砸同台 Tengine⇒GOAWAY、连接流全败，HttpRequestException 带走整轮（ExceptionHelper）。
+                // 相对判据 0.01：中位数 24 时阈值=max(2KB/s,240B)。
                 PreemptSpeedRatio = job.UseH2 ? 0.01 : 0.34,
-                // 2026-11-21：h2 下停用「相对动态阈值」，只保留 4KB/s 死亡地板。看门狗原来是「中位数 × DynamicSlowRatio(0.5)」，512 路时中位数约 32.5KB/s 算出 16.25KB/s —— 日志「分片 9 速度 8354 B/s 低于下限 16253 B/s」就是它；
-                // 而 h2 下一条 TCP 扛六十多条流，单流 8KB/s 是这条连接当轮带宽分配的结果，不是流坏了；杀掉重连换的还是这 8 条之一，纯属空转，还向服务端发 RST_STREAM、正是把连接搞崩的起点。
-                // 设为 0 后 EffectiveFloor 退回 absoluteFloor（2KB/s）与 DeathFloor（4KB/s）取大 = 4KB/s，只有真正低于 4KB/s 的流才叫死；「连接整体烂了」由 H2ChunkTransport 的连接级看门狗识别，那才是有效换连接。
+                // 2026-11-21：h2 停用相对动态阈值，只留 4KB/s 死亡地板。原「中位数×DynamicSlowRatio(0.5)」512 路 16.25。
+                // 单流 8KB/s 是带宽分配非流坏，杀流仍这 8 条，空转发 RST_STREAM。
+                // 设 0 后 EffectiveFloor=max(absoluteFloor, DeathFloor)=4KB/s；烂连接由 H2ChunkTransport 识别。
                 DynamicSlowRatio = job.UseH2 ? 0 : 0.5,
                 ResumeStore = FileResumeStore.Instance,
                 Validator = IfRangeValidator.Instance,
-                // 2026-11-04：源文件指纹写入 .geziresume 的 sourcekey 行，续传加载时比对 —— 不一致说明同一路径换了源文件，必须整份作废重下（否则拼出「长度对、内容坏」）；空串 = 调用方没提供 → 不校验，退回按 TotalBytes 判；哈希元数据是否可信决定收尾跑不跑全量哈希。
-                // 2026-11-14：目前**只有夸克**的 md5 与真实内容不符（2026-10-24 全量逐字节比对坐实：本地与服务器一致，但都不等于接口声称的 md5）。对它跑全量 SHA-256 唯一结果是「算出不符 → 抽样 → 判元数据不可信 → 放行」、结论恒可用，代价 22GB 顺序读（托管 SHA-256 100~200 MB/s）= 110~220 秒、用户见「卡在 99%」⇒ 夸克 TrustExpectedHash = false，改走「分片覆盖校验 + 4 段抽样逐字节复核」，判得更严且不读全文件。
-                // ⚠️ UC 曾被一并划入，理由只是「和夸克同协议族」—— 复查发现实测证据其实是夸克的、UC 从未同等比对，且 UC 日志出现过「内容校验：MD5 校验通过」；按 AGENTS.md 一·6 / 一·8 不许把推断当事实，UC 已移出（恢复全量哈希）。阿里/迅雷哈希准保持 true；PanKind 是 int（引擎不认识具体网盘），0 = Quark；判据抽到 Core 的 DownloadSizing.TrustsExpectedHash，自检可直接断言、运行期与自检不会漂移。
+                // 2026-11-04：指纹写 .geziresume 的 sourcekey 行，续传比对：不一致即换源整份重下；空串⇒按 TotalBytes。
+                // 2026-11-14：仅夸克 md5 与真实不符（2026-10-24 坐实）。全量 SHA-256 恒「不符→不可信→放行」，代价 22GB=110~220 秒。
+                // ⇒夸克 TrustExpectedHash=false，改「分片覆盖+4 段抽样」。UC 曾因同协议族并划入，实据在夸克⇒移出；阿里/迅雷 true。
+                // PanKind 为 int，0=Quark；判据在 Core 的 DownloadSizing.TrustsExpectedHash。
                 TrustExpectedHash = GeZi.Core.Support.DownloadSizing.TrustsExpectedHash(job.PanKind),
-                // 快速校验（设置页「严格校验」默认关）：QuickVerify=true → 下载完成后只做「分片覆盖 + 长度」（毫秒），跳过全量哈希与网络抽样；
-                // false → 恢复旧行为（夸克抽样、UC/阿里/迅雷全量哈希）。
+                // 快速校验：QuickVerify=true⇒仅「分片覆盖+长度」；false⇒UC/阿里/迅雷全量。
                 QuickVerify = !job.StrictVerify,
                 SourceKey = job.SourceKey ?? "",
                 ExpectedMd5 = expectedMd5 ?? job.Md5,
                 ExpectedSha1 = expectedSha1 ?? job.Sha1,
                 ExpectedSha256 = expectedSha256 ?? job.Sha256,
-                // 机械盘：512 个包 / 64 MB 一批（见上面 hdd 的说明）；固态盘用默认 0 = 64 / 16 MB。
-                // 2026-11-07：取值改从 Core 的纯计算常量读，数值逐字不变，只为让这批参数被自检钉死（防未来改坏共写实测达标的主路径）。
+                // 机械盘 512 包/64 MB；固态 0=64/16 MB。2026-11-07 改读 Core 常量，自检钉死。
                 BatchMaxCount = hdd ? GeZi.Core.Support.DownloadSizing.HddBatchMaxCount : 0,
                 BatchMaxBytes = hdd ? GeZi.Core.Support.DownloadSizing.HddBatchMaxBytes : 0,
-                // 🚨 2026-11-07：注入「删除并移除」意图查询，取消分支据此不再写续传快照。
-                //    默认 false，普通暂停/取消行为逐字不变。
+                // 2026-11-07 注入「删除并移除」意图，取消分支不写快照；默认 false。
                 IsDeleteRemoveRequested = () => job.DeleteAndRemoveRequested,
-                // 2026-11-07：每个**任务**一个容忍闸门，绝不跨任务共享 —— 共享会让 A 任务的偶发 200 累加到 B 任务上、把好好的任务作废。
-                // 语义见 RangeDowngradeGate：窗口内 ≤3 次只重试，超过才判致命。
+                // 2026-11-07：每任务一闸门，不跨任务；RangeDowngradeGate：≤3 次重试，超则致命。
                 RangeDowngrade = new GeZi.Core.Support.RangeDowngradeGate(),
-                // 多直链分流：分片按起点取模分给不同直链，各吃各的额度。
+                // 多链分流：起点取模分链。
                 AlternateUrls = job.AlternateUrls,
-                // 分链速度统计：引擎每读一块就记在对应链上，这里做窗口差分。
+                // 分链统计：窗差分。
                 LinkCounter = linkCounter,
-                // 2026-11-22：把宿主取链回调交给引擎 —— 分片撞到 401/403/412 时就地换条链继续，而不是整轮失败、外层重建服务实例（那样速度曲线与连接车道会被打回 0，用户看得出「又重来了」）。
+                // 2026-11-22：宿主取链回调交引擎——撞 401/403/412 就地换链，不整轮重建。
                 LinkRefresher = job.LinkRefresher,
             };
         }
@@ -1209,12 +1164,12 @@ namespace GeZi.DownloadEngine
                         }
                         catch
                         {
-                            // 服务已结束时调用 Pause/Resume 可能抛，忽略。
+                            // 已结束时 Pause/Resume 可能抛，忽略。
                         }
                     }
-                    // 2026-10-28：轮询间隔 100ms → 25ms，这是「点了暂停没反应」三段延迟的第一段：① 这里发现「该暂停」最多等一个轮询周期；
-                    // ② service.Pause() 后 worker 要等当前 64KB 读完才走到 ChunkDownloader.ReadStream 顶部的 WaitWhilePausedAsync；③ 写队列已缓冲数据还会继续落盘（ConcurrentStream 没有暂停概念）。
-                    // 25ms 让第一段基本不可感知（100ms 叠上后两段就是用户说的「慢半拍」）；开销几乎 0（25ms 定时循环，Pause 只在状态变化时才真正调用）。
+                    // 2026-10-28：轮询 100→25ms，解「点暂停没反应」三段之一：①最多等一周期；
+                    // ②service.Pause() 后须等 64KB 读完才到 ReadStream 顶部 WaitWhilePausedAsync；③队列缓冲仍落盘。
+                    // 25ms 令首段几不可感。
                     await Task.Delay(25, stop).ConfigureAwait(false);
                 }
             }
@@ -1271,14 +1226,13 @@ namespace GeZi.DownloadEngine
                 return LinkRefreshReason.None;
             }
 
-            // 「200 + 错误页」是我们自己造出来的伪异常，没有状态码可看，直接认它。
+            // 「200+错误页」无状态码，直接认
             if (ex is LinkLengthMismatchException)
             {
                 return LinkRefreshReason.LengthMismatch;
             }
 
-            // 停滞看门狗：同样没有状态码，但现象等价于「这条链已经取不动数据了」。
-            // 换一张链是唯一可能自救的动作，所以归进可重新取链这一类。
+            // 停滞看门狗：无状态码，等价「这条链取不动」⇒归可重取链。
             if (ex is LinkStalledException)
             {
                 return LinkRefreshReason.Stalled;
@@ -1297,7 +1251,7 @@ namespace GeZi.DownloadEngine
 
             if (code == 0)
             {
-                // 框架内部有时把状态码拼进消息（例如「HTTP 403 ...」），退回解析。
+                // 框架偶把状态码拼进消息，退回解析。
                 var m = Regex.Match(ex.Message ?? "", @"HTTP\s+(\d{3})");
                 if (m.Success)
                 {
@@ -1572,7 +1526,7 @@ namespace GeZi.DownloadEngine
                 return MaxLinkRefreshes;
             }
 
-            // 每次刷新实际能撑的时长按 TTL 的 75% 算，留 25% 余量避免贴着过期边界失败。
+            // 刷新按 TTL 75%，留 25% 余量
             double speed = bytesPerSecond > 0 ? bytesPerSecond : AssumedBytesPerSecond;
             double bytesPerRefresh = speed * (LinkTtlSeconds * 0.75);
             if (bytesPerRefresh < 1.0)
@@ -1627,7 +1581,7 @@ namespace GeZi.DownloadEngine
             }
             catch
             {
-                // 释放失败不影响已经决定的结局
+                // 不改定局
             }
         }
 
@@ -1675,8 +1629,8 @@ namespace GeZi.DownloadEngine
                     }
                 }
 
-                // 没有 HTTP 响应 = 根本没连上（DNS / TCP / TLS / 超时）。这条分支以前是漏的：直接落到最下面的 return ex.Message，界面上出现「未能解析此远程名称: 'dl-pc-sz-cf.pds.uc.cn'」这类英文原文。
-                // 注意 WebException 继承 InvalidOperationException（不是 IOException），不会掉进下面的「写盘失败」分支 —— 必须在 WebException 分支内处理干净。
+                // 无 HTTP 响应=未连上（DNS/TCP/TLS/超时）。原漏此分支，落 ex.Message
+                // WebException 继承 InvalidOperationException（非 IOException）不入「写盘失败」
                 switch (we.Status)
                 {
                     case System.Net.WebExceptionStatus.NameResolutionFailure:
@@ -1704,9 +1658,9 @@ namespace GeZi.DownloadEngine
                 return "内容校验失败：" + ex.Message;
             }
 
-            // 2026-11-21：程序集加载失败必须先于 IOException 判断。安装包缺 DLL 时抛 FileNotFoundException / FileLoadException，二者都继承 IOException、会被贴上「写盘失败」前缀 ——
-            // 用户一点下载就报「写盘失败：未能加载文件或程序集 System.Net.Http.WinHttpHandler」，然后去查磁盘、查权限，而真正原因是**安装包不完整**；这与 issue #18 同病根：归类太粗，把一个层的问题说成另一个层的问题。
-            // 这类错误重试一万次也不会好，必须说清楚让人重新解压。
+            // 2026-11-21：程序集加载失败须先判——缺 DLL 抛 FileNotFoundException/FileLoadException，继承 IOException、贴「写盘失败」，
+            // 报「写盘失败：未能加载…」；真因是安装包不完整。
+            // 重试无用，须说清重解压。
             if (ex is FileNotFoundException || ex is FileLoadException
                 || ex is BadImageFormatException || ex is TypeLoadException)
             {
@@ -1715,8 +1669,8 @@ namespace GeZi.DownloadEngine
 
             if (ex is IOException)
             {
-                // 2026-11-14 修 issue #18：原来这里无条件写「写盘失败：」，但 .NET Framework 的 ConnectStream 读响应体时抛的也是 IOException「无法从传输连接中读取数据: 连接已关闭。」——
-                // 那是**网络断开**、与磁盘无关，套「写盘失败」会让人去查磁盘空间、换盘白折腾；现在只有真·磁盘错误才说「写盘失败」，传输层断开照实说网络问题。
+                // 2026-11-14 修 issue #18：原无条件写「写盘失败：」，但 ConnectStream 读响应体抛的亦 IOException，
+                // 那是断网；现仅真磁盘错说写盘失败。
                 if (IsTransportIoError(ex))
                 {
                     return "下载中断：网络连接被服务端或中间设备断开（" + ex.Message

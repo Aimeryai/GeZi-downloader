@@ -126,7 +126,7 @@ namespace GeZi.Providers.Xunlei
             }
             catch
             {
-                // 诊断日志失败绝不能影响取链本身
+                // 日志失败勿影响取链
             }
         }
 
@@ -191,9 +191,9 @@ namespace GeZi.Providers.Xunlei
             _captchaToken = captchaToken ?? "";
             _apiBase = string.IsNullOrEmpty(apiBase) ? XunleiConstants.ApiBase : apiBase.TrimEnd('/');
             _authBase = string.IsNullOrEmpty(authBase) ? XunleiConstants.AuthBase : authBase.TrimEnd('/');
-            // 实测必需：不带 device_id 服务端直接报 "device_id is empty"。
-            // 2026-11-15 修：以前用随机 GUID 兜底 —— 那是台「不存在」的设备，服务端必然判 device not match（实测 captcha_invalid / device not match）。
-            // 现在留空，等取码器把「签发 captcha 的那台设备」连同 captcha 一起带回来，两者同源才能过（实测：新设备号 + 过期 captcha = 400，旧设备号 + 新鲜 captcha 也 = 400）。
+            // 实测：缺 device_id 报 "device_id is empty"。
+            // 2026-11-15 修：随机 GUID 兜底＝不存在设备，必判 device not match。
+            // 今留空，等取码器带回签发 captcha 的同源设备（实测新设备+过期 captcha=400，旧设备+新 captcha=400）。
             _deviceId = deviceId ?? "";
 
             _handler = new HttpClientHandler
@@ -224,7 +224,7 @@ namespace GeZi.Providers.Xunlei
                 return new PanCapabilities
                 {
                     TransferFree = true,
-                    // captcha_token 现在由客户端自动申请；用户手动粘贴只是兜底
+                    // captcha_token 自动申请，手贴仅兜底
                     NeedsCaptcha = true,
                     NeedsSignature = false,
                     SupportsPasscode = true,
@@ -289,7 +289,7 @@ namespace GeZi.Providers.Xunlei
             get { return _panToken ?? ""; }
         }
 
-        // ---------------- 分享列目录 ----------------
+        // ---- 分享列目录 ----
 
         /// <summary>
         /// 列出分享目录。
@@ -313,8 +313,8 @@ namespace GeZi.Providers.Xunlei
             if (shareRef == null)
                 throw new QuarkApiException("分享引用为空。");
 
-            // 迅雷根目录的 parent_id 是**空串**，不是 "0"（refs/wenxi xunlei.dart:508 rootId: ''）。
-            // 上层若把夸克习惯的 "0" 透传进来，这里必须归一成空串。
+            // 迅雷根 parent_id 为空串非 "0"（wenxi xunlei.dart:508 rootId: ''）。
+            // 上层传夸克的 "0" 须归一为空串。
             string parent = (parentFid == null || parentFid == "0") ? "" : parentFid;
             bool isRoot = string.IsNullOrEmpty(parent);
 
@@ -329,7 +329,7 @@ namespace GeZi.Providers.Xunlei
                     { "share_id", shareRef.ShareId },
                     { "limit", XunleiConstants.PageSize.ToString() },
                     { "page_token", pageToken ?? "" },
-                    // 实测必需：缺 device_id 服务端报 "device_id is empty"
+                    // 缺 device_id 报 "device_id is empty"
                     { XunleiConstants.DeviceIdParam, _deviceId },
                     { XunleiConstants.ClientIdParam, XunleiConstants.ClientId },
                 };
@@ -343,13 +343,13 @@ namespace GeZi.Providers.Xunlei
                 else
                 {
                     query["parent_id"] = parent;
-                    // 子目录必须带 pass_code_token，否则服务端当作「提取码未验证」。
+                    // 子目录须 pass_code_token，否则判「提取码未验证」。
                     string pct;
                     if (!_sharePassCodeTokens.TryGetValue(shareRef.ShareId, out pct))
                         pct = "";
                     if (string.IsNullOrEmpty(pct))
                     {
-                        // 没缓存（例如直接跳进子目录）→ 先打一次根目录把 token 取回来。
+                        // 无缓存（直跳子目录）→先打根目录取 token。
                         await PrimeSharePassCodeTokenAsync(shareRef, cancel).ConfigureAwait(false);
                         _sharePassCodeTokens.TryGetValue(shareRef.ShareId, out pct);
                     }
@@ -359,8 +359,8 @@ namespace GeZi.Providers.Xunlei
 
                 var res = await GetJsonAsync(url, query, cancel).ConfigureAwait(false);
 
-                // ⚠️ 提取码状态：这三种情况服务端返回 HTTP 200 且 files 为空数组，
-                //    不识别就会被误判成「此目录为空」。见 refs/YunX XunleiApi.getShare。
+                // 提取码状态：三种情况 HTTP 200 + files 空数组，
+                // 不识别则误判「目录为空」（refs/YunX XunleiApi.getShare）。
                 if (isRoot)
                 {
                     string status = PanJson.AsString(PanJson.Get(res, "share_status")) ?? "";
@@ -380,7 +380,7 @@ namespace GeZi.Providers.Xunlei
                             ?? PanJson.AsArray(PanJson.Get(res, "list"));
                 if (files == null)
                 {
-                    // 分享密码错误或链接失效时，接口会直接返回错误信息
+                    // 密码错/链接失效→接口返错误信息
                     string msg = PanJson.AsString(PanJson.Get(res, "error_description"))
                                  ?? PanJson.AsString(PanJson.Get(res, "message"))
                                  ?? PanJson.AsString(PanJson.Get(res, "error")) ?? "未返回文件列表";
@@ -453,7 +453,7 @@ namespace GeZi.Providers.Xunlei
                 }
                 if (status == "PASS_CODE_EMPTY" || status == "PASS_CODE_NEED")
                 {
-                    // 需要提取码 —— 现在还判断不了，不能说它失效。
+                    // 需提取码，暂不能判失效。
                     return new ShareProbeResult
                     {
                         Status = ShareProbeStatus.Unknown,
@@ -461,8 +461,8 @@ namespace GeZi.Providers.Xunlei
                     };
                 }
 
-                // 服务端给了错误描述、又没有文件列表 ⇒ 要么真失效，要么是限流/风控。
-                // 2026-12-04：原来「有 error_description 就算失效」，限流一回来就把好分享写成「已失效」；现在交给同一份措辞判据裁决。
+                // 有错误描述且无文件列表⇒真失效或限流/风控。
+                // 2026-12-04：原「有 error_description 即失效」，限流误判；今交统一措辞判据。
                 string err = PanJson.AsString(PanJson.Get(res, "error_description"))
                              ?? PanJson.AsString(PanJson.Get(res, "message"))
                              ?? PanJson.AsString(PanJson.Get(res, "error")) ?? "";
@@ -489,8 +489,8 @@ namespace GeZi.Providers.Xunlei
             }
             catch (QuarkApiException ex)
             {
-                // 2026-12-04：这里原来手写了一套措辞判据 —— 与夸克/UC/阿里同源的问题：`msg.Contains("失效")` 会把「登录态已失效」判成「链接已失效」，
-                // 而 429 限流、5xx、超时完全没有对应分支（落到「网络没通」，结论对但文案误导）→ 四家统一走 ShareProbeClassifier，判据只有一份。
+                // 2026-12-04：原手写判据：msg.Contains("失效") 误判「登录态已失效」，
+                // 429/5xx/超时无分支→四家统一 ShareProbeClassifier。
                 return GeZi.Core.Support.ShareProbeClassifier.FromApiException(ex, "迅雷云盘");
             }
             catch (Exception)
@@ -532,11 +532,11 @@ namespace GeZi.Providers.Xunlei
             }
             catch
             {
-                // 取不到就让子目录请求自己去报错，别在这里掩盖真实原因。
+                // 取不到就交子目录请求报错，勿掩盖
             }
         }
 
-        // ---------------- 免转存取直链 ----------------
+        // ---- 免转存取直链 ----
 
         /// <summary>
         /// 取分享文件的直链。
@@ -564,11 +564,11 @@ namespace GeZi.Providers.Xunlei
             if (files == null || files.Count == 0)
                 return new List<DownloadLink>();
 
-            // 不在这里拦「没有 captcha_token」——PostJsonAsync/GetJsonAsync 遇到
-            // captcha_required 会自动申请。只有自动申请也失败时才会抛出，并带上服务端原始错误。
+            // 此处不拦无 captcha_token：PostJsonAsync/GetJsonAsync 遇
+            // captcha_required 自动申请，失败才抛并带原始错误。
 
-            // pass_code_token 是进子目录/转存的门票。正常路径下列根目录时已经拿到；
-            // 只有「链接里带子目录 ID 直接进来」才会缺，这里补拿一次。
+            // pass_code_token 为进子目录/转存门票，列根目录已取；
+            // 仅「带子目录 ID 直入」会缺，此处补取。
             string pct;
             if (!_sharePassCodeTokens.TryGetValue(shareRef.ShareId, out pct)
                 || string.IsNullOrEmpty(pct))
@@ -579,9 +579,9 @@ namespace GeZi.Providers.Xunlei
 
             var result = new List<DownloadLink>();
 
-            // 2026-12-04（免转存）：迅雷分享列表里**部分文件自带直链** —— 分享方允许直链时，条目里有 web_content_link 或 link.url。
-            // 这类文件根本不需要转存：不占用户网盘、也不用等 restore + 轮询。
-            // 没带直链的普通文件仍走下面的转存流程（迅雷没有通用免转存接口，这一点与夸克/UC/阿里不同，见 docs/MULTI-PAN.md）。
+            // 2026-12-04：迅雷分享部分文件自带直链（web_content_link/link.url），
+            // 无需转存、不占网盘、免 restore+轮询。
+            // 其余仍走转存（迅雷无通用免转存，异于夸克/UC/阿里）。
             var pending = new List<PanFileEntry>(files.Count);
             foreach (var f in files)
             {
@@ -606,14 +606,14 @@ namespace GeZi.Providers.Xunlei
             }
             if (pending.Count == 0)
             {
-                // 全部命中分享直链：一次转存都不做，直接返回。
+                // 全命中分享直链：零转存直接返回。
                 return result;
             }
 
             var trash = new List<string>();     // 本次转存出来的文件 id（清理时逐个对账）
             string tempFolderId = null;
             string lastErr = null;
-            // 已经通过 DownloadLink.StoredId 交给调用方的 id —— 只有这些该留着给下载用。
+            // 已交 DownloadLink.StoredId 的 id 才留给下载。
             var handedOffIds = new HashSet<string>(StringComparer.Ordinal);
 
             try
@@ -651,7 +651,7 @@ namespace GeZi.Providers.Xunlei
                             Md5 = f.Md5 ?? PanJson.AsString(PanJson.Get(res, "hash")),
                             Sha1 = f.Sha1,
                             Sha256 = f.Sha256,
-                            // 这个 id 从此刻起归调用方管：下载结束由它调 CleanupStoredAsync 删。
+                            // 此 id 归调用方，下载结束由 CleanupStoredAsync 删。
                             StoredId = storedId,
                         });
                         handedOffIds.Add(storedId);
@@ -668,9 +668,9 @@ namespace GeZi.Providers.Xunlei
             }
             finally
             {
-                // 2026-12-04 修的真泄漏：原来条件是一轮里「有没有任何一个直链成功」（bool handedOff），于是「第一个文件拿到链、第二个取链失败」时第二个的转存副本**永远不会被删** —— 每失败一个文件，用户的迅雷网盘就多留一份完整副本，多文件分享里尤其明显。
-                // 现在按 id 逐个对账：只有出现在 DownloadLink.StoredId 里的才归调用方，其余当场删。
-                // ⚠️ 别改回「取完链就删」（直链走 CDN 回源，源文件一删在途分片全回源失败 → 503 洪泛 + 速度掉到 1 MB/s 以下）；⚠️ 临时文件夹 tempFolderId **不删**（固定名字复用、并发下载共用的中转目录）；⚠️ 清理用 None 而不是 cancel（取消时 cancel 已置位，拿它删等于立刻抛取消，而这些副本恰恰是取消时最该清掉的）。
+                // 2026-12-04 修泄漏：旧用 bool handedOff（本轮任一链成功）→ 第 2 个文件失败时其转存副本永不删。
+                // 今按 id 对账：仅在 DownloadLink.StoredId 者归调用方，余者当场删。
+                // 勿改回取完链就删（CDN 回源，源删→在途分片全败、503 洪泛、<1 MB/s）；tempFolderId 不删（共用中转）；清理用 None 非 cancel（取消位已置，立刻抛取消）。
                 var orphans = new List<string>();
                 foreach (string id in trash)
                 {
@@ -713,7 +713,7 @@ namespace GeZi.Providers.Xunlei
 
             var res = await PostJsonAsync(XunleiConstants.FilesPath, body, cancel).ConfigureAwait(false);
 
-            // 响应形态两种都见过：{"file":{...}} 或直接文件对象。
+            // 响应或 {"file":{...}} 或直接文件对象。
             object node = PanJson.Get(res as Dictionary<string, object>, "file") ?? res;
             string id = PanJson.AsString(PanJson.Get(node, "id"));
             if (string.IsNullOrEmpty(id))
@@ -749,7 +749,7 @@ namespace GeZi.Providers.Xunlei
             }
             catch
             {
-                // 列不出来就当没有，后面会尝试新建（重名时服务端可能报错，属可接受降级）。
+                // 列不出当无，后面新建（重名报错可接受）。
             }
             return null;
         }
@@ -781,7 +781,7 @@ namespace GeZi.Providers.Xunlei
 
             var root = res as Dictionary<string, object>;
 
-            // ① 首选 trace_file_ids：{"旧fid":"新fid"} 的 JSON 字符串
+            // ① trace_file_ids：{"旧fid":"新fid"} JSON 串
             string trace = PanJson.AsString(PanJson.GetPath(root, "params", "trace_file_ids"));
             if (!string.IsNullOrEmpty(trace))
             {
@@ -795,7 +795,7 @@ namespace GeZi.Providers.Xunlei
                 catch { /* trace_file_ids 只是第一种线索：解析失败当作没有，后面还有数组形态与单值兜底。 */ }
             }
 
-            // ② 再试各种数组形态（不同版本/不同接口回得不一样）
+            // ② 再试数组形态（版本/接口不一）
             foreach (var key in new[] { "recycle_files", "restore_files", "files" })
             {
                 var arr = PanJson.AsArray(PanJson.Get(root, key));
@@ -895,7 +895,7 @@ namespace GeZi.Providers.Xunlei
             }
             catch
             {
-                // 诊断通道坏了不能影响取链
+                // 诊断坏勿影响取链
             }
         }
 
@@ -909,8 +909,8 @@ namespace GeZi.Providers.Xunlei
 
             PanLoginGuard.RequireLogin(PanKind.Xunlei, !string.IsNullOrEmpty(_panToken), "获取自有文件直链");
 
-            // 2026-12-04：串行 → 有限并发（4 路），每个文件独立成败。
-            // 迅雷同样只有单文件详情接口（files/{id}），并发化是唯一能做的优化。
+            // 2026-12-04：串行→4 路并发，各文件独立成败。
+            // 迅雷仅 files/{id} 单文件接口，并发是唯一优化。
             string firstErr = null;
             var links = await LinkFetchFanout.RunAsync(files,
                 async f =>
@@ -934,14 +934,14 @@ namespace GeZi.Providers.Xunlei
                 },
                 (f, ex) =>
                 {
-                    // ⚠️ 别写 LastError：那是「登录态校验失败原因」，混进取链错误会让
-                    // 界面把「某个文件 404」误报成「账号失效」。走诊断通道。
+                    // 勿写 LastError（登录态校验原因），否则单个 404 误报「账号失效」；
+                    // 走诊断通道。
                     if (firstErr == null)
                         firstErr = string.Format("「{0}」取直链失败：{1}", f.Name, ex.Message);
                 },
                 cancel).ConfigureAwait(false);
 
-            // 部分失败必须留痕：原来串行版是静默 continue，用户看到「只下了一半」却不知道为什么。
+            // 部分失败须留痕：原串行版静默 continue，用户不知为何只下半。
             if (links.Count < files.Count && firstErr != null)
                 Report("[取链] 迅雷 " + (files.Count - links.Count) + "/" + files.Count + " 个文件没拿到直链：" + firstErr);
             return links;
@@ -958,8 +958,8 @@ namespace GeZi.Providers.Xunlei
             if (!string.IsNullOrEmpty(direct))
                 return direct;
 
-            // 带 _magic/usage/with 参数取详情时，服务端会把「按用途分类」的链接放进 links，原始文件那条是 links["application/octet-stream"].url
-            // （对照 refs/wenxi/lib/data/providers/xunlei.dart:697-701，那里也是先读它）。
+            // 带 _magic/usage/with 取详情：links["application/octet-stream"].url 为原始文件。
+            // （同 wenxi xunlei.dart:697-701）。
             var links = PanJson.Get(res, "links");
             if (links != null)
             {
@@ -983,7 +983,7 @@ namespace GeZi.Providers.Xunlei
             return PanJson.AsString(PanJson.Get(res, "download_url"));
         }
 
-        // ---------------- 自有网盘浏览 ----------------
+        // ---- 自有网盘浏览 ----
 
         /// <summary>
         /// 校验登录态并取昵称。
@@ -1028,7 +1028,7 @@ namespace GeZi.Providers.Xunlei
                 }
 
                 _accountName = name;
-                // 头像：about 里可能直接给，也可能嵌在 user 对象里，两处都试一遍。
+                // 头像：about 直给或嵌 user，两处皆试。
                 var user = PanJson.Get(res, "user");
                 string av = PanJson.AsString(PanJson.Get(res, "icon"))
                             ?? PanJson.AsString(PanJson.Get(res, "avatar"))
@@ -1046,14 +1046,14 @@ namespace GeZi.Providers.Xunlei
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested)
             {
-                // 调用方主动取消（切账号/关窗口）—— 不是登录态问题，原样抛给上层。
-                // ⚠️ 绝不能落进下面那条 catch：那会把"已取消一个任务。"记成 LastError，上层再当"令牌无效"弹给用户，害用户白重新登录。
+                // 调用方取消（切账号/关窗）非登录态问题，原样上抛。
+                // 勿落入下面 catch：「已取消一个任务。」会记 LastError 并误导重登。
                 throw;
             }
             catch (OperationCanceledException)
             {
-                // 不是我们取消的 → HttpClient 超时（.NET Framework 里超时也抛 TaskCanceledException，消息是中文的"已取消一个任务。"）。
-                // 这是网络问题，不是令牌失效，必须说清楚。
+                // 非我方取消→HttpClient 超时（.NET Framework 超时抛 TaskCanceledException）。
+                // 属网络问题非令牌失效，须说明。
                 _lastError = "校验超时（网络慢或连不上 pan.xunlei.com），请稍后重试";
                 LoginState = PanLoginState.NetworkUnreachable(_lastError);
                 return (false, "");
@@ -1063,9 +1063,9 @@ namespace GeZi.Providers.Xunlei
                 string msg = ex.Message ?? "";
                 LoginState = PanLoginClassifier.FromXunleiException(ex);
 
-                // 验证码类失败 ≠ 令牌失效（2026-10-25 用户实测确认）：登录页迅雷卡显示「凭证已保存」而不是「已登录」，但点「切换」到迅雷后**能正常列出目录**。
-                // 日志原文：`/drive/v1/about` 返回 captcha_invalid(9)，自动申请新 captcha 后仍失败，于是被当成令牌无效。真相：captcha 是「附加风控」，申请不到通常是因为拿不到真实 user_id
-                // （要从 access_token 的 JWT 里取），并不代表 pan_token 失效；about 接口对 captcha 更严格，而 file/list 往往还能通。故 captcha 类错误改用「能不能列根目录」判定令牌是否真的可用 —— 与用户实际体验一致。
+                // 验证码失败≠令牌失效（2026-10-25 实测）：about 返回 captcha_invalid(9)，
+                // 但 file/list 仍通；captcha 属附加风控，申请失败多因取不到真实 user_id（JWT），
+                // 非 pan_token 失效。故 captcha 类改用「能否列根目录」判令牌。
                 if (msg.IndexOf("captcha", StringComparison.OrdinalIgnoreCase) >= 0
                     || msg.IndexOf("验证码", StringComparison.Ordinal) >= 0)
                 {
@@ -1085,7 +1085,7 @@ namespace GeZi.Providers.Xunlei
                     catch (Exception ex2)
                     {
                         _lastError = "验证码申请失败，且列目录也不通：" + (ex2.Message ?? "");
-                        // 风控/验证码分支明确不判失效：列目录失败也可能是网络问题。
+                        // 风控/验证码分支不判失效（列目录失败或网络）。
                         LoginState = PanLoginState.Unknown(_lastError);
                         return (false, "");
                     }
@@ -1109,21 +1109,19 @@ namespace GeZi.Providers.Xunlei
             var result = new List<QuarkFileEntry>();
             long offset = 0;
             string pageToken = "";
-            // 上限 200 页，防止服务端异常时死循环。
+            // 上限 200 页，防死循环。
             for (int page = 0; page < 200; page++)
             {
                 var query = FileQuery();
-                // 根目录传空串；"0" 也按根处理（与夸克/UC 的约定对齐）
+                // 根传空串；"0" 也按根（同夸克/UC）
                 query["parent_id"] = (string.IsNullOrEmpty(parentId) || parentId == "0")
                     ? "" : parentId;
                 query["limit"] = XunleiConstants.PageSize.ToString();
                 query["with_audit"] = "true";
-                // 🚨🚨 必须带：不带的话服务端会把**回收站里的文件**也返回，
-                //   于是"删除了还在列表里、点下载又取不到直链"（2026-11-14 修）。
+                // 须带：否则返回回收站文件，删除仍在列、下载无直链（2026-11-14 修）。
                 query["filters"] = XunleiConstants.NotTrashedFilter;
 
-                // 翻页策略：服务端给了游标就用游标（更稳，目录内容变动时不会漏项/重复），
-                // 没给就退回原来的 offset 累加 —— 两种服务端行为都能正常工作。
+                // 翻页：有游标用游标（防漏/重），无则 offset 累加。
                 if (!string.IsNullOrEmpty(pageToken))
                     query["page_token"] = pageToken;
                 else
@@ -1136,7 +1134,7 @@ namespace GeZi.Providers.Xunlei
                             ?? PanJson.AsArray(PanJson.Get(res, "list"));
                 if (files == null)
                 {
-                    // 第一页就失败 → 说明真的取不到（未登录/风控），要报错而不是静默空列表
+                    // 首页失败→真取不到（未登录/风控），报错非空列表
                     if (page == 0)
                     {
                         string msg = PanJson.AsString(PanJson.Get(res, "error_description"))
@@ -1205,13 +1203,13 @@ namespace GeZi.Providers.Xunlei
                 long total = PanJson.AsLong(PanJson.GetPath(res, "quota", "limit"));
                 long used = PanJson.AsLong(PanJson.GetPath(res, "quota", "usage"));
 
-                // 兜底 1：极老的返回把容量平铺在顶层
+                // 兜底 1：老返回容量在顶层
                 if (total <= 0)
                     total = PanJson.AsLong(PanJson.Get(res, "space"));
                 if (used <= 0)
                     used = PanJson.AsLong(PanJson.Get(res, "space_used"));
 
-                // 兜底 2：多盘账号把各盘额度放在 quotas 字典里，取第一个有 limit 的
+                // 兜底 2：quotas 字典取首个有 limit 的
                 if (total <= 0)
                 {
                     var quotas = PanJson.Get(res, "quotas") as Dictionary<string, object>;
@@ -1232,14 +1230,14 @@ namespace GeZi.Providers.Xunlei
             }
             catch (Exception ex)
             {
-                // 容量拿不到不该让账号卡片变成错误页 —— 返回 0 让界面显示"未知"，但把原因记进 _lastError（对齐阿里 GetSpaceAsync 的做法），
-                // 用户点「验证登录态」时能看到线索，而不是一脸懵。
+                // 容量失败勿让卡片报错：返 0 显示"未知"，原因记 _lastError（同阿里 GetSpaceAsync），
+                // 验证登录态可见线索。
                 _lastError = "容量获取失败：" + (ex.Message ?? "");
                 return new PanSpaceInfo();
             }
         }
 
-        // ---------------- HTTP ----------------
+        // ---- HTTP ----
 
         /// <summary>取链/文件详情请求的公共查询参数（实测必需 device_id）。</summary>
         private Dictionary<string, string> FileQuery()
@@ -1293,7 +1291,7 @@ namespace GeZi.Providers.Xunlei
             if (!string.IsNullOrEmpty(ExtractDownloadUrl(res)))
                 return res;
 
-            // usage=PLAY 没给出链接 → 退回不带加速参数的老写法
+            // usage=PLAY 无链→退回无加速参数写法
             return await GetJsonAsync(url, FileQuery(), cancel).ConfigureAwait(false);
         }
 
@@ -1321,12 +1319,12 @@ namespace GeZi.Providers.Xunlei
         private async Task<object> SendWithCaptchaAsync(string url, Dictionary<string, string> query,
             HttpMethod method, string jsonBody, CancellationToken cancel)
         {
-            // 2026-11-15 修：query 里的 device_id 是**构造时拷进去的字符串副本**，换掉 _deviceId 之后光重建 URL 并不会更新它 ⇒ 服务端同时看到 header 里新设备号、query 里旧设备号 ⇒ 判 device not match。
-            // 所以每次换设备号都要把 query 里的那份一起改掉。
+            // 2026-11-15 修：query 的 device_id 是构造时副本，换 _deviceId 不更新
+            // ⇒ header 新、query 旧→device not match；每次换号须同改 query。
             SyncDeviceIdInQuery(query, _deviceId);
 
-            // 设备号为空 ⇒ 第一发就会撞 "device_id is empty"（那不是 captcha_required，
-            // 进不了下面的换盾流程）⇒ 先取一次 captcha，把设备号一起带回来。
+            // 设备号空⇒首撞 "device_id is empty"（非 captcha_required，
+            // 进不了换盾流程）⇒先取 captcha 并带回设备号。
             if (string.IsNullOrEmpty(_deviceId) && CaptchaRefresher != null)
             {
                 try
@@ -1352,14 +1350,14 @@ namespace GeZi.Providers.Xunlei
                 + " clientId=" + Mask(ResolveClientId())
                 + " deviceId=" + Mask(_deviceId));
 
-            // 首选网页路线：只有网页签发的 captcha 才认网页来的 pan_token。
-            // 网页顺手给出它自己的 deviceid（wdi10.<64hex>），必须一起换，否则服务端判 "device not match"。
+            // 首选网页：仅网页 captcha 认网页 pan_token。
+            // 须同换网页 deviceid（wdi10.<64hex>），否则 device not match。
             string action = method.Method + ":" + UrlPathOf(url);
             string fresh = null;
             string altDeviceId = null;
 
-            // 🚨 captcha 盾按 client_id 分体系：网页 token 只认网页 captcha，App（手机号账号登录）token 只认 App captcha。
-            // 所以先走与 token 同体系的那条、失败再试另一条 —— 顺序反了就是「登录成功但列不了目录」。
+            // captcha 按 client_id 分体系：网页 token 认网页 captcha，App token 认 App。
+            // 先走同体系，失败再试另一条；顺序反则「登录成功列不了目录」。
             bool appToken = IsAppToken();
 
             if (appToken)
@@ -1369,8 +1367,8 @@ namespace GeZi.Providers.Xunlei
             {
                 try
                 {
-                    // 必须传 token 自己声明的 client_id（aud）：网页 localStorage 里的键名
-                    // 是 captcha_<clientId>，写死默认值在 aud 不是它的时候读不到对应的 captcha。
+                    // 须传 token 自声明的 client_id（aud）：localStorage 键 captcha_<clientId>，
+                    // 写死默认值在 aud 不同时读不到 captcha。
                     var got = await CaptchaRefresher(ResolveClientId()).ConfigureAwait(false);
                     if (got.captcha != null && got.captcha.Length > 0)
                     {
@@ -1378,7 +1376,7 @@ namespace GeZi.Providers.Xunlei
                         if (!string.IsNullOrEmpty(got.deviceId))
                         {
                             _deviceId = got.deviceId;
-                            // query 里那份是副本，必须一起换，否则 header 与 query 打架。
+                            // query 副本须同换，否则与 header 冲突。
                             SyncDeviceIdInQuery(query, _deviceId);
                             full = BuildUrl(url, query);
                         }
@@ -1388,14 +1386,14 @@ namespace GeZi.Providers.Xunlei
                 catch { /* 网页路线刷新验证码失败就继续用旧值：下面 fresh 为空会退回 InitCaptcha 并带出失败原因。 */ }
             }
 
-            // 另一条体系兜底（网页 token 落到这里说明网页 captcha 取不到，死马当活马医）
+            // 另一体系兜底（网页 captcha 取不到时）
             if (string.IsNullOrEmpty(fresh) && !appToken)
                 fresh = await InitCaptchaAsync(action, cancel).ConfigureAwait(false);
 
             if (string.IsNullOrEmpty(fresh))
             {
-                // 把「为什么申请不到」带出来：以前只报一句「自动申请失败」，
-                // 用户根本看不出是没登录、被风控还是网络问题。
+                // 须带「为何申请不到」：旧仅报「自动申请失败」，
+                // 用户看不出未登录/风控/网络。
                 string why = string.IsNullOrEmpty(_lastCaptchaError) ? "" : "（" + _lastCaptchaError + "）";
                 Diag("[迅雷] captcha 刷新失败：" + (_lastCaptchaError ?? "") + "；clientId=" + Mask(ResolveClientId()));
                 throw new QuarkApiException("迅雷云盘要求验证码，但自动申请 captcha_token 失败"
@@ -1409,8 +1407,8 @@ namespace GeZi.Providers.Xunlei
             if (!second.NeedsCaptcha)
                 return second.Payload;
 
-            // 🚨 网页把设备号同时写在 localStorage 和 Cookie 里，两份不是同一个值；服务端判 "device not match" 时认的是「签这个 captcha 时用的那份」。
-            // 所以第一次失败就换另一份设备号再试一次（refs/YunX 用的是 Cookie 那份）。
+            // 网页设备号在 localStorage 与 Cookie 两份不同；
+            // device not match 认签发 captcha 那份；首败换另一份，YunX 用 Cookie 版。
             if (!string.IsNullOrEmpty(altDeviceId) && altDeviceId != _deviceId)
             {
                 _deviceId = altDeviceId;
@@ -1512,8 +1510,8 @@ namespace GeZi.Providers.Xunlei
                 req.Headers.TryAddWithoutValidation("Sec-Fetch-Dest", "empty");
                 req.Headers.TryAddWithoutValidation("Sec-Fetch-Mode", "cors");
                 req.Headers.TryAddWithoutValidation("Sec-Fetch-Site", "same-site");
-                // 设备标识同时放进请求头：captcha/init 与 pan 接口都按它认设备，必须与签发 token 的那台一致（网页登录时取自 deviceid Cookie）。
-                // 注意：实测「加不加 X-Device-Id 都是 401」，它**不是** captcha_required 的原因；真正的原因是缺 captcha_token，由 GetJsonAsync 自动补。
+                // 设备号入头：captcha/init 与 pan 接口按它认设备，须同签发 token 那台（取 deviceid Cookie）。
+                // 实测加不加 X-Device-Id 都 401，非 captcha_required 因；真因缺 captcha_token，GetJsonAsync 自动补。
                 if (!string.IsNullOrEmpty(_deviceId))
                     req.Headers.TryAddWithoutValidation("X-Device-Id", _deviceId);
                 req.Headers.TryAddWithoutValidation("X-Client-Version", XunleiConstants.ClientVersion);
@@ -1541,8 +1539,8 @@ namespace GeZi.Providers.Xunlei
 
                     if (!resp.IsSuccessStatusCode)
                     {
-                        // 带上 HTTP 状态：401 是"凭据被拒"，5xx/429 只是"稍后重试"，
-                        // 上层不能再靠文本猜（T66）。
+                        // 带 HTTP 状态：401=凭据拒，5xx/429=稍后重试，
+                        // 上层勿靠文本猜（T66）。
                         throw new QuarkApiException(string.Format(
                             "迅雷云盘接口返回 HTTP {0}：{1}",
                             (int)resp.StatusCode, Truncate(text, 200)),
@@ -1569,7 +1567,7 @@ namespace GeZi.Providers.Xunlei
         /// </summary>
         private async Task<string> InitCaptchaAsync(string action, CancellationToken cancel)
         {
-            // 串行化：并发申请既浪费风控调用，又会互相覆盖 _captchaToken。
+            // 串行化：并发申请耗风控且互覆 _captchaToken。
             await _captchaGate.WaitAsync(cancel).ConfigureAwait(false);
             try
             {
@@ -1609,8 +1607,8 @@ namespace GeZi.Providers.Xunlei
                         string text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
                         if (!resp.IsSuccessStatusCode)
                         {
-                            // 🚨 以前这里不看状态码，直接把「取不到 captcha_token」压成空串，上层只能报「自动申请 captcha_token 失败」——
-                            // 用户完全看不出是没登录、被风控、还是网络问题。
+                            // 原不看状态码，把取不到 captcha_token 压成空串，
+                            // 用户看不出未登录/风控/网络。
                             _lastCaptchaError = "HTTP " + (int)resp.StatusCode + "："
                                                 + XunleiSafeReason(text);
                             return "";
@@ -1630,7 +1628,7 @@ namespace GeZi.Providers.Xunlei
             }
             catch (Exception ex)
             {
-                // 保留原因，别静默返回空串
+                // 保留原因，勿静默空串
                 _lastCaptchaError = ex.Message ?? "未知错误";
                 return "";
             }
@@ -1729,7 +1727,7 @@ namespace GeZi.Providers.Xunlei
                 string aud = PanJson.AsString(PanJson.Get(obj, "aud"));
                 if (string.IsNullOrEmpty(aud))
                 {
-                    // aud 偶尔是数组，取第一个
+                    // aud 为数组时取首个
                     var arr = PanJson.AsArray(PanJson.Get(obj, "aud"));
                     if (arr != null && arr.Length > 0)
                         aud = PanJson.AsString(arr[0]);
@@ -1836,8 +1834,8 @@ namespace GeZi.Providers.Xunlei
                         || string.Equals(kind, "folder", StringComparison.OrdinalIgnoreCase),
                 Token = PanJson.AsString(PanJson.Get(d, "id")) ?? "",
                 Md5 = PanJson.AsString(PanJson.Get(d, "hash")),
-                // 2026-12-04（免转存）：分享条目里可能直接带直链。
-                // 只认这两个明确是「文件地址」的位置，媒体转码链不认。
+                // 2026-12-04：分享条目或自带直链。
+                // 只认明确文件地址，媒体转码链不认。
                 DirectUrl = PanJson.AsString(PanJson.Get(d, "web_content_link"))
                             ?? PanJson.AsString(PanJson.GetPath(d, "link", "url")),
             };
@@ -1863,7 +1861,7 @@ namespace GeZi.Providers.Xunlei
             string err = PickJsonField(raw, "error");
             string desc = PickJsonField(raw, "error_description");
             string detail = PickJsonField(raw, "detail");
-            // 迅雷有时把真正的判据塞在 error_details[].message 里，外层 detail 为空
+            // 判据或在 error_details[].message，外层 detail 可空
             if (string.IsNullOrEmpty(detail)) detail = PickJsonField(raw, "message");
 
             if (!string.IsNullOrEmpty(err)) parts.Add("error=" + err);

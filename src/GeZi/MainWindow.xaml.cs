@@ -26,7 +26,7 @@ using GeZi.Core.Support;
 using GeZi.Services;
 using System.Text.RegularExpressions;
 
-// 所以这里必须 using —— WPF 项目不会自动带入。
+// 须 using。
 using Button = System.Windows.Controls.Button;
 using Orientation = System.Windows.Controls.Orientation;
 using SelectionMode = System.Windows.Controls.SelectionMode;
@@ -34,7 +34,7 @@ using MessageBox = System.Windows.MessageBox;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
 using Run = System.Windows.Documents.Run;
 using TextTrimming = System.Windows.TextTrimming;
-// 加载态用到的类型与已有名称冲突，统一取别名
+// 类型冲突，统一取别名。
 using DiagClock = System.Diagnostics.Stopwatch;
 using GeZi.Providers;
 using GeZi.Providers.Quark;
@@ -51,16 +51,14 @@ namespace GeZi
     {
         private readonly ObservableCollection<ShareFileItem> _files = new ObservableCollection<ShareFileItem>();
 
-        // ⚠️ 批量入队时**必须**逐条 Add（走 AddTaskRows 的挂起开关），
-        // 绝不能再用 DeferRefresh 包住一批 Add —— 那是非法用法，会抛
+        // ⚠️批量入队须逐条Add（AddTaskRows挂起）；勿DeferRefresh包批，会抛。
         private readonly ObservableCollection<TaskItem> _tasks = new ObservableCollection<TaskItem>();
 
-        // 批量插入任务行期间挂起集合变更的副作用（空态/计数/待办落盘），
-        // 由 AddTaskRows 在末尾统一同步一次。只影响这三项同步，不影响数据本身。
+        // 挂起副作用，AddTaskRows末尾同步。
         private bool _suppressTaskSync;
 
 
-        // 分类：全部 / 进行中（Queued+Downloading+Paused）/ 失败（Failed+Cancelled）/ 已完成
+        // 分类：全部/进行中（Queued+Downloading+Paused）/失败（Failed+Cancelled）/已完成
         private string _taskFilter = "all";
 
         private System.ComponentModel.ICollectionView _taskView;
@@ -70,7 +68,7 @@ namespace GeZi
         private readonly Stack<string> _fidStack = new Stack<string>();
 
 
-        // ---------------- 托盘 / 小窗 / 退出（2026-10-03） ----------------
+        // ---- 托盘/小窗/退出（2026-10-03） ----
         /// <summary>托盘图标（常驻通知区）。</summary>
         private TrayIcon _tray;
 
@@ -154,7 +152,7 @@ namespace GeZi
                 if (kind != PanKind.Quark && kind != PanKind.Uc)
                     return null;
                 var c = ShareMode ? ShareClient : _panAccount.Client;
-                // 🚨 2026-12-04（T19）：未登录时必须返回 null。
+                // 🚨T19：未登录返回 null。
                 if (c == null || string.IsNullOrEmpty(c.CookieStr))
                     return null;
                 return c;
@@ -197,7 +195,7 @@ namespace GeZi
         }
 
 
-        // ⚠️ 原来这里有一个 CanBrowseOwnDrive 属性（判断当前账号能否浏览自有网盘）。
+        // ⚠️CanBrowseOwnDrive 已删。
 
 
         /// <summary>这条下载「来自哪家网盘」—— 分享下载看 _share.Kind，自有网盘下载看 _panAccount.ActiveKind。</summary>
@@ -214,7 +212,7 @@ namespace GeZi
         }
 
 
-        // ---------------- 按网盘取下载头（两处共用，别各写一份） ----------------
+        // ---- 按网盘取下载头（共用） ----
 
         /// <summary>按网盘取下载 Referer。</summary>
         internal static string DownloadRefererFor(PanKind kind)
@@ -242,7 +240,7 @@ namespace GeZi
         {
             var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             PanClientProfile.ApplyHeaders(kind, d);
-            // Cookie / Origin / Accept / User-Agent 由调用方单独设置，别在这里重复。
+            // Cookie/Origin/Accept/UA 由调用方设。
             d.Remove("Cookie");
             return d;
         }
@@ -301,10 +299,10 @@ namespace GeZi
         {
             get
             {
-                // 不能只看 ShareMode —— 自有网盘下阿里时 _panAccount.Client 是 null，
+                // 阿里网盘下 Client 为 null。
                 PanKind kind = DownloadPanKind;
                 if (kind == PanKind.Aliyun || kind == PanKind.Xunlei) return "";
-                // ⚠️ 用 ShareClient 而不是 _panAccount.Client：UC 分享时真正取链的客户端是
+                // ⚠️用 ShareClient，非 _panAccount.Client。
                 var c = ShareMode ? ShareClient : _panAccount.Client;
                 return c != null ? c.CookieStr : "";
             }
@@ -359,7 +357,7 @@ namespace GeZi
         private bool _altLinksUnavailable;
 
 
-        // ---------------- 「入队」可终止（2026-10-11） ----------------
+        // ---- 「入队」可终止（2026-10-11） ----
 
         /// <summary>当前「入队」流程的取消源。</summary>
         private CancellationTokenSource _enqueueCts;
@@ -369,7 +367,7 @@ namespace GeZi
         private Button _enqueueBusyBtn;
 
 
-        // ---------------- 剪贴板自动解析（2026-10-08） ----------------
+        // ---- 剪贴板自动解析（2026-10-08） ----
 
         /// <summary>剪贴板监听注册在哪个窗口句柄上（IntPtr.Zero = 没注册）。</summary>
         private IntPtr _clipboardHookHwnd;
@@ -395,7 +393,7 @@ namespace GeZi
         private bool ShareMode => ShareModeRadio.IsChecked == true;
 
 
-        // ---------------- 单次处理文件数提醒 ----------------
+        // ---- 单次文件数提醒 ----
         private const int ConfirmThreshold = 100;   // 超过该数量时先弹确认（软提醒）
 
 
@@ -403,12 +401,12 @@ namespace GeZi
         {
             InitializeComponent();
 
-            // 2026-12-04：现场诊断探针（UI 卡顿/慢操作/资源曲线）。
-            // 必须在 InitializeComponent 之后启动：它要拿 UI 线程的 Dispatcher。
+            // 2026-12-04：诊断探针（卡顿/慢操作/资源）。
+            // 须在 InitializeComponent 后启动（要 Dispatcher）。
             DiagProbe.Sink = LogDetail;
             DiagProbe.Start(Dispatcher);
             FileList.ItemsSource = _files;
-            // 当前目录的筛选视图（名称包含关键字才显示）。空关键字 = 全部显示。
+            // 目录筛选视图（空=全显）。
             _filesView = System.Windows.Data.CollectionViewSource.GetDefaultView(_files);
             _filesView.Filter = o =>
             {
@@ -418,26 +416,23 @@ namespace GeZi
                 return w.Length == 0 ||
                        (f.Name ?? "").IndexOf(w, StringComparison.CurrentCultureIgnoreCase) >= 0;
             };
-            // 用 ICollectionView 包一层：分类 Tab 切换时只 Refresh 过滤器，不动数据源
+            // ICollectionView 包层：切 Tab 只 Refresh。
             _taskView = System.Windows.Data.CollectionViewSource.GetDefaultView(_tasks);
             _taskView.Filter = TaskFilterPredicate;
-            // 任务列表按「网盘」分组（用户要求：第一级是网盘，网盘之下才是任务）。
+            // 任务按网盘分组。
             _taskView.GroupDescriptions.Add(
                 new System.Windows.Data.PropertyGroupDescription("PanGroup"));
-            // ⚠️ 这里的个数必须与 MainWindow.xaml 里 ListBox.GroupStyle 的个数**相等**，
-            // 比在这里挂 ValueConverter 简单，也不会踩绑定失败静默回落的坑。
+            // ⚠️个数须与XAML ListBox.GroupStyle相等；免绑定失败。
             _taskView.GroupDescriptions.Add(
                 new System.Windows.Data.PropertyGroupDescription("TaskGroupName"));
             TaskList.ItemsSource = _taskView;
             ShareModeRadio.IsChecked = true;
 
-            // 侧栏导航（ListBox）与内容区（TabControl）的初始对齐。
+            // 侧栏与内容区初始对齐。
             UpdateAccountCard(null, 0, 0);
-            // 否则账号列表会出现「有账号但没一个在用」的中间态。
-            // 失败不抛（档案属于锦上添花，不能挡住启动）。
+            // 否则「有账号但没一个在用」。
             try { AccountStore.EnsurePrimaryFlags(); } catch { }
-            // 2026-12-06：收敛阿里/迅雷的历史重复档案（同一昵称只留一份）。
-            // 旧版每次续期都会把同一个账号建成新档案，用户实测阿里目录里堆了 6 份。
+            // 2026-12-06：收敛阿里/迅雷重复档案；旧版实测 6 份。
             try
             {
                 int dup = AccountStore.DedupeAllProviderAccounts();
@@ -449,31 +444,29 @@ namespace GeZi
             Tabs.SelectedIndex = 0;
             Tabs.SelectionChanged += OnTabsSelectionChanged;
 
-            // 窗口句柄一（重）建好，就把「跨进程激活消息钩子 + 剪贴板监听」挂上去。
+            // 建句柄即挂钩子+监听。
             SourceInitialized += (s, e) => AttachWindowHooks();
 
-            // 空状态提示：集合有变化就同步一次可见性。
+            // 空状态随集合变化同步。
             _files.CollectionChanged += (s, e) => RequestUpdateEmptyStates();
 
-            // 文件列表快滑到底部时继续加载下一页（分页逻辑见 LoadDirAsync / LoadMoreItems）。
+            // 快滑到底续载下一页（见 LoadDirAsync/LoadMoreItems）。
             FileList.AddHandler(System.Windows.Controls.ScrollViewer.ScrollChangedEvent,
                 new System.Windows.Controls.ScrollChangedEventHandler(OnFileListScrollChanged));
             _tasks.CollectionChanged += (s, e) =>
             {
-                // 批量插入期间由 AddTaskRows 挂起，末尾统一同步一次，避免 N 次 O(n) 重算。
+                // 批量挂起，末尾同步一次。
                 if (_suppressTaskSync) return;
                 UpdateEmptyStates();
-                // 任务增删后同步分类 Tab 的计数（"共 N 条"）
+                // 任务增删后同步计数。
                 UpdateTaskFilterCounts();
-                // 任务被移出列表时必须同步「未完成任务」记录，
-                // 否则删掉的任务下次启动还会被当成可续传任务弹出来。
+                // 移出列表须同步未完成记录。
                 SyncPending();
             };
-            // 筛选视图变化也要刷新（筛选后可能一条都不剩）
+            // 筛选变化也刷新。
             _filesView.CollectionChanged += (s, e) => UpdateEmptyStates();
 
-            // 日志攒批刷新器：把高频日志合并成一次 UI 写入（见 Log 的注释）。
-            // 用 Background 优先级 —— 让进度条等更要紧的 UI 更新先跑。
+            // 日志攒批器，Background 优先级。
             _logFlushTimer = new System.Windows.Threading.DispatcherTimer(
                 TimeSpan.FromMilliseconds(LogFlushMs),
                 System.Windows.Threading.DispatcherPriority.Background,
@@ -481,7 +474,7 @@ namespace GeZi
                 Dispatcher);
             _logFlushTimer.Start();
 
-            // 🚨 2026-11-03：日志清理定时器（每 6 小时一次）。
+            // 🚨日志清理定时器 6 小时。
             _logPurgeTimer = new System.Windows.Threading.DispatcherTimer(
                 TimeSpan.FromHours(6),
                 System.Windows.Threading.DispatcherPriority.Background,
@@ -489,13 +482,13 @@ namespace GeZi
                 Dispatcher);
             _logPurgeTimer.Start();
 
-            // 全局未处理异常也灌进界面日志（见 App.LogFatal）。
+            // 全局异常灌入界面日志。
             App.LogSink = (text, detail) => EnqueueLog(text, detail);
 
-            // 把上次关闭前的日志灌回来（2026-10-26 用户诉求「退出重进不丢」）。
+            // 灌回上次日志（2026-10-26）。
             RestoreLogFromDisk();
 
-            // ---- 保活：下载期间阻止系统空闲睡眠 ----
+            // ---- 保活：阻止空闲睡眠 ----
             _sleepGuardTimer = new System.Windows.Threading.DispatcherTimer(
                 TimeSpan.FromSeconds(SleepGuardTickSec),
                 System.Windows.Threading.DispatcherPriority.Background,
@@ -503,18 +496,17 @@ namespace GeZi
                 Dispatcher);
             _sleepGuardTimer.Start();
 
-            // ---- 停滞指示：卡住时界面必须自己说出来 ----
+            // ---- 停滞指示：界面须自述 ----
             _stallTickTimer = new System.Windows.Threading.DispatcherTimer(
                 TimeSpan.FromSeconds(StallTickSec),
                 System.Windows.Threading.DispatcherPriority.Background,
                 (s, e) => RefreshStallIndicators(),
                 Dispatcher);
             _stallTickTimer.Start();
-            // 把保活的状态变化写进日志 —— 用户能看到"为什么电脑没睡"（不做开关，但保留知情权）。
+            // 保活状态写日志。
             SleepGuard.Log = Log;
 
-            // 11 个任务就是每分钟 130+ 行，把"开始/完成/失败"这些真正有用的行全冲掉了
-            // 自动慢速重试：失败满 3 分钟后自己再试一轮，最多 2 轮。
+            // 11 任务即 130+ 行/分；自动慢速重试：3 分钟后，最多 2 轮。
             _autoRetryTimer = new System.Windows.Threading.DispatcherTimer(
                 TimeSpan.FromSeconds(30),
                 System.Windows.Threading.DispatcherPriority.Background,
@@ -529,8 +521,7 @@ namespace GeZi
                 Dispatcher);
             _progressLogTimer.Start();
 
-            // 定时刷容量（用户要求）。与保活心跳同频 5 分钟 —— 下载会改变已用空间，
-            // 光靠启动那一次拉取，卡片上的容量会一直是旧的。
+            // 定时刷容量，与保活同频 5 分钟。
             _capacityTimer = new System.Windows.Threading.DispatcherTimer(
                 TimeSpan.FromSeconds(CapacityRefreshSec),
                 System.Windows.Threading.DispatcherPriority.Background,
@@ -540,18 +531,18 @@ namespace GeZi
 
             _settings = SettingsStore.Load();
 
-            // 2026-12-06：左下角小贴士（一行轮换 + 可关闭）。
+            // 2026-12-06：左下小贴士。
             InitTips();
 
-            // 必须晚于 _settings：AutoClean 判据与 LoadStoredJournal 都依赖设置已就绪。
+            // 须晚于_settings：AutoClean/LoadStoredJournal依赖设置。
             QuarkClient.Diag = msg => LogDetail(msg);
 
             _cleanupService = new StoredCleanupService(this);
 
-            // 2026-11-21：h2 通道的默认值从「只有环境变量」改成「配置文件」。
+            // 2026-11-21：h2 默认值改配置。
             GeZi.DownloadEngine.Models.H2Switch.ConfiguredDefault = _settings.UseH2;
 
-            // 但那个类不依赖 UI，只能通过这个回调把话传到日志面板，否则用户
+            // 不依赖 UI，回调传日志。
             HistoryStore.LogSink = msg =>
             {
                 try { Log(msg); } catch { /* LogSink 是给 HistoryStore 这类无 UI 依赖的类回调用的，契约要求绝不抛；Log 走 EnqueueLog，链路自身已兜底。 */ }
@@ -564,17 +555,17 @@ namespace GeZi
             {
                 try { Log(msg); } catch { /* 同上：FavoriteStore 的提示走 Log→EnqueueLog；收藏数据的读写不依赖这条提示。 */ }
             };
-            // 2026-12-04：续传文件的读写失败原来全是裸 catch ——
+            // 2026-12-04：续传读写原裸 catch。
             GeZi.DownloadEngine.Resume.FileResumeStore.LogSink = msg =>
             {
                 try { LogDetail(msg); } catch { /* LogDetail 直接转 EnqueueLog（自带 try/catch）；续传存储的这条提示丢了只是少一行详细日志，续传文件本身由 FileResumeStore 自己兜底。 */ }
             };
-            // 夸克/UC 的重试与限流排队：为什么「今天这家特别慢」，这几行能直接回答。
+            // 夸克/UC 重试/限流解释慢。
             GeZi.Providers.Quark.QuarkSession.DiagSink = msg =>
             {
                 try { LogDetail(msg); } catch { /* LogDetail 走 EnqueueLog 已兜底；夸克会话的诊断行丢了不影响重试与限流排队。 */ }
             };
-            // 阿里/迅雷批量取链的部分失败（并发化后失败被隔离，不能变成静默）。
+            // 阿里/迅雷取链失败须可见。
             GeZi.Providers.Aliyun.AliyunClient.DiagSink = msg =>
             {
                 try { LogDetail(msg); } catch { /* LogDetail 走 EnqueueLog 已兜底；阿里批量取链的部分失败仍由调用点自己上报，不靠这条 sink。 */ }
@@ -584,11 +575,10 @@ namespace GeZi
                 try { LogDetail(msg); } catch { /* LogDetail 走 EnqueueLog 已兜底；迅雷诊断行丢了不影响取链与 captcha 流程。 */ }
             };
 
-            // 迅雷取码器与「内嵌登录」窗口共用 profile-xunlei（deviceid 必须一致，
-            // 不能换目录），而 WebView2 不允许同一用户数据目录开两个环境。
+            // 取码器与内嵌登录共用 profile-xunlei，WebView2 不允许同目录双环境。
             XunleiCaptchaFetcher.IsBlocked = () => _panWebLoginOpen;
 
-            // 迅雷的 captcha 和「签发它的那台设备」是绑定的：配置文件里存的设备号
+            // captcha 绑定签发设备。
             XunleiCaptchaFetcher.DeviceIdSink = dev =>
             {
                 try
@@ -602,12 +592,11 @@ namespace GeZi
                 }
                 catch
                 {
-                    // SettingsStore.Save 内部从不外抛（失败只记 LastError）；设备号回写失败只是下次启动仍拿旧 deviceid 试错，captcha 会重新申请。
+                    // Save 不外抛（只记 LastError）；回写失败下次仍用旧 deviceid。
                 }
             };
 
-            // 🚨 2026-12-03（T03）：上次因不可写被降级的目录，如果现在恢复可写就切回去。
-            //    降级只应影响那一次运行，不能把用户选的目录永久换掉。
+            // 🚨2026-12-03（T03）：降级目录恢复可写即切回；只影响那次。
             if (!string.IsNullOrEmpty(_settings.OutDirFallbackFrom)
                 && Util.IsWritable(_settings.OutDirFallbackFrom))
             {
@@ -617,7 +606,7 @@ namespace GeZi
                 SettingsStore.Save(_settings);
             }
 
-            // 确定一个「真正可写」的下载目录：已保存的 → 真实下载目录 → 本地应用数据目录 → 程序目录
+            // 可写目录：已保存→真实下载→本地数据→程序目录
             string resolved = null;
             string[] candidates =
             {
@@ -626,7 +615,7 @@ namespace GeZi
                 Util.GetLocalAppDataDir(),
                 Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Downloads"),
             };
-            // 表现是「降级成功、下到一半磁盘满」，比一开始就失败更难排查。
+            // 否则「降级后半程满」。
             resolved = GeZi.Core.Support.OutDirFallbackRules.Pick(
                 candidates,
                 c => Util.IsWritable(c),
@@ -637,7 +626,7 @@ namespace GeZi
 
             if (!string.Equals(resolved, _settings.OutDir, StringComparison.OrdinalIgnoreCase))
             {
-                // 记住原目录，下次启动若恢复可写就自动切回（T03）。
+                // 记原目录，可写即切回。
                 if (!string.IsNullOrEmpty(_settings.OutDir))
                     _settings.OutDirFallbackFrom = _settings.OutDir;
                 _settings.OutDir = resolved;
@@ -651,10 +640,10 @@ namespace GeZi
             _scheduler.Diagnostics = OnDiagnostics;
             ApplyFusionSettingsToScheduler();
             LoadSettingsToUi();
-            // 捕获点 1/4：设置回填完、目录可写兜底跑完之后建第一版策略。
+            // 捕获点 1/4：此时建首版策略。
             RebuildPolicy();
 
-            // 🚨 启动标记（2026-12-05 用户要求）：每次启动第一行就能确认
+            // 🚨启动标记（2026-12-05）。
             try
             {
                 int tier = GeZi.Core.Support.SpeedTier.Normalize(_settings.SpeedTier);
@@ -669,26 +658,24 @@ namespace GeZi
             }
             catch
             {
-                // 启动标记失败不影响启动（LogStore.FilePath 求值异常时只是少一行）
+                // LogStore.FilePath异常仅少一行。
             }
 
-            // 同时用**上次落盘的版本号**恢复红点状态 —— 红点必须跨会话保持，
-            // 否则用户重启一次、红点就没了（而本次可能因节流根本没去查）。
+            // 用落盘版本号恢复红点；须跨会话。
             UpdateService.Attach(_settings);
 
-            // 加载完成后再提示未完成任务（此时窗口已就绪，弹窗才有 Owner）
+            // 加载完再提示未完成任务。
             Loaded += (s, e) =>            {
-                // 账号库的日志接进主日志（初始化/迁移/镜像失败的可见入口）。
+                // 账号库日志接入主日志。
                 AccountMirror.Log = Log;
 
-                // 预热账号库：首次启动把旧档案迁进来（幂等），也让「库打不开」尽早出现在日志里，
-                // 而不是等用户点账号列表时才发现。
+                // 预热账号库：迁旧档（幂等），失败入日志。
                 try { var unusedRepo = AccountMirror.Repository; } catch { }
 
-                // 🚨 小屏笔记本（1366×768，工作区约 728 高）上 XAML 里写死的
+                // 🚨小屏 1366×768 工作区 ~728。
                 try { FitToWorkArea(); } catch { }
 
-                // 根因在单实例激活逻辑（见 App.ActivateExistingInstance），这里再兜一道：
+                // 根因在单实例激活（App.ActivateExistingInstance），此处兜底：
                 try
                 {
                     if (!IsVisible) Show();
@@ -697,55 +684,51 @@ namespace GeZi
                 }
                 catch
                 {
-                    // 启动时强制显示/激活只是姿态兜底；失败时从托盘双击仍能拉起窗口（RestoreFromTray 是独立实现）。
+                    // 强制显示仅姿态；失败仍可托盘拉起。
                 }
 
-                // 先启动分片清扫（后台线程），再弹续传询问 ——
+                // 先清分片，再问续传。
                 StartPartsSweep();
 
-                // 🚨🚨 2026-11-01 修复「重启后续传不动、账号一直显示未登录」：
-                // 🚨🚨 2026-11-01 又一个坑（本次实测抓到）：
+                // 🚨🚨2026-11-01「重启后续传不动、账号未登录」：
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle,
                     new Action(() =>
                     {
                         _ = ShowPendingAfterLoginAsync();
                     }));
 
-                // 顺手把「未完成 N」入口点亮（不弹窗，只是让入口在页签行右侧可见）。
+                // 点亮「未完成 N」入口。
                 try { RefreshPendingEntry(); } catch { }
 
-                // 🚨 2026-12-05：这里原来是 BeginInvoke(delegate, priority) —— 命中
+                // 🚨2026-12-05：BeginInvoke 参数重载错。
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle,
                     new Action(async () =>
                     {
                         try
                         {
-                            // 先用落盘结论提示：节流挡的是网络请求，不该把「已知有新版本」一起挡掉
-                            // （2026-12-06 用户反馈：十分钟内重启过一次，就再也没见过更新提示）。
+                            // 先用落盘结论；节流不该挡已知新版本（2026-12-06）。
                             NotifyCachedUpdateIfAny();
                             await UpdateService.RunStartupCheckAsync(_settings, OnUpdateFound);
                         }
                         catch (Exception ex)
                         {
-                            // 启动检查必须静默（不弹窗，理由见 UpdateService），但要落一条 Detail：
-                            // 更新提示长期不出现时，这是唯一能查的线索。
+                            // 启动检查须静默（见 UpdateService），但落 Detail。
                             LogDetail("[更新] 启动检查失败: " + ex.GetType().Name + " " + ex.Message);
                         }
                     }));
 
-                // ⚠️ **必须放在 Loaded 里**：它要拿窗口句柄（HWND），
+                // ⚠️须在 Loaded：要 HWND，
                 ApplyWindowRoundedCorners();
 
-                // ⚠️ 也必须在 Loaded 里：NotifyIcon 需要一个窗口句柄来收任务栏消息，
+                // ⚠️亦须 Loaded：NotifyIcon 要句柄。
                 InitTray();
 
-                // 「再点一次 exe 把窗口拉起来」的消息钩子、以及
+                // 再点 exe 拉窗口的消息钩子、
             };
 
-            // ⚠️ 顺序不能乱：旧版本只认识夸克/UC，用户升级后旧 Cookie 仍在，
-            // 所以这两家必须排在前面，保持"升级后行为不变"。
+            // ⚠️旧版只认夸克/UC，升级后旧 Cookie 仍在，故这两家在前。
             {
-                // 启动时要先打开的那一家：
+                // 启动先开那家：
                 PanKind want = _settings.LastBrowsePanKind >= 0
                     ? (PanKind)_settings.LastBrowsePanKind
                     : (_settings.ActivePanKind == (int)PanKind.Uc ? PanKind.Uc
@@ -759,8 +742,8 @@ namespace GeZi
                     PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
                 };
 
-                // 🚨 2026-12-13：账号档案（`accounts\<网盘>\*.xml`）才是「记住的账号」，登录态另存于配置；用户删掉档案后配置里的 Cookie 还在，界面继续显示「已登录 + 上次的昵称」，而那份 Cookie 往往早已失效 —— 真正浏览/下载时才报未登录。
-                // 这里**逐家**校正：这家有凭证、但这家的账号目录一个档案都没有 → 视为这家账号已被删，清掉这家凭证并按未登录走；只删某一家、或某家里只删一个账号（还有别的档案）都不受影响。
+                // 🚨2026-12-13：档案才是「记住的账号」；删档后配置 Cookie 仍在，界面仍「已登录+旧昵称」，实际已失效。
+                // 逐家校正：有凭证但本家无档案⇒清凭证、按未登录；同家尚有档案则不动。
                 bool archivesTrimmed = false;
                 foreach (var k in new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei })
                 {
@@ -793,7 +776,7 @@ namespace GeZi
                     }
                     catch
                     {
-                        // 档案目录读不到时不动凭证：宁可显示得保守，也不能凭空把登录态清掉。
+                        // 读不到不动凭证。
                     }
                 }
                 if (archivesTrimmed)
@@ -810,8 +793,7 @@ namespace GeZi
                 foreach (var k in order)
                 {
                     if (!seen.Add(k)) continue;      // 去重（第一项可能与后面的重复）
-                    // 账号库优先：库里这家网盘的主账号就是「上次真正在用的那个」。
-                    // 库不可用 / 没记录时，下面每个分支再回退旧配置。
+                    // 账号库优先，缺则回退配置。
                     string c = AccountMirror.PrimarySecret(k);
                     switch (k)
                     {
@@ -819,7 +801,7 @@ namespace GeZi
                             if (string.IsNullOrEmpty(c)) c = _settings.UcCookie;
                             break;
                         case PanKind.Aliyun:
-                            // 优先可续期的 refresh_token；网页只给过短期令牌时退回 access_token。
+                            // refresh_token 优先，否则 access_token。
                             if (string.IsNullOrEmpty(c))
                             {
                                 c = !string.IsNullOrEmpty(_settings.AliyunRefreshToken)
@@ -830,8 +812,7 @@ namespace GeZi
                             }
                             break;
                         case PanKind.Xunlei:
-                            // 🚨 2026-11-01 修复：原来只取 XunleiPanToken（两小时寿命的 access_token），
-                            // 一旦过期就必须重新登录 —— 哪怕手里明明有能续期的 refresh_token。
+                            // 🚨2026-11-01：原只取 XunleiPanToken（2 小时），过期即重登。
                             if (string.IsNullOrEmpty(c))
                             {
                                 c = !string.IsNullOrEmpty(_settings.XunleiPanToken)
@@ -860,16 +841,15 @@ namespace GeZi
                 {
                     _panAccount.ActiveKind = pick;
                     Log("正在自动登录（" + ActivePanDisplayName + "）…");
-                    // 这期间卡片不能一直挂着"未登录" —— 用户会以为登录失败
+                    // 期间勿挂「未登录」。
                     UpdateAccountCard(string.IsNullOrEmpty(_settings.Who) ? null : _settings.Who, 0, 0);
                     LogDetail("正在校验登录态…");
-                    // 记下这个任务：续传前要等它（见 EnsureClientForResumeAsync）。
+                    // 续传前等它（EnsureClientForResumeAsync）。
                     _panAccount.StartupLoginTask = pick == PanKind.Aliyun || pick == PanKind.Xunlei
                         ? ApplyProviderLoginAsync(pick, cred)
                         : ApplyLoginAsync(cred, pick);
 
-                    // 校验期间把下载按钮变灰并给出提示，完成后再解禁
-                    //（用户反馈：刚进软件就点下载会直接 401）。
+                    // 校验期置灰下载，完成解禁。
                     UpdateLoginPendingUi();
                     var loginTask = _panAccount.StartupLoginTask;
                     if (loginTask != null)
@@ -885,7 +865,7 @@ namespace GeZi
                             }
                             catch
                             {
-                                // ContinueWith 在窗口已销毁时 BeginInvoke 会抛；跳过这一次 UI 刷新即可，登录任务本身已结束。
+                                // 窗口销毁后 BeginInvoke 抛；跳过此刷新。
                             }
                         }, System.Threading.Tasks.TaskScheduler.Default);
                     }
@@ -896,13 +876,13 @@ namespace GeZi
                 }
             }
 
-            // 首屏必须主动刷一次空状态。
+            // 首屏主动刷空状态。
             UpdateEmptyStates();
 
-            // 合并后的「暂停全部/恢复全部」按钮，Content 是代码里
+            // 合并按钮 Content 由代码设
             UpdatePauseAllButton(force: true);
 
-            // 2026-11-02：关于页的版本号在启动时填一次（XAML 里是占位 "v?"）。
+            // 2026-11-02：版本号启动填一次。
             try { RefreshAboutPage(); } catch { }
         }
 
@@ -925,12 +905,11 @@ namespace GeZi
             }
             catch (Exception ex)
             {
-                // 弹窗失败必须留下痕迹，否则用户只看到「没弹」而无从排查。
+                // 弹窗失败须留痕。
                 Log("未完成任务提示打开失败：" + ex.Message);
             }
 
-            // 2026-12-04（T24）：孤儿续传记录只在「本轮任务清单已确定」之后才扫，
-            // 否则会把还在恢复队列里的记录当成没人要的。全程后台线程 + 回收站。
+            // 2026-12-04（T24）：孤儿续传在任务清单定后扫；后台+回收站。
             try { SweepOrphanResumeFiles(); } catch (Exception ex) { LogDetail("清理孤儿续传记录未执行：" + ex.Message); }
         }
 
@@ -941,7 +920,7 @@ namespace GeZi
             Rect wa = SystemParameters.WorkArea;
             if (wa.Width <= 0 || wa.Height <= 0) return;
 
-            // 留一点边距，别贴着屏幕边缘（看起来像被挤住）。
+            // 留边距，勿贴屏幕边。
             const double margin = 16;
             double maxW = Math.Max(640, wa.Width - margin * 2);
             double maxH = Math.Max(480, wa.Height - margin * 2);
@@ -949,14 +928,13 @@ namespace GeZi
             if (Width > maxW) Width = maxW;
             if (Height > maxH) Height = maxH;
 
-            // 居中到工作区（WindowStartupLocation=CenterScreen 是按整屏算的，
-            // 收小之后要重新摆一次，否则会偏向屏幕右上）。
+            // 居中工作区（CenterScreen 按整屏）。
             Left = wa.Left + (wa.Width - Width) / 2;
             Top = wa.Top + (wa.Height - Height) / 2;
         }
 
 
-        // ---------------- 基础 ----------------
+        // ---- 基础 ----
 
         /// <summary>待刷入 LogBox 的日志行（跨线程入队，UI 定时器出队）。</summary>
         /// <summary>日志队列溢出时只提示一次（见 EnqueueLog 的上限说明）。</summary>
@@ -1070,7 +1048,7 @@ namespace GeZi
         private string _lastProgressLog;
 
 
-        // ---------------- 按钮「加载中」态 ----------------
+        // ---- 按钮「加载中」 ----
 
         /// <summary>正在显示加载态的按钮。用于**拒绝重入**（防重复提交）。</summary>
         private readonly HashSet<Button> _busyButtons = new HashSet<Button>();
@@ -1080,7 +1058,7 @@ namespace GeZi
         private const int MinBusyMs = UiBusy.MinBusyMs;
 
 
-        // ---------------- 「入队」可终止（2026-10-11） ----------------
+        // ---- 「入队」可终止（2026-10-11） ----
 
         /// <summary>「入队中」按钮的文案（按钮保持可点，再点一次即终止）。</summary>
         private const string EnqueueBusyText = "入队中";
@@ -1093,7 +1071,7 @@ namespace GeZi
         }
 
 
-        // ---------------- 目录分页 / 缓存（2026-10-09） ----------------
+        // ---- 目录分页/缓存（2026-10-09） ----
 
         /// <summary>界面里一次"露"多少条（用户要求 10）。</summary>
         private const int DirRevealSize = 10;
@@ -1175,7 +1153,7 @@ namespace GeZi
         private const int DirSizeRequestBudget = 300;
 
 
-        // ---------------- 目录路径条（面包屑，2026-10-08 改为可点击） ----------------
+        // ---- 面包屑（2026-10-08） ----
 
         /// <summary>面包屑的一节。</summary>
         private sealed class Crumb
@@ -1189,7 +1167,7 @@ namespace GeZi
         }
 
 
-        // ---------------- 连接数按文件大小比例分配 ----------------
+        // ---- 连接数按文件大小分配 ----
 
         /// <summary>总连接预算。见 。</summary>
         private const int DownloadConnBudget = GeZi.DownloadEngine.ThreadAllocator.DefaultBudget;
@@ -1237,7 +1215,7 @@ namespace GeZi
                 if (_tasks.Count == 0) return;
 
                 DateTime now = DateTime.UtcNow;
-                // 先快照：ResumePendingBatchAsync 会改动 _tasks，边遍历边改会抛。
+                // 先快照：边遍历边改 _tasks 会抛。
                 var candidates = new List<TaskItem>();
                 foreach (var t in _tasks)
                 {
@@ -1261,8 +1239,7 @@ namespace GeZi
                     int rounds;
                     if (!_autoRetryRoundsByDest.TryGetValue(key, out rounds))
                         rounds = 0;
-                    // 记账表只增不减会随「失败→重试→再失败」缓慢膨胀：超过 500 条整体清空，
-                    // 代价只是丢弃的旧记录重新从第 1 轮算起（安全侧）。
+                    // 超 500 条清空；旧记录从第 1 轮算。
                     if (_autoRetryRoundsByDest.Count > 500)
                         _autoRetryRoundsByDest.Clear();
                     _autoRetryRoundsByDest[key] = rounds + 1;
@@ -1276,7 +1253,7 @@ namespace GeZi
             }
             catch (Exception ex)
             {
-                // 自动重试是兜底，不能因为它自己出错影响下载
+                // 重试兜底，出错不影响下载。
                 try { LogDetail("[自动重试] 本轮扫描失败: " + ex.GetType().Name + " " + ex.Message); } catch { }
             }
         }
@@ -1285,19 +1262,19 @@ namespace GeZi
         private string _pauseAllSig;
 
 
-        // ---------------- 启动时的未完成任务提示 ----------------
+        // ---- 启动未完成任务提示 ----
 
-        // ---------------- 诊断面板 ----------------
+        // ---- 诊断面板 ----
 
         /// <summary>最近一次诊断快照（按任务名分组，最新的覆盖）。</summary>
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DiagnosticsSnapshot>
             _diagLatest = new System.Collections.Concurrent.ConcurrentDictionary<string, DiagnosticsSnapshot>(
                 StringComparer.OrdinalIgnoreCase);
 
-        // 2026-11-02：诊断面板 UI 已删除，_diagWindow 字段随之移除。
+        // 2026-11-02：诊断面板已删。
 
 
-        // 2026-11-02：DiagRow 随诊断面板一起删除。
+        // 2026-11-02：DiagRow 已删。
 
 
         /// <summary>续传对话框里的一行（带勾选）。</summary>
@@ -1324,7 +1301,7 @@ namespace GeZi
             /// <summary>右侧状态标记：不可续传时显示 ResumePolicy 给的徽章文字，否则空串。</summary>
             public string BadgeText { get; }
 
-            // ---- 2026-11-05：按日期分组（今天 / 昨天 / 更早）----
+            // ---- 2026-11-05：按日期分组 ----
 
             /// <summary>分组标题（界面 GroupStyle 显示这一行）。</summary>
             public string DateGroup { get; }
@@ -1341,29 +1318,26 @@ namespace GeZi
             public PendingRow(PendingTask t)
             {
                 Task = t;
-                // 一行要能一眼看出"这是哪个文件、多大、能不能接着下"。
-                // 那是"能不能续传"的标记，却长得就像"已经勾选" —— 用户以为文件被
+                // 一行见文件名/大小/可否续传。
                 string size = (t != null && t.Size > 0) ? "   " + Util.FormatSize(t.Size) : "";
                 SizeText = (t != null && t.Size > 0) ? Util.FormatSize(t.Size) : "";
-                // 上次为什么没下完：落盘在 PendingTask.ResumeHint（见 SyncPending）。
-                // 行内只放一句短的（会被省略号截断），完整原因在 ToolTip 里。
+                // 原因存 PendingTask.ResumeHint（见 SyncPending）；行内短句，完整在 ToolTip。
                 string lastFail = t?.ResumeHint;
                 string why = CanResume ? "" : "   （信息不全，需重新下载）";
                 Display = (t?.Name ?? "(未知)") + size + why;
 
-                // 2026-11-01 重做续传界面：行模板改成三段式，需要拆开的字段。
+                // 2026-11-01 改三段式。
                 FileName = t?.Name ?? "(未知)";
                 string sizeText = (t != null && t.Size > 0) ? Util.FormatSize(t.Size) : "大小未知";
                 SubText = string.IsNullOrEmpty(lastFail)
                     ? sizeText
                     : sizeText + "   · 上次失败：" + lastFail;
 
-                // 🚨 2026-11-02：徽章只在**真正缺凭证**时才出现。
-                // 2026-11-02：判据必须与 ResumePolicy.CanResume **完全一致**，
+                // 🚨2026-11-02：徽章仅在真缺凭证时现，判据同 ResumePolicy.CanResume。
                 var chk = t != null ? t.Check() : null;
                 CanResumeValue = chk == null || chk.Can;
                 BadgeText = chk != null && !chk.Can ? (chk.Badge ?? "不可续传") : "";
-                // 悬停看完整原因 + 下一步动作（行内放不下长文案）
+                // 悬停看完整原因+下一步。
                 TipText = chk != null && !chk.Can
                     ? ((chk.Reason ?? "") + (string.IsNullOrEmpty(chk.NextAction) ? "" : "\n\n" + chk.NextAction))
                     : (string.IsNullOrEmpty(lastFail)
@@ -1371,8 +1345,7 @@ namespace GeZi
                         : "上次失败：" + lastFail + "\n\n进度都在，勾选后点「继续下载」会从断点接着下。");
                 Display = FileName + size + (CanResumeValue ? "" : "   （" + (chk?.Badge ?? "不可续传") + "）");
 
-                // 2026-11-05：按「任务创建日期」分组。旧记录 CreatedAtTicks=0 → 归到「更早」，
-                // 绝不能 fallback 成今天（否则所有老任务一升级都变成"今天"）。
+                // 2026-11-05：按创建日期分组；CreatedAtTicks=0→「更早」，勿fallback今天。
                 DateGroup = t != null ? t.DateGroupLabel() : "更早";
                 DateGroupOrder = t != null ? t.DateGroupOrder() : 3;
                 CreatedAtTicks = t != null ? t.CreatedAtTicks : 0;
@@ -1386,12 +1359,12 @@ namespace GeZi
 
             public event PropertyChangedEventHandler PropertyChanged;
 
-            // ListBoxItem 的**无障碍名**取的是数据项的 ToString()（即使设了
+            // 无障碍名取 ToString()。
             public override string ToString() { return Display; }
         }
 
 
-        // ---------------- 设置 ----------------
+        // ---- 设置 ----
 
         /// <summary>可选的并发档位。**最后一项必须等于 ChunkSplitter.MaxRealConcurrency**， 否则会出现"界面能选、代码却夹不到"的假承诺。</summary>
         private static readonly int[] ThreadPresets = { 16, 32, 64, 128, 256, 512, 1024, 2048 };
@@ -1401,7 +1374,7 @@ namespace GeZi
 
 
         /// <summary>「机械盘连接上限」的可选档位。</summary>
-        // 2026-12-04（T69）：补 8 / 16 两档低并发预设。机械盘随机写受寻道限制，
+        // 🚨2026-12-04（T69）：补 8/16 低并发预设。
         private static readonly int[] HddThreadPresets = { 8, 16, 32, 64, 96, 128, 192, 256, 512, 1024 };
 
         /// <summary>全场总速上限的下拉档位（KB/s）。</summary>
@@ -1412,7 +1385,7 @@ namespace GeZi
         private static int ConcurrencyCap => GeZi.DownloadEngine.Planning.ChunkSplitter.MaxRealConcurrency;
 
 
-        // ================= 外观主题（2026-10-04 新增） =================
+        // ==== 外观主题（2026-10-04） ====
 
         /// <summary>连续点击时只让最后一次收尾。</summary>
         private int _themeRevealSeq;
@@ -1436,9 +1409,9 @@ namespace GeZi
         private const string FallbackNick = "已登录用户";
 
 
-        // ---------------- 自绘标题栏 ----------------
+        // ---- 自绘标题栏 ----
 
-        // 判等是防死循环的关键：不加判等，两边会互相触发 SelectionChanged
+        // 判等防互触发死循环。
 
         private bool _syncingNav;
 

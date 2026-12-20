@@ -1,6 +1,6 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
 
-// ---- 本文件是 MainWindow 的 partial 之一（代码规范化拆分，2026-10-24） ----
+// MainWindow partial（2026-10-24）
 
 using System;
 using System.Collections.Generic;
@@ -78,13 +78,13 @@ namespace GeZi
                 LinkBox.Text = text;
                 LinkBox.CaretIndex = text.Length;
 
-                // 用现有解析器判断这段文本里有没有分享链接；有就顺手提取码
+                // 找分享链接并提码。
                 var info = ShareUrlParser.Parse(text);
                 bool looksLikeLink = !string.IsNullOrEmpty(info.PwdId);
 
                 if (!looksLikeLink)
                 {
-                    // 不是可识别的分享链接：只填不解析，给出明确提示
+                    // 非分享链接：只填不解析。
                     LogDetail("二维码识别为：" + text);
                     if (info.IsKouling)
                     {
@@ -105,7 +105,7 @@ namespace GeZi
                     return;
                 }
 
-                // 是分享链接 → 把提取码一并回填（识别出的码通常比用户手输的准）
+                // 分享链接→回填提取码。
                 if (!string.IsNullOrEmpty(info.Passcode))
                     PassBox.Text = info.Passcode;
 
@@ -126,14 +126,14 @@ namespace GeZi
             if (xunlei != null)
             {
                 xunlei.CaptchaRefresher = XunleiCaptchaFetcher.FetchAsync;
-                // 2026-12-07：验证码换盾过程以前一行日志都没有，用户报「验证码无效」时诊断包看不出是 client_id 体系、device_id 还是服务端直接拒发；挂上后每次换盾都写 Detail 级日志（掩码后），诊断包带着走。
+                // 2026-12-07：验证码换盾加 Detail 日志（client_id/device_id/拒发，掩码）。
                 XunleiClient.Log = msg => FileLog.Write(LogLevel.Detail, msg);
             }
             return provider;
         }
 
 
-        // ---------------- 多网盘内嵌登录（WebView2） ----------------
+        // ---- 内嵌登录（WebView2） ----
 
         /// <summary>UC 内嵌登录：开 WebView2 窗口加载官方登录页，登录成功后自动把 Cookie 填回输入框。</summary>
         /// <summary>「缺少 WebView2 运行时」的统一提示。</summary>
@@ -161,14 +161,14 @@ namespace GeZi
                 var win = new WebLoginWindow(PanKind.Uc,
                     cookie =>
                     {
-                        // 拿到的 Cookie 直接回填并保存，用户不用再操作
+                        // Cookie 回填并保存。
                         if (UcCookieBox != null)
                             UcCookieBox.Text = cookie;
                         ApplySettings();
                         Log("UC网盘 内嵌登录成功，凭证已保存。");
                         RefreshUcRuntimeStatus();
                     },
-                    // 点「登录账号」= 用户要登新账号 → 打开前先清 Cookie
+                    // 新账号→先清 Cookie。
                     msg => LogDetail(msg), clearSessionOnStart: true)
                 {
                     Owner = this,
@@ -183,7 +183,7 @@ namespace GeZi
 
 
         /// <summary>夸克内嵌登录：与 UC 同一套 WebView2 方案。</summary>
-        // ==================== 登录方式菜单 / 注册账号（2026-11-02） ====================
+        // ==== 登录菜单/注册（2026-11-02） ====
 
         /// <summary>统一的「打开内嵌登录窗口登新账号」入口（账号列表等处调用）。</summary>
         private void OpenWebLoginForNewAccount(PanKind kind)
@@ -244,7 +244,7 @@ namespace GeZi
             if (fe == null || items == null || items.Length == 0)
                 return;
 
-            // 🚨🚨 2026-11-03 重做（用户报「菜单左边一大片空白、文字太长」）：
+            // 🚨🚨2026-11-03 重做：
             var pop = new System.Windows.Controls.Primitives.Popup
             {
                 PlacementTarget = fe,
@@ -263,8 +263,7 @@ namespace GeZi
                     Content = it.Item1,
                     HorizontalContentAlignment = HorizontalAlignment.Left,
                     HorizontalAlignment = HorizontalAlignment.Stretch,
-                    // 2026-11-08 用户反馈：鼠标悬停时默认 Button 的蓝色高亮「选中框太丑」。
-                    //   改用全局 GhostButton 样式（透明底 + 悬停浅灰圆角块），与其它行内按钮一致。
+                    // 2026-11-08：改 GhostButton（透明+浅灰圆角）。
                     Style = (Style)TryFindResource("GhostButton"),
                     Padding = new Thickness(14, 8, 14, 8),
                     FontSize = 12.5,
@@ -320,15 +319,14 @@ namespace GeZi
                         }
                         else
                         {
-                            // 阿里 / 迅雷返回的是令牌，走 provider 那条路
+                            // 阿里/迅雷返令牌，走 provider。
                             _ = ApplyProviderLoginAsync(kind, captured, true);
                             Log(PanUrlParser.DisplayNameOf(kind) + " 内嵌注册完成，已自动登录。");
                         }
                     },
-                    // 注册必然是新账号 → 打开前先清 Cookie
+                    // 注册=新账号→先清 Cookie。
                     msg => LogDetail(msg), clearSessionOnStart: true,
-                    // 🚨 2026-11-04 用户要求：注册要打开**指定的分享链接**，不是网盘首页。
-                    //   三处共用 RegisterUrlFor，改那一处即改全部。
+                    // 🚨2026-11-04：注册开指定分享链接；三处共用 RegisterUrlFor。
                     startUrl: RegisterUrlFor(kind))
                 {
                     Owner = this,
@@ -369,16 +367,16 @@ namespace GeZi
         {
             switch (kind)
             {
-                // 夸克：用户提供的分享链接（内含注册引导）
+                // 夸克：用户分享链接。
                 case PanKind.Quark:
                     return "https://pan.quark.cn/s/234325c983b4";
-                // UC：public=1 表示公开分享页
+                // UC：public=1 公开页。
                 case PanKind.Uc:
                     return "https://drive.uc.cn/s/0ba8ff14f51a4?public=1";
-                // 迅雷：带提取码 pwd=h279
+                // 迅雷：pwd=h279。
                 case PanKind.Xunlei:
                     return "https://pan.xunlei.com/s/VP5uYi2KNhi70haf2_c09hZFA1?pwd=h279#";
-                // 阿里：用户未提供，保持官网首页（注册入口在那里）
+                // 阿里：官网首页。
                 case PanKind.Aliyun:
                     return "https://www.alipan.com/";
                 default:
@@ -400,11 +398,11 @@ namespace GeZi
                 var win = new WebLoginWindow(PanKind.Quark,
                     cookie =>
                     {
-                        // 复用扫码登录同一条落地路径：校验 → 保存 → 启动保活 → 存档
+                        // 复用扫码：校验→保存→保活→存档
                         _ = ApplyLoginAsync(cookie, PanKind.Quark);
                         Log("夸克网盘 内嵌登录成功，凭证已保存。");
                     },
-                    // 点「登录账号」= 用户要登新账号 → 打开前先清 Cookie
+                    // 新账号→先清 Cookie。
                     msg => LogDetail(msg), clearSessionOnStart: true)
                 {
                     Owner = this,
@@ -446,24 +444,23 @@ namespace GeZi
                 var win = new WebLoginWindow(kind,
                     token =>
                     {
-                        // 迅雷内嵌登录返回的是打包记录（access_token + refresh_token +
+                        // 迅雷内嵌返回打包记录（access_token+refresh_token+
                         string shown = kind == PanKind.Xunlei ? ConsumeXunleiRecord(token) : token;
                         var box = kind == PanKind.Aliyun ? AliyunTokenBox : XunleiTokenBox;
                         if (box != null)
                             box.Text = shown;
                         ApplySettings();
                         Log(PanUrlParser.DisplayNameOf(kind) + " 内嵌登录成功，凭证已保存。");
-                        // 拿到就立刻设成当前账号，用户不用再点"验证"
+                        // 即设当前账号。
                         _ = ApplyProviderLoginAsync(kind, shown);
                     },
-                    // 点「登录账号」= 用户要登新账号 → 打开前先清 Cookie。
-                    // 🚨 阿里/迅雷最需要这个：不清的话页面会瞬间跳进已登录首页。
+                    // 新账号→先清 Cookie。
+                    // 🚨阿里/迅雷：不清会跳已登录首页。
                     msg => LogDetail(msg), clearSessionOnStart: true)
                 {
                     Owner = this,
                 };
-                // 手动登录期间让自动续期让路：WebView2 的 user data folder 按网盘固定
-                // （profile-aliyun），同一份目录不能被两个 WebView2 进程同时占用。
+                // 手动登录时自动续期让路：WebView2 user data folder 按网盘固定（profile-aliyun），不可双进程占用。
                 _panWebLoginOpen = true;
                 try
                 {
@@ -488,7 +485,7 @@ namespace GeZi
             _dirSizeCts = new CancellationTokenSource();
             _dirSizeQueue.Clear();
             _dirSizeBudget = DirSizeRequestBudget;
-            // 换代：旧一代的后台循环即使取消晚了，也会因为序号对不上而整轮作废。
+            // 旧循环因序号不符作废。
             _dirSizeGen++;
             _dirSizeCtx = null;
             _dirSizeRunning = false;
@@ -543,17 +540,16 @@ namespace GeZi
             if (_dirSizeRunning) return;
             var cts = _dirSizeCts;
             if (cts == null) return;
-            // 分页会多次调用这里：同一轮里必须**复用**同一个上下文，
-            // 只有模式/账号/分享真的变了才重新拍快照（否则每批都换一代，前一批白算）。
+            // 分页复用上下文，仅模式变才重拍。
             if (_dirSizeCtx == null || !IsDirSizeContextCurrent(_dirSizeCtx))
                 _dirSizeCtx = CaptureDirSizeContext();
             _dirSizeRunning = true;
-            // 不 await：让它在后台自己跑，界面立刻可用
+            // 不 await。
             var ignored = DrainDirSizeQueueAsync(cts.Token, _dirSizeCtx);
         }
 
 
-        // ---------------- 扫码登录弹窗 ----------------
+        // ---- 扫码登录 ----
 
         /// <summary>扫码登录窗口。null = 还没开过、或已经被用户关掉。</summary>
         private QrLoginWindow _qrWin;
@@ -565,8 +561,7 @@ namespace GeZi
             if (_qrWin != null) return _qrWin;
 
             var win = new QrLoginWindow { Owner = this };
-            // 弹窗里只剩一个按钮（GetBtn 是 RefreshBtn 的别名，同一个对象），
-            // 所以**只挂一次** —— 两边各挂一次会让一次点击取两次码。
+            // 仅一按钮（GetBtn=RefreshBtn），只挂一次。
             win.RefreshBtn.Click += OnQrLogin;
             win.Closed += (s, e) =>
             {
@@ -589,7 +584,7 @@ namespace GeZi
             var win = EnsureQrWindow();
             if (win == null) return;
 
-            // 🚨 先取消上一次还没结束的流程（可能是正在等扫码的轮询）。
+            // 🚨先取消上一流程。
             var cts = new CancellationTokenSource();
             var prevFlow = _qrFlowCts;
             _qrFlowCts = cts;
@@ -598,11 +593,11 @@ namespace GeZi
                 try { prevFlow.Cancel(); } catch { /* 已释放/已取消，忽略 */ }
             }
 
-            // 只剩一个按钮（GetBtn 是它的别名），禁一次即可。
+            // 仅一按钮（GetBtn），禁一次。
             win.RefreshBtn.IsEnabled = false;
             SetQrStatus("正在获取二维码…", "#333");
 
-            // ⚠️ 这里**故意不用** BeginBusy 给按钮加转圈：
+            // ⚠️不用 BeginBusy 转圈：
             try
             {
                 using (var svc = new LoginQrService())
@@ -614,16 +609,13 @@ namespace GeZi
                         return;
                     }
 
-                    // 在界面里直接画出二维码，用户用夸克 App 扫屏幕即可登录，
-                    // 不必再跳到浏览器（浏览器只是备用路径）。
+                    // 直绘二维码，App 扫码。
                     ShowQrImage(qrUrl);
 
-                    // ✅ 二维码画出来之后就把按钮**放开**：等待扫码期间用户随时可以点
-                    //    「刷新二维码」换一张（会取消本次轮询、重新取码），不必干等它超时。
+                    // ✅出码后放开按钮，可刷新换码。
                     win.RefreshBtn.IsEnabled = true;
 
-                    // 状态随轮询实时上报：等待扫码 → 已扫码待确认 → 成功/过期。
-                    // 用 Progress<T> 自动切回 UI 线程（本方法运行在 UI 线程上）。
+                    // Progress<T>自动切UI；待扫→待确认→成功/过期。
                     var status = new Progress<QrPollResult>(r =>
                     {
                         switch (r.Stage)
@@ -636,7 +628,7 @@ namespace GeZi
                                 break;
                             case QrLoginStage.Expired:
                                 SetQrStatus(DescribeExpired(r), "#C0392B");
-                                // 过期了最顺手的动作是点「刷新」，把焦点给它方便回车重试
+                                // 焦点给「刷新」。
                                 win.RefreshBtn.Focus();
                                 break;
                             case QrLoginStage.GotTicket:
@@ -645,11 +637,11 @@ namespace GeZi
                         }
                     });
 
-                    // 超时与 token 的真实有效期对齐：实测 token 在 ~180 秒后变成
+                    // 超时对齐 token 有效期（实测 ~180 秒）。
                     var poll = await svc.PollForTicketWithStatusAsync(token, 180, status, cts.Token);
                     if (poll.Stage == QrLoginStage.Expired)
                     {
-                        // 过期/无效：收起图片，提示用户点「刷新」重新取一张。
+                        // 过期：收图，提示刷新。
                         HideQrImage();
                         SetQrStatus(DescribeExpired(poll) + " 点「刷新二维码」可重新获取。", "#C0392B");
                         return;
@@ -661,13 +653,12 @@ namespace GeZi
                         SetQrStatus(cerr, "#C0392B");
                         return;
                     }
-                    // 这个页面就是夸克扫码页 —— 恒为 Quark，不能跟着 _panAccount.ActiveKind 走
+                    // 恒Quark，勿随_panAccount.ActiveKind。
                     await ApplyLoginAsync(cookie, PanKind.Quark);
                     SetQrStatus("登录成功", "#2E7D32");
                     HideQrImage();
 
-                    // 登录成功后自动收起弹窗：用户的下一步是回主界面用网盘，
-                    // 没必要盯着二维码框。稍等一下再关，让人看清「登录成功」。
+                    // 成功自动收弹窗，稍等看清。
                     try
                     {
                         await Task.Delay(900);
@@ -678,8 +669,7 @@ namespace GeZi
             }
             catch (OperationCanceledException)
             {
-                // 界面状态归新的那一次流程管，这里**绝不能**去改状态文字或收二维码，
-                // 否则会把用户刚拿到的新码盖掉。
+                // 勿改文字/收码，免盖新码。
             }
             catch (Exception ex)
             {
@@ -687,8 +677,7 @@ namespace GeZi
             }
             finally
             {
-                // 只有「自己还是当前流程」时才恢复按钮 —— 否则旧的流程退出时
-                // 会把新流程刚禁用的按钮又打开，造成并发取码。
+                // 仅本流程可恢复按钮。
                 if (ReferenceEquals(_qrFlowCts, cts))
                 {
                     win.RefreshBtn.IsEnabled = true;
@@ -720,7 +709,7 @@ namespace GeZi
             if (win == null) return;
             try
             {
-                // 位图分辨率参考值。⚠️ 不要求与屏幕上的实际显示尺寸完全相等 ——
+                // 参考分辨率，非屏幕尺寸。
                 int side = 264;
                 var probe = QrEncoder.Encode(content);
                 int modules = probe.GetLength(0) + 8;   // 含静默区
@@ -772,7 +761,7 @@ namespace GeZi
             if (win == null) return;
             win.QrImage.Source = null;
             win.QrImageBox.Visibility = Visibility.Collapsed;
-            // 收起二维码后把占位框放回来，保证弹窗高度不跳。
+            // 放回占位框，防高度跳。
             win.QrPlaceholderBox.Visibility = Visibility.Visible;
         }
     }

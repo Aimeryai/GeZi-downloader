@@ -89,8 +89,8 @@ namespace GeZi
         /// </summary>
         public int SpeedTier { get; set; } = 0;
 
-        // 2026-11-05 四网盘各自并发连接数：0 = 未单独配置 → 回落 Threads（上面那个回落基准）；老配置无这四个字段、反序列化为 0，行为与升级前完全一致，不会一升级就变慢。
-        // 非 0 由 MainWindow.ThreadsFor(kind) 取用，仍与服务端硬上限取 min（迅雷 16 / 阿里 64 / UC 256 是实测阈值），不让用户配到自毁。
+        // 2026-11-05 四网盘并发：0＝未配置→回落 Threads；老配置无字段即 0。
+        // 非 0 由 MainWindow.ThreadsFor(kind) 取，min 服务端上限（迅雷16/阿里64/UC256 实测），防自毁。
         public int ThreadsQuark { get; set; } = 0;
         public int ThreadsUc { get; set; } = 0;
         public int ThreadsAliyun { get; set; } = 0;
@@ -319,8 +319,8 @@ namespace GeZi
         /// </summary>
         private static int ParseStorageMode(string raw)
         {
-            // 2026-11-07：用户明确「不要顺序写了」。归一逻辑抽到 Core 纯函数（可自检）：
-            // 所有旧值（0 / -1 / Sequential / Auto / 未知）一律落到共写(1)，绝不抛异常 —— 这个函数就是为了防止一份老配置毁掉其他字段。
+            // 2026-11-07：用户「不要顺序写」，归一抽 Core 纯函数（可自检）：
+            // 旧值 0/-1/Sequential/Auto/未知→共写(1)，不抛，防毁其他字段。
             return GeZi.Core.Support.DownloadSizing.NormalizeStorageMode(raw);
         }
 
@@ -342,8 +342,8 @@ namespace GeZi
         /// </summary>
         public string Cookie { get; set; } = "";
 
-        // ---------------- 多网盘凭证 ----------------
-        // 这三个与夸克 Cookie 一样：内存明文，落盘由 Save/Load 统一 DPAPI 加密；放在 AppSettings 而非账号表，是因为它们还没有扫码登录流程、只能手动粘贴 —— 单账号足够，多账号等有了登录方式再说。
+        // ---- 多网盘凭证 ----
+        // 三凭证同夸克 Cookie：内存明文、Save/Load DPAPI 加密；无扫码只能手贴，放 AppSettings，单账号足矣。
 
         /// <summary>UC 网盘登录 Cookie（需含 __puus）。</summary>
         public string UcCookie { get; set; } = "";
@@ -579,7 +579,7 @@ namespace GeZi
         /// </summary>
         public AppTheme Theme { get; set; } = AppTheme.System;
 
-        // ---------------- 检查更新（2026-10-11 新增） ----------------
+        // ---- 检查更新（2026-10-11） ----
 
         /// <summary>
         /// 上次检查更新的时刻（<see cref="DateTime.Ticks"/>，本地时间）。0 = 从没查过。
@@ -668,7 +668,7 @@ namespace GeZi
         {
             string portable = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "GeZi.config.xml");
 
-            // exe 同目录已经有一份配置文件 → 无条件沿用（避免老用户设置"搬家"到别处）
+            // exe 同目录有配置→无条件沿用（免设置搬家）
             try
             {
                 if (File.Exists(portable))
@@ -676,10 +676,10 @@ namespace GeZi
             }
             catch
             {
-                // 探测便携配置失败就走下面的 IsWritable 判据，仍会选出一个可写路径
+                // 探测失败→IsWritable 判据，仍选可写路径
             }
 
-            // 试着真的在 exe 同目录落一个文件，确认可写
+            // 真落文件确认可写
             if (Util.IsWritable(AppDomain.CurrentDomain.BaseDirectory))
                 return portable;
 
@@ -690,7 +690,7 @@ namespace GeZi
             }
             catch
             {
-                // 建目录失败时仍返回该路径，真正写盘失败会在 Save 里记进 LastError
+                // 建目录失败仍返路径，Save 记 LastError
             }
             return Path.Combine(fallbackDir, "GeZi.config.xml");
         }
@@ -719,47 +719,43 @@ namespace GeZi
                             s = loaded;
                     }
                 }
-                // 2026-12-05（用户要求）：**不再跨位置互认配置**。原来便携目录没有配置时会读 %LOCALAPPDATA%\鸽子下载\GeZi.config.xml，
-                // 把包解压到**全新文件夹**却默默继承老配置（下载目录、账号、设置全是旧的，用户以为解压出来是默认状态）；现在没有便携配置 = 真正首次启动、用默认值（下载目录 = 系统「下载」鸽子下载），想带老设置过去就把旧 GeZi.config.xml 复制到新目录。
-                // exe 目录不可写时 FilePath 本身就是 %LOCALAPPDATA% 那份，不影响安装版读取。
+                // 2026-12-05：不再跨位置互认。原便携目录无配置读 %LOCALAPPDATA%\鸽子下载\GeZi.config.xml，解压新夹继承旧设置；今无便携配置＝首启默认（下载目录＝系统「下载」\鸽子下载），带旧设置须复制旧配置到新目录。
+                // exe 目录不可写时 FilePath 即 %LOCALAPPDATA% 那份。
             }
             catch (Exception ex)
             {
                 LastError = ex.Message;
-                // 🚨 2026-12-05：LastError 全项目没有任何读取方 —— 只记它等于完全静默。
-                //    读失败必须同时落一条 Detail，否则用户拷 GeZi.log 求助时看不到「配置读不出来」。
+                // 2026-12-05：LastError 全网无人读，只记＝静默；读失败须并落 Detail，否则求助日志见不到「配置读不出来」。
                 GeZi.FileLog.Write(GeZi.Core.Support.LogLevel.Detail,
                     "[state] 配置文件读失败: " + ex.GetType().Name + " " + ex.Message);
-                // 2026-10-28：读失败**必须先把坏文件挪走**成 .broken-时间戳，再降级到默认值 —— 至少原件还在，用户/我们都能从里面救回 Cookie。
-                // 原行为只记一句 LastError（全项目没人读）就继续用全新 AppSettings，紧接着任意一次 Save 就会用默认值把配置文件整个覆盖：
-                // 设置全丢、9 个网盘凭证全空，而配置文件没有 .bak，事后完全无法恢复。
+                // 2026-10-28：读失败须先挪坏文件为 .broken-时间戳再降级默认，原件可救 Cookie。
+                // 原行为只记 LastError 即换新 AppSettings，下次 Save 默认值整份覆盖：设置全丢、9 凭证空、无 .bak 不可恢复。
                 TryQuarantineBrokenConfig();
             }
 
-            // 兼容旧版明文 Cookie：解出来是明文就原样用，下次 Save 时会被自动加密
+            // 旧版明文 Cookie：解出原样用，下次 Save 加密
             s.Cookie = SecretProtector.Unprotect(s.Cookie);
-            // 多网盘凭证同样处理：这些是「能登我账号」的东西，绝不能明文落盘。
+            // 多网盘凭证同处理：能登账号者不明文落盘
             s.UcCookie = SecretProtector.Unprotect(s.UcCookie);
             s.AliyunRefreshToken = SecretProtector.Unprotect(s.AliyunRefreshToken);
             s.AliyunAccessToken = SecretProtector.Unprotect(s.AliyunAccessToken);
             s.XunleiPanToken = SecretProtector.Unprotect(s.XunleiPanToken);
             s.XunleiCaptchaToken = SecretProtector.Unprotect(s.XunleiCaptchaToken);
             s.XunleiRefreshToken = SecretProtector.Unprotect(s.XunleiRefreshToken);
-            // 网页登录那套 refresh_token 同样是长期凭证，一样加密。
+            // refresh_token 同为长期凭证，同样加密
             s.XunleiWebRefreshToken = SecretProtector.Unprotect(s.XunleiWebRefreshToken);
-            // 阿里设备私钥等同于「这台机器的设备身份」，能签出有效设备会话，同样加密保存。
+            // 阿里设备私钥＝本机身份，可签设备会话，加密
             s.AliyunDevicePrivateKey = SecretProtector.Unprotect(s.AliyunDevicePrivateKey);
-            // 并发上限与核心层 MaxRealConcurrency 保持一致；旧配置里 512/8192 这类越界值读入时夹到有效范围。
-            // 2026-11-07：本字段已降级为「per-pan 都没配置时的回落基准」，不再直接等于"当前生效并发数"（设置页全局下拉已删）；夹取仍保留，因为 ThreadsFor → DefaultThreadsFor 会读它。
+            // 并发上限同 MaxRealConcurrency；旧配置 512/8192 越界夹到范围。
+            // 2026-11-07：降为「per-pan 未配置时回落基准」，非当前并发（全局下拉已删）；夹取保留，ThreadsFor 读它。
             if (s.Threads <= 0) s.Threads = 256;   // 与上面 Threads 的默认值保持一致
             if (s.Threads > GeZi.DownloadEngine.Planning.ChunkSplitter.MaxRealConcurrency)
                 s.Threads = GeZi.DownloadEngine.Planning.ChunkSplitter.MaxRealConcurrency;
-            // 机械盘上限：老配置文件里没有这个字段，反序列化后是 0 —— 必须补默认值，
-            // 否则会变成「机械盘 0 条连接」直接下不动。
+            // 机械盘上限：老配置无字段=0，须补默认，否则 0 连接下不动。
             if (s.HddMaxConcurrency <= 0) s.HddMaxConcurrency = 32;
             if (s.HddMaxConcurrency > GeZi.DownloadEngine.Planning.ChunkSplitter.MaxRealConcurrency)
                 s.HddMaxConcurrency = GeZi.DownloadEngine.Planning.ChunkSplitter.MaxRealConcurrency;
-            // 链接池默认关：没动过开关的老配置（AltLinks 可能是旧默认 3）一律按 1 处理。
+            // 链接池默认关：老配置 AltLinks 旧默认 3→按 1。
             if (!s.LinkPoolConfigured) s.AltLinks = 1;
             if (s.AltLinks < 1) s.AltLinks = 1;
             if (s.AltLinks > 5) s.AltLinks = 5;
@@ -767,8 +763,7 @@ namespace GeZi
             if (s.H2MaxConnections > 64) s.H2MaxConnections = 64;
             if (s.H2MaxConnections < 2) s.H2MaxConnections = 2;
             if (s.ConcurrentTasks <= 0) s.ConcurrentTasks = 3;
-            // 老配置（没有 ClipboardAutoParseSet 节点）→ 按默认值「开」，
-            // 而不是让 default(bool) 的 false 把功能悄悄关掉。见该属性的注释。
+            // 老配置无 ClipboardAutoParseSet→默认「开」，免 false 静默关功能（见属性注释）。
             if (!s.ClipboardAutoParseSet) s.ClipboardAutoParse = true;
             return s;
         }
@@ -789,7 +784,7 @@ namespace GeZi
                 if (!File.Exists(FilePath))
                     return;
                 string dest = FilePath + ".broken-" + DateTime.Now.ToString("yyyyMMddHHmmss");
-                // 极端情况下同一秒内重复失败：加序号，绝不覆盖已有的留档
+                // 同秒重复失败加序号，不覆盖留档
                 int n = 1;
                 while (File.Exists(dest))
                 {
@@ -801,7 +796,7 @@ namespace GeZi
             }
             catch
             {
-                // 挪不动就算了，至少 LastError 里还有原始异常信息
+                // 挪不动则罢，LastError 有原始异常
             }
         }
 
@@ -817,9 +812,9 @@ namespace GeZi
             if (s == null)
                 return;
 
-            // 2026-12-05（Step 6）：落盘用**副本**，绝不再临时改调用方手里的对象。老做法「改 s 的 9 个凭证字段 → 序列化 → finally 还原」有两个坑：
-            // ① Save 的那几十毫秒里别的线程读 _settings.Cookie 拿到的是**密文**（凭证轮换频繁触发 Save，撞上取链/心跳就会「登录已失效」）；
-            // ② 还原漏一个字段，内存里就永久留下密文，下次 Save 二次加密后解不回来。现在内存对象一个字节都不动，两个问题一起消失。
+            // 2026-12-05 Step 6：落盘用副本。旧法「改 s 的 9 凭证→序列化→finally 还原」两坑：
+            // ① Save 数十毫秒他线程读 _settings.Cookie 得密文（撞取链/心跳即失效）；
+            // ② 还原漏字段→内存永留密文，二次加密解不回。今零改动。
             AppSettings onDisk = CloneForSave(s);
             onDisk.Cookie = SecretProtector.Protect(s.Cookie);
             onDisk.UcCookie = SecretProtector.Protect(s.UcCookie);
@@ -830,22 +825,20 @@ namespace GeZi
             onDisk.XunleiRefreshToken = SecretProtector.Protect(s.XunleiRefreshToken);
             onDisk.XunleiWebRefreshToken = SecretProtector.Protect(s.XunleiWebRefreshToken);
             onDisk.AliyunDevicePrivateKey = SecretProtector.Protect(s.AliyunDevicePrivateKey);
-            // 落过盘就置位：下次 Load 才能区分"用户主动关掉了"与"老配置里没这个节点"
-            // （见 ClipboardAutoParseSet 的注释）。只置副本，调用方对象保持原值。
+            // 落过盘即置位：Load 区分「用户主动关」与「老配置无节点」（见 ClipboardAutoParseSet）；只置副本。
             onDisk.ClipboardAutoParseSet = true;
 
             string tmpPath = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                // 先写临时文件再原子替换：避免写一半断电/异常留下半截 XML，
-                // 下次启动 Load 直接抛异常、用户设置全丢。
+                // 先临时文件再原子替换：免断电留半截 XML，致 Load 抛异常、设置全丢。
                 using (var fs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
                     Ser.Serialize(fs, onDisk);
                     fs.Flush(true);
                 }
 
-                // 一次 Replace，不再“先删后移”：删除与移动之间断电会同时丢旧配置。
+                // 一次 Replace 取代先删后移：免断电丢旧配置。
                 if (File.Exists(FilePath))
                     File.Replace(tmpPath, FilePath, null);
                 else
@@ -854,8 +847,7 @@ namespace GeZi
             catch (Exception ex)
             {
                 LastError = ex.Message;
-                // 🚨 2026-12-05：设置/凭证保存失败原先只写 LastError（无人读）—— 用户看到「已保存」，
-                //    重开程序却全丢。这里必须落 Detail：写盘失败、权限、磁盘满都能在日志里查到。
+                // 2026-12-05：保存失败原只写 LastError（无人读），用户见「已保存」重开全丢；须落 Detail，写盘/权限/磁盘满可查。
                 GeZi.FileLog.Write(GeZi.Core.Support.LogLevel.Detail,
                     "[state] 设置保存失败: " + ex.GetType().Name + " " + ex.Message
                     + " path=" + FilePath);
