@@ -127,6 +127,8 @@ namespace GeZi
             {
                 xunlei.CaptchaRefresher = XunleiCaptchaFetcher.FetchAsync;
                 // 2026-12-07：验证码换盾过程以前一行日志都没有，用户报「验证码无效」时
+                // 诊断包里看不出是 client_id 体系、device_id 还是服务端直接拒发。
+                // 挂上去之后每次换盾都会写 Detail 级日志（掩码后），诊断包带着走。
                 XunleiClient.Log = msg => FileLog.Write(LogLevel.Detail, msg);
             }
             return provider;

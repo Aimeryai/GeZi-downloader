@@ -476,6 +476,9 @@ internal class ChunkDownloader
                                     ? GeZi.Core.Support.SlowWatchdog.EndgameReconnectCostMs
                                     : GeZi.Core.Support.SlowWatchdog.ReconnectCostMs);
                             // R-4（2026-12-10）：0 B/s 不再「一个窗口就换」。
+                            //   限速期实测：唯一下载中的分片被判 0 B/s → 换连接 → 还是 0 B/s → 再换，
+                            //   在飞数越换越少。要求连续 2 个窗口（约 6 秒）都没字节才换，
+                            //   真正的死连接 6 秒也足够触发；慢启动首包延迟不再被误换。
                             if (bps <= 0)
                             {
                                 Chunk.ZeroSpeedWindows++;

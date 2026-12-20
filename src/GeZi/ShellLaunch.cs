@@ -1,4 +1,15 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
+// Copyright (C) 2026  Yi Yuan
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Collections.Generic;
@@ -174,7 +185,15 @@ namespace GeZi
         {
             if (string.IsNullOrWhiteSpace(file) || !File.Exists(file)) return false;
 
+            // 「VLC 开了但没播，还得手动用它自己的『打开文件』才能看」。
             // 根因：**路径里混了正/反斜杠**。
+            //   设置页的下载目录是**用户手输**的文本框，可能是 `C:/Users/<用户名>/Downloads`；
+            //   而 .NET 的 `Path.Combine` 拼文件名时用的是 `\` →
+            //   最终得到 `C:/Users/<用户名>/Downloads\xxx.mp4`。
+            //   Windows 自己认这种混合路径（File.Exists 为 true，下载/写入都正常），
+            //   但 **VLC 会把 `C:/…` 当成 URL 协议头（c: scheme）** → 打不开文件、
+            //   只显示交通锥图标，用户还得手动「打开文件」。
+            // → 交给任何外部程序之前，一律用 Path.GetFullPath 规范化（分隔符统一成 `\`）。
             try { file = Path.GetFullPath(file); } catch { }
 
             var player = PlayerLocator.Find();
@@ -184,6 +203,14 @@ namespace GeZi
                 try
                 {
                     // 「点播放调用的是 VLC，VLC 开了但没播」。
+                    // 原因：VLC 是**单实例**程序。已经有一个 VLC 在跑时，再执行
+                    // `vlc.exe "文件"` 只会把文件**塞进那个实例的播放列表**就退出 ——
+                    // 窗口出来了、却没有开始播放，正是用户看到的现象。
+                    // 资源管理器双击/右键「用 VLC 打开」为什么正常？因为它用的是
+                    // 文件关联里的命令行，本机实测是：
+                    //     "D://VLC//vlc.exe" --started-from-file "%1"
+                    // `--started-from-file` 就是告诉 VLC「这是从文件关联启动的，直接播」。
+                    // → 这里把参数对齐成资源管理器那一套（VLC 专用参数）。
                     string args = Quote(file);
                     if (!string.IsNullOrEmpty(player.ExePath)
                         && Path.GetFileName(player.ExePath)

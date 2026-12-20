@@ -1,4 +1,18 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
+// Copyright (C) 2026  Yi Yuan
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Collections.Concurrent;
@@ -308,7 +322,19 @@ namespace GeZi.DownloadEngine
 
         public async Task RunAllAsync(IReadOnlyList<DownloadJob> jobs, IProgress<JobUpdate> progress, CancellationToken globalCancel)
         {
+            // 批次规模一次算清：份额由「本批任务数」决定，而不是各任务自己去读
+            // sem.CurrentCount —— 三个任务几乎同时进来时，先到的那个读到的
+            // CurrentCount 还是初始值，会把 running 低估成 1，于是三个任务各算
+            // 256/256/170，合计 682 > 512，第 3 个任务照样要等别人释放。
+            // 用批次大小做分母，份额确定且合计不超过预算。
             // 🚨🚨 2026-11-07 修「单文件下载吃不满线程（长期钉在 ~170 路）」：
+            //   planned 原来是「本批入队文件数」，但取链是顺次入队的，一个批次里
+            //   可能登记了 3 个任务、实际只跑 1 个。分母按 3 算 → share=512/3≈170、
+            //   softCap=340，再叠加「超出 16 条只拿空闲额度」的循环，
+            //   单任务实际只能拿到 ~170 条租约（日志实测在飞 163~177）。
+            //   用户填 256 甚至 512 都吃不满 —— 这不是服务端限速，是这里的分母。
+            //   修法：**单文件批次按 1 算分母**，让 share=512、softCap 不再压它；
+            //   多任务（≥2）保持原有均分逻辑不变（已实测的预算分配不回退）。
             int planned = GeZi.Core.Support.DownloadSizing.PlannedConcurrency(jobs.Count, _maxConcurrent);
             var tasks = jobs.Select(job => RunOneAsync(job, _sem, planned, progress, globalCancel)).ToArray();
             await Task.WhenAll(tasks).ConfigureAwait(false);
@@ -334,6 +360,10 @@ namespace GeZi.DownloadEngine
             bool usb = DiskMedia.IsUsbAttached(job.Dest);
 
             // 🚨 2026-11-22：顺序写已下架（用户拍板），落盘方式恒为共写。
+            //   统一走 DiskMedia.StorageModeForPath（当前恒返回 Shared）：
+            //   要重新启用顺序写，只改那一个函数 + 恢复设置页单选即可。
+            //   ⚠️ FusionStorageMode 属性保留但不再参考 —— 恢复时在这里加回
+            //   `if (FusionStorageMode.HasValue) mode = FusionStorageMode.Value;`。
             StorageMode mode = DiskMedia.StorageModeForPath(job.Dest);
 
             // 给 UI 用（TaskItem.CanPlay）。顺序写已下架 → 恒为 1（共写），播放不受限。
@@ -498,6 +528,9 @@ namespace GeZi.DownloadEngine
         private async Task RunOneAsync(DownloadJob job, SemaphoreSlim sem, int plannedConcurrency, IProgress<JobUpdate> progress, CancellationToken globalCancel)
         {
             // 🚨 2026-11-22：排队等并发槽时也必须能被**单任务取消**打断。
+            //   原来这里只等 globalCancel —— 一个排在第 5 位的任务被用户删掉之后，
+            //   要等前面 4 个跑完才肯退出，界面上「正在删除…」能挂好几分钟。
+            //   现在两条信号赛跑：先拿到槽位就正常开始，先被取消就立刻上报终态。
             Task waitSlot = sem.WaitAsync(globalCancel);
             bool cancelledWhileQueued = false;
             using (var slotWatch = CancellationTokenSource.CreateLinkedTokenSource(job.Cancel.Token))
@@ -523,8 +556,11 @@ namespace GeZi.DownloadEngine
 
             await waitSlot.ConfigureAwait(false);
 
+            // 同路径互斥：抢不到就跳过（不排队），避免两个下载器同时写同一个文件。
+            //
             // ⚠️ 必须用 owned 标记：只有**自己登记成功**才允许在 finally 里移除。
             // 若无条件移除，TryAdd 失败的那一方会把**别人**持有的锁删掉，
+            // 互斥等于失效 —— 那比不做还危险（会给出"已保护"的假象）。
             string destKey = DestKey(job.Dest);
             bool owned = false;
             int leased = 0;
@@ -533,6 +569,8 @@ namespace GeZi.DownloadEngine
             int leasedGlobal = 0;
             // 进/出本网盘的「在跑任务数」必须成对：进入时在并发槽之后立刻登记，
             // 离开时无论如何都要减回去，否则该网盘的在跑数只增不减，
+            // 后续任务的份额会被越摊越小（假死在跑数）。
+            // ⚠️ 用 try/finally 而不是在 if 分支里登记：路径互斥失败时也必须减。
             bool panEntered = false;
             // 磁盘「在跑任务数」的成对登记标记（与 panEntered 同理，
             // 只在自己登记成功后才能在 finally 里减，否则会把别人的计数减掉）。
@@ -560,19 +598,33 @@ namespace GeZi.DownloadEngine
                 panEntered = true;
 
                 // 登记本盘「在跑任务数」：同理，必须在自己算磁盘软上限**之前**登记。
+                // 这样 3 个任务同时下到同一块 HDD 时，第三个进来看到的是 3，
                 // 而不是 1（否则三个都按「本盘只有我一个」算，各拿满 128 路）。
                 EnterDisk(job.Dest);
                 diskEntered = true;
 
                 // ---- 本网盘连接预算租约 ----
+                // 申请“期望值”个额度；额度不足就在这里等前一个任务释放，
+                // 而不是让三个任务各开 256 路把账号连接数顶穿。
                 int want = job.Threads > 0 ? job.Threads : QuarkConstants.DownloadThreads;
                 // 夹到「本网盘」的物理天花板（夸克 512 / UC 256 / 阿里 64 / 迅雷 16）。
+                // 原来夹的是全局 512，对夸克等价，但会让「迅雷要 100」这种非法值
+                // 一路走到下面的 MaxParallelCount 才被夹——日志里就会出现假的申请值。
                 int panCap = GeZi.Core.Support.PanConnBudget.BudgetFor(job.PanKind);
                 if (want > panCap) want = panCap;
                 if (want > ThreadAllocator.DefaultBudget) want = ThreadAllocator.DefaultBudget;
 
                 // 🚨 机械盘限制并发（2026-10-24 补的缺口，2026-11-07 改为**按盘聚合**）。
+                // HDD 的随机写代价是寻道的物理限制：512 条连接各写各的位置，
+                // 写合并再强也压不住磁头来回跳。实测推断（本机无 HDD，按寻道 10 ms 估算）：
+                //   512 并发 → 每 4 MB 约 64 次寻道 → 上限约 6 MB/s；
+                //    32 并发 → 每 32 MB 约 32 次寻道 → 上限约 60 MB/s。
+                // 也就是说机械盘上「并发越低越快」，与固态盘完全相反。
+                //
                 // 🚨🚨 2026-11-07：原来是**逐任务**判定，3 个任务写同一块盘 = 3×128 = 384 路，
+                //   比单任务 512 路还糟（三个任务各有各的 16MB 写合并窗口，磁头在三套偏移间跳）。
+                //   现在按盘符聚合：单任务软上限 = min(盘配额 ÷ 本盘任务数 × 2, 盘配额)。
+                //   本盘只有 1 个任务时算出 = 盘配额，**与改造前逐字等价**。
                 if (DiskMedia.TreatsAsHdd(job.Dest))
                 {
                     int diskCap = GeZi.Core.Support.DiskConnBudget.DiskCapFor(true, HddMaxConcurrency);
@@ -589,6 +641,10 @@ namespace GeZi.DownloadEngine
                 }
 
                 // 🚨 按网盘封顶（2026-10-25 补的真 bug）。
+                // 迅雷单 IP 并发上限约 16：137 个分片全开时 CDN 大面积 503，
+                // 退避重试把速度压到 1 MB/s；16 并发实测能到 12.98 MB/s。
+                // 阿里云盘单 IP 约 2.5 MB/s 硬限速，64 并发已够。
+                // 夸克/UC 不限（MaxParallelCount = 0），256 并发能跑满带宽。
                 if (job.MaxParallelCount > 0 && want > job.MaxParallelCount)
                 {
                     Log("[并发] 该网盘上限 " + job.MaxParallelCount + " 条连接，本任务 "
@@ -598,11 +654,38 @@ namespace GeZi.DownloadEngine
                 }
 
                 // 🚨 连接预算均分（2026-10-24 补）。
+                // 原来每个任务都按 job.Threads（默认 256）申请租约，而总预算只有 512：
+                // 3 个任务 = 768 > 512 -> 第 3 个任务会一直阻塞在 WaitAsync 上，
+                // 界面上就是「排队中 / 0 B/s」，看起来像卡死。
+                // 这里按「当前在跑的任务数」把预算摊开，让所有任务都能同时推进。
+                // 16 是保底（再少就真的慢了）。
+                //
                 // 🚨 这里原来还有一个 `const int RecommendedMaxThreads = 256`，
+                // 会把「设置页填 512」永远压回 256 —— 用户看到任务显示 256/256 连接，
+                // 以为自己的设置根本没生效（实测就是这么报的）。
+                //
+                // 🚨🚨 2026-11-07 改造：预算由「全局 512 按批均分」改为**按网盘独立结算**。
+                //   原因：四家网盘的服务端配额各算各的（夸克按账号、UC/阿里/迅雷按单 IP），
+                //   共用一份 512 只会互相侵占 —— 夸克设 512 + 迅雷设 16 同跑时，
+                //   迅雷先占额度、夸克再被 softCap 夹一道，夸克永远拿不到 512。
+                //   现在：budget = 本网盘预算（512/256/64/16），
+                //         running = **本网盘**同时在跑的任务数（不再是全批任务数）。
                 int panBudget = GeZi.Core.Support.PanConnBudget.BudgetFor(job.PanKind);
                 int running = RunningInPan(job.PanKind);
 
                 // 🚨 2026-10-25 修正：这里原来把 want **硬压到 share**（= budget / 同时任务数），
+                // 会把 ThreadAllocator 按「大小比例 + waves 放大」算好的结果拍平，造成预算闲置。
+                // 实测（tmp-alloc-probe.py 复现算法）：
+                //   20GB + 5GB + 100MB 三个同时跑（planned=3, share=170）
+                //     Allocate → 256 / 249 / 6 = 511（正好用满预算、比例也对）
+                //     硬压后   → 170 / 170 / 6 = 346  ← **闲置 166 条预算（32%）**
+                //   也就是说大文件少拿 33% 连接，速度直接受影响；
+                //   而 ThreadAllocator 里那段「水位填充」（:133-168）费力解决的
+                //   「160MB 小文件只有 4 路」问题，也会被这里重新打回去。
+                //
+                // 现在改成**软上限**：允许单任务超过平均份额，最多到 2× 平均份额
+                // （防止一个超大文件把整批吃光）；真正的硬上限仍然是
+                // 本网盘信号量的固定租约，所以不会超配额。
                 int softCap = GeZi.Core.Support.PanConnBudget.SoftCap(panBudget, running);
                 if (want > softCap)
                 {
@@ -612,7 +695,16 @@ namespace GeZi.DownloadEngine
                 }
 
                 // 🚨 2026-11-07：把「申请值 / 实际拿到值」记下来（纯日志、零行为）。
+                //    用户问「吃不满线程」时，这条能直接区分：
+                //      · leased ≈ want → 客户端开满了，慢是服务端配额；
+                //      · leased ≪ want → 客户端被预算/分母卡住，需查这里。
+                // 保底若干条阻塞拿（保证任务能开始）；超出部分只拿空闲额度，绝不空等。
                 // 否则又会出现「第 3 个任务永远轮不到」的情况。
+                //
+                // 🚨 blockingFloor 由「本网盘预算 ÷ 本网盘在跑任务数」夹取：
+                //   迅雷预算只有 16，两个迅雷任务同时开始时若双方都阻塞要 16 条，
+                //   第二个会一直等第一个整体下完（界面表现为「排队中 / 0 B/s」假死）。
+                //   其余网盘（512/256/64 配 ≤6 个任务）算出来都 ≥16，与改造前逐字等价。
                 int blockingFloor = GeZi.Core.Support.PanConnBudget.BlockingMinimum(panBudget, running);
                 SemaphoreSlim lease = LeaseOf(job.PanKind);
                 int wantedLease = want;
@@ -630,6 +722,9 @@ namespace GeZi.DownloadEngine
                 }
 
                 // ---- 全局在飞额度（T09）----
+                // 网盘租约只管「这一家」，四家各开 4096 时整机仍会被挂满。
+                // 这里再套一层全局池：至少拿 1 条（保证任务能开始），其余能拿多少拿多少；
+                // 拿不满就把多出来的网盘租约**立刻还回去**，免得占着额度不用。
                 glease = GlobalLease();
                 for (int i = 0; i < leased; i++)
                 {
@@ -670,7 +765,12 @@ namespace GeZi.DownloadEngine
                     string nameForLog = job.Name;
 
                     // 🚨🚨 2026-11-14 新增：**任务级自动重试**（用户硬要求「任何文件都不可以轻易说失败」）。
-                    // 原来这里失败就是失败：一次网络抖动（CDN 踢连接、直链过期、DNS 抽风）
+                    //   原来这里失败就是失败：一次网络抖动（CDN 踢连接、直链过期、DNS 抽风）
+                    //   直接把整个任务判死，用户只能手动点重试或重开软件 —— 而重开软件后
+                    //   进度明明还在（.geziresume 完好），说明这次失败本来就不该是终局。
+                    //   现在失败后自动重试最多 3 次（间隔 3s / 8s），只有「重试也没意义」的
+                    //   失败类型才立刻收手（见 IsRetryableFailure）。
+                    //   续传不会重下：每次重试都从 .geziresume 的断点接着来。
                     const int MaxAttempts = 3;
                     for (int attempt = 1; ; attempt++)
                     {
@@ -739,6 +839,7 @@ namespace GeZi.DownloadEngine
                     LeaseOf(job.PanKind).Release(leased);
                 // 退出本网盘的「在跑任务数」。必须在算份额的信号量归还之后再减，
                 // 否则新任务可能在旧任务还没归还额度时就按「少一个任务」算份额，
+                // 拿到过大的 want 却抢不到额度（无害，但日志会对不上）。
                 if (panEntered)
                     LeavePan(job.PanKind);
                 // 退出本盘的「在跑任务数」。同样放在额度归还之后。
@@ -830,6 +931,13 @@ namespace GeZi.DownloadEngine
                 }
 
                 // 这两类帧无论多密都必须原样透传，合并掉会直接毁掉既有修复：
+                //   ① 阶段变了 —— 「正在合并分片」是保活唯一的兜底信号
+                //      （MainWindow.Browse.cs 的 RefreshSleepGuard 读 item.Phase），吞掉就会在
+                //      合并期间提前释放保活，电脑睡过去。
+                //   ② 总长从 0 变正 —— MainWindow.OnJobUpdate 靠这一刻把 Size 落盘，
+                //      吞掉就是 11-02 修过的「重启后大小未知」。
+                // 已下字节的变化不需要单独透传：合并窗口本身就有 10 帧/秒，
+                // Done 一定会在窗口到点时被带出去，LastProgressUtc 不会被饿着。
                 bool mustPass = !string.Equals(value.Phase ?? "", _lastPhase ?? "", StringComparison.Ordinal)
                     || (_lastTotal <= 0 && value.Total > 0);
 

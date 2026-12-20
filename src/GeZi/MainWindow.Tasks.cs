@@ -1970,7 +1970,9 @@ namespace GeZi
                     return !string.IsNullOrWhiteSpace(_settings.AliyunRefreshToken)
                         || !string.IsNullOrWhiteSpace(_settings.AliyunAccessToken);
                 case PanKind.Xunlei:
+                    // 迅雷有三种凭证形态（网页登录的 xlrec、网页 refresh、OAuth refresh），
                     // 自动登录选凭据时三种都认，这里必须同样认，否则会出现
+                    // 「有凭证→自动登录」但「校正时判成没凭证→不清」的不一致。
                     return !string.IsNullOrWhiteSpace(_settings.XunleiPanToken)
                         || !string.IsNullOrWhiteSpace(_settings.XunleiWebRefreshToken)
                         || !string.IsNullOrWhiteSpace(_settings.XunleiRefreshToken);

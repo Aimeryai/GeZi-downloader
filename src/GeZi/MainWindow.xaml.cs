@@ -760,6 +760,10 @@ namespace GeZi
                 };
 
                 // 🚨 2026-12-13：账号档案（<c>accounts\<网盘>\*.xml</c>）才是「记住的账号」，
+                //   登录态另存于配置。用户删掉档案后配置里的 Cookie 还在，界面就继续显示
+                //   「已登录 + 上次的昵称」，而那份 Cookie 往往早已失效 —— 真正浏览/下载时才报未登录。
+                //   这里**逐家**校正：这家有凭证、但这家的账号目录一个档案都没有 → 视为这家账号已被删，
+                //   清掉这家凭证并按未登录走。只删某一家、或某家里只删一个账号（还有别的档案）都不受影响。
                 bool archivesTrimmed = false;
                 foreach (var k in new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei })
                 {

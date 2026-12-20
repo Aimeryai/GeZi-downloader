@@ -207,8 +207,11 @@ namespace GeZi
                 {
                     Width = 420,
                     Height = 320,
+                    // 放到屏幕外 + 不抢焦点：用户点「刷新列表」时不该突然弹一个窗口。
                     // 🚨 2026-12-13：原来写死 -4000。多显示器（副屏在负坐标）/ 高 DPI 下，
-                    // ⚠️ 不能用 WindowState=Minimized 或 Visibility=Hidden —— WebView2 不渲染就取不到 localStorage。
+                    //   -4000 会落进某块屏幕，用户就能看到一排「迅雷验证码」窗口（实测截图）。
+                    //   改用 Win32 惯例的隐藏位置 -32000：任何显示器布局下都在可视区之外。
+                    //   ⚠️ 不能用 WindowState=Minimized 或 Visibility=Hidden —— WebView2 不渲染就取不到 localStorage。
                     Left = -32000,
                     Top = -32000,
                     ShowInTaskbar = false,
@@ -273,6 +276,9 @@ namespace GeZi
                     if (IsExpired(cap))
                     {
                         // 🚨 2026-11-15 修：以前这里直接 continue，于是永远拿到这一枚旧的，
+                        // 服务端回 captcha_invalid / detail="no client info found"。
+                        // 现在把过期的键删掉并让网页重载，逼它重新签发一枚新的
+                        // （实测网页每次打开都会自己写新的 captcha_xxx）。
                         if (!askedReload)
                         {
                             askedReload = true;
@@ -296,6 +302,8 @@ namespace GeZi
                         : null;
 
                     // 设备号必须跟这枚 captcha 同源：服务端把 captcha 和「签发它的那台设备」绑定，
+                    // 拿别的设备号带着它去请求一定被判 device not match。
+                    // 把新设备号回写给上层，下次启动就不用再拿旧的试错。
                     try
                     {
                         var sink = DeviceIdSink;
