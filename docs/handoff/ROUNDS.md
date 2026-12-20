@@ -2056,3 +2056,16 @@ play=0 | t=2s st=3 len=2836
 - 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `244c336b3f6553ae86d9c05fb45b95c1` 一致。
 
 **什么没验证**：真机走一遍「放大→全屏→退出→缩小」是否完全复原。
+
+### 2026-12-20（补）：全屏后四个**角**露桌面（DWM 强制圆角）
+
+- 现象：全屏后不是四边留缝，而是四个角有弧形缺口、透出桌面颜色。
+- 根因：`PlayerWindow.TryApplyRoundedCorners` 加载时显式设 `DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND`；
+  Win11 下显式 ROUND 会让 DWM **一直**按圆角裁剪窗口（最大化/全屏不豁免），四角被裁掉的区域透出桌面。
+  此前几轮修的都是「边」（chrome 裁剪、最大化矩形、WS_POPUP），没有一处碰「角」，所以缝一直在。
+- 改法：抽出 `SetCornerPreference(int)`；`ToggleFullScreen` 进全屏设 `DWMWCP_DONOTROUND(1)`，退出还原 `ROUND(2)`。
+  兜底路径 `PinToMonitor` 也被覆盖（进全屏入口先设）。
+- 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`。备份 tag `backup-before-f1-corner-20261220` +
+  bundle `C:\Users\dove\GeZiTest\backups\gezi-32efc05-20261220.bundle`（verify 通过）。**尚未部署**。
+
+**什么没验证**：真机全屏四角是否严丝合缝（Win11 各 build DWM 行为有差异）；退出全屏后圆角是否恢复；Win10 无此属性、静默失败路径未测。

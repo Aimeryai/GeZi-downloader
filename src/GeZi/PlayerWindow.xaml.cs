@@ -276,12 +276,22 @@ namespace GeZi
         private void TryApplyRoundedCorners()
         {
             // 与主窗一致：交给 DWM 做圆角（Win11 生效，Win10 无效果但不报错）。
+            SetCornerPreference(2 /* DWMWCP_ROUND */);
+        }
+
+        /// <summary>
+        /// 设置 DWM 圆角偏好（<c>DWMWA_WINDOW_CORNER_PREFERENCE</c>）。
+        /// 2026-12-20（全屏四角露桌面）：显式设过 ROUND 后，Win11 的 DWM 会**一直**按圆角
+        /// 裁剪窗口——最大化/全屏也不例外，四个角被切掉的区域直接透出桌面。
+        /// 全屏期间必须改成 DONOTROUND，退出时再还原 ROUND。
+        /// </summary>
+        private void SetCornerPreference(int pref)
+        {
             try
             {
                 IntPtr hwnd = new WindowInteropHelper(this).Handle;
                 if (hwnd == IntPtr.Zero)
                     return;
-                int pref = 2;   // DWMWCP_ROUND
                 DwmSetWindowAttribute(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */,
                     ref pref, sizeof(int));
             }
@@ -874,6 +884,9 @@ namespace GeZi
                     // 摘 chrome 失败就保持原样：最坏是四边各 1 px 缝，不影响全屏本身。
                 }
 
+                // 全屏期间关掉 DWM 圆角：加载时设的 ROUND 会让 Win11 把四个角裁掉、露出桌面。
+                SetCornerPreference(1 /* DWMWCP_DONOTROUND */);
+
                 // 真全屏走**系统最大化**：无边框窗口最大化时客户区天然贴合屏幕边缘
                 // （浏览器 F11 / B 站全屏都是这条路）。手动 SetWindowPos 反而会被
                 // 非客户区、DPI 舍入在四边留 1 px —— 用户能看到的就是露桌面。
@@ -924,6 +937,8 @@ namespace GeZi
                 {
                     // 恢复失败只影响窗口边框交互，不影响播放；下次打开播放器会重新构建。
                 }
+                // 退出全屏恢复 DWM 圆角（与加载时 TryApplyRoundedCorners 一致）。
+                SetCornerPreference(2 /* DWMWCP_ROUND */);
                 CaptionRow.Height = new GridLength(44);
                 CaptionBar.Visibility = Visibility.Visible;
                 DetachControlBarFromPopup();
