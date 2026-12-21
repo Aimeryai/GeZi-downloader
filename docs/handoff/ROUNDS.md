@@ -2233,3 +2233,19 @@ UC/阿里/迅雷的限速后单路速度仍是推算值。
 - 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `e19420724edb0b2b600b4387d2ee075e` 一致。
 
 **什么没验证**：真机目视效果（暗色主题、字块 hover、六格在窄窗口的折行）。
+
+### 2026-12-21：关于页第四版（用户四条反馈逐条落实）+ 图标红线
+
+- ① 图标全走 Icons.xaml 现有几何（IconScan/Folder/Download/Play/History/User/Sparkle/Link），
+  不再自绘；新增 **REDLINES.md 第 39 条**：UI 图标一律用图标库，禁止页面里写裸 geometry。
+  「高速下载」IconActivity(心电图)→IconDownload、「断点续传」RefreshStroke→IconHistory。
+- ② 配色去蓝：版本徽章改 SolidBtn 深灰底白字、功能图标底 Sunken + TextPrimary 描边、
+  全页黑+白+灰阶，蓝只留在 logo 与网盘字块 hover——用户原话「黑色配白色」。
+- ③ 一屏展示：卡片 5→4（键值与反馈合并一张：左 2×2 键值右胶囊按钮），功能格图标 32px、
+  网盘块 40px、间距全走 8px 栅格，内容总高 ≈540px，ScrollViewer 保留但正常窗口不出现滚动条。
+- ④ 按钮改本页局部样式 PillButton：无边框、Sunken 底、全圆角 16、hover 用 BorderBrushSoft
+  提亮——现代简约胶囊，不再用白底描边旧款。
+- 过程：TabItem.Resources 误放 StackPanel 内（MC3015），移到 TabItem 直接子级后通过。
+- 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 见下。
+
+**什么没验证**：真机目视（一屏是否真的放得下、胶囊 hover 手感、暗色主题）。

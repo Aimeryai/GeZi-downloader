@@ -328,3 +328,10 @@ ClearResumeAsync() 把整份续传记录删掉，用户点重试只能从 0 开�
 另外 `PreemptMinBytes`（512KB）会让 1MB 的分片「剩余不足 1MB」时切不动 ——
 播放器卡住的那一片必须用 64KB 下限切（`PlaybackSplitMinBytes`）。
 位置：`DownloadService.IsRangeDownloaded` / `ChunkWriteLedger.Covers` / `PreemptRound` 的 2.5 段。
+
+**39. UI 图标一律用 `src/GeZi/Resources/Icons.xaml` 现有几何库，禁止自绘 path。**
+2026-12-21 用户明确要求（关于页第四版）：「图标能用图标库里的吗，不要再自己画了」。
+Icons.xaml 是全项目唯一图标源（24×24 viewBox、1.7 描边规格），界面上任何 Path 都必须
+引用其中已有的 `x:Key`；要新图标先加进 Icons.xaml 再引用，不许在页面 XAML 里写裸 geometry。
+选图标时按语义挑（例：高速下载=IconDownload，断点续传=IconHistory，别拿 IconActivity
+心电图当"高速"）。
