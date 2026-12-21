@@ -411,7 +411,7 @@ namespace GeZi
                 DateTime lastNudge = DateTime.UtcNow;
                 DateTime lastFlush = DateTime.UtcNow;
                 DateTime stallStart = DateTime.UtcNow;
-                bool rescued = false;
+                DateTime lastRescue = DateTime.MinValue;
 
                 while (pos <= end)
                 {
@@ -462,11 +462,16 @@ namespace GeZi
                             try { entry.Flush(200); } catch { }
                         }
 
-                        // 探测/索引小区间：等满 1 秒就请引擎「救援」——并行补这一小段（2026-12-20）。
-                        if (probe && entry.Rescue != null && !rescued
-                            && (DateTime.UtcNow - stallStart).TotalMilliseconds >= 1000)
+                        // 探测/索引等满 1 秒、数据流等满 2 秒就请引擎「救援」——并行补这一小段。
+                        // 🚨 2026-12-21 扩到数据流：夸克单连接约 51KB/s，头部洞钉在一条慢连接上，
+                        // 光换链救不回来（日志：等待 30 秒仍未下到 498784，卡在第 0 号分片中间）。
+                        // 每 2 秒可重救一次（引擎侧有同位置 1.5 秒去重 + 单飞，不会打爆）。
+                        int rescueAfterMs = probe ? 1000 : 2000;
+                        if (entry.Rescue != null
+                            && (DateTime.UtcNow - stallStart).TotalMilliseconds >= rescueAfterMs
+                            && (DateTime.UtcNow - lastRescue).TotalMilliseconds >= rescueAfterMs)
                         {
-                            rescued = true;
+                            lastRescue = DateTime.UtcNow;
                             try { entry.Rescue(pos, pos + want - 1); } catch { }
                         }
 
@@ -485,7 +490,7 @@ namespace GeZi
                     deadline = DateTime.UtcNow.AddSeconds(waitSeconds);
                     lastNudge = DateTime.UtcNow;
                     stallStart = DateTime.UtcNow;
-                    rescued = false;
+                    lastRescue = DateTime.MinValue;
 
                     fs.Seek(pos, SeekOrigin.Begin);
                     int read = fs.Read(buffer, 0, want);

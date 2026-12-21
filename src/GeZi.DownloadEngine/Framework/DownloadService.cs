@@ -3083,13 +3083,16 @@ public class DownloadService : AbstractDownloadService
             if (_rescueLastOffset == from
                 && (DateTime.UtcNow - _rescueLastUtc).TotalMilliseconds < 1500)
                 return;
-            if (Interlocked.CompareExchange(ref _rescueRunning, 1, 0) != 0)
+            if (Interlocked.Increment(ref _rescueRunning) > 2)
+            {
+                Interlocked.Decrement(ref _rescueRunning);
                 return;
+            }
             IChunkTransport transport = Options.Transport;
             Request first = _requestInstances.FirstOrDefault();
             if (transport == null || first == null || first.Address == null)
             {
-                Interlocked.Exchange(ref _rescueRunning, 0);
+                Interlocked.Decrement(ref _rescueRunning);
                 return;
             }
             _rescueLastOffset = from;
@@ -3149,7 +3152,7 @@ public class DownloadService : AbstractDownloadService
                 }
                 finally
                 {
-                    Interlocked.Exchange(ref _rescueRunning, 0);
+                    Interlocked.Decrement(ref _rescueRunning);
                 }
             });
         }
@@ -3751,6 +3754,10 @@ public class DownloadService : AbstractDownloadService
             Chunk stuck = FindChunkCovering(playbackStall, active);
             if (stuck != null && !stuck.IsDownloadCompleted())
             {
+                // R2（2026-12-21）：先强制换链再切片。慢链是 CDN 按 Range 限速，
+                // 换到别的节点可能立刻变快；切片则把剩余区间摊给别的连接并行抢。
+                stuck.RequestForcedReconnect();
+
                 long minBytes = Options.PreemptMinBytes < PlaybackSplitMinBytes
                     ? Options.PreemptMinBytes
                     : PlaybackSplitMinBytes;
@@ -3759,6 +3766,32 @@ public class DownloadService : AbstractDownloadService
                     Interlocked.Exchange(ref _playbackSplitOffset, -1);
                     _logger?.LogInfo("边下边看：播放器卡在 " + playbackStall
                         + "，该分片换链额度已用完，已把剩余区间切给别的连接。");
+                }
+            }
+        }
+
+        // 2.6) 起播期头部细切（R3，2026-12-21）：播放器从头读，头部洞越小越容易被并行补上。
+        // 夸克单连接约 51KB/s，1MB 的头部片要 20 秒；切成 512KB 尾巴后两路并行，
+        // 洞也更容易被救援/切片覆盖。只在开播后 90 秒内做，之后恢复正常分片粒度。
+        if (_playbackFollow && (DateTime.UtcNow - _playbackFollowUtc).TotalSeconds < 90)
+        {
+            long headEnd = 32L * 1024 * 1024;
+            var headChunks = Package?.Chunks;
+            if (headChunks != null)
+            {
+                int splits = 0;
+                for (int i = 0; i < headChunks.Length && splits < 8; i++)
+                {
+                    Chunk c = headChunks[i];
+                    if (c == null || c.IsDownloadCompleted())
+                        continue;
+                    if (c.Start >= headEnd)
+                        break;
+
+                    long pos = Interlocked.Read(ref c.PositionRaw);
+                    long remain = c.End - (c.Start + pos) + 1;
+                    if (remain > 1024 * 1024 && TrySplitChunkTail(c, queue, 512 * 1024))
+                        splits++;
                 }
             }
         }
