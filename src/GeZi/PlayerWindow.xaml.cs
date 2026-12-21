@@ -98,6 +98,7 @@ namespace GeZi
         private WindowState _stateBeforeFullScreen = WindowState.Normal;
         private double _rate = 1.0;
         private DateTime _openedAtUtc;
+        private bool _firstPlayingLogged;
 
         private static readonly double[] Rates = { 0.5, 0.75, 1.0, 1.25, 1.5, 2.0 };
 
@@ -450,6 +451,14 @@ namespace GeZi
             long len = _vlc.LengthMs;
             long pos = _vlc.TimeMs;
             int state = _vlc.State;
+
+            // 2026-12-20（起播观测）：第一次进入 Playing（state==3）或拿到时长 = 起播成功。
+            if (!_firstPlayingLogged && (state == 3 || len > 0))
+            {
+                _firstPlayingLogged = true;
+                WriteLog("起播完成：打开后 "
+                    + (int)(DateTime.UtcNow - _openedAtUtc).TotalMilliseconds + " ms");
+            }
 
             if (len > 0)
             {

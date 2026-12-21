@@ -459,16 +459,27 @@ namespace GeZi.DownloadEngine
         svc.PointPlaybackAt(offset);
     }
 
-    /// <summary>边下边看：播放器卡在 <paramref name="offset"/>，给那一片换一条直链。</summary>
-    public void NudgeChunkAt(string destPath, long offset)
-    {
-        if (string.IsNullOrEmpty(destPath))
-            return;
-        DownloadService svc;
-        if (!_activeServices.TryGetValue(destPath, out svc) || svc == null)
-            return;
-        svc.NudgeChunkAt(offset);
-    }
+        /// <summary>边下边看：播放器卡在 <paramref name="offset"/>，给那一片换一条直链。</summary>
+        public void NudgeChunkAt(string destPath, long offset)
+        {
+            if (string.IsNullOrEmpty(destPath))
+                return;
+            DownloadService svc;
+            if (!_activeServices.TryGetValue(destPath, out svc) || svc == null)
+                return;
+            svc.NudgeChunkAt(offset);
+        }
+
+        /// <summary>边下边看：索引区（尾部/探测）优先登记；不挪播放锚点（2026-12-20 起播优化）。</summary>
+        public void PointIndexAt(string destPath, long from, long to)
+        {
+            if (string.IsNullOrEmpty(destPath))
+                return;
+            DownloadService svc;
+            if (!_activeServices.TryGetValue(destPath, out svc) || svc == null)
+                return;
+            svc.PointIndexAt(from, to);
+        }
 
         /// <summary>
         /// 边下边看：让正在写这个文件的服务把内存里的数据刷到盘上，播放器才读得到。

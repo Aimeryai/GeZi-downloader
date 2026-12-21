@@ -73,6 +73,15 @@ namespace GeZi
         private const int WaitSeconds = 30;
 
         /// <summary>
+        /// 探测/索引请求（读尾部索引、小范围探测）的等待上限。
+        ///
+        /// 2026-12-20（起播优化）：数据流请求 30 秒等不到就断开是对的（播放器会重试），
+        /// 但索引请求断开代价极大 —— libvlc 重连后要把容器头与索引**重新解析一遍**，
+        /// 之前读到的全部作废，表现为「等几分钟都出不了画面」。索引给 90 秒。
+        /// </summary>
+        private const int ProbeWaitSeconds = 90;
+
+        /// <summary>
         /// 单次响应最多吐这么多字节。
         ///
         /// <para>
@@ -99,10 +108,16 @@ namespace GeZi
             public Action<long, long> OnNeed;
             /// <summary>等太久还没数据：给那一片换一条直链。</summary>
             public Action<long> Nudge;
+            /// <summary>播放器在读索引/探测区：登记索引优先（**不挪播放锚点**，2026-12-20 起播优化）。</summary>
+            public Action<long, long> OnIndexNeed;
+            /// <summary>等待下载时顺手刷盘（参数=超时毫秒），让「可读」与「在盘」口径一致。</summary>
+            public Action<int> Flush;
             /// <summary>日志出口（可为 null）。</summary>
             public Action<string> Log;
             /// <summary>上次调用 OnNeed 的时刻（TickCount），用来节流。</summary>
             public int NeedAtTicks;
+            /// <summary>本路由累计请求数（观测日志节流用）。</summary>
+            public int RequestCount;
         }
 
         /// <summary>
@@ -114,7 +129,9 @@ namespace GeZi
             Func<bool> isFinished,
             Action<long, long> onNeed,
             Action<long> nudge,
-            Action<string> log)
+            Action<string> log,
+            Action<long, long> onIndexNeed = null,
+            Action<int> flush = null)
         {
             if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
                 return null;
@@ -139,6 +156,8 @@ namespace GeZi
                     IsFinished = isFinished,
                     OnNeed = onNeed,
                     Nudge = nudge,
+                    OnIndexNeed = onIndexNeed,
+                    Flush = flush,
                     Log = log,
                 };
             }
@@ -280,6 +299,7 @@ namespace GeZi
             long start = 0;
             long end = total - 1;
             bool partial = false;
+            bool suffix = false;
             string rangeHeader = ctx.Request.Headers["Range"];
 
             if (!string.IsNullOrEmpty(rangeHeader) && rangeHeader.StartsWith("bytes=", StringComparison.OrdinalIgnoreCase))
@@ -298,6 +318,7 @@ namespace GeZi
                         {
                             start = Math.Max(0, total - n);
                             partial = true;
+                            suffix = true;
                         }
                     }
                     else
@@ -321,6 +342,18 @@ namespace GeZi
             // 否则一个响应就把线程占死，拖动进度条之后新请求全排不上。
             if (end - start + 1 > MaxResponseBytes)
                 end = start + MaxResponseBytes - 1;
+
+            // 2026-12-20（起播优化）：探测/索引请求走独立通道，不挪播放锚点；等待上限也更长。
+            bool probe = GeZi.Core.Support.PlaybackRange.IsProbe(start, end, total, suffix);
+            int waitSeconds = probe ? ProbeWaitSeconds : WaitSeconds;
+            DateTime reqStart = DateTime.UtcNow;
+            long waitMs = 0;
+            DateTime? firstByteAt = null;
+            int reqNo;
+            lock (Gate) { reqNo = ++entry.RequestCount; }
+            if (entry.Log != null && (reqNo <= 8 || reqNo % 20 == 0))
+                entry.Log("边下边看代理：请求 #" + reqNo + " [" + start + ", " + end + "] 类型="
+                    + (probe ? "探测/索引" : "数据流") + "，等待上限 " + waitSeconds + " 秒");
 
             // 原来只要请求范围里有一处还没下到，整个响应就挂住等（最多 10 秒），
             if (entry.ReadableEndFrom != null)
@@ -368,10 +401,10 @@ namespace GeZi
                 long pos = start;
                 var buffer = new byte[64 * 1024];
                 var stream = resp.OutputStream;
-                var deadline = DateTime.UtcNow.AddSeconds(WaitSeconds);
+                var deadline = DateTime.UtcNow.AddSeconds(waitSeconds);
                 bool reportedWait = false;
-                bool nudged = false;
-                DateTime waitStart = DateTime.UtcNow;
+                DateTime lastNudge = DateTime.UtcNow;
+                DateTime lastFlush = DateTime.UtcNow;
 
                 while (pos <= end)
                 {
@@ -383,42 +416,60 @@ namespace GeZi
                         if (entry.IsFinished != null && entry.IsFinished())
                             throw new IOException("文件已结束但数据缺失");
 
-                        // 请引擎把播放器要的这一片提到队首 —— 否则「等」等于白等。
-                        if (entry.OnNeed != null)
+                        // 请引擎优先补这一片：数据流挪播放锚点，探测/索引走独立通道（2026-12-20）。
+                        int now = Environment.TickCount;
+                        if (now - entry.NeedAtTicks > 500 || now < entry.NeedAtTicks)
                         {
-                            int now = Environment.TickCount;
-                            if (now - entry.NeedAtTicks > 500 || now < entry.NeedAtTicks)
+                            entry.NeedAtTicks = now;
+                            if (probe)
                             {
-                                entry.NeedAtTicks = now;
-                                entry.OnNeed(pos, pos + want - 1);
-                                if (!reportedWait && entry.Log != null)
+                                if (entry.OnIndexNeed != null)
                                 {
-                                    reportedWait = true;
-                                    entry.Log("边下边看代理：等待下载到 " + pos + "，已请求优先补齐该片");
+                                    try { entry.OnIndexNeed(pos, pos + want - 1); } catch { }
                                 }
+                            }
+                            else if (entry.OnNeed != null)
+                            {
+                                entry.OnNeed(pos, pos + want - 1);
+                            }
+                            if (!reportedWait && entry.Log != null)
+                            {
+                                reportedWait = true;
+                                entry.Log("边下边看代理：等待下载到 " + pos + "，已请求优先补齐该片"
+                                    + (probe ? "（索引区）" : ""));
                             }
                         }
 
-                        if (entry.Nudge != null && !nudged
-                            && (DateTime.UtcNow - waitStart).TotalMilliseconds >= NudgeAfterMs)
+                        // 每 2 秒可重复换链（原来每次卡顿只换一次；慢链按 Range 限速，多换几次才有快链）。
+                        if (entry.Nudge != null
+                            && (DateTime.UtcNow - lastNudge).TotalMilliseconds >= NudgeAfterMs)
                         {
-                            nudged = true;
+                            lastNudge = DateTime.UtcNow;
                             try { entry.Nudge(pos); } catch { }
+                        }
+
+                        // 等待时顺手刷盘：可读判据是「已交给落盘层」，不刷盘可能读到预分配的全零。
+                        if (entry.Flush != null
+                            && (DateTime.UtcNow - lastFlush).TotalMilliseconds >= 500)
+                        {
+                            lastFlush = DateTime.UtcNow;
+                            try { entry.Flush(200); } catch { }
                         }
 
                         if (DateTime.UtcNow > deadline)
                         {
                             if (entry.Log != null)
-                                entry.Log("边下边看代理：等待 " + WaitSeconds + " 秒仍未下到 " + pos + "，断开让播放器重试");
+                                entry.Log("边下边看代理：等待 " + waitSeconds + " 秒仍未下到 " + pos
+                                    + "（" + (probe ? "探测/索引" : "数据流") + "），断开让播放器重试");
                             throw new IOException("等待下载超时");
                         }
                         Thread.Sleep(50);
+                        waitMs += 50;
                     }
 
                     // 只要数据在流动就重置超时：慢速但不断流的场景不该被掐断。
-                    deadline = DateTime.UtcNow.AddSeconds(WaitSeconds);
-                    nudged = false;
-                    waitStart = DateTime.UtcNow;
+                    deadline = DateTime.UtcNow.AddSeconds(waitSeconds);
+                    lastNudge = DateTime.UtcNow;
 
                     fs.Seek(pos, SeekOrigin.Begin);
                     int read = fs.Read(buffer, 0, want);
@@ -428,10 +479,21 @@ namespace GeZi
                     stream.Write(buffer, 0, read);
                     stream.Flush();
                     pos += read;
+
+                    if (firstByteAt == null)
+                    {
+                        firstByteAt = DateTime.UtcNow;
+                        if (entry.Log != null && reqNo <= 8)
+                            entry.Log("边下边看代理：请求 #" + reqNo + " 首字节 "
+                                + (int)(firstByteAt.Value - reqStart).TotalMilliseconds + " ms");
+                    }
                 }
             }
             catch
             {
+                if (entry.Log != null && (reqNo <= 8 || reqNo % 20 == 0))
+                    entry.Log("边下边看代理：请求 #" + reqNo + " 异常断开 [" + start + ", " + end
+                        + "]，累计等待 " + waitMs + " ms");
                 try { ctx.Response.Abort(); } catch { }
                 return;
             }
@@ -444,6 +506,10 @@ namespace GeZi
             }
 
             try { resp.Close(); } catch { }
+
+            if (entry.Log != null && (reqNo <= 8 || reqNo % 20 == 0))
+                entry.Log("边下边看代理：请求 #" + reqNo + " 完成 [" + start + ", " + end
+                    + "]，累计等待 " + waitMs + " ms");
         }
     }
 }

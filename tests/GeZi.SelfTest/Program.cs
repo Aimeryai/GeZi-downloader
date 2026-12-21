@@ -187,6 +187,7 @@ namespace GeZi.SelfTest
         Run("verify_expected_length", TestVerifyExpectedLength);
         Run("advisor_engine", TestAdvisorEngine);
             Run("update_asset", TestUpdateAsset);
+            Run("playback_range", TestPlaybackRange);
             Run("eight_pan_extension", TestEightPanExtension);
             }
             catch (Exception ex)
@@ -384,6 +385,27 @@ namespace GeZi.SelfTest
             Check("parse.bare_139", bare139 != null && bare139.Kind == PanKind.C139);
             var barepp = PanUrlParser.Parse("mypikpak.com/s/AbCd1234");
             Check("parse.bare_pikpak", barepp != null && barepp.Kind == PanKind.PikPak);
+        }
+
+        /// <summary>边下边看请求分类判据（2026-12-20 起播优化）：探测/索引 vs 数据流。</summary>
+        private static void TestPlaybackRange()
+        {
+            const long total = 4L * 1024 * 1024 * 1024;   // 4 GB
+            // 数据流：从头顺序读、范围大
+            Check("pb.data_head", !GeZi.Core.Support.PlaybackRange.IsProbe(0, 8L * 1024 * 1024 - 1, total, false));
+            // 尾部窗口 = 索引区
+            Check("pb.tail_window", GeZi.Core.Support.PlaybackRange.IsProbe(total - 1024 * 1024, total - 1, total, false));
+            // 小范围 = 探测
+            Check("pb.small_range", GeZi.Core.Support.PlaybackRange.IsProbe(1000, 1000 + 512 * 1024, total, false));
+            // bytes=-N 后缀 = 读尾部索引
+            Check("pb.suffix", GeZi.Core.Support.PlaybackRange.IsProbe(total - 4096, total - 1, total, true));
+            // 总长未知 → 按数据流处理（不误判成探测）
+            Check("pb.unknown_total", !GeZi.Core.Support.PlaybackRange.IsProbe(0, 1024, 0, false));
+            // 边界：恰好 1MB 不算探测，超过才算
+            Check("pb.boundary", GeZi.Core.Support.PlaybackRange.IsProbe(0, GeZi.Core.Support.PlaybackRange.ProbeMaxBytes - 1, total, false)
+                  && !GeZi.Core.Support.PlaybackRange.IsProbe(0, GeZi.Core.Support.PlaybackRange.ProbeMaxBytes, total, false));
+            // 小文件（整体都在尾部窗口内）从头读也算索引区 —— 合理：整个文件都是索引
+            Check("pb.small_file", GeZi.Core.Support.PlaybackRange.IsProbe(0, 8L * 1024 * 1024 - 1, 4L * 1024 * 1024, false));
         }
 
         private static void Check(string name, bool ok, string detail = null)

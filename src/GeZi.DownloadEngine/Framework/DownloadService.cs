@@ -2741,8 +2741,16 @@ public class DownloadService : AbstractDownloadService
     /// <summary>边下边看「跟随空洞」是否开启（点播放时打开）。</summary>
     private volatile bool _playbackFollow;
 
-    /// <summary>跟随起点（播放位置；0 = 从头播）。一律用 Interlocked 读写 —— 本地代理线程会挪它。</summary>
-    private long _playbackFollowAnchor;
+        /// <summary>跟随起点（播放位置；0 = 从头播）。一律用 Interlocked 读写 —— 本地代理线程会挪它。</summary>
+        private long _playbackFollowAnchor;
+
+        /// <summary>索引区优先（独立于播放锚点）：探测/尾部请求登记的区间。2026-12-20 起播优化。</summary>
+        private long _playbackIndexStart = -1;
+        private long _playbackIndexEnd = -1;
+        private DateTime _playbackIndexUtc = DateTime.MinValue;
+
+        /// <summary>索引区优先最多保留这么久（播放器反复探测不该把队列长期钉在尾部）。</summary>
+        private const int PlaybackIndexMaxSeconds = 300;
 
     /// <summary>「已连续下完的前缀」缓存（秒级），给本地播放代理用。</summary>
     private long _prefixCacheBytes;
@@ -3007,14 +3015,28 @@ public class DownloadService : AbstractDownloadService
     /// 永远停在大窗口上，白白占住调度。
     /// </para>
     /// </summary>
-    public void PointPlaybackAt(long anchor)
-    {
-        Interlocked.Exchange(ref _playbackFollowAnchor, anchor < 0 ? 0 : anchor);
-        if (_playbackFollow)
-            return;
-        _playbackFollowUtc = DateTime.UtcNow;
-        _playbackFollow = true;
-    }
+        public void PointPlaybackAt(long anchor)
+        {
+            Interlocked.Exchange(ref _playbackFollowAnchor, anchor < 0 ? 0 : anchor);
+            if (_playbackFollow)
+                return;
+            _playbackFollowUtc = DateTime.UtcNow;
+            _playbackFollow = true;
+        }
+
+        /// <summary>
+        /// 边下边看：索引区（尾部/探测）优先登记。**不挪播放锚点** ——
+        /// 播放器探测头尾时若把锚点拽过去，跟随窗口会离开数据流，头块与索引互相抢
+        /// （2026-12-20 起播优化）。区间在 <see cref="ApplyIndexPriorityToQueue"/> 里单独置顶。
+        /// </summary>
+        public void PointIndexAt(long from, long to)
+        {
+            if (from < 0) from = 0;
+            if (to < from) return;
+            Interlocked.Exchange(ref _playbackIndexEnd, to);
+            Interlocked.Exchange(ref _playbackIndexStart, from);
+            _playbackIndexUtc = DateTime.UtcNow;
+        }
 
     /// <summary>
     /// 播放器在 <paramref name="offset"/> 等了好久还没数据：给覆盖这里的分片换一条直链。
@@ -3065,18 +3087,25 @@ public class DownloadService : AbstractDownloadService
         if (target == null)
             return;
 
-        target.RequestForcedReconnect();
+            target.RequestForcedReconnect();
 
-        // 换链额度尽（此 Range 被限速，换哪条都慢）：登记「请切片」，让 PreemptRound 以更小下限摊剩余区间。
-        if (target.SpeedReconnectCount >= Options.MaxSpeedReconnects)
-        {
-            // 🚨 2026-12-20：播放器等的是「这一片」，额度用完就干等是错的 ——
-            // 慢链是 CDN 按 Range 限速，换到别的节点可能立刻变快。重置计数继续换链，
-            // 同时登记切片让 PreemptRound 把剩余区间摊给更多连接并行抢。
-            // 只在播放器主动 Nudge 时走到这里（每 2 秒一次），不会变成普通下载的无限重连。
-            target.SpeedReconnectCount = 0;
-            Interlocked.Exchange(ref _playbackSplitOffset, offset);
-        }
+            // 2026-12-20（起播优化）：播放器主动 Nudge（代理每 2 秒一次）时就登记切片，
+            // 不等换链额度用尽 —— 慢链是 CDN 按 Range 限速，早点把剩余区间摊给更多连接。
+            // 只登记「剩余还够切」的片，避免把已经很小的片反复切碎。
+            long remaining = target.End - Interlocked.Read(ref target.PositionRaw);
+            if (remaining > PlaybackSplitMinBytes * 2)
+                Interlocked.Exchange(ref _playbackSplitOffset, offset);
+
+            // 换链额度尽（此 Range 被限速，换哪条都慢）：登记「请切片」，让 PreemptRound 以更小下限摊剩余区间。
+            if (target.SpeedReconnectCount >= Options.MaxSpeedReconnects)
+            {
+                // 🚨 2026-12-20：播放器等的是「这一片」，额度用完就干等是错的 ——
+                // 慢链是 CDN 按 Range 限速，换到别的节点可能立刻变快。重置计数继续换链，
+                // 同时登记切片让 PreemptRound 把剩余区间摊给更多连接并行抢。
+                // 只在播放器主动 Nudge 时走到这里（每 2 秒一次），不会变成普通下载的无限重连。
+                target.SpeedReconnectCount = 0;
+                Interlocked.Exchange(ref _playbackSplitOffset, offset);
+            }
 
         _logger?.LogDebug("边下边看：播放器卡在 " + offset + "，已为该分片换链");
     }
@@ -3314,11 +3343,15 @@ public class DownloadService : AbstractDownloadService
             int movedFollow = queue.Reorder(gap, followEnd);
             if (movedFollow > 0)
                 _logger?.LogDebug("边下边看跟随：补齐 [" + gap + ", " + followEnd + "]，提前 " + movedFollow + " 片");
+            ApplyIndexPriorityToQueue(queue);
             return;
         }
 
         if (!hasWindow)
+        {
+            ApplyIndexPriorityToQueue(queue);
             return;
+        }
 
         if (Package != null && Package.TotalFileSize > 0 && start >= Package.TotalFileSize)
         {
@@ -3329,6 +3362,28 @@ public class DownloadService : AbstractDownloadService
         int movedShared = queue.Reorder(start, end);
         if (movedShared > 0)
             _logger?.LogDebug($"播放优先区间 [{start}, {end}]：提前 {movedShared} 片");
+        ApplyIndexPriorityToQueue(queue);
+    }
+
+    /// <summary>索引区优先：把登记的尾部/探测区间也提到队首（独立于播放锚点，5 分钟后自动失效）。</summary>
+    private void ApplyIndexPriorityToQueue(ChunkQueue queue)
+    {
+        long s = Interlocked.Read(ref _playbackIndexStart);
+        long e = Interlocked.Read(ref _playbackIndexEnd);
+        if (s < 0 || e < s)
+            return;
+        if ((DateTime.UtcNow - _playbackIndexUtc).TotalSeconds > PlaybackIndexMaxSeconds)
+            return;
+        if (Package != null && Package.TotalFileSize > 0)
+        {
+            if (s > Package.TotalFileSize - 1)
+                return;
+            if (e > Package.TotalFileSize - 1)
+                e = Package.TotalFileSize - 1;
+        }
+        int moved = queue.Reorder(s, e);
+        if (moved > 0)
+            _logger?.LogDebug("边下边看索引区优先 [" + s + ", " + e + "]：提前 " + moved + " 片");
     }
 
     /// <summary>

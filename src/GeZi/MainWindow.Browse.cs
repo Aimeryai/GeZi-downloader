@@ -1636,6 +1636,20 @@ namespace GeZi
                 }
                 catch (Exception ex) { Log("设置播放优先级失败: " + ex.Message); }
 
+                // 2026-12-20（起播优化）：起播即把尾部索引区登记为独立优先（不挪播放锚点），
+                // 不等播放器探测来拽 —— MP4 的 moov / MKV 的 Cues 常在文件尾。
+                try
+                {
+                    if (_scheduler != null && item.Total > 0)
+                    {
+                        long tailStart = Math.Max(0,
+                            item.Total - GeZi.Core.Support.PlaybackRange.TailWindowBytes);
+                        _scheduler.PointIndexAt(dest, tailStart, item.Total - 1);
+                        LogDetail("边下边看：已把尾部索引区 [" + tailStart + ", " + (item.Total - 1) + "] 登记为优先。");
+                    }
+                }
+                catch (Exception ex) { LogDetail("登记索引区优先失败（不影响播放）：" + ex.Message); }
+
                 // 已下数据须真在盘；合并写留内存，只读句柄读不到⇒播几秒即卡、重启可续。
                 // 2026-12-20（首帧慢）：原来是**同步等**最多 1.8 秒才开始开播放器，
                 // 用户感受到的就是「点播放先愣两秒」。现在改成后台刷盘，播放器立刻起；
@@ -1698,7 +1712,27 @@ namespace GeZi
                             }
                             catch { }
                         },
-                        LogDetail);
+                        LogDetail,
+                        (from, to) =>
+                        {
+                            // 探测/索引请求：登记索引优先（不挪播放锚点）。
+                            try
+                            {
+                                if (_scheduler != null)
+                                    _scheduler.PointIndexAt(dest, from, to);
+                            }
+                            catch { }
+                        },
+                        (timeoutMs) =>
+                        {
+                            // 等待时顺手刷盘，让「可读」与「在盘」口径一致。
+                            try
+                            {
+                                if (_scheduler != null)
+                                    _scheduler.FlushForPlayback(dest, timeoutMs);
+                            }
+                            catch { }
+                        });
 
                     if (!string.IsNullOrEmpty(playbackUrl))
                     {
