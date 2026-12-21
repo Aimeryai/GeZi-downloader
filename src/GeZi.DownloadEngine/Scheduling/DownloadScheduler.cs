@@ -459,6 +459,17 @@ namespace GeZi.DownloadEngine
         svc.PointPlaybackAt(offset);
     }
 
+        /// <summary>边下边看：播放器已经读走 <c>[from, to]</c>，记进消费账本（回看时优先补齐）。</summary>
+        public void MarkPlaybackConsumed(string destPath, long from, long to)
+        {
+            if (string.IsNullOrEmpty(destPath))
+                return;
+            DownloadService svc;
+            if (!_activeServices.TryGetValue(destPath, out svc) || svc == null)
+                return;
+            svc.MarkPlaybackConsumed(from, to);
+        }
+
         /// <summary>边下边看：播放器卡在 <paramref name="offset"/>，给那一片换一条直链。</summary>
         public void NudgeChunkAt(string destPath, long offset)
         {

@@ -1050,6 +1050,10 @@ namespace GeZi.DownloadEngine
                 ParallelDownload = true,
                 ChunkCount = eff,
                 ParallelCount = eff,
+                // 2026-12-21：限速自适应按网盘分家 + 用户并发值（恢复用）+ UI 提示回调。
+                PanKind = job.PanKind,
+                UserParallelCount = eff,
+                Notice = job.Notice,
                 MaximumMemoryBufferBytes = memBufferBytes,
                 // 0=不限（setter 归 long.MaxValue）；全局限速压出口
                 MaximumBytesPerSecond = job.MaxTotalSpeedBytes,
@@ -1085,7 +1089,8 @@ namespace GeZi.DownloadEngine
                     ? H2SlowFloorBps
                     : (job.SlowFloorBps > 0 ? job.SlowFloorBps : 16L * 1024),
                 LowestSpeedLimitSeconds = 10,
-                MaxSpeedReconnects = 3,
+                // 2026-12-21：h2（夸克/UC）三条直链同主机，换连接只是重新握手，额度降到 2。
+                MaxSpeedReconnects = job.UseH2 ? 2 : 3,
                 // 2026-11-22 撤销「同主机 1500ms 退避」：512 路成片出现（350 条），空等 1.5 秒，
                 // 每 10 秒一轮⇒15% 退避（MaxSpeedReconnects 限次）。
                 SlowReconnectDelayMs = 0,
@@ -1095,7 +1100,12 @@ namespace GeZi.DownloadEngine
                 PreemptEndgameInflight = 3,
                 // 同上：抢占下限亦换尺子。日志「488/512·12.0 KB/s」——中位数 10，恒取 12。
                 // 降 2KB/s 后 PreemptSpeedRatio 主导：全员 10⇒阈值 5
-                PreemptMinBps = job.UseH2 ? H2SlowFloorBps : 12L * 1024,
+                // 2026-12-21：非 h2 的判慢下限也按网盘分家（FloorBpsFor / 并发），
+                // 阿里 1MB/64≈16KB、迅雷 0.5MB/16≈32KB，不再统一 12KB。
+                PreemptMinBps = job.UseH2
+                    ? H2SlowFloorBps
+                    : Math.Max(2L * 1024,
+                        (long)(GeZi.Core.Support.PanHealPolicy.FloorBpsFor(job.PanKind) / Math.Max(1, eff))),
                 // 2026-11-21：h2 下慢判据压到地板，实停抢占——h2 512 分片只压 8 条 TCP，AcquireAsync 换的总是这 8 条。
                 // 代价：取消发 RST_STREAM⇒RST 砸同台 Tengine⇒GOAWAY、连接流全败，HttpRequestException 带走整轮（ExceptionHelper）。
                 // 相对判据 0.01：中位数 24 时阈值=max(2KB/s,240B)。

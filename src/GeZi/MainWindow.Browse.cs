@@ -1630,6 +1630,21 @@ namespace GeZi
                             }
                         }
                         catch { }
+
+                        // 2026-12-21 起播预取：头部 4MB + 尾部 1MB 直接并行补，不等播放器来要。
+                        // 日志证据：起播 60 秒里，头部 0–1MB 是靠救援一块块补出来的。
+                        try
+                        {
+                            if (_scheduler != null && item.Total > 0)
+                            {
+                                long headTo = Math.Min(4L * 1024 * 1024 - 1, item.Total - 1);
+                                _scheduler.RescueRange(dest, 0, headTo);
+                                long tailFrom = Math.Max(0, item.Total - 1024 * 1024);
+                                if (tailFrom > headTo)
+                                    _scheduler.RescueRange(dest, tailFrom, item.Total - 1);
+                            }
+                        }
+                        catch { }
                     }
                     else if (ok)
                     {
@@ -1740,6 +1755,16 @@ namespace GeZi
                             {
                                 if (_scheduler != null)
                                     _scheduler.RescueRange(dest, from, to);
+                            }
+                            catch { }
+                        },
+                        (from, to) =>
+                        {
+                            // 播放器已经读走这一段：记进消费账本，回看时优先补齐（2026-12-21）。
+                            try
+                            {
+                                if (_scheduler != null)
+                                    _scheduler.MarkPlaybackConsumed(dest, from, to);
                             }
                             catch { }
                         });

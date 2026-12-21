@@ -221,7 +221,7 @@ public class DownloadService : AbstractDownloadService
     /// 而且完全不打扰已经在跑的那些连接（不重连、不重排分片、续传零影响）。
     /// </para>
     /// </summary>
-    private int _climbCap;
+    private volatile int _climbCap;
     /// <summary>
     /// 「未下满被回队」观测日志的上一次输出时刻（<see cref="Environment.TickCount"/>）。
     /// 只用于 15 秒节流，不参与任何判定。
@@ -3110,7 +3110,12 @@ public class DownloadService : AbstractDownloadService
                         _globalCancellationTokenSource.Token))
                     {
                         budget.CancelAfter(RescueBudgetMs);
-                        int pieces = (int)Math.Min(16, Math.Max(1, len / RescueMinPieceBytes));
+                        // 2026-12-21：块大小按网盘分家 —— 夸克/UC 单连接约 51KB/s，块小一点并行更多；
+                        // 阿里/迅雷单连接快，块大一点少握手。
+                        bool h2Pan = Options.PanKind == (int)GeZi.Core.Api.PanKind.Quark
+                                     || Options.PanKind == (int)GeZi.Core.Api.PanKind.Uc;
+                        long pieceTarget = h2Pan ? 256L * 1024 : 512L * 1024;
+                        int pieces = (int)Math.Min(16, Math.Max(1, len / pieceTarget));
                         long pieceBytes = (len + pieces - 1) / pieces;
                         var tasks = new Task[pieces];
                         for (int i = 0; i < pieces; i++)
@@ -3635,6 +3640,107 @@ public class DownloadService : AbstractDownloadService
     /// 这种「全员整齐地慢」正是整体限速的典型特征，不是单连接问题。
     /// </para>
     /// </summary>
+    /// <summary>
+    /// 播放消费账本（2026-12-21）：播放器已经读走的区间。
+    /// <para>
+    /// 🚨 用户反馈「看了 20 多秒再往回看还会卡」——播放读过的数据是救援临时补的 64KB 块，
+    /// 主分片并没有覆盖那一段；回看时那个位置又变成洞，只能重新等 30 秒。
+    /// 这里把读过的区间记下来，PreemptRound 每轮挑一段优先补齐，回看就能直接命中。
+    /// </para>
+    /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentQueue<long[]> _consumedRanges =
+        new System.Collections.Concurrent.ConcurrentQueue<long[]>();
+
+    /// <summary>记一段播放器已经读走的数据（线程安全，可从代理线程调用）。</summary>
+    public void MarkPlaybackConsumed(long from, long to)
+    {
+        if (to < from)
+            return;
+        _consumedRanges.Enqueue(new[] { from, to });
+        while (_consumedRanges.Count > 64)
+        {
+            long[] drop;
+            _consumedRanges.TryDequeue(out drop);
+        }
+    }
+
+    /// <summary>是否处于「服务端限速」自适应模式（降并发 + 暂停退役 + 暂停重连）。</summary>
+    private volatile bool _throttleMode;
+
+    /// <summary>总速度连续低于本网盘掉速线的轮数（每轮 2 秒，5 轮 = 10 秒）。</summary>
+    private int _slowBelowFloorRounds;
+
+    /// <summary>
+    /// 进入限速自适应（2026-12-21）。
+    ///
+    /// <para>
+    /// 用户设置的并发要尽量用满，但服务端按 IP 限速时 512 路只会让每路更慢、
+    /// 握手更多、连接被退役得更多。这里把「可领活的 worker 上限」压下来
+    /// （<see cref="_climbCap"/> 只限制新领活，**不打断已经在跑的连接**），
+    /// 同时暂停退役与强制重连，并给用户一条明确提示。
+    /// </para>
+    /// </summary>
+    private void EnterThrottleMode()
+    {
+        if (_throttleMode)
+            return;
+        _throttleMode = true;
+        Options.SuppressRetire = true;
+        H2ChunkTransport.AddSuppressRetire(true);
+
+        int user = Options.UserParallelCount > 0 ? Options.UserParallelCount : Options.ParallelCount;
+        // 按网盘分家：夸克/UC 是 512 路摊薄，降 1/4；阿里 64 路降 1/2；
+        // 迅雷/城通本来就只有 16 路，再降只会更慢，不动。
+        int reduced;
+        if (Options.PanKind == (int)GeZi.Core.Api.PanKind.Quark
+            || Options.PanKind == (int)GeZi.Core.Api.PanKind.Uc)
+            reduced = Math.Max(64, user / 4);
+        else if (Options.PanKind == (int)GeZi.Core.Api.PanKind.Aliyun)
+            reduced = Math.Max(32, user / 2);
+        else
+            reduced = user;
+
+        if (reduced < user)
+        {
+            _climbCap = reduced;
+            Notify("检测到网盘限速，已临时把并发从 " + user + " 降到 " + reduced
+                + "（限速缓解后自动恢复）");
+        }
+    }
+
+    /// <summary>限速缓解：并发升回用户设置值，恢复退役与重连。</summary>
+    private void ExitThrottleMode()
+    {
+        if (!_throttleMode)
+            return;
+        _throttleMode = false;
+        Options.SuppressRetire = false;
+        H2ChunkTransport.AddSuppressRetire(false);
+
+        int user = Options.UserParallelCount > 0 ? Options.UserParallelCount : Options.ParallelCount;
+        if (_climbCap != 0)
+        {
+            _climbCap = 0;
+            Notify("网盘限速已缓解，并发已恢复到 " + user);
+        }
+    }
+
+    /// <summary>给用户一条提示（日志 + 宿主回调），限速/恢复这类状态变化必须让人看见。</summary>
+    private void Notify(string message)
+    {
+        _logger?.LogInfo(message);
+        try
+        {
+            Action<string> notice = Options.Notice;
+            if (notice != null)
+                notice(message);
+        }
+        catch
+        {
+            // 提示失败不影响下载本身。
+        }
+    }
+
     private void PreemptRound(ConcurrentDictionary<string, Chunk> active,
         ChunkQueue queue,
         Dictionary<string, long> lastPos, Dictionary<string, int> lastTick,
@@ -3715,6 +3821,25 @@ public class DownloadService : AbstractDownloadService
             if (s.Value < threshold) slowCount++;
         }
 
+        // 2026-12-21：按网盘掉速线判定「服务端限速」。
+        // h2 路径的判慢阈值只有 2KB/s，限速后 4KB/s 不算慢，_overallSlow 永远不触发；
+        // 这里用各家实测上限（PanHealPolicy.FloorBpsFor）做总速线，独立判定。
+        double totalBpsNow = 0;
+        foreach (var s0 in speeds) totalBpsNow += s0.Value;
+        long panFloorBps = (long)GeZi.Core.Support.PanHealPolicy.FloorBpsFor(Options.PanKind);
+        if (speeds.Count >= 4 && totalBpsNow < panFloorBps)
+        {
+            _slowBelowFloorRounds++;
+            if (_slowBelowFloorRounds >= 5)
+                EnterThrottleMode();
+        }
+        else
+        {
+            _slowBelowFloorRounds = 0;
+            if (_throttleMode && totalBpsNow >= panFloorBps * 1.5)
+                ExitThrottleMode();
+        }
+
         bool newlyLogged;
         bool skip = _overallSlow.Evaluate(
             speeds.Count, slowCount, active.Count,
@@ -3742,12 +3867,17 @@ public class DownloadService : AbstractDownloadService
             Options.OverallSlowActive = _overallSlow.Active;
             // 2026-11-21：整体限速时同时抑制「因慢重连」—— 服务端按 IP 限速时换连接只是再握手，换完仍慢，纯自伤。
             Options.SuppressSlowReconnect = _overallSlow.Active;
+
+            // 2026-12-21：整体限速时降并发 + 暂停退役，并提示用户（不让他以为是 bug）。
+            if (_overallSlow.Active)
+                EnterThrottleMode();
             return;
         }
 
         if (_overallSlow.ClearLogged())
         {
             _logger?.LogInfo("整体限速已缓解，恢复慢连接抢占。");
+            ExitThrottleMode();
         }
         Options.OverallSlowActive = false;
         Options.SuppressSlowReconnect = false;
@@ -3772,6 +3902,21 @@ public class DownloadService : AbstractDownloadService
                     _logger?.LogInfo("边下边看：播放器卡在 " + playbackStall
                         + "，该分片换链额度已用完，已把剩余区间切给别的连接。");
                 }
+            }
+        }
+
+        // 2.55) 播放消费账本（2026-12-21）：回看时这些区间必须能直接命中。
+        // 每轮最多补一段（1MB 上限），避免把带宽全占满。
+        if (!_consumedRanges.IsEmpty)
+        {
+            long[] consumed;
+            if (_consumedRanges.TryDequeue(out consumed))
+            {
+                long rescueTo = consumed[1];
+                long cap = consumed[0] + 1024 * 1024 - 1;
+                if (rescueTo > cap)
+                    rescueTo = cap;
+                RescueRange(consumed[0], rescueTo);
             }
         }
 

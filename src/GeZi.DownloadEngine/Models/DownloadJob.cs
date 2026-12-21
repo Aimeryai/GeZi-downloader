@@ -75,6 +75,9 @@ namespace GeZi.DownloadEngine
         /// <summary>2026-11-04 新增：**源文件指纹**，用于识别「同一目标路径换成了另一个源文件」。</summary>
         public string SourceKey { get; set; }
 
+        /// <summary>UI 提示回调（限速/恢复时用，宿主注入；可为 null）。</summary>
+        public Action<string> Notice { get; set; }
+
         /// <summary>重新获取本文件直链的回调。</summary>
         public Func<CancellationToken, Task<string>> LinkRefresher { get; set; }
 

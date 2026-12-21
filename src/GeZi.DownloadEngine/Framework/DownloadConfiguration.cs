@@ -330,6 +330,24 @@ public class DownloadConfiguration : ICloneable, INotifyPropertyChanged
         }
     }
 
+    /// <summary>当前任务所属网盘（<see cref="GeZi.Core.Api.PanKind"/> 的整数值），限速判定按网盘分家。</summary>
+    public int PanKind { get; set; }
+
+    /// <summary>用户设置的并发（限速降并发后用它恢复）。</summary>
+    public int UserParallelCount { get; set; }
+
+    /// <summary>UI 提示回调（限速/恢复时让用户明确感知，不让他以为是 bug）。</summary>
+    public Action<string> Notice { get; set; }
+
+    private volatile bool _suppressRetire;
+
+    /// <summary>限速期暂停「连接退役」（服务端限速时退役只会让池子越退越少）。</summary>
+    public bool SuppressRetire
+    {
+        get { return _suppressRetire; }
+        set { _suppressRetire = value; }
+    }
+
     /// <summary>「收尾期」的在飞连接数门槛。</summary>
     public int PreemptEndgameInflight
     {

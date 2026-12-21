@@ -21,7 +21,7 @@ namespace GeZi.Core.Support
         public const long TailWindowBytes = 16L * 1024 * 1024;
 
         /// <summary>救援通道一次最多补这么多字节（只救索引/探测这类小区间）。</summary>
-        public const long RescueMaxBytes = 1024 * 1024;
+        public const long RescueMaxBytes = 4 * 1024 * 1024;
 
         /// <summary>
         /// 这个请求是不是「探测/索引」而非数据流。

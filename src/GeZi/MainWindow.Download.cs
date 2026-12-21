@@ -962,6 +962,8 @@ namespace GeZi
                 jobs.Add(new DownloadJob
                 {
                     Name = item.Name, Url = item.Url, Dest = dest,
+                    // 2026-12-21：限速/恢复这类状态变化走灵动岛提示，让用户明确感知（不让他以为是 bug）。
+                    Notice = msg => RunOnUi(() => ShowIslandNotice(msg)),
                     // 降速自愈随换链；关则仅失效换。
                     EnableSpeedHeal = _settings.AltLinks > 1,
                     // 链龄起点：排队久则开跑前换链。
@@ -1530,6 +1532,8 @@ namespace GeZi
                 jobs.Add(new DownloadJob
                 {
                     Name = item.Name, Url = item.Url, Dest = dest,
+                    // 2026-12-21：限速/恢复这类状态变化走灵动岛提示，让用户明确感知（不让他以为是 bug）。
+                    Notice = msg => RunOnUi(() => ShowIslandNotice(msg)),
                     // 降速自愈随换链。
                     EnableSpeedHeal = _settings.AltLinks > 1,
                     // 链龄起点：排队久先换链。

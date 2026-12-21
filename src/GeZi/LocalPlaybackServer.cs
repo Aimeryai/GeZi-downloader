@@ -121,6 +121,8 @@ namespace GeZi
             public Action<int> Flush;
             /// <summary>索引/探测小区间等满 1 秒：请引擎并行补齐这一小段（2026-12-20 救援通道）。</summary>
             public Action<long, long> Rescue;
+            /// <summary>播放器已经读走的一段（2026-12-21 播放消费账本）：回看时这些区间必须能直接命中。</summary>
+            public Action<long, long> OnConsumed;
             /// <summary>日志出口（可为 null）。</summary>
             public Action<string> Log;
             /// <summary>上次调用 OnNeed 的时刻（TickCount），用来节流。</summary>
@@ -141,7 +143,8 @@ namespace GeZi
             Action<string> log,
             Action<long, long> onIndexNeed = null,
             Action<int> flush = null,
-            Action<long, long> rescue = null)
+            Action<long, long> rescue = null,
+            Action<long, long> onConsumed = null)
         {
             if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
                 return null;
@@ -169,6 +172,7 @@ namespace GeZi
                     OnIndexNeed = onIndexNeed,
                     Flush = flush,
                     Rescue = rescue,
+                    OnConsumed = onConsumed,
                     Log = log,
                 };
             }
@@ -506,7 +510,14 @@ namespace GeZi
 
                     stream.Write(buffer, 0, read);
                     stream.Flush();
+                    long consumedFrom = pos;
                     pos += read;
+
+                    // 2026-12-21：记下播放器读走的区间 —— 回看时下载器要优先补齐这些洞。
+                    if (entry.OnConsumed != null)
+                    {
+                        try { entry.OnConsumed(consumedFrom, pos - 1); } catch { }
+                    }
 
                     if (firstByteAt == null)
                     {

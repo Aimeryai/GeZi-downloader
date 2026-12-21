@@ -31,6 +31,32 @@ namespace GeZi.DownloadEngine.Transport
         private static int _maxConnections = 64;   // 2026-12-13：48 → 64，让 1024 档位能铺满
 
         /// <summary>
+        /// 限速期暂停连接退役（2026-12-21）。
+        /// <para>
+        /// 🚨 真机日志：夸克限速后每条连接 4 KB/s，低于「8 KB/s/路」的期望 → 连续 10 秒判低 →
+        /// 退役重建 → 新连接同样慢 → 再退役（一轮 12 次），连接池越退越少、速度越下越低。
+        /// 服务端按 IP 限速时，退役是纯自伤：换一条连接还是同一个 IP 配额。
+        /// 由 <c>DownloadService</c> 在「整体限速」判定成立时置 true。
+        /// </para>
+        /// </summary>
+        private static int _suppressRetireCount;
+
+        /// <summary>当前是否有限速中的任务要求暂停退役（多任务共享，按计数隔离）。</summary>
+        public static bool SuppressRetire
+        {
+            get { return Volatile.Read(ref _suppressRetireCount) > 0; }
+        }
+
+        /// <summary>进入/退出限速模式时调用（多任务各加各减，互不覆盖）。</summary>
+        public static void AddSuppressRetire(bool on)
+        {
+            if (on)
+                Interlocked.Increment(ref _suppressRetireCount);
+            else
+                Interlocked.Decrement(ref _suppressRetireCount);
+        }
+
+        /// <summary>
         /// 固定连接数（0 = 用下面的公式）。
         /// <para>
         /// 🚨 2026-12-13 实验（用户要求）：把 h2 的连接数硬性固定成 64 条。
@@ -389,6 +415,12 @@ namespace GeZi.DownloadEngine.Transport
 
                         long expect = (long)inflight * 8L * 1024;
                         if (expect < 64L * 1024) expect = 64L * 1024;
+
+                        if (SuppressRetire)
+                        {
+                            c.LowSec = 0;
+                            continue;
+                        }
 
                         if (got < expect)
                         {
