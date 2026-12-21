@@ -2076,13 +2076,23 @@
                                                          改成上下两条胶囊（各 4 段），外框圆角/描边/底色/宽度完全沿用，
                                                          两条之间 8px 行距；GroupName 仍是同一个 PanThreads。 -->
                                                     <StackPanel HorizontalAlignment="Left">
+                                                        <!-- 2026-12-21：两条 260px 上下摞 → 一条 520px 八段（用户：
+                                                             第二排悬空没有小节归属）。样式/事件/名字全沿用。 -->
                                                         <Border CornerRadius="9" BorderThickness="1"
                                                                 BorderBrush="{DynamicResource BorderBrushSoft}"
                                                                 Background="{DynamicResource SurfaceBrush}"
-                                                                Height="34" Width="260"
+                                                                Height="34" Width="520"
                                                                 HorizontalAlignment="Left">
                                                             <Grid>
                                                                 <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="1"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="1"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="1"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="1"/>
                                                                     <ColumnDefinition Width="*"/>
                                                                     <ColumnDefinition Width="1"/>
                                                                     <ColumnDefinition Width="*"/>
@@ -2110,40 +2120,23 @@
                                                                              GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
                                                                              Checked="OnPerPanSegmentChecked"
                                                                              AutomationProperties.Name="迅雷云盘连接数"/>
-                                                            </Grid>
-                                                        </Border>
-                                                        <!-- 第二条：新四家（移动/城通/天翼/PikPak），样式与第一条逐段一致 -->
-                                                        <Border CornerRadius="9" BorderThickness="1"
-                                                                BorderBrush="{DynamicResource BorderBrushSoft}"
-                                                                Background="{DynamicResource SurfaceBrush}"
-                                                                Height="34" Width="260" Margin="0,8,0,0"
-                                                                HorizontalAlignment="Left">
-                                                            <Grid>
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="*"/>
-                                                                    <ColumnDefinition Width="1"/>
-                                                                    <ColumnDefinition Width="*"/>
-                                                                    <ColumnDefinition Width="1"/>
-                                                                    <ColumnDefinition Width="*"/>
-                                                                    <ColumnDefinition Width="1"/>
-                                                                    <ColumnDefinition Width="*"/>
-                                                                </Grid.ColumnDefinitions>
-                                                                <RadioButton x:Name="PanThreadC139Radio" Grid.Column="0" Content="移动"
+                                                                <Border Grid.Column="7" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
+                                                                <RadioButton x:Name="PanThreadC139Radio" Grid.Column="8" Content="移动"
                                                                              GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
                                                                              Checked="OnPerPanSegmentChecked"
                                                                              AutomationProperties.Name="移动云盘连接数"/>
-                                                                <Border Grid.Column="1" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
-                                                                <RadioButton x:Name="PanThreadCtfileRadio" Grid.Column="2" Content="城通"
+                                                                <Border Grid.Column="9" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
+                                                                <RadioButton x:Name="PanThreadCtfileRadio" Grid.Column="10" Content="城通"
                                                                              GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
                                                                              Checked="OnPerPanSegmentChecked"
                                                                              AutomationProperties.Name="城通网盘连接数"/>
-                                                                <Border Grid.Column="3" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
-                                                                <RadioButton x:Name="PanThreadTianyiRadio" Grid.Column="4" Content="天翼"
+                                                                <Border Grid.Column="11" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
+                                                                <RadioButton x:Name="PanThreadTianyiRadio" Grid.Column="12" Content="天翼"
                                                                              GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
                                                                              Checked="OnPerPanSegmentChecked"
                                                                              AutomationProperties.Name="天翼云盘连接数"/>
-                                                                <Border Grid.Column="5" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
-                                                                <RadioButton x:Name="PanThreadPikPakRadio" Grid.Column="6" Content="PikPak"
+                                                                <Border Grid.Column="13" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
+                                                                <RadioButton x:Name="PanThreadPikPakRadio" Grid.Column="14" Content="PikPak"
                                                                              GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
                                                                              Checked="OnPerPanSegmentChecked"
                                                                              AutomationProperties.Name="PikPak 连接数"/>
@@ -3621,52 +3614,35 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- ④ 信息一行四列 + 分隔线 + 反馈行（填满、不再左右悬空） -->
-                            <Border Style="{StaticResource SettingsCard}" Padding="20,16" HorizontalAlignment="Stretch">
+                            <!-- ④ 元信息 + 反馈（第六轮，2026-12-21）：
+                                 版本号品牌卡已有，这里不再重复（用户：内容重复）；
+                                 三项元信息一行内联（label 弱、值粗），分隔线后反馈行。 -->
+                            <Border Style="{StaticResource SettingsCard}" Padding="20,14" HorizontalAlignment="Stretch">
                                 <StackPanel>
-                                    <UniformGrid Columns="4">
-                                        <StackPanel Margin="0,0,16,0">
-                                            <TextBlock Text="版本" FontSize="11"
-                                                       Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                            <TextBlock x:Name="AboutVersionText" Text="v?" FontSize="14"
-                                                       FontWeight="SemiBold" Margin="0,3,0,0"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                        </StackPanel>
-                                        <StackPanel Margin="0,0,16,0">
-                                            <TextBlock Text="作者" FontSize="11"
-                                                       Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                            <TextBlock Text="Yi Yuan" FontSize="14" FontWeight="SemiBold"
-                                                       Margin="0,3,0,0"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                        </StackPanel>
-                                        <StackPanel Margin="0,0,16,0">
-                                            <TextBlock Text="开源协议" FontSize="11"
-                                                       Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                            <TextBlock Text="AGPL-3.0" FontSize="14" FontWeight="SemiBold"
-                                                       Margin="0,3,0,0"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                        </StackPanel>
-                                        <StackPanel>
-                                            <TextBlock Text="隐私" FontSize="11"
-                                                       Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                            <TextBlock Text="无广告 · 无遥测" FontSize="14" FontWeight="SemiBold"
-                                                       Margin="0,3,0,0"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                        </StackPanel>
-                                    </UniformGrid>
-
-                                    <Grid Margin="0,14,0,0">
+                                    <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
 
-                                        <TextBlock Grid.Column="0" VerticalAlignment="Center"
-                                                   FontSize="11.5"
-                                                   Foreground="{DynamicResource TextTertiaryBrush}"
-                                                   Text="发现问题或有建议，欢迎在 GitHub 提 Issue"/>
+                                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock FontSize="12" VerticalAlignment="Center">
+                                                <Run Text="作者 " Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                                <Run Text="Yi Yuan" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            </TextBlock>
+                                            <TextBlock Text="·" FontSize="12" Margin="14,0" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                            <TextBlock FontSize="12" VerticalAlignment="Center">
+                                                <Run Text="开源协议 " Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                                <Run Text="AGPL-3.0" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            </TextBlock>
+                                            <TextBlock Text="·" FontSize="12" Margin="14,0" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                            <TextBlock FontSize="12" VerticalAlignment="Center">
+                                                <Run Text="隐私 " Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                                <Run Text="无广告 · 无遥测" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            </TextBlock>
+                                        </StackPanel>
 
                                         <StackPanel Grid.Column="2" Orientation="Horizontal">
                                             <Button Content="开源地址" Click="OnAboutGithub"
@@ -3675,6 +3651,10 @@
                                                     Style="{StaticResource SecondaryButton}"/>
                                         </StackPanel>
                                     </Grid>
+
+                                    <TextBlock Margin="0,12,0,0" FontSize="11"
+                                               Foreground="{DynamicResource TextTertiaryBrush}"
+                                               Text="发现问题或有建议，欢迎在 GitHub 提 Issue"/>
                                 </StackPanel>
                             </Border>
 

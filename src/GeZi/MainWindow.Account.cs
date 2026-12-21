@@ -509,22 +509,22 @@ namespace GeZi
                 ApplyPanCard(PanKind.C139, C139PanStatusText, C139PanHintText,
                     !string.IsNullOrWhiteSpace(_settings.C139Cookie), PanSignedIn(PanKind.C139),
                     PanAccountName(PanKind.C139),
-                    "", SavedTip, LoginEntryName);
+                    "", SavedTip, "网页登录 · Cookie 自动保存");
 
                 ApplyPanCard(PanKind.Ctfile, CtfilePanStatusText, CtfilePanHintText,
                     !string.IsNullOrWhiteSpace(_settings.CtfileCookie), PanSignedIn(PanKind.Ctfile),
                     PanAccountName(PanKind.Ctfile),
-                    "", SavedTip, LoginEntryName);
+                    "", SavedTip, "账号密码登录");
 
                 ApplyPanCard(PanKind.Tianyi, TianyiPanStatusText, TianyiPanHintText,
                     !string.IsNullOrWhiteSpace(_settings.TianyiCookie), PanSignedIn(PanKind.Tianyi),
                     PanAccountName(PanKind.Tianyi),
-                    "", SavedTip, LoginEntryName);
+                    "", SavedTip, "网页登录 · Cookie 自动保存");
 
                 ApplyPanCard(PanKind.PikPak, PikPakPanStatusText, PikPakPanHintText,
                     !string.IsNullOrWhiteSpace(_settings.PikPakRefreshToken), PanSignedIn(PanKind.PikPak),
                     PanAccountName(PanKind.PikPak),
-                    "", SavedTip, LoginEntryName);
+                    "", SavedTip, "账号密码登录");
             }
             catch
             {

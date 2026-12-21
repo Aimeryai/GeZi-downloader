@@ -564,8 +564,7 @@ namespace GeZi
             {
                 var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
                 string v = "v" + (ver != null ? ver.ToString(3) : "?");
-                // 两处必须同时填，否则会有一处一直显示占位符 "v?"。
-                if (AboutVersionText != null) AboutVersionText.Text = v;
+                // 2026-12-21：信息卡里的「版本」项删了（与品牌卡徽章重复），只剩徽章一处。
                 if (AboutVersionBadge != null) AboutVersionBadge.Text = v;
             }
             catch
