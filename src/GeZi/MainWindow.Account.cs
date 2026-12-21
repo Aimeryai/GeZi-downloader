@@ -485,106 +485,50 @@ namespace GeZi
                 ApplyPanCard(PanKind.Quark, QuarkPanStatusText, QuarkPanHintText,
                     !string.IsNullOrWhiteSpace(_settings.Cookie), PanSignedIn(PanKind.Quark),
                     PanAccountName(PanKind.Quark),
-                    "", SavedTip, "扫码或" + LoginEntryName,
-                    PanAccountsQuark);
+                    "", SavedTip, "扫码或" + LoginEntryName);
 
                 ApplyPanCard(PanKind.Uc, UcPanStatusText, UcPanHintText,
                     !string.IsNullOrWhiteSpace(_settings.UcCookie), PanSignedIn(PanKind.Uc),
                     PanAccountName(PanKind.Uc),
-                    "", SavedTip, LoginEntryName + "或粘贴 Cookie",
-                    PanAccountsUc);
+                    "", SavedTip, LoginEntryName + "或粘贴 Cookie");
 
                 ApplyPanCard(PanKind.Aliyun, AliyunPanStatusText, AliyunPanHintText,
                     !string.IsNullOrWhiteSpace(_settings.AliyunRefreshToken)
                         || !string.IsNullOrWhiteSpace(_settings.AliyunAccessToken),
                     PanSignedIn(PanKind.Aliyun),
                     PanAccountName(PanKind.Aliyun),
-                    "", SavedTip, LoginEntryName + "或粘贴令牌",
-                    PanAccountsAliyun);
+                    "", SavedTip, LoginEntryName + "或粘贴令牌");
 
                 // 迅雷「短信登录」已删，空态勿提。
                 ApplyPanCard(PanKind.Xunlei, XunleiPanStatusText, XunleiPanHintText,
                     !string.IsNullOrWhiteSpace(_settings.XunleiPanToken), PanSignedIn(PanKind.Xunlei),
                     PanAccountName(PanKind.Xunlei),
-                    "", SavedTip, LoginEntryName + "或粘贴令牌",
-                    PanAccountsXunlei);
+                    "", SavedTip, LoginEntryName + "或粘贴令牌");
 
                 // 新四家：C139/城通/天翼为网页 Cookie，PikPak 为账密换 refresh_token。
                 ApplyPanCard(PanKind.C139, C139PanStatusText, C139PanHintText,
                     !string.IsNullOrWhiteSpace(_settings.C139Cookie), PanSignedIn(PanKind.C139),
                     PanAccountName(PanKind.C139),
-                    "", SavedTip, "网页登录 · Cookie 自动保存",
-                    PanAccountsC139);
+                    "", SavedTip, "网页登录 · Cookie 自动保存");
 
                 ApplyPanCard(PanKind.Ctfile, CtfilePanStatusText, CtfilePanHintText,
                     !string.IsNullOrWhiteSpace(_settings.CtfileCookie), PanSignedIn(PanKind.Ctfile),
                     PanAccountName(PanKind.Ctfile),
-                    "", SavedTip, "账号密码登录",
-                    PanAccountsCtfile);
+                    "", SavedTip, "账号密码登录");
 
                 ApplyPanCard(PanKind.Tianyi, TianyiPanStatusText, TianyiPanHintText,
                     !string.IsNullOrWhiteSpace(_settings.TianyiCookie), PanSignedIn(PanKind.Tianyi),
                     PanAccountName(PanKind.Tianyi),
-                    "", SavedTip, "网页登录 · Cookie 自动保存",
-                    PanAccountsTianyi);
+                    "", SavedTip, "网页登录 · Cookie 自动保存");
 
                 ApplyPanCard(PanKind.PikPak, PikPakPanStatusText, PikPakPanHintText,
                     !string.IsNullOrWhiteSpace(_settings.PikPakRefreshToken), PanSignedIn(PanKind.PikPak),
                     PanAccountName(PanKind.PikPak),
-                    "", SavedTip, "账号密码登录",
-                    PanAccountsPikPak);
-
-                // 容量行跟卡一起刷新（数字来自 _panAccount.PanUsed/PanTotal）。
-                SetPanUsageText();
+                    "", SavedTip, "账号密码登录");
             }
             catch
             {
                 // 各卡派生自登录态；失败由RefreshPanStateList重画。
-            }
-
-            // 2026-12-21 状态驱动 bento 重排：已登录/有凭证 → 大卡区（PanCardsPrimary），
-            // 未登录 → 小卡区（PanCardsSecondary）。冷启动全未登录 = 两行小卡；
-            // 登录谁谁进大卡区，任意组合都成立（用户提醒：不要假设恒有四家已登录）。
-            try
-            {
-                var kindsOrder = new[]
-                {
-                    PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
-                    PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak,
-                };
-                var promote = new[]
-                {
-                    !string.IsNullOrWhiteSpace(_settings.Cookie) || PanSignedIn(PanKind.Quark),
-                    !string.IsNullOrWhiteSpace(_settings.UcCookie) || PanSignedIn(PanKind.Uc),
-                    !string.IsNullOrWhiteSpace(_settings.AliyunRefreshToken)
-                        || !string.IsNullOrWhiteSpace(_settings.AliyunAccessToken)
-                        || PanSignedIn(PanKind.Aliyun),
-                    !string.IsNullOrWhiteSpace(_settings.XunleiPanToken) || PanSignedIn(PanKind.Xunlei),
-                    !string.IsNullOrWhiteSpace(_settings.C139Cookie) || PanSignedIn(PanKind.C139),
-                    !string.IsNullOrWhiteSpace(_settings.CtfileCookie) || PanSignedIn(PanKind.Ctfile),
-                    !string.IsNullOrWhiteSpace(_settings.TianyiCookie) || PanSignedIn(PanKind.Tianyi),
-                    !string.IsNullOrWhiteSpace(_settings.PikPakRefreshToken) || PanSignedIn(PanKind.PikPak),
-                };
-
-                PanCardsPrimary.Children.Clear();
-                PanCardsSecondary.Children.Clear();
-                int pri = 0, sec = 0;
-                for (int i = 0; i < kindsOrder.Length; i++)
-                {
-                    var card = PanCardOf(kindsOrder[i]);
-                    var target = promote[i] ? PanCardsPrimary : PanCardsSecondary;
-                    int idx = promote[i] ? pri++ : sec++;
-                    var style = TryFindResource(idx == 0 ? "PanCard" : "PanCardDivider") as Style;
-                    if (style != null)
-                        card.Style = style;
-                    target.Children.Add(card);
-                }
-                PanCardsSecondary.Visibility = sec == 0 ? Visibility.Collapsed : Visibility.Visible;
-                PanCardsPrimary.Visibility = pri == 0 ? Visibility.Collapsed : Visibility.Visible;
-            }
-            catch
-            {
-                // 重排失败退回静态两行四列，不影响登录状态本身的显示。
             }
         }
 
@@ -621,16 +565,9 @@ namespace GeZi
         /// <summary>单张网盘卡的状态渲染（RefreshPanCards 的辅助方法）。</summary>
         private void ApplyPanCard(PanKind kind, TextBlock status, TextBlock hint,
             bool hasCredential, bool live, string accountName,
-            string loggedHint, string savedHint, string emptyHint,
-            Button accountsBtn = null)
+            string loggedHint, string savedHint, string emptyHint)
         {
             if (status == null) return;
-
-            // 2026-12-21 状态驱动 bento：未登录时「账号列表」无意义，隐藏（登录后显示）。
-            if (accountsBtn != null)
-                accountsBtn.Visibility = (live || hasCredential)
-                    ? Visibility.Visible
-                    : Visibility.Collapsed;
 
             if (live)
             {

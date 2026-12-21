@@ -94,6 +94,13 @@ namespace GeZi
                         var thumbBrush = win.SpeedThumb != null ? win.SpeedThumb.Background as SolidColorBrush : null;
                         Stage("SpeedThumb=" + (thumbBrush != null ? thumbBrush.Color.ToString() : "none"));
 
+                        // 2026-12-06：左下角小贴士 —— 确认它挂上去了、内容非空。
+                        string tip = win.TipHost == null
+                            ? "missing"
+                            : (win.TipHost.Visibility == Visibility.Visible
+                                ? "shown:" + (win.TipText != null ? win.TipText.Text : "")
+                                : "hidden");
+                        Stage("Tips=" + tip);
                     }
                     catch (Exception ex)
                     {

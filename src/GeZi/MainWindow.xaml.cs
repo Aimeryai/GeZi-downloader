@@ -522,6 +522,9 @@ namespace GeZi
 
             _settings = SettingsStore.Load();
 
+            // 2026-12-06：左下小贴士。
+            InitTips();
+
             // 须晚于_settings：AutoClean/LoadStoredJournal依赖设置。
             QuarkClient.Diag = msg => LogDetail(msg);
 
