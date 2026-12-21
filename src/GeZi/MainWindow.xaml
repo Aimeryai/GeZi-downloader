@@ -3338,23 +3338,9 @@
                             <TextBlock Text="鸽子下载 —— 多网盘下载器"
                                        Style="{StaticResource TertiaryText}" Margin="0,0,0,14"/>
 
-                            <!-- ==================== ① 品牌区（最高层） ====================
-                                 整块横跨全宽、带背景与描边，是这一页的视觉焦点。
-                                 左侧图标 + 中间名称/定位 + 右侧版本徽章与操作按钮。 -->
-                            <!-- 🚨🚨 2026-11-04（第三次修，前两次都错了，原因写清楚免得再犯）：
-                                 用户要求「检查更新的文案出现在卡内绿框位置，同时两个按钮永远居中不动」。
-                                 前两次失败的原因：
-                                   ① 文字和按钮同一个 StackPanel → 文字出现整块变高 → 按钮被顶走；
-                                   ② 文字用 Margin 下移"绝对定位"到同一 Grid 行 →
-                                      **Grid 行高 = 该列所有子元素的最大占用高度**，
-                                      文字带 60px 上边距后占 92px > 按钮 34px，
-                                      行高从 34 涨到 92 → 卡片变高 → 按钮照样被挤。
-                                 ⇒ 只要文字还在**参与布局计算**，它变高就一定会推走按钮。
-                                 ⇒ 正解：**把卡片高度钉死**（Height=120，与当前实际高度一致，视觉无变化）。
-                                    · 按钮 VerticalAlignment=Center → 永远在卡片正中，像素级不动；
-                                    · 文案 VerticalAlignment=Bottom + 单行 NoWrap →
-                                      永远贴着卡底（用户画的绿框位置），最多省略号 + ToolTip 看全文。
-                                    两个元素的高度从此都是常量，互不影响。 -->
+                            <!-- ==================== ① 品牌横幅（完全重构 2026-12-21） ====================
+                                 层次：图标 + 名称/版本 + 八家支持范围一句话 + 操作按钮。
+                                 ⚠️ 更新状态文字钉在卡底（原 GreenBox 位置约定保留），按钮垂直居中不动。 -->
                             <Border Style="{StaticResource SettingsCard}" Margin="0,0,0,12"
                                     Height="120" Padding="22,18" HorizontalAlignment="Stretch">
                                 <Grid>
@@ -3364,7 +3350,6 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
 
-                                    <!-- 应用图标：48px，带浅底圆角，比纯图标更有"产品感" -->
                                     <Border Grid.Column="0" Width="56" Height="56" CornerRadius="14"
                                             Background="{DynamicResource SurfaceSunkenBrush}"
                                             BorderBrush="{DynamicResource BorderBrushSoft}"
@@ -3375,7 +3360,6 @@
                                                RenderOptions.BitmapScalingMode="HighQuality"/>
                                     </Border>
 
-                                    <!-- 名称 + 一句话定位 -->
                                     <StackPanel Grid.Column="1" Margin="16,0,16,0" VerticalAlignment="Center">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="鸽子下载" FontSize="20" FontWeight="SemiBold"
@@ -3383,19 +3367,18 @@
                                                        VerticalAlignment="Center"/>
                                             <Border Margin="10,0,0,0" CornerRadius="4" Padding="7,2"
                                                     VerticalAlignment="Center"
-                                                    Background="{DynamicResource SurfaceSunkenBrush}">
+                                                    Background="{DynamicResource PrimarySoftBrush}">
                                                 <TextBlock x:Name="AboutVersionBadge" Text="v?"
                                                            FontSize="11.5" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                           Foreground="{DynamicResource PrimaryBrush}"/>
                                             </Border>
                                         </StackPanel>
-                                        <TextBlock Text="夸克 · UC · 阿里云盘 · 迅雷云盘 —— 一个界面全搞定"
+                                        <TextBlock Text="夸克 · UC · 阿里 · 迅雷 · 移动 · 城通 · 天翼 · PikPak"
                                                    FontSize="12.5" Margin="0,7,0,0"
                                                    TextWrapping="Wrap"
                                                    Foreground="{DynamicResource TextTertiaryBrush}"/>
                                     </StackPanel>
 
-                                    <!-- 按钮：垂直居中于固定 120 高的卡片 → y 恒等于 60，永久不动 -->
                                     <StackPanel Grid.Column="2" VerticalAlignment="Center"
                                                 HorizontalAlignment="Right">
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -3406,13 +3389,11 @@
                                         </StackPanel>
                                     </StackPanel>
 
-                                    <!-- 检查更新结果：钉在卡片底部右侧（用户指定的绿框位置）。
-                                         单行 + 省略号 + ToolTip 看全文 —— 高度恒为一行，
-                                         既不会撑高卡片，也不会和上面的按钮重叠。 -->
+                                    <!-- 检查更新结果：钉在卡片底部右侧，单行 + 省略号，高度恒为一行。 -->
                                     <TextBlock x:Name="AboutUpdateStatusText" Grid.Column="2"
                                                VerticalAlignment="Bottom"
                                                HorizontalAlignment="Right" TextAlignment="Right"
-                                               FontSize="11.5" Margin="0,0,0,0"
+                                               FontSize="11.5"
                                                MaxWidth="260" TextWrapping="NoWrap"
                                                TextTrimming="CharacterEllipsis"
                                                Visibility="Collapsed"
@@ -3421,9 +3402,98 @@
                                 </Grid>
                             </Border>
 
-                            <!-- ==================== ② 数据条（扫一眼就知道） ====================
-                                 四个等宽小格子并排，替代原来「四行文字」的读法。
-                                 这一层是"信息密度"，不是"阅读内容"，所以格子要小、要横排。 -->
+                            <!-- ==================== ② 支持的网盘（八家带品牌色圆点） ====================
+                                 一行八个胶囊，一眼看清支持范围；圆点用各家识别色。 -->
+                            <Border Style="{StaticResource SettingsCard}" Padding="20,14" Margin="0,0,0,12"
+                                    HorizontalAlignment="Stretch">
+                                <StackPanel>
+                                    <Grid Style="{StaticResource SettingsCardHeader}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="{StaticResource IconCloudOff}" Stretch="Uniform"
+                                                  Width="16" Height="16" VerticalAlignment="Center"
+                                                  Stroke="{DynamicResource TextTertiaryBrush}" StrokeThickness="1.7"/>
+                                            <TextBlock Text="支持的网盘" Style="{StaticResource SettingsCardTitle}"
+                                                       Margin="10,0,0,0"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <UniformGrid Columns="4" Margin="0,6,0,0">
+                                        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="9"
+                                                Padding="12,8" Margin="0,0,8,8">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="9" Height="9" VerticalAlignment="Center"
+                                                         Fill="#3B82F6"/>
+                                                <TextBlock Text="夸克网盘" FontSize="12" Margin="8,0,0,0"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="9"
+                                                Padding="12,8" Margin="0,0,8,8">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="9" Height="9" VerticalAlignment="Center"
+                                                         Fill="#F97316"/>
+                                                <TextBlock Text="UC 网盘" FontSize="12" Margin="8,0,0,0"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="9"
+                                                Padding="12,8" Margin="0,0,8,8">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="9" Height="9" VerticalAlignment="Center"
+                                                         Fill="#FF6A00"/>
+                                                <TextBlock Text="阿里云盘" FontSize="12" Margin="8,0,0,0"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="9"
+                                                Padding="12,8" Margin="0,0,8,8">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="9" Height="9" VerticalAlignment="Center"
+                                                         Fill="#2563EB"/>
+                                                <TextBlock Text="迅雷云盘" FontSize="12" Margin="8,0,0,0"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="9"
+                                                Padding="12,8" Margin="0,0,8,0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="9" Height="9" VerticalAlignment="Center"
+                                                         Fill="#0EA5E9"/>
+                                                <TextBlock Text="移动云盘" FontSize="12" Margin="8,0,0,0"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="9"
+                                                Padding="12,8" Margin="0,0,8,0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="9" Height="9" VerticalAlignment="Center"
+                                                         Fill="#F59E0B"/>
+                                                <TextBlock Text="城通网盘" FontSize="12" Margin="8,0,0,0"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="9"
+                                                Padding="12,8" Margin="0,0,8,0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="9" Height="9" VerticalAlignment="Center"
+                                                         Fill="#DC2626"/>
+                                                <TextBlock Text="天翼云盘" FontSize="12" Margin="8,0,0,0"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="9"
+                                                Padding="12,8">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="9" Height="9" VerticalAlignment="Center"
+                                                         Fill="#8B5CF6"/>
+                                                <TextBlock Text="PikPak" FontSize="12" Margin="8,0,0,0"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- ==================== ③ 信息条（四格并排） ==================== -->
                             <Grid Margin="0,0,0,12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -3473,17 +3543,13 @@
                                 </Border>
                             </Grid>
 
-                            <!-- ==================== ③ 内容区（两栏并排） ====================
-                                 使用教程与注意事项并排：这两块是"读"的内容，
-                                 并排才不显得空，也让页面在宽窗口下被填满。
-                                 ⚠️ 两栏都用 * 等宽，不设固定宽度 —— 窗口变宽时一起变宽。 -->
+                            <!-- ==================== ④ 快速上手 + 注意事项（两栏并排） ==================== -->
                             <Grid Margin="0,0,0,12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
 
-                                <!-- 使用教程：每条带序号徽章，形成清晰的步骤层次 -->
                                 <Border Grid.Column="0" Style="{StaticResource SettingsCard}"
                                         Margin="0,0,12,0" Padding="18,16">
                                     <StackPanel>
@@ -3492,12 +3558,11 @@
                                                 <Path Data="{StaticResource IconFileText}" Stretch="Uniform"
                                                       Width="16" Height="16" VerticalAlignment="Center"
                                                       Stroke="{DynamicResource TextTertiaryBrush}" StrokeThickness="1.7"/>
-                                                <TextBlock Text="使用教程" Style="{StaticResource SettingsCardTitle}"
+                                                <TextBlock Text="快速上手" Style="{StaticResource SettingsCardTitle}"
                                                            Margin="10,0,0,0"/>
                                             </StackPanel>
                                         </Grid>
 
-                                        <!-- 步骤行：左边 20px 圆底序号，右边正文 -->
                                         <Grid Margin="0,0,0,12">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto"/>
@@ -3512,7 +3577,7 @@
                                             </Border>
                                             <TextBlock Grid.Column="1" Margin="10,0,0,0"
                                                        Style="{StaticResource ProseText}" TextWrapping="Wrap">
-                                                <Run Text="下载分享文件：把网盘分享链接粘到「下载」页的输入框，点「解析」，选中文件后点「下载」。"/>
+                                                <Run Text="把分享链接粘到「下载」页，点「解析」，选文件点「下载」。"/>
                                             </TextBlock>
                                         </Grid>
 
@@ -3530,11 +3595,7 @@
                                             </Border>
                                             <TextBlock Grid.Column="1" Margin="10,0,0,0"
                                                        Style="{StaticResource ProseText}" TextWrapping="Wrap">
-                                                <Run Text="多选文件：在文件列表里按住"/>
-                                                <Run Text="Shift" FontWeight="SemiBold"/>
-                                                <Run Text="再点另一项连续多选；按住"/>
-                                                <Run Text="Ctrl" FontWeight="SemiBold"/>
-                                                <Run Text="可点选多个不连续的文件。"/>
+                                                <Run Text="登录后可浏览「我的网盘」、转存、多账号切换。"/>
                                             </TextBlock>
                                         </Grid>
 
@@ -3552,13 +3613,11 @@
                                             </Border>
                                             <TextBlock Grid.Column="1" Margin="10,0,0,0"
                                                        Style="{StaticResource ProseText}" TextWrapping="Wrap">
-                                                <Run Text="免转存下载：在文件上点"/>
-                                                <Run Text="右键" FontWeight="SemiBold"/>
-                                                <Run Text="，选「免转存下载」—— 不写入你的网盘，直接从分享取链（仅夸克 / UC 支持）。"/>
+                                                <Run Text="没下完的任务自动断点续传；边下边播在下载页点「播放」。"/>
                                             </TextBlock>
                                         </Grid>
 
-                                        <Grid Margin="0,0,0,12">
+                                        <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="*"/>
@@ -3572,50 +3631,12 @@
                                             </Border>
                                             <TextBlock Grid.Column="1" Margin="10,0,0,0"
                                                        Style="{StaticResource ProseText}" TextWrapping="Wrap">
-                                                <Run Text="浏览自己的网盘：登录后切到「我的网盘」，八家网盘可随时切换，不用重新登录。"/>
-                                            </TextBlock>
-                                        </Grid>
-
-                                        <Grid Margin="0,0,0,12">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Border Grid.Column="0" Width="20" Height="20" CornerRadius="10"
-                                                    VerticalAlignment="Top" Margin="0,1,0,0"
-                                                    Background="{DynamicResource SurfaceSunkenBrush}">
-                                                <TextBlock Text="5" FontSize="11" FontWeight="SemiBold"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                            </Border>
-                                            <TextBlock Grid.Column="1" Margin="10,0,0,0"
-                                                       Style="{StaticResource ProseText}" TextWrapping="Wrap">
-                                                <Run Text="断点续传：任务暂停或软件重启后，在「任务」页右上角的「未完成」入口可以接着下，已下载的部分不会重下。"/>
-                                            </TextBlock>
-                                        </Grid>
-
-                                        <!-- 2026-12-20：新四家（移动/城通/天翼/PikPak）的使用入口说明 -->
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Border Grid.Column="0" Width="20" Height="20" CornerRadius="10"
-                                                    VerticalAlignment="Top" Margin="0,1,0,0"
-                                                    Background="{DynamicResource SurfaceSunkenBrush}">
-                                                <TextBlock Text="6" FontSize="11" FontWeight="SemiBold"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                            </Border>
-                                            <TextBlock Grid.Column="1" Margin="10,0,0,0"
-                                                       Style="{StaticResource ProseText}" TextWrapping="Wrap">
-                                                <Run Text="移动/城通/天翼/PikPak：登录页登录后即可解析分享与浏览我的网盘。"/>
+                                                <Run Text="八家网盘都能解析分享；夸克 / UC 支持免转存（≤10MB）。"/>
                                             </TextBlock>
                                         </Grid>
                                     </StackPanel>
                                 </Border>
 
-                                <!-- 注意事项：每条前一个警示小点，语气是"提醒"不是"步骤" -->
                                 <Border Grid.Column="1" Style="{StaticResource SettingsCard}" Padding="18,16">
                                     <StackPanel>
                                         <Grid Style="{StaticResource SettingsCardHeader}">
@@ -3638,9 +3659,9 @@
                                                      Fill="{DynamicResource TextTertiaryBrush}"/>
                                             <TextBlock Grid.Column="1" Margin="10,0,0,0"
                                                        Style="{StaticResource ProseText}" TextWrapping="Wrap">
-                                                <Run Text="登录凭据仅以 Windows DPAPI 加密保存在本机，"/>
-                                                <Run Text="不会上传到任何服务器" FontWeight="SemiBold"/>
-                                                <Run Text="，也不含任何遥测。"/>
+                                                <Run Text="登录凭据加密保存在本机，"/>
+                                                <Run Text="不会上传" FontWeight="SemiBold"/>
+                                                <Run Text="，无遥测。"/>
                                             </TextBlock>
                                         </Grid>
 
@@ -3654,9 +3675,7 @@
                                                      Fill="{DynamicResource TextTertiaryBrush}"/>
                                             <TextBlock Grid.Column="1" Margin="10,0,0,0"
                                                        Style="{StaticResource ProseText}" TextWrapping="Wrap">
-                                                <Run Text="阿里云盘 / 迅雷云盘下载分享文件时，"/>
-                                                <Run Text="必须先转存到自己网盘" FontWeight="SemiBold"/>
-                                                <Run Text="才能取到直链；任务结束会自动清理这份临时转存。"/>
+                                                <Run Text="阿里 / 迅雷分享文件需先转存再取直链，任务结束自动清理。"/>
                                             </TextBlock>
                                         </Grid>
 
@@ -3670,60 +3689,26 @@
                                                      Fill="{DynamicResource TextTertiaryBrush}"/>
                                             <TextBlock Grid.Column="1" Margin="10,0,0,0"
                                                        Style="{StaticResource ProseText}" TextWrapping="Wrap">
-                                                <Run Text="免转存（游客直链）只能下夸克原本就允许的 ≤10MB 小文件，大文件仍需登录。"/>
-                                            </TextBlock>
-                                        </Grid>
-
-                                        <!-- 2026-11-04：用户要求「卡片下方大片空白，多写有用的字，不要水」。
-                                             下面四条全部来自 AGENTS.md 的实测记录与代码实际行为，
-                                             每条都能解释用户真实会遇到的疑惑。 -->
-                                        <Grid Margin="0,0,0,10">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Ellipse Grid.Column="0" Width="5" Height="5" Margin="0,7,0,0"
-                                                     VerticalAlignment="Top"
-                                                     Fill="{DynamicResource TextTertiaryBrush}"/>
-                                            <TextBlock Grid.Column="1" Margin="10,0,0,0"
-                                                       Style="{StaticResource ProseText}" TextWrapping="Wrap">
-                                                <Run Text="下载速度取决于网盘对单 IP 的限速，与软件本身关系不大。"/>
-                                                <Run Text="夸克实测最快，迅雷单 IP 上限 16 连接。" FontWeight="SemiBold"/>
-                                            </TextBlock>
-                                        </Grid>
-
-                                        <Grid Margin="0,0,0,10">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Ellipse Grid.Column="0" Width="5" Height="5" Margin="0,7,0,0"
-                                                     VerticalAlignment="Top"
-                                                     Fill="{DynamicResource TextTertiaryBrush}"/>
-                                            <TextBlock Grid.Column="1" Margin="10,0,0,0"
-                                                       Style="{StaticResource ProseText}" TextWrapping="Wrap">
-                                                <Run Text="暂停或重启后进度不会丢：下载进度记录在本地，会从断点继续，已下载的部分不会重下。"/>
-                                            </TextBlock>
-                                        </Grid>
-
-                                        <!-- 2026-12-20：新四家里的服务端限速事实，提前说清，不承诺提速 -->
-                                        <Grid Margin="0,0,0,10">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Ellipse Grid.Column="0" Width="5" Height="5" Margin="0,7,0,0"
-                                                     VerticalAlignment="Top"
-                                                     Fill="{DynamicResource TextTertiaryBrush}"/>
-                                            <TextBlock Grid.Column="1" Margin="10,0,0,0"
-                                                       Style="{StaticResource ProseText}" TextWrapping="Wrap">
-                                                <Run Text="城通免费档与 PikPak 非会员为服务端限速，"/>
-                                                <Run Text="软件不承诺提速" FontWeight="SemiBold"/>
+                                                <Run Text="下载速度取决于网盘限速："/>
+                                                <Run Text="夸克最快，迅雷 16 连接上限" FontWeight="SemiBold"/>
                                                 <Run Text="。"/>
                                             </TextBlock>
                                         </Grid>
 
-                                        <!-- 收尾一条：放在最后，与上面几条保持同样的圆点样式 -->
+                                        <Grid Margin="0,0,0,12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Ellipse Grid.Column="0" Width="5" Height="5" Margin="0,7,0,0"
+                                                     VerticalAlignment="Top"
+                                                     Fill="{DynamicResource TextTertiaryBrush}"/>
+                                            <TextBlock Grid.Column="1" Margin="10,0,0,0"
+                                                       Style="{StaticResource ProseText}" TextWrapping="Wrap">
+                                                <Run Text="城通免费档与 PikPak 非会员服务端限速，软件不承诺提速。"/>
+                                            </TextBlock>
+                                        </Grid>
+
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto"/>
@@ -3734,16 +3719,14 @@
                                                      Fill="{DynamicResource TextTertiaryBrush}"/>
                                             <TextBlock Grid.Column="1" Margin="10,0,0,0"
                                                        Style="{StaticResource ProseText}" TextWrapping="Wrap">
-                                                <Run Text="本软件仅供个人学习与备份使用，请遵守各网盘的服务条款与当地法律法规。"/>
+                                                <Run Text="仅供个人学习与备份使用，遵守各网盘服务条款与当地法规。"/>
                                             </TextBlock>
                                         </Grid>
-
                                     </StackPanel>
                                 </Border>
                             </Grid>
 
-                            <!-- ==================== ④ 底部条（横跨全宽） ====================
-                                 左侧是入口按钮，右侧是一句话 —— 一行铺满，不留空白。 -->
+                            <!-- ==================== ⑤ 底部条（反馈入口横跨全宽） ==================== -->
                             <Border Style="{StaticResource SettingsCard}" Padding="20,14" HorizontalAlignment="Stretch">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
