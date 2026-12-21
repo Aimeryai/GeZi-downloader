@@ -222,85 +222,6 @@
                              · 正文 12px / 行高 18 / 最多三行，MinHeight 固定两行 ——
                                内容长短不一也不会让卡片忽高忽低
                              · 12 秒轮换一条，切换淡入；鼠标悬停时暂停轮换 -->
-                        <Border x:Name="TipHost" Grid.Row="2" Margin="15,0,12,12"
-                                CornerRadius="10" Padding="12,10,10,12"
-                                Background="{DynamicResource SurfaceAltBrush}"
-                                BorderBrush="{DynamicResource BorderBrushSoft}"
-                                BorderThickness="1">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>   <!-- 标题 -->
-                                    <RowDefinition Height="Auto"/>   <!-- 正文 -->
-                                    <RowDefinition Height="Auto"/>   <!-- 进度点 -->
-                                </Grid.RowDefinitions>
-
-                                <!-- 标题行：实心的小星星 + 「小贴士」
-                                     （2026-12-06 用户反馈「这几个字左边的图标看不清、很挤」：
-                                      原来用的是 11px 线宽 1.6 的 IconInfo 圆圈字形，
-                                      在线宽下糊成一团。换成实心 IconSparkle 12px，同色、干净不挤。） -->
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Path Data="{StaticResource IconSparkle}" Stretch="Uniform"
-                                          Width="12" Height="12" VerticalAlignment="Center"
-                                          Fill="{DynamicResource TextTertiaryBrush}"/>
-                                    <TextBlock Text="小贴士" Margin="5,0,0,0"
-                                               FontSize="11" FontWeight="SemiBold"
-                                               VerticalAlignment="Center"
-                                               Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                </StackPanel>
-
-                                <!-- 正文：最少两行高（36px）。原来写死三行，两行的话文案下面就空出一整行，
-                                     用户直接指出来「中间是不是留太多空隙了」。
-                                     现有 12 条文案在 169px 宽下都在两行以内 ⇒ 高度恒定 36，不跳动；
-                                     万一以后有人写了三行的，卡片长高而不是截断丢字。 -->
-                                <TextBlock x:Name="TipText" Grid.Row="1"
-                                           FontSize="12" LineHeight="18" MinHeight="36"
-                                           Margin="0,7,0,0"
-                                           TextWrapping="Wrap"
-                                           TextTrimming="CharacterEllipsis"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
-
-                                <!-- 底行：左边进度点（当前条是一段胶囊）、右下角「下一条」箭头。
-                                     用户要求「小贴士应无法关闭」→ 这里不再有关闭按钮，
-                                     想换一条就点箭头；45 秒也会自己轮换。 -->
-                                <Grid Grid.Row="2" Margin="0,9,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-
-                                    <StackPanel x:Name="TipDots" Orientation="Horizontal"
-                                                VerticalAlignment="Center"/>
-
-                                    <Button x:Name="TipNextBtn" Grid.Column="1"
-                                            Width="20" Height="20" Padding="0"
-                                            VerticalAlignment="Center" HorizontalAlignment="Right"
-                                            Background="Transparent" BorderThickness="0"
-                                            Cursor="Hand" Focusable="False">
-                                        <Button.Template>
-                                            <ControlTemplate TargetType="Button">
-                                                <Border x:Name="TipNextBg" CornerRadius="6" Background="Transparent">
-                                                    <Path x:Name="TipNextIcon" Data="{StaticResource IconChevronRight}"
-                                                          Stretch="Uniform" Width="7" Height="12"
-                                                          HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                          Stroke="{DynamicResource TextTertiaryBrush}"
-                                                          StrokeThickness="1.8"
-                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                          StrokeLineJoin="Round"/>
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="TipNextBg" Property="Background"
-                                                                Value="{DynamicResource SurfaceSunkenBrush}"/>
-                                                        <Setter TargetName="TipNextIcon" Property="Stroke"
-                                                                Value="{DynamicResource TextSecondaryBrush}"/>
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Button.Template>
-                                    </Button>
-                                </Grid>
-                            </Grid>
-                        </Border>
 
                         <!-- 2026-11-01（用户反馈「左下角的登录框不是早已经删除了吗为什么又出现了」）：
                              侧栏账号卡 AccountCard 整块删除。
@@ -2076,23 +1997,15 @@
                                                          改成上下两条胶囊（各 4 段），外框圆角/描边/底色/宽度完全沿用，
                                                          两条之间 8px 行距；GroupName 仍是同一个 PanThreads。 -->
                                                     <StackPanel HorizontalAlignment="Left">
-                                                        <!-- 2026-12-21：两条 260px 上下摞 → 一条 520px 八段（用户：
-                                                             第二排悬空没有小节归属）。样式/事件/名字全沿用。 -->
+                                                        <!-- 2026-12-21（方案1 两行等宽拉伸）：两条 4 段，
+                                                             Width 去掉改 Stretch 撑满卡片剩余宽度（每段约 150px），
+                                                             两行 8px——不扩面积、无遮挡、窗口变宽自动跟着宽。 -->
                                                         <Border CornerRadius="9" BorderThickness="1"
                                                                 BorderBrush="{DynamicResource BorderBrushSoft}"
                                                                 Background="{DynamicResource SurfaceBrush}"
-                                                                Height="34" Width="520"
-                                                                HorizontalAlignment="Left">
+                                                                Height="34">
                                                             <Grid>
                                                                 <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="*"/>
-                                                                    <ColumnDefinition Width="1"/>
-                                                                    <ColumnDefinition Width="*"/>
-                                                                    <ColumnDefinition Width="1"/>
-                                                                    <ColumnDefinition Width="*"/>
-                                                                    <ColumnDefinition Width="1"/>
-                                                                    <ColumnDefinition Width="*"/>
-                                                                    <ColumnDefinition Width="1"/>
                                                                     <ColumnDefinition Width="*"/>
                                                                     <ColumnDefinition Width="1"/>
                                                                     <ColumnDefinition Width="*"/>
@@ -2120,23 +2033,39 @@
                                                                              GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
                                                                              Checked="OnPerPanSegmentChecked"
                                                                              AutomationProperties.Name="迅雷云盘连接数"/>
-                                                                <Border Grid.Column="7" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
-                                                                <RadioButton x:Name="PanThreadC139Radio" Grid.Column="8" Content="移动"
+                                                            </Grid>
+                                                        </Border>
+                                                        <!-- 第二条：新四家。结构与第一条逐段一致。 -->
+                                                        <Border CornerRadius="9" BorderThickness="1"
+                                                                BorderBrush="{DynamicResource BorderBrushSoft}"
+                                                                Background="{DynamicResource SurfaceBrush}"
+                                                                Height="34" Margin="0,8,0,0">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="1"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="1"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="1"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <RadioButton x:Name="PanThreadC139Radio" Grid.Column="0" Content="移动"
                                                                              GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
                                                                              Checked="OnPerPanSegmentChecked"
                                                                              AutomationProperties.Name="移动云盘连接数"/>
-                                                                <Border Grid.Column="9" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
-                                                                <RadioButton x:Name="PanThreadCtfileRadio" Grid.Column="10" Content="城通"
+                                                                <Border Grid.Column="1" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
+                                                                <RadioButton x:Name="PanThreadCtfileRadio" Grid.Column="2" Content="城通"
                                                                              GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
                                                                              Checked="OnPerPanSegmentChecked"
                                                                              AutomationProperties.Name="城通网盘连接数"/>
-                                                                <Border Grid.Column="11" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
-                                                                <RadioButton x:Name="PanThreadTianyiRadio" Grid.Column="12" Content="天翼"
+                                                                <Border Grid.Column="3" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
+                                                                <RadioButton x:Name="PanThreadTianyiRadio" Grid.Column="4" Content="天翼"
                                                                              GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
                                                                              Checked="OnPerPanSegmentChecked"
                                                                              AutomationProperties.Name="天翼云盘连接数"/>
-                                                                <Border Grid.Column="13" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
-                                                                <RadioButton x:Name="PanThreadPikPakRadio" Grid.Column="14" Content="PikPak"
+                                                                <Border Grid.Column="5" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
+                                                                <RadioButton x:Name="PanThreadPikPakRadio" Grid.Column="6" Content="PikPak"
                                                                              GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
                                                                              Checked="OnPerPanSegmentChecked"
                                                                              AutomationProperties.Name="PikPak 连接数"/>
@@ -2774,16 +2703,14 @@
                                          一行塞八张卡会把每张压到没法看，改成两行×4：
                                          第一行保留原四家，第二行放新四家；卡片样式/间距完全沿用第一行。 -->
                                     <StackPanel>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
+                                    <!-- 2026-12-21 状态驱动 bento：已登录/有凭证的卡由
+                                         RefreshPanCards 排进这里（大卡，含容量行）；
+                                         未登录的排进下方 PanCardsSecondary（小卡）。
+                                         冷启动全未登录 = 全在小卡区，两行四列。 -->
+                                    <UniformGrid x:Name="PanCardsPrimary" Columns="4">
 
                                         <!-- ① 夸克 -->
-                                        <Border Grid.Column="0" Style="{StaticResource PanCard}" Margin="0,0,8,0">
+                                        <Border x:Name="PanCardQuark" Margin="0,0,8,0">
                                             <StackPanel>
                                                 <Grid>
                                                     <TextBlock Text="夸克网盘" FontSize="12" FontWeight="SemiBold"
@@ -2798,8 +2725,11 @@
                                                            LineHeight="15" LineStackingStrategy="BlockLineHeight"
                                                            TextWrapping="Wrap"
                                                            Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                <TextBlock x:Name="PanUsageQuark" FontSize="11" Margin="0,5,0,0"
+                                                           TextTrimming="CharacterEllipsis" Visibility="Collapsed"
+                                                           Foreground="{DynamicResource TextTertiaryBrush}"/>
                                                 <Button Content="账号列表"
-                                                        Click="OnOpenAccounts" Tag="Quark"
+                                                        x:Name="PanAccountsQuark" Click="OnOpenAccounts" Tag="Quark"
                                                         Style="{StaticResource SecondaryButton}"
                                                         FontSize="11" Padding="8,4" Margin="0,6,0,0"
                                                         HorizontalAlignment="Stretch"
@@ -2838,7 +2768,7 @@
                                         </Border>
 
                                         <!-- ② UC -->
-                                        <Border Grid.Column="1" Style="{StaticResource PanCardDivider}" Margin="0,0,8,0">
+                                        <Border x:Name="PanCardUc" Margin="0,0,8,0">
                                             <StackPanel>
                                                 <Grid>
                                                     <TextBlock Text="UC 网盘" FontSize="12" FontWeight="SemiBold"
@@ -2853,8 +2783,11 @@
                                                            LineHeight="15" LineStackingStrategy="BlockLineHeight"
                                                            TextWrapping="Wrap"
                                                            Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                <TextBlock x:Name="PanUsageUc" FontSize="11" Margin="0,5,0,0"
+                                                           TextTrimming="CharacterEllipsis" Visibility="Collapsed"
+                                                           Foreground="{DynamicResource TextTertiaryBrush}"/>
                                                 <Button Content="账号列表"
-                                                        Click="OnOpenAccounts" Tag="Uc"
+                                                        x:Name="PanAccountsUc" Click="OnOpenAccounts" Tag="Uc"
                                                         Style="{StaticResource SecondaryButton}"
                                                         FontSize="11" Padding="8,4" Margin="0,6,0,0"
                                                         HorizontalAlignment="Stretch"
@@ -2883,7 +2816,7 @@
                                         </Border>
 
                                         <!-- ③ 阿里云盘 -->
-                                        <Border Grid.Column="2" Style="{StaticResource PanCardDivider}" Margin="0,0,8,0">
+                                        <Border x:Name="PanCardAliyun" Margin="0,0,8,0">
                                             <StackPanel>
                                                 <Grid>
                                                     <TextBlock Text="阿里云盘" FontSize="12" FontWeight="SemiBold"
@@ -2898,8 +2831,11 @@
                                                            LineHeight="15" LineStackingStrategy="BlockLineHeight"
                                                            TextWrapping="Wrap"
                                                            Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                <TextBlock x:Name="PanUsageAliyun" FontSize="11" Margin="0,5,0,0"
+                                                           TextTrimming="CharacterEllipsis" Visibility="Collapsed"
+                                                           Foreground="{DynamicResource TextTertiaryBrush}"/>
                                                 <Button Content="账号列表"
-                                                        Click="OnOpenAccounts" Tag="Aliyun"
+                                                        x:Name="PanAccountsAliyun" Click="OnOpenAccounts" Tag="Aliyun"
                                                         Style="{StaticResource SecondaryButton}"
                                                         FontSize="11" Padding="8,4" Margin="0,6,0,0"
                                                         HorizontalAlignment="Stretch"
@@ -2928,7 +2864,7 @@
                                         </Border>
 
                                         <!-- ④ 迅雷云盘 -->
-                                        <Border Grid.Column="3" Style="{StaticResource PanCardDivider}">
+                                        <Border x:Name="PanCardXunlei" Margin="0,0,8,0">
                                             <StackPanel>
                                                 <Grid>
                                                     <TextBlock Text="迅雷云盘" FontSize="12" FontWeight="SemiBold"
@@ -2943,8 +2879,11 @@
                                                            LineHeight="15" LineStackingStrategy="BlockLineHeight"
                                                            TextWrapping="Wrap"
                                                            Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                <TextBlock x:Name="PanUsageXunlei" FontSize="11" Margin="0,5,0,0"
+                                                           TextTrimming="CharacterEllipsis" Visibility="Collapsed"
+                                                           Foreground="{DynamicResource TextTertiaryBrush}"/>
                                                 <Button Content="账号列表"
-                                                        Click="OnOpenAccounts" Tag="Xunlei"
+                                                        x:Name="PanAccountsXunlei" Click="OnOpenAccounts" Tag="Xunlei"
                                                         Style="{StaticResource SecondaryButton}"
                                                         FontSize="11" Padding="8,4" Margin="0,6,0,0"
                                                         HorizontalAlignment="Stretch"
@@ -2971,22 +2910,16 @@
                                                  </Grid>
                                              </StackPanel>
                                          </Border>
-                                     </Grid>
+                                     </UniformGrid>
 
                                      <!-- 第二行：新四家（2026-12-20）。结构与第一行逐控件对齐：
                                           状态字 / 提示字 / 账号列表(Tag=枚举名) / 登录 / 注册(Tag=枚举名)。
                                           行首卡用 PanCard，其余用 PanCardDivider（带左分隔线）；
                                           顶部 10px 是与第一行的行距。 -->
-                                     <Grid Margin="0,10,0,0">
-                                         <Grid.ColumnDefinitions>
-                                             <ColumnDefinition Width="*"/>
-                                             <ColumnDefinition Width="*"/>
-                                             <ColumnDefinition Width="*"/>
-                                             <ColumnDefinition Width="*"/>
-                                         </Grid.ColumnDefinitions>
+                                     <UniformGrid x:Name="PanCardsSecondary" Columns="4" Margin="0,10,0,0">
 
                                          <!-- ⑤ 中国移动云盘 -->
-                                         <Border Grid.Column="0" Style="{StaticResource PanCard}" Margin="0,0,8,0">
+                                         <Border x:Name="PanCardC139" Margin="0,0,8,0">
                                              <StackPanel>
                                                  <Grid>
                                                      <TextBlock Text="移动云盘" FontSize="12" FontWeight="SemiBold"
@@ -3001,8 +2934,11 @@
                                                             LineHeight="15" LineStackingStrategy="BlockLineHeight"
                                                             TextWrapping="Wrap"
                                                             Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                 <TextBlock x:Name="PanUsageC139" FontSize="11" Margin="0,5,0,0"
+                                                            TextTrimming="CharacterEllipsis" Visibility="Collapsed"
+                                                            Foreground="{DynamicResource TextTertiaryBrush}"/>
                                                  <Button Content="账号列表"
-                                                         Click="OnOpenAccounts" Tag="C139"
+                                                         x:Name="PanAccountsC139" Click="OnOpenAccounts" Tag="C139"
                                                          Style="{StaticResource SecondaryButton}"
                                                          FontSize="11" Padding="8,4" Margin="0,6,0,0"
                                                          HorizontalAlignment="Stretch"
@@ -3028,7 +2964,7 @@
                                          </Border>
 
                                          <!-- ⑥ 城通网盘 -->
-                                         <Border Grid.Column="1" Style="{StaticResource PanCardDivider}" Margin="0,0,8,0">
+                                         <Border x:Name="PanCardCtfile" Margin="0,0,8,0">
                                              <StackPanel>
                                                  <Grid>
                                                      <TextBlock Text="城通网盘" FontSize="12" FontWeight="SemiBold"
@@ -3043,8 +2979,11 @@
                                                             LineHeight="15" LineStackingStrategy="BlockLineHeight"
                                                             TextWrapping="Wrap"
                                                             Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                 <TextBlock x:Name="PanUsageCtfile" FontSize="11" Margin="0,5,0,0"
+                                                            TextTrimming="CharacterEllipsis" Visibility="Collapsed"
+                                                            Foreground="{DynamicResource TextTertiaryBrush}"/>
                                                  <Button Content="账号列表"
-                                                         Click="OnOpenAccounts" Tag="Ctfile"
+                                                         x:Name="PanAccountsCtfile" Click="OnOpenAccounts" Tag="Ctfile"
                                                          Style="{StaticResource SecondaryButton}"
                                                          FontSize="11" Padding="8,4" Margin="0,6,0,0"
                                                          HorizontalAlignment="Stretch"
@@ -3070,7 +3009,7 @@
                                          </Border>
 
                                          <!-- ⑦ 天翼云盘 -->
-                                         <Border Grid.Column="2" Style="{StaticResource PanCardDivider}" Margin="0,0,8,0">
+                                         <Border x:Name="PanCardTianyi" Margin="0,0,8,0">
                                              <StackPanel>
                                                  <Grid>
                                                      <TextBlock Text="天翼云盘" FontSize="12" FontWeight="SemiBold"
@@ -3085,8 +3024,11 @@
                                                             LineHeight="15" LineStackingStrategy="BlockLineHeight"
                                                             TextWrapping="Wrap"
                                                             Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                 <TextBlock x:Name="PanUsageTianyi" FontSize="11" Margin="0,5,0,0"
+                                                            TextTrimming="CharacterEllipsis" Visibility="Collapsed"
+                                                            Foreground="{DynamicResource TextTertiaryBrush}"/>
                                                  <Button Content="账号列表"
-                                                         Click="OnOpenAccounts" Tag="Tianyi"
+                                                         x:Name="PanAccountsTianyi" Click="OnOpenAccounts" Tag="Tianyi"
                                                          Style="{StaticResource SecondaryButton}"
                                                          FontSize="11" Padding="8,4" Margin="0,6,0,0"
                                                          HorizontalAlignment="Stretch"
@@ -3112,7 +3054,7 @@
                                          </Border>
 
                                          <!-- ⑧ PikPak -->
-                                         <Border Grid.Column="3" Style="{StaticResource PanCardDivider}">
+                                         <Border x:Name="PanCardPikPak" Margin="0,0,8,0">
                                              <StackPanel>
                                                  <Grid>
                                                      <TextBlock Text="PikPak" FontSize="12" FontWeight="SemiBold"
@@ -3127,8 +3069,11 @@
                                                             LineHeight="15" LineStackingStrategy="BlockLineHeight"
                                                             TextWrapping="Wrap"
                                                             Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                 <TextBlock x:Name="PanUsagePikPak" FontSize="11" Margin="0,5,0,0"
+                                                            TextTrimming="CharacterEllipsis" Visibility="Collapsed"
+                                                            Foreground="{DynamicResource TextTertiaryBrush}"/>
                                                  <Button Content="账号列表"
-                                                         Click="OnOpenAccounts" Tag="PikPak"
+                                                         x:Name="PanAccountsPikPak" Click="OnOpenAccounts" Tag="PikPak"
                                                          Style="{StaticResource SecondaryButton}"
                                                          FontSize="11" Padding="8,4" Margin="0,6,0,0"
                                                          HorizontalAlignment="Stretch"
@@ -3152,7 +3097,7 @@
                                                  </Grid>
                                              </StackPanel>
                                          </Border>
-                                     </Grid>
+                                     </UniformGrid>
                                      </StackPanel>
 
                                     <!-- 🚨🚨 2026-11-02（用户拍板）：**删除「手动粘贴」入口**。
@@ -3337,6 +3282,9 @@
                             <TextBlock Text="鸽子下载 —— 多网盘下载器"
                                        Style="{StaticResource TertiaryText}" Margin="0,0,0,12"/>
 
+                            <Border Style="{StaticResource SettingsCard}" Padding="0" HorizontalAlignment="Stretch">
+                            <StackPanel>
+
                             <!-- ============================================================
                                  关于页 · 第五版（2026-12-21，用户第五轮反馈）：
                                  ① 按钮回归软件原生样式（PrimaryButton=深灰实心主操作、
@@ -3351,8 +3299,7 @@
                                  ============================================================ -->
 
                             <!-- ① 品牌卡 -->
-                            <Border Style="{StaticResource SettingsCard}" Padding="20,16" Margin="0,0,0,12"
-                                    HorizontalAlignment="Stretch">
+                            <Border Padding="20,16">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
@@ -3402,9 +3349,9 @@
                                 </Grid>
                             </Border>
 
+                            <Border Height="1" Background="{DynamicResource BorderBrushSoft}"/>
                             <!-- ② 支持的网盘：极淡底黑字块（黑白分明） -->
-                            <Border Style="{StaticResource SettingsCard}" Padding="20,14" Margin="0,0,0,12"
-                                    HorizontalAlignment="Stretch">
+                            <Border Padding="20,14">
                                 <StackPanel>
                                     <Grid Style="{StaticResource SettingsCardHeader}">
                                         <StackPanel Orientation="Horizontal">
@@ -3529,9 +3476,9 @@
                                 </StackPanel>
                             </Border>
 
+                            <Border Height="1" Background="{DynamicResource BorderBrushSoft}"/>
                             <!-- ③ 它能做什么：三列纵排居中（填满横向空间）；图标无底黑描边 -->
-                            <Border Style="{StaticResource SettingsCard}" Padding="20,16" Margin="0,0,0,12"
-                                    HorizontalAlignment="Stretch">
+                            <Border Padding="20,16">
                                 <StackPanel>
                                     <Grid Style="{StaticResource SettingsCardHeader}">
                                         <StackPanel Orientation="Horizontal">
@@ -3614,10 +3561,11 @@
                                 </StackPanel>
                             </Border>
 
+                            <Border Height="1" Background="{DynamicResource BorderBrushSoft}"/>
                             <!-- ④ 元信息 + 反馈（第六轮，2026-12-21）：
                                  版本号品牌卡已有，这里不再重复（用户：内容重复）；
                                  三项元信息一行内联（label 弱、值粗），分隔线后反馈行。 -->
-                            <Border Style="{StaticResource SettingsCard}" Padding="20,14" HorizontalAlignment="Stretch">
+                            <Border Padding="20,14">
                                 <StackPanel>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -3656,6 +3604,9 @@
                                                Foreground="{DynamicResource TextTertiaryBrush}"
                                                Text="发现问题或有建议，欢迎在 GitHub 提 Issue"/>
                                 </StackPanel>
+                            </Border>
+
+                            </StackPanel>
                             </Border>
 
                         </StackPanel>

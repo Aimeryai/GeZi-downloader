@@ -1210,11 +1210,32 @@ namespace GeZi
                     PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
                     PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak,
                 };
+                // 2026-12-21 bento：未登录的网盘不占「当前状态」行（登录卡自己显示引导），
+                // 只列已登录/有凭证的；一家都没有时给一行空态。
+                var shownKinds = new List<PanKind>();
+                var shownAccs = new List<AccountProfile>();
                 for (int i = 0; i < kinds.Length; i++)
                 {
                     AccountProfile acc;
                     byPan.TryGetValue(kinds[i], out acc);
-                    PanStateList.Children.Add(BuildPanStateRow(kinds[i], acc, i == kinds.Length - 1));
+                    if (acc == null && !PanSignedIn(kinds[i]) && !HasPanCredential(kinds[i]))
+                        continue;
+                    shownKinds.Add(kinds[i]);
+                    shownAccs.Add(acc);
+                }
+                for (int i = 0; i < shownKinds.Count; i++)
+                    PanStateList.Children.Add(BuildPanStateRow(shownKinds[i], shownAccs[i], i == shownKinds.Count - 1));
+                if (shownKinds.Count == 0)
+                {
+                    var empty = new TextBlock
+                    {
+                        Text = "登录任意网盘后，这里显示各盘账号状态",
+                        FontSize = 12,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        Margin = new Thickness(0, 6, 0, 2),
+                    };
+                    empty.SetResourceReference(TextBlock.ForegroundProperty, "TextTertiaryBrush");
+                    PanStateList.Children.Add(empty);
                 }
             }
             catch
@@ -1677,6 +1698,54 @@ namespace GeZi
             }
         }
 
+
+        /// <summary>更新八张登录卡的容量行：已登录且容量数字齐全才显示，其余收起。</summary>
+        private void SetPanUsageText()
+        {
+            var pairs = new[]
+            {
+                new KeyValuePair<PanKind, TextBlock>(PanKind.Quark, PanUsageQuark),
+                new KeyValuePair<PanKind, TextBlock>(PanKind.Uc, PanUsageUc),
+                new KeyValuePair<PanKind, TextBlock>(PanKind.Aliyun, PanUsageAliyun),
+                new KeyValuePair<PanKind, TextBlock>(PanKind.Xunlei, PanUsageXunlei),
+                new KeyValuePair<PanKind, TextBlock>(PanKind.C139, PanUsageC139),
+                new KeyValuePair<PanKind, TextBlock>(PanKind.Ctfile, PanUsageCtfile),
+                new KeyValuePair<PanKind, TextBlock>(PanKind.Tianyi, PanUsageTianyi),
+                new KeyValuePair<PanKind, TextBlock>(PanKind.PikPak, PanUsagePikPak),
+            };
+            foreach (var pair in pairs)
+            {
+                var tb = pair.Value;
+                if (tb == null) continue;
+                long used = PanUsedOf(pair.Key);
+                long total = PanTotalOf(pair.Key);
+                if (!PanSignedIn(pair.Key) || used < 0 || total <= 0)
+                {
+                    tb.Visibility = Visibility.Collapsed;
+                    continue;
+                }
+                // 🚨统一 Util.FormatSize（2026-11-04 红线：仅一份字节格式化）。
+                tb.Text = "已用 " + Util.FormatSize(used) + " / " + Util.FormatSize(total);
+                tb.Visibility = Visibility.Visible;
+            }
+        }
+
+        /// <summary>按网盘取登录卡 Border（bento 重排用；找不到返回 null）。</summary>
+        private Border PanCardOf(PanKind kind)
+        {
+            switch (kind)
+            {
+                case PanKind.Quark: return PanCardQuark;
+                case PanKind.Uc: return PanCardUc;
+                case PanKind.Aliyun: return PanCardAliyun;
+                case PanKind.Xunlei: return PanCardXunlei;
+                case PanKind.C139: return PanCardC139;
+                case PanKind.Ctfile: return PanCardCtfile;
+                case PanKind.Tianyi: return PanCardTianyi;
+                case PanKind.PikPak: return PanCardPikPak;
+                default: return null;
+            }
+        }
 
         /// <summary>「当前状态」里的一行：网盘色点 + 名称 + 状态胶囊 + 副标题 + 「切换」。</summary>
         /// <param name="isLast">是否最后一行；非末行留 8px 行距。</param>
