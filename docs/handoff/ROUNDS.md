@@ -2246,6 +2246,6 @@ UC/阿里/迅雷的限速后单路速度仍是推算值。
 - ④ 按钮改本页局部样式 PillButton：无边框、Sunken 底、全圆角 16、hover 用 BorderBrushSoft
   提亮——现代简约胶囊，不再用白底描边旧款。
 - 过程：TabItem.Resources 误放 StackPanel 内（MC3015），移到 TabItem 直接子级后通过。
-- 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 见下。
+- 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `529b27182df45ec06a99e0ca50443296` 一致（重打包后 zip 已更新）。
 
 **什么没验证**：真机目视（一屏是否真的放得下、胶囊 hover 手感、暗色主题）。
