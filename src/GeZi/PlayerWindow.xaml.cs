@@ -534,9 +534,7 @@ namespace GeZi
                     }
                     else
                     {
-                        SetStatus("下载速度跟不上播放，已暂停等缓冲（"
-                            + Math.Max(1, (int)Math.Ceiling((_autoResumeAtUtc - DateTime.UtcNow).TotalSeconds))
-                            + " 秒后自动续播）", true);
+                        SetStatus("缓冲中 " + Math.Max(1, (int)Math.Ceiling((_autoResumeAtUtc - DateTime.UtcNow).TotalSeconds)) + "s", true);
                     }
                     return;
                 }
@@ -549,11 +547,11 @@ namespace GeZi
                     _paused = true;
                     try { _vlc.SetPaused(true); } catch { }
                     SetPlayingIcon(false);
-                    SetStatus("下载速度跟不上播放，已暂停等缓冲（8 秒后自动续播）", true);
+                    SetStatus("缓冲中 8s", true);
                 }
                 else if (_stallMs >= 2000)
                 {
-                    SetStatus("缓冲中… 已等 " + (_stallMs / 1000) + " 秒，下载 " + FmtBps(_downloadBps), true);
+                    SetStatus("缓冲中 " + (_stallMs / 1000) + "s · " + FmtBps(_downloadBps), true);
                 }
                 else if (StatusBar.Visibility == Visibility.Visible && (state == 3 || state == 4))
                 {
@@ -565,7 +563,7 @@ namespace GeZi
                 TimeText.Text = "00:00 / 00:00";
 
                 if (state == 7)
-                    SetStatus("libvlc 报错：这个文件解不开（或直链已失效）", false);
+                    SetStatus("无法播放：文件解不开或直链失效", false);
                 else if (state == 1)
                     SetStatus("正在打开…", true);
                 else if (state == 2)
@@ -574,7 +572,7 @@ namespace GeZi
                 {
                     double waited = (DateTime.UtcNow - _openedAtUtc).TotalSeconds;
                     SetStatus(waited > 25
-                        ? "等了 " + (int)waited + " 秒还没起来，可以点右侧「用 VLC 打开」先看"
+                        ? "打开较慢，可试「用 VLC 打开」"
                         : "正在打开…", true);
                 }
             }

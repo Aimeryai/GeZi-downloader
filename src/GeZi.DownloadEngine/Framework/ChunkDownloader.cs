@@ -33,13 +33,21 @@ internal class ChunkDownloader
     private readonly IChunkTransport _transport;
     private readonly IContentValidator _validator;
     private readonly string _validatorValue;
+
+    /// <summary>
+    /// 限速降并发时，超额 worker 的「该退出了」判据（2026-12-21）。
+    /// 返回 true 就关流抛 <see cref="SlowReconnectException"/>，片回队，等并发升回再领。
+    /// </summary>
+    private readonly Func<bool> _shouldPause;
     /// <summary>本分片当前所属直链序号（0 = 主链），用于分链速度统计。</summary>
     private int _linkIndex;
 
     public ChunkDownloader(Chunk chunk, DownloadConfiguration config, IChunkStorage storage,
         ILogger logger = null, IChunkTransport transport = null,
-        IContentValidator validator = null, string validatorValue = null)
+        IContentValidator validator = null, string validatorValue = null,
+        Func<bool> shouldPause = null)
     {
+        _shouldPause = shouldPause;
         Chunk = chunk;
         _configuration = config;
         _storage = storage;
@@ -408,6 +416,14 @@ internal class ChunkDownloader
             {
                 cancelToken.ThrowIfCancellationRequested();
                 await pauseToken.WaitWhilePausedAsync().ConfigureAwait(false);
+
+                // 2026-12-21：限速降并发 —— 超额 worker 主动退出（片回队，等并发升回再领）。
+                // 只靠「领活前检查 cap」不够：夸克 15MB 一片、限速后 1.9KB/s，一片要跑 2 小时。
+                if (_shouldPause != null && _shouldPause())
+                {
+                    stream.Close();
+                    throw new SlowReconnectException("throttle pause", 0);
+                }
 
                 // 2026-11-05：检查外部换连接请求，
                 // 否则被稳定限速的连接无限重连，带宽耗于握手。

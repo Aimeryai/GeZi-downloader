@@ -1774,7 +1774,7 @@ namespace GeZi
                         // 优先GeZi播放窗（libvlc），缺则外部VLC。
                         if (TryOpenEmbeddedPlayer(playbackUrl, dest, item))
                         {
-                            Log("边下边看：已在 GeZi 播放窗口里打开（跟随空洞 + 尾部索引区优先 + 后台刷盘；没下到的部分自动等待）。");
+                            Log("边下边看已打开。");
                             return;
                         }
 

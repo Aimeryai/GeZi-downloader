@@ -2633,7 +2633,7 @@ public class DownloadService : AbstractDownloadService
                     try
                     {
                         var request = _requestInstances[0];
-                        await DownloadChunkNoSemaphore(chunk, request, pauseToken, _globalCancellationTokenSource)
+                        await DownloadChunkNoSemaphore(chunk, request, pauseToken, _globalCancellationTokenSource, workerIndex)
                             .ConfigureAwait(false);
                     }
                     catch (OperationCanceledException)
@@ -3670,6 +3670,15 @@ public class DownloadService : AbstractDownloadService
     /// <summary>总速度连续低于本网盘掉速线的轮数（每轮 2 秒，5 轮 = 10 秒）。</summary>
     private int _slowBelowFloorRounds;
 
+    /// <summary>进入限速模式的时刻（用于「试降 30 秒看效果」和「最长 60 秒升回观察」）。</summary>
+    private DateTime _throttleEnteredUtc;
+
+    /// <summary>降并发前的总速度（字节/秒），用来判断「降了之后是变快还是变慢」。</summary>
+    private double _throttleBaselineBps;
+
+    /// <summary>这家网盘降并发无效（每连接限速，降了更慢）—— 记住，以后不再降。</summary>
+    private bool _throttleIneffective;
+
     /// <summary>
     /// 进入限速自适应（2026-12-21）。
     ///
@@ -3680,11 +3689,19 @@ public class DownloadService : AbstractDownloadService
     /// 同时暂停退役与强制重连，并给用户一条明确提示。
     /// </para>
     /// </summary>
-    private void EnterThrottleMode()
+    private void EnterThrottleMode(double baselineBps)
     {
         if (_throttleMode)
             return;
+        // 这家网盘已经证明「降并发无效」（每连接限速），不再降，只提示。
+        if (_throttleIneffective)
+        {
+            Notify("限速中（该网盘降并发无效，保持 " + (Options.UserParallelCount > 0 ? Options.UserParallelCount : Options.ParallelCount) + " 并发）");
+            return;
+        }
         _throttleMode = true;
+        _throttleEnteredUtc = DateTime.UtcNow;
+        _throttleBaselineBps = baselineBps;
         Options.SuppressRetire = true;
         H2ChunkTransport.AddSuppressRetire(true);
 
@@ -3703,8 +3720,7 @@ public class DownloadService : AbstractDownloadService
         if (reduced < user)
         {
             _climbCap = reduced;
-            Notify("检测到网盘限速，已临时把并发从 " + user + " 降到 " + reduced
-                + "（限速缓解后自动恢复）");
+            Notify("限速：并发 " + user + "→" + reduced);
         }
     }
 
@@ -3721,7 +3737,7 @@ public class DownloadService : AbstractDownloadService
         if (_climbCap != 0)
         {
             _climbCap = 0;
-            Notify("网盘限速已缓解，并发已恢复到 " + user);
+            Notify("限速解除：并发 " + user);
         }
     }
 
@@ -3831,13 +3847,51 @@ public class DownloadService : AbstractDownloadService
         {
             _slowBelowFloorRounds++;
             if (_slowBelowFloorRounds >= 5)
-                EnterThrottleMode();
+                EnterThrottleMode(totalBpsNow);
         }
         else
         {
             _slowBelowFloorRounds = 0;
             if (_throttleMode && totalBpsNow >= panFloorBps * 1.5)
                 ExitThrottleMode();
+        }
+
+        // 2026-12-21：降并发之后要能升回去 —— 三种情况都升：
+        // ① 总速恢复（≥1.5 倍掉速线，见上面 ExitThrottleMode）；
+        // ② 试降失败：降后 30 秒总速反而下降 >20% ⇒ 这家是「每连接限速」，降了更慢，升回并记住不再降；
+        // ③ 最长 60 秒到期 ⇒ 升回观察，避免「降了之后总速上不去、永远升不回」的死锁。
+        if (_throttleMode)
+        {
+            double throttleSec = (DateTime.UtcNow - _throttleEnteredUtc).TotalSeconds;
+            if (throttleSec >= 30 && totalBpsNow < _throttleBaselineBps * 0.8)
+            {
+                _throttleIneffective = true;
+                ExitThrottleMode();
+                Notify("限速：降并发无效，已恢复");
+            }
+            else if (throttleSec >= 60)
+            {
+                ExitThrottleMode();
+            }
+        }
+
+        // 降并发期间把活跃大分片切到 1MB：15MB 的片在限速下要跑 2 小时，
+        // 不切小，超额 worker 永远等不到「片完成」那一刻。
+        if (_throttleMode)
+        {
+            int throttleSplits = 0;
+            foreach (var kv in active)
+            {
+                if (throttleSplits >= 8)
+                    break;
+                Chunk big = kv.Value;
+                if (big == null || big.IsDownloadCompleted())
+                    continue;
+                long bigPos = Interlocked.Read(ref big.PositionRaw);
+                long bigRemain = big.End - (big.Start + bigPos) + 1;
+                if (bigRemain > 2L * 1024 * 1024 && TrySplitChunkTail(big, queue, 1024 * 1024))
+                    throttleSplits++;
+            }
         }
 
         bool newlyLogged;
@@ -3870,7 +3924,7 @@ public class DownloadService : AbstractDownloadService
 
             // 2026-12-21：整体限速时降并发 + 暂停退役，并提示用户（不让他以为是 bug）。
             if (_overallSlow.Active)
-                EnterThrottleMode();
+                EnterThrottleMode(totalBpsNow);
             return;
         }
 
@@ -4333,9 +4387,18 @@ public class DownloadService : AbstractDownloadService
     /// （worker 都在等信号量，队列里却没人在消费）。
     /// </summary>
     private async Task<Chunk> DownloadChunkNoSemaphore(Chunk chunk, Request request, PauseToken pause,
-        CancellationTokenSource cancellationTokenSource)
+        CancellationTokenSource cancellationTokenSource, int workerIndex = -1)
     {
-        ChunkDownloader chunkDownloader = new ChunkDownloader(chunk, Options, Package.Storage, _logger, Options.Transport);
+        // 2026-12-21：限速降并发时，序号 >= _climbCap 的 worker 读到下一块就退出（片回队）。
+        Func<bool> shouldPause = workerIndex >= 0
+            ? (Func<bool>)(() =>
+            {
+                int cap = _climbCap;
+                return cap > 0 && workerIndex >= cap;
+            })
+            : null;
+        ChunkDownloader chunkDownloader = new ChunkDownloader(chunk, Options, Package.Storage, _logger,
+            Options.Transport, null, "", shouldPause);
         chunkDownloader.DownloadProgressChanged += OnChunkDownloadProgressChanged;
 
         cancellationTokenSource.Token.ThrowIfCancellationRequested();
