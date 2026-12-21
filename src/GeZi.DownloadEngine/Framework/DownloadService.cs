@@ -2764,6 +2764,11 @@ public class DownloadService : AbstractDownloadService
         private const int RescueBudgetMs = 15000;
         private const long RescueMinPieceBytes = 16L * 1024;
 
+        /// <summary>播放相关调试日志的节流（2026-12-20：逐条记录刷屏，改为首条 + 汇总）。</summary>
+        private int _nudgeLogCount;
+        private long _followLogTicks;
+        private long _indexLogTicks;
+
     /// <summary>「已连续下完的前缀」缓存（秒级），给本地播放代理用。</summary>
     private long _prefixCacheBytes;
     private long _prefixCacheAtTicks;
@@ -3218,7 +3223,12 @@ public class DownloadService : AbstractDownloadService
                 Interlocked.Exchange(ref _playbackSplitOffset, offset);
             }
 
-        _logger?.LogDebug("边下边看：播放器卡在 " + offset + "，已为该分片换链");
+            // 2026-12-20：换链每 2 秒一次，逐条记会刷屏 —— 首条记信息级，之后每 20 次记一条汇总。
+            int nudgeNo = Interlocked.Increment(ref _nudgeLogCount);
+            if (nudgeNo == 1)
+                _logger?.LogInfo("边下边看：播放器卡住，开始为该分片换链（后续换链不再逐条记录）");
+            else if (nudgeNo % 20 == 0)
+                _logger?.LogDebug("边下边看：已为卡住的分片换链 " + nudgeNo + " 次");
     }
 
     /// <summary>
@@ -3452,7 +3462,7 @@ public class DownloadService : AbstractDownloadService
                 followEnd = Package.TotalFileSize - 1;
 
             int movedFollow = queue.Reorder(gap, followEnd);
-            if (movedFollow > 0)
+            if (movedFollow > 0 && ShouldLogPlayback(ref _followLogTicks))
                 _logger?.LogDebug("边下边看跟随：补齐 [" + gap + ", " + followEnd + "]，提前 " + movedFollow + " 片");
             ApplyIndexPriorityToQueue(queue);
             return;
@@ -3493,8 +3503,19 @@ public class DownloadService : AbstractDownloadService
                 e = Package.TotalFileSize - 1;
         }
         int moved = queue.Reorder(s, e);
-        if (moved > 0)
+        if (moved > 0 && ShouldLogPlayback(ref _indexLogTicks))
             _logger?.LogDebug("边下边看索引区优先 [" + s + ", " + e + "]：提前 " + moved + " 片");
+    }
+
+    /// <summary>播放相关调试日志 5 秒节流（2026-12-20：逐条记录刷屏）。</summary>
+    private static bool ShouldLogPlayback(ref long lastTicks)
+    {
+        long now = Environment.TickCount;
+        long last = Interlocked.Read(ref lastTicks);
+        if (now >= last && now - last < 5000)
+            return false;
+        Interlocked.Exchange(ref lastTicks, now);
+        return true;
     }
 
     /// <summary>

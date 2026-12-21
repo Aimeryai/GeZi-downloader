@@ -308,6 +308,11 @@ public class ConcurrentStream : TaskStateManagement, IDisposable
         set => _batchMaxBytes = value > 0 ? value : DefaultBatchMaxBytes;
     }
 
+    /// <summary>合并写入的聚合计数（2026-12-20：逐条调试日志刷屏，改为每 5 秒一条汇总）。</summary>
+    private long _mergeBatchCount;
+    private long _mergeBytes;
+    private long _mergeLastLogTicks;
+
     /// <summary>把一批 packet 按偏移排序后合并写入。</summary>
     private async Task WriteBatchOnFile(List<Packet> batch)
     {
@@ -345,8 +350,18 @@ public class ConcurrentStream : TaskStateManagement, IDisposable
             {
                 // 🚨 2026-12-04（内存优化的主项）：原来这里是 `new byte[segLen]`，
                 long segLen = segEnd - segStart;
-                Logger?.LogDebug(
-                    $"ConcurrentStream: 合并写入 {j - i} 块 / {segLen} 字节 @ {segStart}");
+                // 2026-12-20：原来每段一条调试日志，高并发下每秒上千行刷屏；改为聚合计数、每 5 秒一条。
+                Interlocked.Increment(ref _mergeBatchCount);
+                Interlocked.Add(ref _mergeBytes, segLen);
+                long nowTicks = Environment.TickCount;
+                long lastTicks = Interlocked.Read(ref _mergeLastLogTicks);
+                if ((nowTicks - lastTicks >= 5000 || nowTicks < lastTicks)
+                    && Interlocked.CompareExchange(ref _mergeLastLogTicks, nowTicks, lastTicks) == lastTicks)
+                {
+                    long n = Interlocked.Exchange(ref _mergeBatchCount, 0);
+                    long b = Interlocked.Exchange(ref _mergeBytes, 0);
+                    Logger?.LogDebug($"ConcurrentStream: 合并写入 {n} 批 / {b} 字节（近 5 秒）");
+                }
 
                 for (long sliceStart = segStart; sliceStart < segEnd; sliceStart += MergeWriteSliceBytes)
                 {

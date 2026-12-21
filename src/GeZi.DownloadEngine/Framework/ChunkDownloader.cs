@@ -2,6 +2,7 @@ using GeZi.DownloadEngine.Framework.Extensions.Helpers;
 using GeZi.DownloadEngine.Framework.Extensions.Logging;
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
@@ -20,6 +21,10 @@ internal class ChunkDownloader
     private readonly DownloadConfiguration _configuration;
     private readonly int _timeoutIncrement = 10;
     private ThrottledStream _sourceStream;
+
+    /// <summary>配置变更日志的节流表（按属性名，60 秒一条）。</summary>
+    private static readonly ConcurrentDictionary<string, long> LastConfigLogTicks =
+        new ConcurrentDictionary<string, long>(StringComparer.Ordinal);
     private IChunkStorage _storage;
     internal Chunk Chunk { get; set; }
 
@@ -47,7 +52,15 @@ internal class ChunkDownloader
 
     private void ConfigurationPropertyChanged(object sender, PropertyChangedEventArgs e)
     {
-        _logger?.LogDebug($"配置项 {e.PropertyName} 已变更");
+        // 2026-12-20：原来每次属性变更都记一条调试日志，抢占逻辑每轮都会改配置 → 一万多行刷屏。
+        // 改为每个属性 60 秒最多记一条（只用于排查「配置到底变没变」）。
+        long now = Environment.TickCount;
+        long last = LastConfigLogTicks.TryGetValue(e.PropertyName ?? "", out long t) ? t : long.MinValue;
+        if (last == long.MinValue || now - last >= 60000 || now < last)
+        {
+            LastConfigLogTicks[e.PropertyName ?? ""] = now;
+            _logger?.LogDebug($"配置项 {e.PropertyName} 已变更");
+        }
         if (e.PropertyName == nameof(_configuration.MaximumBytesPerSecond))
         {
             // 全局限速器吃总速率，不按并发均分

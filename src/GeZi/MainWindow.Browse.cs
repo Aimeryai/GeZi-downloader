@@ -1617,7 +1617,7 @@ namespace GeZi
                                   && _scheduler.SetPlaybackPriority(dest, doneBytes, 64L * 1024 * 1024));
                     if (follow)
                     {
-                        LogDetail("边下边看：已开始从文件头补齐第一个空洞（播放会顺着数据往前走）。");
+                        // 2026-12-20：细节并入开窗那一行日志，这里不再逐条记。
 
                         // 🚨2026-12-13：仅跟洞不够——播放器先解容器，头尾索引在慢链上等几十秒；此处各换直链，不改分片/丢字节。
                         try
@@ -1632,7 +1632,9 @@ namespace GeZi
                         catch { }
                     }
                     else if (ok)
-                        LogDetail("已把播放位置往后的 64MB 设为最优先下载（边下边看）。");
+                    {
+                        // 2026-12-20：细节并入开窗那一行日志。
+                    }
                 }
                 catch (Exception ex) { Log("设置播放优先级失败: " + ex.Message); }
 
@@ -1645,7 +1647,6 @@ namespace GeZi
                         long tailStart = Math.Max(0,
                             item.Total - GeZi.Core.Support.PlaybackRange.TailWindowBytes);
                         _scheduler.PointIndexAt(dest, tailStart, item.Total - 1);
-                        LogDetail("边下边看：已把尾部索引区 [" + tailStart + ", " + (item.Total - 1) + "] 登记为优先。");
                     }
                 }
                 catch (Exception ex) { LogDetail("登记索引区优先失败（不影响播放）：" + ex.Message); }
@@ -1662,9 +1663,8 @@ namespace GeZi
                         {
                             bool flushed = _scheduler != null
                                 && _scheduler.FlushForPlayback(dest, 1500);
-                            LogDetail(flushed
-                                ? "边下边看：已把缓冲中的数据刷到磁盘。"
-                                : "边下边看：后台刷盘未完成或超时，数据仍在继续写盘。");
+                            if (!flushed)
+                                LogDetail("边下边看：后台刷盘未完成或超时，数据仍在继续写盘。");
                         }
                         catch (Exception flushEx)
                         {
@@ -1749,7 +1749,7 @@ namespace GeZi
                         // 优先GeZi播放窗（libvlc），缺则外部VLC。
                         if (TryOpenEmbeddedPlayer(playbackUrl, dest, item))
                         {
-                            Log("边下边看：已在 GeZi 播放窗口里打开（还没下到的部分会自动等待，不影响下载速度）。");
+                            Log("边下边看：已在 GeZi 播放窗口里打开（跟随空洞 + 尾部索引区优先 + 后台刷盘；没下到的部分自动等待）。");
                             return;
                         }
 

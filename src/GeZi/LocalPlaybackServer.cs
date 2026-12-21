@@ -355,7 +355,8 @@ namespace GeZi
             DateTime? firstByteAt = null;
             int reqNo;
             lock (Gate) { reqNo = ++entry.RequestCount; }
-            if (entry.Log != null && (reqNo <= 8 || reqNo % 20 == 0))
+            // 2026-12-20：日志收敛——只记首个请求、探测/索引请求与超时，其余不逐条记。
+            if (entry.Log != null && reqNo == 1)
                 entry.Log("边下边看代理：请求 #" + reqNo + " [" + start + ", " + end + "] 类型="
                     + (probe ? "探测/索引" : "数据流") + "，等待上限 " + waitSeconds + " 秒");
 
@@ -438,11 +439,10 @@ namespace GeZi
                             {
                                 entry.OnNeed(pos, pos + want - 1);
                             }
-                            if (!reportedWait && entry.Log != null)
+                            if (!reportedWait && entry.Log != null && probe)
                             {
                                 reportedWait = true;
-                                entry.Log("边下边看代理：等待下载到 " + pos + "，已请求优先补齐该片"
-                                    + (probe ? "（索引区）" : ""));
+                                entry.Log("边下边看代理：等待下载到 " + pos + "，已请求优先补齐该片（索引区）");
                             }
                         }
 
@@ -499,7 +499,7 @@ namespace GeZi
                     if (firstByteAt == null)
                     {
                         firstByteAt = DateTime.UtcNow;
-                        if (entry.Log != null && reqNo <= 8)
+                        if (entry.Log != null && (reqNo == 1 || probe))
                             entry.Log("边下边看代理：请求 #" + reqNo + " 首字节 "
                                 + (int)(firstByteAt.Value - reqStart).TotalMilliseconds + " ms");
                     }
@@ -507,7 +507,7 @@ namespace GeZi
             }
             catch
             {
-                if (entry.Log != null && (reqNo <= 8 || reqNo % 20 == 0))
+                if (entry.Log != null && probe)
                     entry.Log("边下边看代理：请求 #" + reqNo + " 异常断开 [" + start + ", " + end
                         + "]，累计等待 " + waitMs + " ms");
                 try { ctx.Response.Abort(); } catch { }
@@ -523,7 +523,7 @@ namespace GeZi
 
             try { resp.Close(); } catch { }
 
-            if (entry.Log != null && (reqNo <= 8 || reqNo % 20 == 0))
+            if (entry.Log != null && probe)
                 entry.Log("边下边看代理：请求 #" + reqNo + " 完成 [" + start + ", " + end
                     + "]，累计等待 " + waitMs + " ms");
         }
