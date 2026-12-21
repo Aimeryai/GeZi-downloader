@@ -2998,6 +2998,9 @@ public class DownloadService : AbstractDownloadService
     /// </summary>
     private long _playbackSplitOffset = -1;
 
+    /// <summary>播放器卡住时「重置换链额度」的次数（每次开播清零，最多 2 轮）。</summary>
+    private int _playbackReconnectResets;
+
     /// <summary>开播多久后降级成「只保第一个洞」的小窗口（秒）。</summary>
     private const int PlaybackFollowFullSeconds = 120;
 
@@ -3017,6 +3020,7 @@ public class DownloadService : AbstractDownloadService
     /// </summary>
     public void SetPlaybackFollow(long anchor)
     {
+        Interlocked.Exchange(ref _playbackReconnectResets, 0);
         Interlocked.Exchange(ref _playbackFollowAnchor, anchor < 0 ? 0 : anchor);
         _playbackFollowUtc = DateTime.UtcNow;
         _playbackFollow = true;
@@ -3219,10 +3223,11 @@ public class DownloadService : AbstractDownloadService
             if (target.SpeedReconnectCount >= Options.MaxSpeedReconnects)
             {
                 // 🚨 2026-12-20：播放器等的是「这一片」，额度用完就干等是错的 ——
-                // 慢链是 CDN 按 Range 限速，换到别的节点可能立刻变快。重置计数继续换链，
-                // 同时登记切片让 PreemptRound 把剩余区间摊给更多连接并行抢。
-                // 只在播放器主动 Nudge 时走到这里（每 2 秒一次），不会变成普通下载的无限重连。
-                target.SpeedReconnectCount = 0;
+                // 慢链是 CDN 按 Range 限速，换到别的节点可能立刻变快。
+                // 🚨 2026-12-21：重置不能无上限（用户担心风控，握手本身也耗带宽）：
+                // 每次开播最多重置 2 轮，之后只靠救援通道和切片。
+                if (Interlocked.Increment(ref _playbackReconnectResets) <= 2)
+                    target.SpeedReconnectCount = 0;
                 Interlocked.Exchange(ref _playbackSplitOffset, offset);
             }
 

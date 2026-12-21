@@ -100,6 +100,15 @@ namespace GeZi
         private DateTime _openedAtUtc;
         private bool _firstPlayingLogged;
 
+        // 卡住检测（2026-12-21）：高码率视频下载追不上播放时，画面冻住但界面毫无反馈。
+        private long _lastTickPos = -1;
+        private int _stallMs;
+        private bool _autoPausedForBuffer;
+        private DateTime _autoResumeAtUtc;
+        private long _lastDoneBytes = -1;
+        private DateTime _lastDoneUtc;
+        private double _downloadBps;
+
         private static readonly double[] Rates = { 0.5, 0.75, 1.0, 1.25, 1.5, 2.0 };
 
         /// <summary>画面比例的循环顺序：0 = 跟随视频原始比例（libvlc 传 null）。</summary>
@@ -445,6 +454,27 @@ namespace GeZi
         {
             UpdateDownloadProgress();
 
+            // 下载速度采样（缓冲提示用）：400ms 一跳，按 0.5 秒窗口算。
+            long doneNow = _item == null ? 0 : _item.Done;
+            DateTime nowUtc = DateTime.UtcNow;
+            if (_lastDoneUtc != default(DateTime))
+            {
+                double dtSec = (nowUtc - _lastDoneUtc).TotalSeconds;
+                if (dtSec >= 0.5)
+                {
+                    long delta = doneNow - _lastDoneBytes;
+                    if (delta >= 0)
+                        _downloadBps = delta / dtSec;
+                    _lastDoneBytes = doneNow;
+                    _lastDoneUtc = nowUtc;
+                }
+            }
+            else
+            {
+                _lastDoneBytes = doneNow;
+                _lastDoneUtc = nowUtc;
+            }
+
             if (_vlc == null)
                 return;
 
@@ -472,8 +502,63 @@ namespace GeZi
                 if (state == 6)
                     SetPlayingIcon(false);          // 播完了：回到「播放」图标
 
-                if (StatusBar.Visibility == Visibility.Visible && (state == 3 || state == 4))
+                // 2026-12-21：卡住检测。高码率视频下载追不上播放时，libvlc 的 state 仍是
+                // Playing、时长也拿到了，只是 pos 不再前进 —— 界面看起来像正常播放但画面冻住。
+                // 按「pos 连续不前进」判卡顿：2 秒给反馈，5 秒自动暂停等缓冲。
+                if (state == 3 && !_draggingSeek)
+                {
+                    if (pos == _lastTickPos)
+                        _stallMs += 400;
+                    else
+                    {
+                        _stallMs = 0;
+                        _lastTickPos = pos;
+                    }
+                }
+                else
+                {
+                    _stallMs = 0;
+                    _lastTickPos = pos;
+                }
+
+                if (_autoPausedForBuffer)
+                {
+                    if (DateTime.UtcNow >= _autoResumeAtUtc)
+                    {
+                        _autoPausedForBuffer = false;
+                        _stallMs = 0;
+                        _paused = false;
+                        try { _vlc.Play(); } catch { }
+                        SetPlayingIcon(true);
+                        HideStatus();
+                    }
+                    else
+                    {
+                        SetStatus("下载速度跟不上播放，已暂停等缓冲（"
+                            + Math.Max(1, (int)Math.Ceiling((_autoResumeAtUtc - DateTime.UtcNow).TotalSeconds))
+                            + " 秒后自动续播）", true);
+                    }
+                    return;
+                }
+
+                if (_stallMs >= 5000)
+                {
+                    // 卡 5 秒：自动暂停等缓冲，避免「播一帧冻住」。
+                    _autoPausedForBuffer = true;
+                    _autoResumeAtUtc = DateTime.UtcNow.AddSeconds(8);
+                    _paused = true;
+                    try { _vlc.SetPaused(true); } catch { }
+                    SetPlayingIcon(false);
+                    SetStatus("下载速度跟不上播放，已暂停等缓冲（8 秒后自动续播）", true);
+                }
+                else if (_stallMs >= 2000)
+                {
+                    SetStatus("缓冲中… 已等 " + (_stallMs / 1000) + " 秒，下载 " + FmtBps(_downloadBps), true);
+                }
+                else if (StatusBar.Visibility == Visibility.Visible && (state == 3 || state == 4))
+                {
                     HideStatus();
+                }
             }
             else
             {
@@ -508,6 +593,18 @@ namespace GeZi
             return h > 0
                 ? string.Format("{0}:{1:00}:{2:00}", h, m, s)
                 : string.Format("{0:00}:{1:00}", m, s);
+        }
+
+        /// <summary>下载速度文案（缓冲提示用）。</summary>
+        private static string FmtBps(double bps)
+        {
+            if (bps <= 0)
+                return "0 B/s";
+            if (bps >= 1024 * 1024)
+                return (bps / (1024 * 1024)).ToString("0.0") + " MB/s";
+            if (bps >= 1024)
+                return (bps / 1024).ToString("0") + " KB/s";
+            return (int)bps + " B/s";
         }
 
         // ------------------------------------------------------------ 状态带
@@ -565,6 +662,10 @@ namespace GeZi
             _paused = !_paused;
             _vlc.SetPaused(_paused);
             SetPlayingIcon(!_paused);
+
+            // 用户手动操作优先：取消「自动暂停等缓冲」的倒计时，别跟用户抢控制权。
+            _autoPausedForBuffer = false;
+            _stallMs = 0;
 
             if (StatusBar.Visibility == Visibility.Visible && _vlc.LengthMs > 0)
                 HideStatus();

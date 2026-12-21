@@ -92,8 +92,15 @@ namespace GeZi
         /// </summary>
         private const int MaxResponseBytes = 8 * 1024 * 1024;
 
-        /// <summary>等这么久还没数据，就给那一片换一条直链。</summary>
-        private const int NudgeAfterMs = 2000;
+        /// <summary>
+        /// 等这么久还没数据，就给那一片换一条直链。
+        ///
+        /// 🚨 2026-12-21：2 秒 → 5 秒。2 秒一次等于每两秒断一次 TCP/TLS 重连，
+        /// 握手本身耗带宽，CDN 侧也会看到大量短连接（用户担心触发风控，方向是对的）。
+        /// 救援通道（2 秒、开新连接不断旧连接）已经覆盖了「等不到数据」的主场景，
+        /// 强制重连退到 5 秒只做兜底。
+        /// </summary>
+        private const int NudgeAfterMs = 5000;
 
         private sealed class Entry
         {
