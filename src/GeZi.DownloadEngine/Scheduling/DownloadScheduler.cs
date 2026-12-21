@@ -481,6 +481,17 @@ namespace GeZi.DownloadEngine
             svc.PointIndexAt(from, to);
         }
 
+        /// <summary>边下边看救援：播放器卡在索引/探测小区间时并行补齐这一小段（2026-12-20）。</summary>
+        public void RescueRange(string destPath, long from, long to)
+        {
+            if (string.IsNullOrEmpty(destPath))
+                return;
+            DownloadService svc;
+            if (!_activeServices.TryGetValue(destPath, out svc) || svc == null)
+                return;
+            svc.RescueRange(from, to);
+        }
+
         /// <summary>
         /// 边下边看：让正在写这个文件的服务把内存里的数据刷到盘上，播放器才读得到。
         /// 返回 false 表示该文件没在下载（或刷盘超时），调用方忽略即可。

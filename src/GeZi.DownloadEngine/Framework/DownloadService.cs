@@ -946,11 +946,16 @@ public class DownloadService : AbstractDownloadService
                     using (ChunkResponse piece = await OpenRangeAsync(transport, first, pStart, pEnd, cancel).ConfigureAwait(false))
                     {
                         byte[] buf = await ReadAllAsync(piece.Stream, want, cancel).ConfigureAwait(false);
-                        if (buf != null && buf.Length == want)
-                        {
-                            Package.Storage.WriteBypass(pStart, buf, buf.Length);
-                            written[idx] = 1;
-                        }
+                                        if (buf != null && buf.Length == want)
+                                        {
+                                            Package.Storage.WriteBypass(pStart, buf, buf.Length);
+                                            written[idx] = 1;
+                                            // 2026-12-20：登记进写入账本，本地播放代理才认这段「可读」
+                                            // （代理按账本判可读；不登记的话预写的索引对代理等于不存在）。
+                                            var sharedLedger = Package.Storage as SharedFileStorage;
+                                            if (sharedLedger != null)
+                                                sharedLedger.Ledger.Record(pStart, buf.Length);
+                                        }
                     }
                 }
                 catch (OperationCanceledException) { throw; }
@@ -2752,6 +2757,13 @@ public class DownloadService : AbstractDownloadService
         /// <summary>索引区优先最多保留这么久（播放器反复探测不该把队列长期钉在尾部）。</summary>
         private const int PlaybackIndexMaxSeconds = 300;
 
+        /// <summary>救援通道：一次只救一段、预算 15 秒、最小分块 16KB（2026-12-20 起播优化）。</summary>
+        private int _rescueRunning;
+        private long _rescueLastOffset = -1;
+        private DateTime _rescueLastUtc = DateTime.MinValue;
+        private const int RescueBudgetMs = 15000;
+        private const long RescueMinPieceBytes = 16L * 1024;
+
     /// <summary>「已连续下完的前缀」缓存（秒级），给本地播放代理用。</summary>
     private long _prefixCacheBytes;
     private long _prefixCacheAtTicks;
@@ -3036,6 +3048,105 @@ public class DownloadService : AbstractDownloadService
             Interlocked.Exchange(ref _playbackIndexEnd, to);
             Interlocked.Exchange(ref _playbackIndexStart, from);
             _playbackIndexUtc = DateTime.UtcNow;
+        }
+
+        /// <summary>
+        /// 边下边看救援（2026-12-20）：播放器卡在索引/探测的**小区间**时，直接并行抓这一小段
+        /// 写到正确偏移并登记可读 —— 不占队列、不动分片账。
+        ///
+        /// <para>
+        /// 为什么需要：真机日志里 7.44GB 文件的最后 82KB（moov）落在一条约 4KB/s 的慢连接上，
+        /// 换链 10 次都没提速，而剩余不足 128KB 又触发不了切片，起播白等 22.5 秒。
+        /// 主分片之后会照常把同一段再写一遍（内容一致），所以这里只是「提前补齐」，不改变分片边界。
+        /// </para>
+        /// </summary>
+        public void RescueRange(long from, long to)
+        {
+            if (from < 0) from = 0;
+            if (to < from) return;
+            long total = Package != null ? Package.TotalFileSize : 0;
+            if (total > 0 && to > total - 1) to = total - 1;
+            long len = to - from + 1;
+            if (len <= 0 || len > GeZi.Core.Support.PlaybackRange.RescueMaxBytes)
+                return;
+            var shared = Package?.Storage as SharedFileStorage;
+            if (shared == null)
+                return;                       // 只有共写（预分配随机写）能这样补
+            if (shared.Ledger.Covers(from, to))
+                return;                       // 已经有了
+            // 同一位置 1.5 秒内不重复救；一次只救一段。
+            if (_rescueLastOffset == from
+                && (DateTime.UtcNow - _rescueLastUtc).TotalMilliseconds < 1500)
+                return;
+            if (Interlocked.CompareExchange(ref _rescueRunning, 1, 0) != 0)
+                return;
+            IChunkTransport transport = Options.Transport;
+            Request first = _requestInstances.FirstOrDefault();
+            if (transport == null || first == null || first.Address == null)
+            {
+                Interlocked.Exchange(ref _rescueRunning, 0);
+                return;
+            }
+            _rescueLastOffset = from;
+            _rescueLastUtc = DateTime.UtcNow;
+            long f = from, t = to;
+            Task.Run(async () =>
+            {
+                try
+                {
+                    using (var budget = CancellationTokenSource.CreateLinkedTokenSource(
+                        _globalCancellationTokenSource.Token))
+                    {
+                        budget.CancelAfter(RescueBudgetMs);
+                        int pieces = (int)Math.Min(16, Math.Max(1, len / RescueMinPieceBytes));
+                        long pieceBytes = (len + pieces - 1) / pieces;
+                        var tasks = new Task[pieces];
+                        for (int i = 0; i < pieces; i++)
+                        {
+                            int idx = i;
+                            long pStart = f + idx * pieceBytes;
+                            if (pStart > t) { tasks[idx] = Task.FromResult(0); continue; }
+                            long pEnd = Math.Min(pStart + pieceBytes, t + 1) - 1;
+                            int want = (int)(pEnd - pStart + 1);
+                            tasks[idx] = Task.Run(async () =>
+                            {
+                                try
+                                {
+                                    using (ChunkResponse piece = await OpenRangeAsync(transport, first,
+                                               pStart, pEnd, budget.Token).ConfigureAwait(false))
+                                    {
+                                        byte[] buf = await ReadAllAsync(piece.Stream, want, budget.Token)
+                                            .ConfigureAwait(false);
+                                        if (buf != null && buf.Length == want)
+                                        {
+                                            Package.Storage.WriteBypass(pStart, buf, buf.Length);
+                                            shared.Ledger.Record(pStart, buf.Length);
+                                        }
+                                    }
+                                }
+                                catch (OperationCanceledException) { }
+                                catch (Exception ex)
+                                {
+                                    _logger?.LogDebug("边下边看救援：分块失败（不影响下载）：" + ex.Message);
+                                }
+                            }, budget.Token);
+                        }
+                        await Task.WhenAll(tasks).ConfigureAwait(false);
+                        try { await Package.Storage.FlushAsync(force: true).ConfigureAwait(false); }
+                        catch { /* 刷盘失败由代理的等待刷盘兜底 */ }
+                        _logger?.LogInfo("边下边看救援：已并行补齐 [" + f + ", " + t + "]（" + pieces + " 块）");
+                    }
+                }
+                catch (OperationCanceledException) { }
+                catch (Exception ex)
+                {
+                    _logger?.LogDebug("边下边看救援失败（不影响下载）：" + ex.Message);
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _rescueRunning, 0);
+                }
+            });
         }
 
     /// <summary>

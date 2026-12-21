@@ -1732,6 +1732,16 @@ namespace GeZi
                                     _scheduler.FlushForPlayback(dest, timeoutMs);
                             }
                             catch { }
+                        },
+                        (from, to) =>
+                        {
+                            // 索引/探测小区间等满 1 秒：并行补齐这一小段（救援通道）。
+                            try
+                            {
+                                if (_scheduler != null)
+                                    _scheduler.RescueRange(dest, from, to);
+                            }
+                            catch { }
                         });
 
                     if (!string.IsNullOrEmpty(playbackUrl))

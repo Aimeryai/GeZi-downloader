@@ -406,6 +406,8 @@ namespace GeZi.SelfTest
                   && !GeZi.Core.Support.PlaybackRange.IsProbe(0, GeZi.Core.Support.PlaybackRange.ProbeMaxBytes, total, false));
             // 小文件（整体都在尾部窗口内）从头读也算索引区 —— 合理：整个文件都是索引
             Check("pb.small_file", GeZi.Core.Support.PlaybackRange.IsProbe(0, 8L * 1024 * 1024 - 1, 4L * 1024 * 1024, false));
+            // 救援通道只救小区间：上限 1MB
+            Check("pb.rescue_cap", GeZi.Core.Support.PlaybackRange.RescueMaxBytes == 1024 * 1024);
         }
 
         private static void Check(string name, bool ok, string detail = null)

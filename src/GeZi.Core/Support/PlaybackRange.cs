@@ -20,6 +20,9 @@ namespace GeZi.Core.Support
         /// <summary>落在文件尾部这个窗口内的请求视为索引区访问。</summary>
         public const long TailWindowBytes = 16L * 1024 * 1024;
 
+        /// <summary>救援通道一次最多补这么多字节（只救索引/探测这类小区间）。</summary>
+        public const long RescueMaxBytes = 1024 * 1024;
+
         /// <summary>
         /// 这个请求是不是「探测/索引」而非数据流。
         /// </summary>

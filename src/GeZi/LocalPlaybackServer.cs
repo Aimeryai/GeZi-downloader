@@ -112,6 +112,8 @@ namespace GeZi
             public Action<long, long> OnIndexNeed;
             /// <summary>等待下载时顺手刷盘（参数=超时毫秒），让「可读」与「在盘」口径一致。</summary>
             public Action<int> Flush;
+            /// <summary>索引/探测小区间等满 1 秒：请引擎并行补齐这一小段（2026-12-20 救援通道）。</summary>
+            public Action<long, long> Rescue;
             /// <summary>日志出口（可为 null）。</summary>
             public Action<string> Log;
             /// <summary>上次调用 OnNeed 的时刻（TickCount），用来节流。</summary>
@@ -131,7 +133,8 @@ namespace GeZi
             Action<long> nudge,
             Action<string> log,
             Action<long, long> onIndexNeed = null,
-            Action<int> flush = null)
+            Action<int> flush = null,
+            Action<long, long> rescue = null)
         {
             if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
                 return null;
@@ -158,6 +161,7 @@ namespace GeZi
                     Nudge = nudge,
                     OnIndexNeed = onIndexNeed,
                     Flush = flush,
+                    Rescue = rescue,
                     Log = log,
                 };
             }
@@ -405,6 +409,8 @@ namespace GeZi
                 bool reportedWait = false;
                 DateTime lastNudge = DateTime.UtcNow;
                 DateTime lastFlush = DateTime.UtcNow;
+                DateTime stallStart = DateTime.UtcNow;
+                bool rescued = false;
 
                 while (pos <= end)
                 {
@@ -456,6 +462,14 @@ namespace GeZi
                             try { entry.Flush(200); } catch { }
                         }
 
+                        // 探测/索引小区间：等满 1 秒就请引擎「救援」——并行补这一小段（2026-12-20）。
+                        if (probe && entry.Rescue != null && !rescued
+                            && (DateTime.UtcNow - stallStart).TotalMilliseconds >= 1000)
+                        {
+                            rescued = true;
+                            try { entry.Rescue(pos, pos + want - 1); } catch { }
+                        }
+
                         if (DateTime.UtcNow > deadline)
                         {
                             if (entry.Log != null)
@@ -470,6 +484,8 @@ namespace GeZi
                     // 只要数据在流动就重置超时：慢速但不断流的场景不该被掐断。
                     deadline = DateTime.UtcNow.AddSeconds(waitSeconds);
                     lastNudge = DateTime.UtcNow;
+                    stallStart = DateTime.UtcNow;
+                    rescued = false;
 
                     fs.Seek(pos, SeekOrigin.Begin);
                     int read = fs.Read(buffer, 0, want);
