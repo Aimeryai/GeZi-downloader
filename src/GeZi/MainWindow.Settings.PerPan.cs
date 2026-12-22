@@ -137,7 +137,7 @@ namespace GeZi
             string shareDir = CurrentShareRelDir();
             string passcode = _share.Passcode;
             string startFid = _share.StartFid;
-            var targets = files.Select(f => new LinkTarget { Fid = f.Fid, Token = f.Token, Name = f.Name }).ToList();
+            var targets = files.Select(f => new LinkTarget { Fid = f.Fid, Token = f.Token, Name = f.Name, Size = f.Size }).ToList();
             var urlOf = await FetchUrlsWithRetryAsync(targets, fromShare: true, ct: ct);
             var items = new List<DownloadItem>();
             foreach (var f in files)

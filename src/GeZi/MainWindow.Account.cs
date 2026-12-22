@@ -78,6 +78,15 @@ namespace GeZi
                         _settings.AliyunRefreshToken = cur;
                         _settings.AliyunAccessToken = "";   // 有了可续期凭证就不再留短期令牌
                         changed = true;
+                        // 2026-12-22：轮换后的 refresh_token 必须同步写回账号库——否则重启/切号读账号库旧值会立刻失效。
+                        try
+                        {
+                            string stored = "rt:" + cur;
+                            AccountMirror.MirrorSecret(PanKind.Aliyun, _settings.CurrentAccountKey,
+                                GeZi.Core.Support.AccountIdentity.Fingerprint(stored, _settings.AliyunUserId),
+                                stored);
+                        }
+                        catch { /* 账号库同步失败不影响本次刷新；下次轮换或登录会再写。 */ }
                         LogDetail("阿里 refresh_token 已轮换，已更新保存。");
                     }
                     // 短期令牌：access_token落盘，否则旧值。

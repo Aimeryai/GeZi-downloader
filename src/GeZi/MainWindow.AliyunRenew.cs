@@ -73,7 +73,7 @@ namespace GeZi
             {
                 // 手动续期必须立即生效：清掉自动续期留下的冷却标记，不再被 10 分钟冷却 / 30 秒防抖挡住。
                 _aliyunAutoRenewBlockedUntil = DateTime.MinValue;
-                try { _settings.AliyunRenewFailedTicks = 0; } catch { }
+                try { _settings.AliyunRenewFailedTicks = 0; } catch { /* 清冷却标记失败只影响下次自动续期是否立刻重试，不影响本次续期。 */ }
             }
             else
             {
@@ -114,6 +114,7 @@ namespace GeZi
         private async Task RunAliyunAutoRenewAsync()
         {
             bool captured = false;
+            bool capturedFromWeb = false;
             string capturedToken = null;
             WebLoginWindow win = null;
 
@@ -153,16 +154,27 @@ namespace GeZi
                     Log("未检测到 WebView2 运行时，无法打开网页续期。");
                 if (!captured && WebView2Runtime.IsInstalled)
                 {
+                // 2026-12-22：优先用该账号自己的 WebView2 profile（登录时建立），避免共享 profile 抓到别的账号令牌。
+                string renewProfileKey = null;
+                try
+                {
+                    string uid = _settings.AliyunUserId ?? "";
+                    if (!string.IsNullOrEmpty(uid))
+                        WebView2Runtime.TryGetAccountProfile("aliyun", uid, out renewProfileKey);
+                }
+                catch { renewProfileKey = null; }
                 // WebLoginWindow 内部会：加载 https://www.alipan.com/drive（profile 已登录）
                 win = new WebLoginWindow(PanKind.Aliyun,
                     tok =>
                     {
                         captured = true;
+                        capturedFromWeb = true;
                         capturedToken = tok;
                     },
                     msg => LogDetail(msg),
                     // 🚨🚨🚨 这里**必须**是 false，绝对不能传 true！
-                    clearSessionOnStart: false);
+                    clearSessionOnStart: false,
+                    profileKey: renewProfileKey);
 
                 // ⚠️ 必须放到虚拟屏幕之外，不能 Hide / 最小化 / 设 Opacity：
                 //    WebView2 是 HwndHost，窗口不可见时它不渲染、也不执行脚本。
@@ -200,10 +212,23 @@ namespace GeZi
                 _aliyunAutoRenewing = false;
             }
 
+            if (captured && capturedFromWeb && !string.IsNullOrWhiteSpace(capturedToken))
+            {
+                // 2026-12-22：网页续期从内嵌浏览器抓到的令牌必须属于当前主账号，否则可能是另一个阿里账号的令牌（共享 profile 串号）。
+                // 静默续期用的是已保存的 refresh_token（本身就是当前账号的），不做这次额外校验，避免多换一次 token。
+                if (!await AliyunCapturedTokenBelongsToCurrentAsync(capturedToken).ConfigureAwait(true))
+                {
+                    Log("阿里续期抓到的令牌不属于当前账号（内嵌浏览器里登录的是另一个阿里账号），已放弃；请点「登录账号」重新登录。");
+                    try { ShowIslandNotice("阿里云盘续期失败：内嵌浏览器里是另一个阿里账号，请重新登录"); } catch { /* 灵动岛提示失败不影响续期结果。 */ }
+                    captured = false;
+                    capturedToken = null;
+                }
+            }
+
             if (captured && !string.IsNullOrWhiteSpace(capturedToken))
             {
                 Log("阿里自动续期成功，正在应用新令牌…");
-                try { ShowIslandNotice("阿里云盘续期成功"); } catch { }
+                try { ShowIslandNotice("阿里云盘续期成功"); } catch { /* 灵动岛提示失败不影响续期结果。 */ }
                 try
                 {
                     if (_panAccount.ActiveKind == PanKind.Aliyun)
@@ -242,12 +267,43 @@ namespace GeZi
                 Log("阿里自动续期未成功（内嵌浏览器里的登录态可能也已过期），"
                     + (int)AliyunAutoRenewCooldown.TotalMinutes
                     + " 分钟内不再自动尝试；需要时点阿里卡的「登录账号」重新登录。");
-                try { ShowIslandNotice("阿里云盘续期失败，请点「登录账号」重新登录"); } catch { }
+                try { ShowIslandNotice("阿里云盘续期失败，请点「登录账号」重新登录"); } catch { /* 灵动岛提示失败不影响续期结果。 */ }
                 RefreshPanCards();
                 RefreshPanStateList(force: true);
             }
         }
 
+
+
+        /// <summary>网页续期抓到的令牌是否属于当前主账号（用 user_id 比对；没有可比 ID 时放行）。</summary>
+        private async Task<bool> AliyunCapturedTokenBelongsToCurrentAsync(string token)
+        {
+            string expected = _settings == null ? "" : (_settings.AliyunUserId ?? "");
+            if (string.IsNullOrEmpty(expected))
+                return true;
+            string raw = token ?? "";
+            string rt = raw.StartsWith("rt:", StringComparison.Ordinal) ? raw.Substring(3) : "";
+            string at = raw.StartsWith("at:", StringComparison.Ordinal) ? raw.Substring(3) : "";
+            if (rt.Length == 0 && at.Length == 0)
+                rt = raw;
+            try
+            {
+                using (var probe = new GeZi.Providers.Aliyun.AliyunClient(
+                    rt.Length > 0 ? rt : null, null, null, at.Length > 0 ? at : null,
+                    _settings.AliyunDeviceId, _settings.AliyunDevicePrivateKey))
+                {
+                    var r = await probe.ValidateAsync().ConfigureAwait(true);
+                    if (!r.Item1)
+                        return false;
+                    string uid = probe.UserId ?? "";
+                    return uid.Length == 0 || string.Equals(uid, expected, StringComparison.Ordinal);
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
 
         /// <summary>只把新令牌写进配置并落盘，**不改当前账号**。</summary>
         private void SaveAliyunCredentialQuietly(string credential)

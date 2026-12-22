@@ -163,6 +163,15 @@ namespace GeZi
                 SaveStoredJournal();
         }
 
+        /// <summary>只把转存 id 记进落盘日志（不绑 DownloadItem；续传换链等没有 item 的场景用）。</summary>
+        public void NoteStoredId(PanKind kind, string storedId)
+        {
+            if (string.IsNullOrEmpty(storedId)) return;
+            LoadStoredJournal();
+            if (_storedJournal.Add(StoredRecord(kind, storedId)))
+                SaveStoredJournal();
+        }
+
         /// <summary>按网盘 + id 直接清理转存副本（不依赖 dest→item 登记）。</summary>
         public async Task CleanupStoredIdsAsync(PanKind kind, IList<string> storedIds)
         {

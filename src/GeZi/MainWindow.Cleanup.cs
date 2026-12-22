@@ -23,6 +23,9 @@ namespace GeZi
         private void NoteStored(DownloadItem item, PanKind kind, string storedId)
             => _cleanupService.NoteStored(item, kind, storedId);
 
+        private void NoteStoredId(PanKind kind, string storedId)
+            => _cleanupService.NoteStoredId(kind, storedId);
+
         private Task CleanupStoredForDestAsync(string dest)
             => _cleanupService.CleanupStoredForDestAsync(dest);
 

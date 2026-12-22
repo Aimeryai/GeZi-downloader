@@ -2433,3 +2433,26 @@ UC/阿里/迅雷的限速后单路速度仍是推算值。
 
 **什么没验证**：真机内嵌登录窗口 960×740 下 8 家页面是否完整（ZoomFactor 是否触发）；眼睛按钮在输入框内的位置/明文切换；
 续期/清理按钮顺序；阿里/迅雷手动续期（需真实过期令牌）；迅雷转存多份修复未做。
+
+### 2026-12-22（二）第四轮：阿里账号库同步 + 账号专属 WebView2 profile + 迅雷转存去重 + ToolTip 美化
+
+- **阿里账号库同步**（MainWindow.Account.cs PersistProviderToken）：refresh_token 轮换后同步 `AccountMirror.MirrorSecret` 写回账号库
+  （原来只写 `_settings`，重启/切号读账号库旧值会立刻失效 = 用户报「阿里老是过期」的根因）。
+- **阿里账号专属 WebView2 profile**（WebView2Runtime.cs / WebLoginWindow.cs / LoginMenu.cs / LoginFlow.cs / AliyunRenew.cs）：
+  `WebView2Runtime` 加账号→profile 映射文件（`%LOCALAPPDATA%\GeZi\webview2ccount-profiles.txt`）；登录新账号用全新 profile
+  `aliyun-new-<guid8>`（不再清共享 profile 的旧账号登录态），登录成功登记映射；续期按 `AliyunUserId` 打开该账号自己的 profile。
+- **阿里网页续期归属校验**（AliyunRenew.cs `AliyunCapturedTokenBelongsToCurrentAsync`）：网页抓到的令牌先用 user_id 比对当前主账号，
+  不匹配就丢弃并提示重新登录（防共享 profile 串号）；静默续期（已保存 refresh_token）不做额外校验。
+- **迅雷转存去重 4 步**（DownloadLink.cs / LinkTarget.cs / XunleiClient.cs / LinkFetchGateway.cs / MainWindow.Download.Fetch.cs /
+  MainWindow.Pending.Resume.cs / StoredCleanupService.cs / MainWindow.Cleanup.cs）：
+  ① `RefreshedLink` 加 `StoredId`/`ReusedStoredId`；续传换链 `RefreshOtherPanLinkForPendingAsync(PendingInfo/PendingTask)` 先 SavedFid 复用、
+  再带 Name/Size 取链，新转存写回 `SavedFid` + `NoteStoredId` 落盘清理；`FetchResumeUrlAsync` 同样写回；
+  ② `DownloadLink.ReusedStoredId`：复用命中时 `RefreshLinkAsync` 写回 `item.SavedFid`（不登记清理）；
+  ③ `LinkTarget.Size` 贯通到 `GetShareDownloadLinksAsync`（同名同大小精确复用，Size≤0 才同名兜底）；
+  ④ `RefreshLinkAsyncForPending` 按 `Fid|Dest` 加并发闸门。
+- **ToolTip 全局美化**（Styles.Misc.xaml）：隐式 `ToolTip` 样式——圆角 8、主题背景/边框、柔和阴影、跟随主题，替代系统默认灰框。
+- **空 catch 注释**：本轮新增 9 处 catch 全部加「为什么可以静默」注释，门禁 43/43 通过。
+- 验证：Rebuild 0 警告 0 错误、自检 1198 PASS / `SELFTEST_OK`（r15/r16）、打包门禁通过、部署 md5 `5220230078e4a890826b352aa49c3ddc` 两处一致。
+
+**什么没验证**：真机多账号阿里登录→续期（专属 profile 映射、归属校验、账号库同步）；迅雷续传中换链是否只转存一份；
+ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占用。

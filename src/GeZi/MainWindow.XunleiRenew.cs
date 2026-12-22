@@ -66,7 +66,7 @@ namespace GeZi
             {
                 // 手动续期必须立即生效：清掉自动续期留下的冷却标记，不再被冷却 / 防抖挡住。
                 _xunleiAutoRenewBlockedUntil = DateTime.MinValue;
-                try { _settings.XunleiRenewFailedTicks = 0; } catch { }
+                try { _settings.XunleiRenewFailedTicks = 0; } catch { /* 清冷却标记失败只影响下次自动续期是否立刻重试，不影响本次续期。 */ }
             }
             else
             {
@@ -195,7 +195,7 @@ namespace GeZi
                         // 续期成功 → 清掉跨重启冷却标记。
                         try { _settings.XunleiRenewFailedTicks = 0; SettingsStore.Save(_settings); } catch { }
                         Log("迅雷云盘令牌自动续期成功。");
-                        try { ShowIslandNotice("迅雷云盘续期成功"); } catch { }
+                        try { ShowIslandNotice("迅雷云盘续期成功"); } catch { /* 灵动岛提示失败不影响续期结果。 */ }
                     }
                     else
                     {
@@ -222,7 +222,7 @@ namespace GeZi
                 Log("迅雷云盘自动续期未成功，"
                     + (int)XunleiAutoRenewCooldown.TotalMinutes
                     + " 分钟内不再自动尝试；需要时在设置里重新登录迅雷。");
-                try { ShowIslandNotice("迅雷云盘续期失败，请点「登录账号」重新登录"); } catch { }
+                try { ShowIslandNotice("迅雷云盘续期失败，请点「登录账号」重新登录"); } catch { /* 灵动岛提示失败不影响续期结果。 */ }
             }
 
             RefreshPanCards();

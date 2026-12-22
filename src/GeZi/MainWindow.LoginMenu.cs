@@ -548,6 +548,9 @@ namespace GeZi
 
             try
             {
+                // 2026-12-22：登录新账号用全新的 WebView2 profile（不再清共享 profile 的旧账号登录态）；
+                // 阿里登录成功后把 profile 登记到账号映射，之后续期只打开该账号自己的 profile，不串号、不重复占设备。
+                string newProfileKey = "aliyun-new-" + Guid.NewGuid().ToString("N").Substring(0, 8);
                 var win = new WebLoginWindow(kind,
                     token =>
                     {
@@ -580,12 +583,15 @@ namespace GeZi
                         }
                         ApplySettings();
                         Log(PanUrlParser.DisplayNameOf(kind) + " 内嵌登录成功，凭证已保存。");
-                        // 即设当前账号。
-                        _ = ApplyProviderLoginAsync(kind, shown);
+                        // 即设当前账号；阿里把本次新 profile 登记到账号映射（续期按账号打开自己的 profile）。
+                        _ = ApplyProviderLoginAsync(kind, shown, false,
+                            kind == PanKind.Aliyun ? newProfileKey : null);
                     },
                     // 新账号→先清 Cookie。
                     // 🚨阿里/迅雷：不清会跳已登录首页。
-                    msg => LogDetail(msg), clearSessionOnStart: true)
+                    msg => LogDetail(msg),
+                    clearSessionOnStart: kind != PanKind.Aliyun,
+                    profileKey: kind == PanKind.Aliyun ? newProfileKey : null)
                 {
                     Owner = this,
                 };

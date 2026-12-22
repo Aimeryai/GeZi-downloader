@@ -184,6 +184,110 @@ namespace GeZi.Core.Support
             return null;      // 全失败：调用方回退到 WebView2 默认目录
         }
 
+
+        /// <summary>账号专属 profile 的映射文件（每行 kind|accountId|profileKey）。</summary>
+        private static string AccountProfileMapPath()
+        {
+            try
+            {
+                string dir = System.IO.Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "GeZi", "webview2");
+                System.IO.Directory.CreateDirectory(dir);
+                return System.IO.Path.Combine(dir, "account-profiles.txt");
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>给账号生成专属 profile 键（只含字母数字，配合 CreateIsolatedDataFolder 用）。</summary>
+        public static string ProfileKeyForAccount(string kindName, string accountId)
+        {
+            string raw = (kindName ?? "pan") + "-" + (accountId ?? "");
+            string hash;
+            try
+            {
+                using (var md5 = System.Security.Cryptography.MD5.Create())
+                {
+                    byte[] h = md5.ComputeHash(System.Text.Encoding.UTF8.GetBytes(raw));
+                    hash = BitConverter.ToString(h, 0, 6).Replace("-", "").ToLowerInvariant();
+                }
+            }
+            catch
+            {
+                hash = Guid.NewGuid().ToString("N").Substring(0, 12);
+            }
+            return (kindName ?? "pan").ToLowerInvariant() + "-" + hash;
+        }
+
+        /// <summary>登记「账号 → 专属 profile 键」映射（登录成功后调用）。</summary>
+        public static void RegisterAccountProfile(string kindName, string accountId, string profileKey)
+        {
+            if (string.IsNullOrEmpty(kindName) || string.IsNullOrEmpty(accountId) || string.IsNullOrEmpty(profileKey))
+                return;
+            try
+            {
+                string path = AccountProfileMapPath();
+                if (string.IsNullOrEmpty(path))
+                    return;
+                var lines = new System.Collections.Generic.List<string>();
+                if (System.IO.File.Exists(path))
+                {
+                    foreach (string line in System.IO.File.ReadAllLines(path))
+                    {
+                        if (string.IsNullOrWhiteSpace(line))
+                            continue;
+                        string[] parts = line.Split('|');
+                        if (parts.Length >= 3
+                            && string.Equals(parts[0], kindName, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(parts[1], accountId, StringComparison.Ordinal))
+                            continue;
+                        lines.Add(line);
+                    }
+                }
+                lines.Add(kindName + "|" + accountId + "|" + profileKey);
+                System.IO.File.WriteAllLines(path, lines.ToArray());
+            }
+            catch
+            {
+                // 映射写失败只影响下次续期能否找到专属 profile（会退回共享 profile + 归属校验），不影响登录本身。
+            }
+        }
+
+        /// <summary>查账号的专属 profile 键；没有登记返回 false。</summary>
+        public static bool TryGetAccountProfile(string kindName, string accountId, out string profileKey)
+        {
+            profileKey = null;
+            if (string.IsNullOrEmpty(kindName) || string.IsNullOrEmpty(accountId))
+                return false;
+            try
+            {
+                string path = AccountProfileMapPath();
+                if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path))
+                    return false;
+                foreach (string line in System.IO.File.ReadAllLines(path))
+                {
+                    if (string.IsNullOrWhiteSpace(line))
+                        continue;
+                    string[] parts = line.Split('|');
+                    if (parts.Length >= 3
+                        && string.Equals(parts[0], kindName, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(parts[1], accountId, StringComparison.Ordinal))
+                    {
+                        profileKey = parts[2];
+                        return !string.IsNullOrEmpty(profileKey);
+                    }
+                }
+            }
+            catch
+            {
+                // 映射读失败按「没有专属 profile」处理，调用方会退回共享 profile 并做归属校验。
+            }
+            return false;
+        }
+
         /// <summary>清理隔离数据目录（登录窗口关闭后调用，避免残留会话文件）。</summary>
         public static void TryCleanupFolder(string dir)
         {

@@ -829,6 +829,18 @@ namespace GeZi
                         p.PwdId, p.Passcode, p.StartFid, p.Fid, p.Token, ct, p.Name, p.Size)
                         .ConfigureAwait(false);
                     url = shr == null ? null : shr.Url;
+                    if (shr != null)
+                    {
+                        if (!string.IsNullOrEmpty(shr.StoredId))
+                        {
+                            p.SavedFid = shr.StoredId;
+                            NoteStoredId((PanKind)p.PanKindValue, shr.StoredId);
+                        }
+                        else if (!string.IsNullOrEmpty(shr.ReusedStoredId))
+                        {
+                            p.SavedFid = shr.ReusedStoredId;
+                        }
+                    }
                     if (string.IsNullOrEmpty(url) && shr != null)
                     {
                         failWhy = shr.Error;
@@ -1127,6 +1139,10 @@ namespace GeZi
             var p = job.Pending;
             if (p == null || string.IsNullOrEmpty(p.Fid))
                 return null;
+            // 2026-12-22：同一文件的换链串行化（多个分片同时失败会并发进来，避免并发重复转存）。
+            SemaphoreSlim gate = AltLinkGateFor((p.Fid ?? "") + "|" + (p.Dest ?? ""));
+            if (gate != null)
+                await gate.WaitAsync(ct).ConfigureAwait(false);
             try
             {
                 // 🚨🚨 2026-11-02 修「UC 续传 HTTP 403」：
@@ -1227,6 +1243,11 @@ namespace GeZi
                 return ownPicked == null ? null : ownPicked.DownloadUrl;
             }
             catch { return null; }
+            finally
+            {
+                if (gate != null)
+                    gate.Release();
+            }
         }
 
         /// <summary>续传时给非夸克网盘的任务重新取直链。</summary>
@@ -1239,6 +1260,10 @@ namespace GeZi
             public string Error;
             /// <summary>失败是不是因为「这家网盘没登录」。</summary>
             public bool NeedLogin;
+            /// <summary>2026-12-22：本次新转存的副本 fid（要登记清理并写回 SavedFid）。</summary>
+            public string StoredId;
+            /// <summary>2026-12-22：复用已有副本的 fid（不登记清理，只写回 SavedFid）。</summary>
+            public string ReusedStoredId;
         }
 
         /// <summary>这次没能开始续传的一条，连同「为什么」与「是不是真的缺登录态」。</summary>
@@ -1261,24 +1286,94 @@ namespace GeZi
         }
 
         private async Task<string> RefreshOtherPanLinkForPendingAsync(PanKind kind, string shareId,
-            string passcode, string startFid, string fid, string token, CancellationToken ct)
+            string passcode, string startFid, string fid, string token, CancellationToken ct,
+            string name = null, long size = 0)
         {
-            var r = await FetchShareLinkForPendingAsync(kind, shareId, passcode, startFid, fid, token, ct)
+            var r = await FetchShareLinkForPendingAsync(kind, shareId, passcode, startFid, fid, token, ct, name, size)
                 .ConfigureAwait(false);
             return r == null ? null : r.Url;
         }
 
-        /// <summary>PendingInfo 版本（下载中换链用）。</summary>
-        private Task<string> RefreshOtherPanLinkForPendingAsync(PendingInfo p, CancellationToken ct)
+        /// <summary>PendingInfo 版本（下载中换链用）：先复用已转存副本，再带名字/大小取链（复用命中不重复转存）。</summary>
+        private async Task<string> RefreshOtherPanLinkForPendingAsync(PendingInfo p, CancellationToken ct)
         {
-            return RefreshOtherPanLinkForPendingAsync((PanKind)p.PanKind, p.PwdId, p.Passcode,
-                p.StartFid, p.Fid, p.Token, ct);
+            var kind = (PanKind)p.PanKind;
+            string pname = System.IO.Path.GetFileName(p.Dest ?? "");
+            if (!string.IsNullOrEmpty(p.SavedFid))
+            {
+                try
+                {
+                    var own = await OwnLinksForKindAsync(kind, new List<PanFileEntry>
+                    {
+                        new PanFileEntry { Fid = p.SavedFid, Token = "" },
+                    }).ConfigureAwait(false);
+                    var hitOwn = LinkPick.FirstUsable(own == null ? null : own.ToList());
+                    if (hitOwn != null && !string.IsNullOrEmpty(hitOwn.DownloadUrl))
+                    {
+                        LogDetail("[续传] 换链复用已转存副本（未重复转存）：" + pname);
+                        return hitOwn.DownloadUrl;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    LogDetail("[续传] 用已转存副本换链失败，改走重新取链：" + ex.Message);
+                }
+            }
+            var r = await FetchShareLinkForPendingAsync(kind, p.PwdId, p.Passcode, p.StartFid, p.Fid, p.Token, ct, pname, p.Size)
+                .ConfigureAwait(false);
+            if (r != null)
+            {
+                if (!string.IsNullOrEmpty(r.StoredId))
+                {
+                    p.SavedFid = r.StoredId;
+                    NoteStoredId(kind, r.StoredId);
+                }
+                else if (!string.IsNullOrEmpty(r.ReusedStoredId))
+                {
+                    p.SavedFid = r.ReusedStoredId;
+                }
+            }
+            return r == null ? null : r.Url;
         }
 
-        private Task<string> RefreshOtherPanLinkForPendingAsync(PendingTask p, CancellationToken ct)
+        private async Task<string> RefreshOtherPanLinkForPendingAsync(PendingTask p, CancellationToken ct)
         {
-            return RefreshOtherPanLinkForPendingAsync((PanKind)p.PanKindValue, p.PwdId, p.Passcode,
-                p.StartFid, p.Fid, p.Token, ct);
+            var kind = (PanKind)p.PanKindValue;
+            if (!string.IsNullOrEmpty(p.SavedFid))
+            {
+                try
+                {
+                    var own = await OwnLinksForKindAsync(kind, new List<PanFileEntry>
+                    {
+                        new PanFileEntry { Fid = p.SavedFid, Token = "" },
+                    }).ConfigureAwait(false);
+                    var hitOwn = LinkPick.FirstUsable(own == null ? null : own.ToList());
+                    if (hitOwn != null && !string.IsNullOrEmpty(hitOwn.DownloadUrl))
+                    {
+                        LogDetail("[续传] 换链复用已转存副本（未重复转存）：" + p.Name);
+                        return hitOwn.DownloadUrl;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    LogDetail("[续传] 用已转存副本换链失败，改走重新取链：" + ex.Message);
+                }
+            }
+            var r = await FetchShareLinkForPendingAsync(kind, p.PwdId, p.Passcode, p.StartFid, p.Fid, p.Token, ct, p.Name, p.Size)
+                .ConfigureAwait(false);
+            if (r != null)
+            {
+                if (!string.IsNullOrEmpty(r.StoredId))
+                {
+                    p.SavedFid = r.StoredId;
+                    NoteStoredId(kind, r.StoredId);
+                }
+                else if (!string.IsNullOrEmpty(r.ReusedStoredId))
+                {
+                    p.SavedFid = r.ReusedStoredId;
+                }
+            }
+            return r == null ? null : r.Url;
         }
 
         private async Task<RefreshedLink> FetchShareLinkForPendingAsync(PanKind kind, string shareId,
@@ -1334,7 +1429,13 @@ namespace GeZi
                     };
                 }
                 // 🚨 把 Size 一起带回去 —— 见 RefreshedLink 的注释。
-                return new RefreshedLink { Url = hit.DownloadUrl, Size = hit.Size };
+                return new RefreshedLink
+                {
+                    Url = hit.DownloadUrl,
+                    Size = hit.Size,
+                    StoredId = hit.StoredId,
+                    ReusedStoredId = hit.ReusedStoredId,
+                };
             }
             catch (Exception ex)
             {

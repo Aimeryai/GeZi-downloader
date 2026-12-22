@@ -518,8 +518,9 @@ namespace GeZi.Providers.Xunlei
                             Md5 = NormalizeMd5OrNull(f.Md5) ?? NormalizeMd5OrNull(PanJson.AsString(PanJson.Get(res, "hash"))),
                             Sha1 = f.Sha1,
                             Sha256 = f.Sha256,
-                            // 复用的副本不归本任务清理（可能还有别的任务在用）。
+                            // 复用的副本不归本任务清理（可能还有别的任务在用）；ReusedStoredId 供上层写回 SavedFid。
                             StoredId = reused ? null : storedId,
+                            ReusedStoredId = reused ? storedId : null,
                         });
                         if (!reused)
                             handedOffIds.Add(storedId);

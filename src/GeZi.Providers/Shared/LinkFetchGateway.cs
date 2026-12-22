@@ -121,7 +121,7 @@ namespace GeZi.Providers.Shared
             var entries = new List<QuarkFileEntry>(batch == null ? 0 : batch.Count);
             if (batch == null) return entries;
             foreach (var t in batch)
-                entries.Add(new QuarkFileEntry { Fid = t.Fid, Name = t.Name, Token = t.Token ?? "" });
+                entries.Add(new QuarkFileEntry { Fid = t.Fid, Name = t.Name, Size = t.Size, Token = t.Token ?? "" });
             return entries;
         }
     }

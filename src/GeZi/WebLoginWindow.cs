@@ -53,6 +53,9 @@ namespace GeZi
         /// <summary>2026-11-04：打开时导航到的**自定义地址**。</summary>
         private readonly string _startUrl;
 
+        /// <summary>2026-12-22：WebView2 用户数据目录键；null = 按网盘共享（profile-aliyun）。</summary>
+        private readonly string _profileKey;
+
         private Button _manualBtn;
         // 🚨 2026-11-03：「换账号」按钮已从界面删除（用户要求），
 
@@ -76,13 +79,14 @@ namespace GeZi
         /// <param name="clearSessionOnStart">打开时是否先清掉内嵌浏览器记住的登录状态。</param>
         /// <param name="startUrl">2026-11-04 新增：打开时导航到的自定义地址；null = 用默认登录页。</param>
         public WebLoginWindow(PanKind kind, Action<string> onCaptured, Action<string> log,
-            bool clearSessionOnStart = false, string startUrl = null)
+            bool clearSessionOnStart = false, string startUrl = null, string profileKey = null)
         {
             _kind = kind;
             _onCaptured = onCaptured;
             _log = log;
             _clearSessionOnStart = clearSessionOnStart;
             _startUrl = startUrl;
+            _profileKey = profileKey;
 
             Title = PanUrlParser.DisplayNameOf(kind) + " 登录";
             // 与其它弹窗统一：自绘标题栏 + 主题背景 + 主题字体。
@@ -195,7 +199,8 @@ namespace GeZi
             try
             {
                 // 独立的用户数据目录：不污染本机 Edge 的配置与会话。
-                _dataFolder = WebView2Runtime.CreateIsolatedDataFolder(_kind.ToString());
+                _dataFolder = WebView2Runtime.CreateIsolatedDataFolder(
+                    string.IsNullOrEmpty(_profileKey) ? _kind.ToString() : _profileKey);
 
                 var env = await CoreWebView2Environment.CreateAsync(
                     browserExecutableFolder: null,

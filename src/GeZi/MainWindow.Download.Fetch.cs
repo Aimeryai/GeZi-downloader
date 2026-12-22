@@ -567,7 +567,7 @@ namespace GeZi
 
                     var oneTarget = new List<LinkTarget>
                     {
-                        new LinkTarget { Fid = item.Fid, Name = item.Name, Token = item.Token ?? "" },
+                        new LinkTarget { Fid = item.Fid, Name = item.Name, Size = item.Size, Token = item.Token ?? "" },
                     };
                     var fresh = await LinkFetchGateway
                         .FetchProviderShareAsync(shareProvider, BuildShareRefForItem(item), oneTarget, ct)
@@ -575,10 +575,16 @@ namespace GeZi
                     var hit2 = LinkPick.FirstUsable(fresh);
                     if (hit2 != null)
                     {
-                        // 再转存→记下并落盘，终态删。
-                        NoteStored(item, kind, hit2.StoredId);
+                        // 再转存→记下并落盘，终态删；复用命中→只记 fid（不登记清理，副本可能被别的任务使用）。
                         if (!string.IsNullOrEmpty(hit2.StoredId))
+                        {
+                            NoteStored(item, kind, hit2.StoredId);
                             item.SavedFid = hit2.StoredId;
+                        }
+                        else if (!string.IsNullOrEmpty(hit2.ReusedStoredId))
+                        {
+                            item.SavedFid = hit2.ReusedStoredId;
+                        }
                         LinkCacheForAccount.Put(item.Fid, hit2.DownloadUrl);
                         return hit2.DownloadUrl;
                     }
@@ -641,6 +647,11 @@ namespace GeZi
                     // 兜底用DownloadPanKind；记错则找错客户端。
                     PanKind storedKind = item.StoredKind == default(PanKind) ? item.PanKind : item.StoredKind;
                     NoteStored(item, storedKind, hit.StoredId);
+                    item.SavedFid = hit.StoredId;
+                }
+                else if (!string.IsNullOrEmpty(hit.ReusedStoredId))
+                {
+                    item.SavedFid = hit.ReusedStoredId;
                 }
                 LinkCacheForAccount.PutLink(hit);   // 新链写回缓存，供后续同类操作复用
             }

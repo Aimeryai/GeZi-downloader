@@ -12,5 +12,8 @@ namespace GeZi.Core.Models
 
         /// <summary>仅用于日志（用户看得懂的名字）。</summary>
         public string Name;
+
+        /// <summary>2026-12-22：文件大小（迅雷转存复用按「同名同大小」匹配，0 = 未知）。</summary>
+        public long Size;
     }
 }

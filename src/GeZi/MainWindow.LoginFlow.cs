@@ -561,7 +561,7 @@ namespace GeZi
         /// <param name="credential">阿里 = rt:&lt;refresh_token&gt; 或 at:&lt;access_token&gt;（可无前缀，按 refresh_token）； 迅雷 = pan_token；139 / 城通 / 天翼 =…</param>
         /// <param name="notifyFailure">失败时是否弹窗告知原因。</param>
         private async Task ApplyProviderLoginAsync(PanKind kind, string credential,
-            bool notifyFailure = false)
+            bool notifyFailure = false, string profileKey = null)
         {
             // 2026-12-06启动分段计时（Detail）。
             var swLogin = Stopwatch.StartNew();
@@ -923,6 +923,9 @@ namespace GeZi
                         _settings.AliyunUserId = accountId;
                     else if (kind == PanKind.Xunlei && _settings.XunleiWebSub != accountId)
                         _settings.XunleiWebSub = accountId;
+                    // 2026-12-22：登录新账号时用的新 profile 登记到账号映射（续期按账号打开自己的 profile）。
+                    if (kind == PanKind.Aliyun && !string.IsNullOrEmpty(profileKey))
+                        WebView2Runtime.RegisterAccountProfile("aliyun", accountId, profileKey);
                 }
 
                 string acctKey = provider.AccountName;

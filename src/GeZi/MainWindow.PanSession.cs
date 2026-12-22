@@ -127,7 +127,7 @@ namespace GeZi
 
             // 即反馈：续期开内嵌登录，几十秒无变化会茫然。
             if (started)
-                try { ShowIslandNotice("正在为 " + PanUrlParser.DisplayNameOf(kind) + " 续期，请稍候…"); } catch { }
+                try { ShowIslandNotice("正在为 " + PanUrlParser.DisplayNameOf(kind) + " 续期，请稍候…"); } catch { /* 灵动岛提示失败不影响续期流程。 */ }
         }
 
         /// <summary>把资源画刷换成同色的半透明版本（状态胶囊底色用），主题切换后自动跟随。</summary>
