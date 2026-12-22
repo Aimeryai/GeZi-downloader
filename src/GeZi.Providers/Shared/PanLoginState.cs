@@ -257,7 +257,7 @@ namespace GeZi.Providers.Shared
         /// <summary>移动 139：业务失效码集合 + 401；9530/9188 是构造/密码错，不算失效。</summary>
         public static PanLoginState C139(PanLoginFailure failure)
         {
-            return Classify(failure, "中国移动云盘", C139ExpiredCodes);
+            return Classify(failure, "移动云盘", C139ExpiredCodes);
         }
 
         /// <summary>城通：只看 401（HTTP 或业务码）。</summary>

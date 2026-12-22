@@ -2285,3 +2285,19 @@ UC/阿里/迅雷的限速后单路速度仍是推算值。
 - 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、重新打包（zip 覆盖为回退后内容）、
   部署 md5 `50b0e10fe9fe45ef689cd77ff4b57ba5` 两处一致（用户 GeZiRelease 已回到回退前版本）。
 - 注意：7f564d3（设置页一条八段、登录页新四家 hint 文案）与更早的关于页第五版 25a19c2 **仍保留**。
+
+### 2026-12-22：设置页八段改网盘 logo 图标 + 登录页横线/删小贴士卡 + 移动云盘改名
+
+- **设置页「单文件并发连接数」八段**：文字 520px 一行放不下（控件列约 360px，后三家被裁）
+  → 方案 B（用户选）：每段改各家官方 logo 图标（18px），新增 `src/GeZi/Resources/pans/*.png`
+  （8 张 64×64 PNG，来源：各家官网 favicon/官方 logo：quark/uc/aliyun/xunlei/yun.139.com/ctfile/dlife/pikpak），
+  csproj 加 `<Resource Include="Resources\pans\*.png" />`；外框 Width 520→336，一行八家全显示；
+  x:Name/GroupName/Checked 事件全沿用，ToolTip 给全名。
+- **登录页**：两行卡之间加 1px 横线（Border，上下各 10px）；删除底部「小贴士」静态卡
+  （SettingsCard，标题+3 条文案，无 x:Name、无 C# 引用；主界面左下角 TipHost 轮播卡未动）。
+- **改名**：「中国移动云盘」→「移动云盘」三处显示名：PanUrlParser.DisplayNameOf、C139Client.DisplayName、
+  PanLoginState.C139；Selftest `parse.display_names` 断言同步改「移动云盘」。
+- **未做（等用户确认）**：迅雷容量已用 0 B 诊断日志（XunleiClient.GetSpaceAsync 打印 about 原始 quota/quotas）。
+- 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `6a1adee4a652ea46de357ec7fb7bf731` 两处一致。
+
+**什么没验证**：真机目视（设置页八图标一行是否全显示且清晰、登录页横线观感、小贴士卡已消失、移动云盘名称）。

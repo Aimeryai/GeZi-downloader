@@ -342,7 +342,7 @@ namespace GeZi.SelfTest
             Check("parse.ctfile", rct != null && rct.Kind == PanKind.Ctfile && rct.ShareId == "f/12345678" && rct.Passcode == "abcd");
             var rpp = PanUrlParser.Parse("https://mypikpak.com/s/AbCd1234?pass_code=zz12");
             Check("parse.pikpak", rpp != null && rpp.Kind == PanKind.PikPak && rpp.ShareId == "AbCd1234" && rpp.Passcode == "zz12");
-            Check("parse.display_names", PanUrlParser.DisplayNameOf(PanKind.C139) == "中国移动云盘"
+            Check("parse.display_names", PanUrlParser.DisplayNameOf(PanKind.C139) == "移动云盘"
                   && PanUrlParser.DisplayNameOf(PanKind.Ctfile) == "城通网盘"
                   && PanUrlParser.DisplayNameOf(PanKind.Tianyi) == "天翼云盘"
                   && PanUrlParser.DisplayNameOf(PanKind.PikPak) == "PikPak");

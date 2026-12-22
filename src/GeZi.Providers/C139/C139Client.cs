@@ -54,7 +54,7 @@ namespace GeZi.Providers.C139
         }
 
         public PanKind Kind { get { return PanKind.C139; } }
-        public string DisplayName { get { return "中国移动云盘"; } }
+        public string DisplayName { get { return "移动云盘"; } }
         public PanCapabilities Capabilities { get { return PanProviderRegistry.CapabilitiesOf(PanKind.C139); } }
         public bool IsLoggedIn { get { return !string.IsNullOrEmpty(_authorization); } }
         public string AccountName { get { return _nick; } }

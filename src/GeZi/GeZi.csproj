@@ -58,6 +58,9 @@
     <Resource Include="Resources\app-logo.png" />
     <!-- 赞赏码（从 Flet 版的 APP_REWARD_LG_B64 解出来的 360×360 PNG） -->
     <Resource Include="Resources\reward-qr.png" />
+    <!-- 八家网盘 logo（设置页并发选择器 18px 图标用，2026-12-22）。
+         来源：各家官网 favicon / 官方 logo，统一缩放为 64×64 PNG。 -->
+    <Resource Include="Resources\pans\*.png" />
   </ItemGroup>
 
   <ItemGroup>

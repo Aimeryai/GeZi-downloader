@@ -2076,12 +2076,13 @@
                                                          改成上下两条胶囊（各 4 段），外框圆角/描边/底色/宽度完全沿用，
                                                          两条之间 8px 行距；GroupName 仍是同一个 PanThreads。 -->
                                                     <StackPanel HorizontalAlignment="Left">
-                                                        <!-- 2026-12-21：两条 260px 上下摞 → 一条 520px 八段（用户：
-                                                             第二排悬空没有小节归属）。样式/事件/名字全沿用。 -->
+                                                                                                                <!-- 2026-12-22（用户）：八段文字 520px 放不下（控件列约 360px，后三家被裁）→
+                                                             每段改网盘 logo 图标（18px），总宽 336px 一行八家全显示；
+                                                             x:Name / GroupName / Checked 事件全沿用，ToolTip 给全名。 -->
                                                         <Border CornerRadius="9" BorderThickness="1"
                                                                 BorderBrush="{DynamicResource BorderBrushSoft}"
                                                                 Background="{DynamicResource SurfaceBrush}"
-                                                                Height="34" Width="520"
+                                                                Height="34" Width="336"
                                                                 HorizontalAlignment="Left">
                                                             <Grid>
                                                                 <Grid.ColumnDefinitions>
@@ -2101,45 +2102,85 @@
                                                                     <ColumnDefinition Width="1"/>
                                                                     <ColumnDefinition Width="*"/>
                                                                 </Grid.ColumnDefinitions>
-                                                                <RadioButton x:Name="PanThreadQuarkRadio" Grid.Column="0" Content="夸克"
+                                                                <RadioButton x:Name="PanThreadQuarkRadio" Grid.Column="0"
                                                                              GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
                                                                              Checked="OnPerPanSegmentChecked"
-                                                                             AutomationProperties.Name="夸克网盘连接数"/>
+                                                                             ToolTip="夸克网盘 · 单文件并发连接数"
+                                                                             AutomationProperties.Name="夸克网盘连接数">
+                                                                    <Image Source="/Resources/pans/quark.png" Width="18" Height="18"
+                                                                           Stretch="Uniform"
+                                                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                                </RadioButton>
                                                                 <Border Grid.Column="1" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
-                                                                <RadioButton x:Name="PanThreadUcRadio" Grid.Column="2" Content="UC"
+                                                                <RadioButton x:Name="PanThreadUcRadio" Grid.Column="2"
                                                                              GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
                                                                              Checked="OnPerPanSegmentChecked"
-                                                                             AutomationProperties.Name="UC 网盘连接数"/>
+                                                                             ToolTip="UC 网盘 · 单文件并发连接数"
+                                                                             AutomationProperties.Name="UC 网盘连接数">
+                                                                    <Image Source="/Resources/pans/uc.png" Width="18" Height="18"
+                                                                           Stretch="Uniform"
+                                                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                                </RadioButton>
                                                                 <Border Grid.Column="3" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
-                                                                <RadioButton x:Name="PanThreadAliyunRadio" Grid.Column="4" Content="阿里"
+                                                                <RadioButton x:Name="PanThreadAliyunRadio" Grid.Column="4"
                                                                              GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
                                                                              Checked="OnPerPanSegmentChecked"
-                                                                             AutomationProperties.Name="阿里云盘连接数"/>
+                                                                             ToolTip="阿里云盘 · 单文件并发连接数"
+                                                                             AutomationProperties.Name="阿里云盘连接数">
+                                                                    <Image Source="/Resources/pans/aliyun.png" Width="18" Height="18"
+                                                                           Stretch="Uniform"
+                                                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                                </RadioButton>
                                                                 <Border Grid.Column="5" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
-                                                                <RadioButton x:Name="PanThreadXunleiRadio" Grid.Column="6" Content="迅雷"
+                                                                <RadioButton x:Name="PanThreadXunleiRadio" Grid.Column="6"
                                                                              GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
                                                                              Checked="OnPerPanSegmentChecked"
-                                                                             AutomationProperties.Name="迅雷云盘连接数"/>
+                                                                             ToolTip="迅雷云盘 · 单文件并发连接数"
+                                                                             AutomationProperties.Name="迅雷云盘连接数">
+                                                                    <Image Source="/Resources/pans/xunlei.png" Width="18" Height="18"
+                                                                           Stretch="Uniform"
+                                                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                                </RadioButton>
                                                                 <Border Grid.Column="7" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
-                                                                <RadioButton x:Name="PanThreadC139Radio" Grid.Column="8" Content="移动"
+                                                                <RadioButton x:Name="PanThreadC139Radio" Grid.Column="8"
                                                                              GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
                                                                              Checked="OnPerPanSegmentChecked"
-                                                                             AutomationProperties.Name="移动云盘连接数"/>
+                                                                             ToolTip="移动云盘 · 单文件并发连接数"
+                                                                             AutomationProperties.Name="移动云盘连接数">
+                                                                    <Image Source="/Resources/pans/c139.png" Width="18" Height="18"
+                                                                           Stretch="Uniform"
+                                                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                                </RadioButton>
                                                                 <Border Grid.Column="9" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
-                                                                <RadioButton x:Name="PanThreadCtfileRadio" Grid.Column="10" Content="城通"
+                                                                <RadioButton x:Name="PanThreadCtfileRadio" Grid.Column="10"
                                                                              GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
                                                                              Checked="OnPerPanSegmentChecked"
-                                                                             AutomationProperties.Name="城通网盘连接数"/>
+                                                                             ToolTip="城通网盘 · 单文件并发连接数"
+                                                                             AutomationProperties.Name="城通网盘连接数">
+                                                                    <Image Source="/Resources/pans/ctfile.png" Width="18" Height="18"
+                                                                           Stretch="Uniform"
+                                                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                                </RadioButton>
                                                                 <Border Grid.Column="11" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
-                                                                <RadioButton x:Name="PanThreadTianyiRadio" Grid.Column="12" Content="天翼"
+                                                                <RadioButton x:Name="PanThreadTianyiRadio" Grid.Column="12"
                                                                              GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
                                                                              Checked="OnPerPanSegmentChecked"
-                                                                             AutomationProperties.Name="天翼云盘连接数"/>
+                                                                             ToolTip="天翼云盘 · 单文件并发连接数"
+                                                                             AutomationProperties.Name="天翼云盘连接数">
+                                                                    <Image Source="/Resources/pans/tianyi.png" Width="18" Height="18"
+                                                                           Stretch="Uniform"
+                                                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                                </RadioButton>
                                                                 <Border Grid.Column="13" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
-                                                                <RadioButton x:Name="PanThreadPikPakRadio" Grid.Column="14" Content="PikPak"
+                                                                <RadioButton x:Name="PanThreadPikPakRadio" Grid.Column="14"
                                                                              GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
                                                                              Checked="OnPerPanSegmentChecked"
-                                                                             AutomationProperties.Name="PikPak 连接数"/>
+                                                                             ToolTip="PikPak · 单文件并发连接数"
+                                                                             AutomationProperties.Name="PikPak 连接数">
+                                                                    <Image Source="/Resources/pans/pikpak.png" Width="18" Height="18"
+                                                                           Stretch="Uniform"
+                                                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                                </RadioButton>
                                                             </Grid>
                                                         </Border>
                                                     </StackPanel>
@@ -2977,6 +3018,9 @@
                                           状态字 / 提示字 / 账号列表(Tag=枚举名) / 登录 / 注册(Tag=枚举名)。
                                           行首卡用 PanCard，其余用 PanCardDivider（带左分隔线）；
                                           顶部 10px 是与第一行的行距。 -->
+                                     <!-- 2026-12-22（用户）：两行卡之间没有线分隔，看着难受 → 加一条 1px 横线，上下各 10px。 -->
+                                     <Border Height="1" Margin="0,10,0,0"
+                                             Background="{DynamicResource BorderBrushSoft}"/>
                                      <Grid Margin="0,10,0,0">
                                          <Grid.ColumnDefinitions>
                                              <ColumnDefinition Width="*"/>
@@ -2985,7 +3029,7 @@
                                              <ColumnDefinition Width="*"/>
                                          </Grid.ColumnDefinitions>
 
-                                         <!-- ⑤ 中国移动云盘 -->
+                                         <!-- ⑤ 移动云盘 -->
                                          <Border Grid.Column="0" Style="{StaticResource PanCard}" Margin="0,0,8,0">
                                              <StackPanel>
                                                  <Grid>
@@ -3269,30 +3313,7 @@
                                     ImportCookieFileBtn 三个控件的全部引用（MainWindow.Account.cs）。
                                  阿里/迅雷的「手动粘贴」通栏在四张网盘卡下方，**不受影响**。 -->
 
-                            <!-- 2026-11-02（任务 E）：登录页三张卡原来**样式不统一** ——
-                                 「网盘账号」「当前状态」用 SettingsCard（10px 圆角、无阴影），
-                                 唯独「小贴士」用了 Card（12px 圆角 + 22px 模糊阴影），
-                                 同一页里三种卡片外观混在一起，看着像拼出来的。
-                                 现在统一成 SettingsCard，标题行也补上图标（与设置页一致）。 -->
-                            <Border Style="{StaticResource SettingsCard}" HorizontalAlignment="Stretch">
-                                <StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                                        <Path Data="{StaticResource IconInfo}" Stretch="Uniform"
-                                              Width="14" Height="14" VerticalAlignment="Center"
-                                              Stroke="{DynamicResource TextTertiaryBrush}" StrokeThickness="1.6"/>
-                                        <TextBlock Text="小贴士" Style="{StaticResource CardTitleText}"
-                                                   FontSize="14" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                    <TextBlock Style="{StaticResource ProseText}" TextWrapping="Wrap"
-                                               Text="· 登录信息经系统加密后存在本地配置里，不会上传到任何服务器。"/>
-                                    <!-- 2026-11-04：原文案过旧 —— 「点夸克卡上的『扫码登录』」
-                                         按钮早已改名「登录账号」，且现在四家都支持内嵌登录，不止扫码。 -->
-                                    <TextBlock Style="{StaticResource ProseText}" Margin="0,4,0,0" TextWrapping="Wrap"
-                                               Text="· 登录过期时点对应网盘卡的「登录账号」重新登录即可。"/>
-                                    <TextBlock Style="{StaticResource ProseText}" Margin="0,4,0,0" TextWrapping="Wrap"
-                                               Text="· 网页登录态与手机 App 互不影响，可以同时使用。"/>
-                                </StackPanel>
-                            </Border>
+                            <!-- 2026-12-22（用户）：登录页底部「小贴士」静态卡删除（占一屏高度）。 -->
                         </StackPanel>
                     </ScrollViewer>
                 </TabItem>

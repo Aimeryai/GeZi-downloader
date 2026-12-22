@@ -203,7 +203,7 @@ namespace GeZi.Providers.Shared
                 case PanKind.Uc: return "UC网盘";
                 case PanKind.Aliyun: return "阿里云盘";
                 case PanKind.Xunlei: return "迅雷云盘";
-                case PanKind.C139: return "中国移动云盘";
+                case PanKind.C139: return "移动云盘";
                 case PanKind.Ctfile: return "城通网盘";
                 case PanKind.Tianyi: return "天翼云盘";
                 case PanKind.PikPak: return "PikPak";
