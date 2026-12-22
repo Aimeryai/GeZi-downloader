@@ -2350,3 +2350,21 @@ UC/阿里/迅雷的限速后单路速度仍是推算值。
 
 **什么没验证**：真机目视（小贴士新文案、关于页 6 秒消失/按钮、风控弹窗文案与勾选框、密码登录窗布局、
 城通/PikPak 菜单与内嵌登录实际流程——PikPak 内嵌登录未实测）。
+
+### 2026-12-22：二维码虚线框恢复 + 关于页链接样式 + 密码登录窗紧凑化 + 迅雷登录菜单
+
+- **识别二维码**（ScanQrWindow.cs）：虚线圆角正方形框恢复 —— 35df41a 改成 MaxWidth/MaxHeight+Center 后
+  Rectangle 在 Grid 里 DesiredSize=0 导致整框消失（用户：「怎么直接给我整没了」）。
+  改显式 Width=280 Height=280（正方形缩小版），Radius 14，窗口 420×440 不变。
+- **关于页**：开源地址 / 作者 B 站 从 SecondaryButton 改为本页局部样式 AboutLinkButton（下划线文字链接，
+  hover 变色，明显可点且不与上方两个按钮对称）；中间加回「·」分隔。
+- **城通/PikPak 密码登录窗**：紧凑化 —— 根 StackPanel 上下 margin 14、按钮行 14、状态行默认 Collapsed，
+  显示时 SetStatus 调 DialogChrome.FitToContent 重新取高度（窗口贴合内容，不留大片空白）。
+- **迅雷登录菜单**：迅雷「登录账号」改菜单（短信登录 / 内嵌登录），短信登录接回 XunleiLoginWindow
+  （OnXunleiAccountLogin：存 XunleiDeviceId + XunleiRefreshToken + AccessToken 当 pan_token 走 ApplyProviderLoginAsync）；
+  XunleiLoginWindow 重写为 DialogChrome 风格（自绘标题栏/AppTextBox/SecondaryButton+PrimaryButton/FitToContent）。
+- **zeroyong/gezi-quark-downloader-main releases**（v2.6.0~v2.9.3 共 12 个版本）已分析整理成表格汇报，
+  仅整理未采用其代码。
+- 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `cc0d8d2245af50fbb12362a35d01705f` 两处一致。
+
+**什么没验证**：真机目视（二维码虚线框 280 正方形、关于页下划线链接、密码登录窗紧凑度、迅雷短信登录流程）。

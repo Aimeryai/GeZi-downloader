@@ -134,13 +134,15 @@ namespace GeZi
             // 只做描边、不铺底色 —— 上一版那个巨大实线空框正是"丑"的来源。
             var dashed = new System.Windows.Shapes.Rectangle
             {
-                // 原来它跟着 Grid 撑满整个内容区。这里给一个固定上限并居中，
-                MaxWidth = 300,
-                MaxHeight = 230,
+                // 2026-12-22（用户：「当初只是让你把虚线圆角正方形缩小一点，怎么直接给我整没了」）：
+                // 只设 MaxWidth/MaxHeight + Center 时 Rectangle 在 Grid 里按 DesiredSize(0) 布局 → 整框不显示。
+                // 改显式宽高：280×280 的圆角正方形（缩小版），窗口尺寸与布局其余部分都不变。
+                Width = 280,
+                Height = 280,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
-                RadiusX = 12,
-                RadiusY = 12,
+                RadiusX = 14,
+                RadiusY = 14,
                 StrokeThickness = 1.4,
                 StrokeDashArray = new System.Windows.Media.DoubleCollection { 4, 3 },
                 Stroke = (TryFindResource("BorderBrushStrong") as System.Windows.Media.Brush)

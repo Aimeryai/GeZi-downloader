@@ -44,12 +44,11 @@ namespace GeZi
             _log = log;
 
             Title = "迅雷云盘 账号登录";
-            Width = 460;
-            Height = 380;
             ResizeMode = ResizeMode.NoResize;
-            WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            ShowInTaskbar = false;
-            Background = Brushes.White;
+            // 2026-12-22：改用 DialogChrome 统一外壳（自绘标题栏 + 主题底色 + 按内容取高度）。
+            DialogChrome.StyleWindow(this, 460, 320);
+            var surface = TryFindResource("SurfaceBrush") as Brush;
+            if (surface != null) Background = surface;
 
             _service = new XunleiLoginService(_savedDeviceId);
 
@@ -65,27 +64,18 @@ namespace GeZi
 
         private void BuildLayout()
         {
-            var root = new StackPanel { Margin = new Thickness(24, 20, 24, 20) };
+            var root = DialogChrome.DialogRoot();
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            root.Children.Add(new TextBlock
-            {
-                Text = "用手机号接收验证码登录迅雷云盘。",
-                FontSize = 12,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x57, 0x53, 0x4E)),
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 0, 0, 4),
-            });
-            root.Children.Add(new TextBlock
-            {
-                Text = "这条路线会拿到长期刷新令牌，登录一次可以用很久（网页登录约两小时就失效）。",
-                FontSize = 11,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x78, 0x71, 0x6C)),
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 0, 0, 16),
-            });
+            var hint = DialogChrome.Hint("用手机号接收验证码登录迅雷云盘。这条路线会拿到长期刷新令牌，登录一次可以用很久。");
+            Grid.SetRow(hint, 0);
+            root.Children.Add(hint);
 
-            // ① 手机号 + 发送
-            root.Children.Add(Label("手机号"));
+            var form = new StackPanel { Margin = new Thickness(0, 16, 0, 0) };
+            form.Children.Add(Label("手机号"));
             var row1 = new Grid { Margin = new Thickness(0, 0, 0, 12) };
             row1.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row1.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -94,28 +84,21 @@ namespace GeZi
             {
                 Height = 34,
                 VerticalContentAlignment = VerticalAlignment.Center,
-                Padding = new Thickness(10, 0, 10, 0),
                 FontSize = 13,
                 ToolTip = "接收验证码的手机号",
             };
+            var tbStyle = TryFindResource("AppTextBox") as Style;
+            if (tbStyle != null) _mobileBox.Style = tbStyle;
             Grid.SetColumn(_mobileBox, 0);
             row1.Children.Add(_mobileBox);
 
-            _sendBtn = new Button
-            {
-                Content = "发送验证码",
-                Width = 110,
-                Height = 34,
-                Margin = new Thickness(8, 0, 0, 0),
-                Cursor = System.Windows.Input.Cursors.Hand,
-            };
-            _sendBtn.Click += OnSendSms;
+            _sendBtn = MakeButton("发送验证码", false, OnSendSms);
+            _sendBtn.Margin = new Thickness(8, 0, 0, 0);
             Grid.SetColumn(_sendBtn, 1);
             row1.Children.Add(_sendBtn);
-            root.Children.Add(row1);
+            form.Children.Add(row1);
 
-            // ② 验证码 + 登录
-            root.Children.Add(Label("短信验证码"));
+            form.Children.Add(Label("短信验证码"));
             var row2 = new Grid { Margin = new Thickness(0, 0, 0, 12) };
             row2.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row2.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -124,64 +107,75 @@ namespace GeZi
             {
                 Height = 34,
                 VerticalContentAlignment = VerticalAlignment.Center,
-                Padding = new Thickness(10, 0, 10, 0),
                 FontSize = 13,
                 IsEnabled = false,
                 ToolTip = "短信里收到的验证码",
             };
+            if (tbStyle != null) _codeBox.Style = tbStyle;
             Grid.SetColumn(_codeBox, 0);
             row2.Children.Add(_codeBox);
 
-            _loginBtn = new Button
-            {
-                Content = "登录",
-                Width = 110,
-                Height = 34,
-                Margin = new Thickness(8, 0, 0, 0),
-                IsEnabled = false,
-                Cursor = System.Windows.Input.Cursors.Hand,
-            };
-            _loginBtn.Click += OnLogin;
+            _loginBtn = MakeButton("登录", true, OnLogin);
+            _loginBtn.Margin = new Thickness(8, 0, 0, 0);
+            _loginBtn.IsEnabled = false;
+            _loginBtn.IsDefault = true;
             Grid.SetColumn(_loginBtn, 1);
             row2.Children.Add(_loginBtn);
-            root.Children.Add(row2);
+            form.Children.Add(row2);
 
-            // ③ 状态
+            Grid.SetRow(form, 1);
+            root.Children.Add(form);
+
             _status = new TextBlock
             {
                 Text = "先填手机号，点「发送验证码」。",
-                FontSize = 11,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x78, 0x71, 0x6C)),
+                FontSize = 11.5,
                 TextWrapping = TextWrapping.Wrap,
                 MinHeight = 32,
+                Margin = new Thickness(0, 2, 0, 0),
             };
+            _status.SetResourceReference(TextBlock.ForegroundProperty, "TextTertiaryBrush");
+            Grid.SetRow(_status, 2);
             root.Children.Add(_status);
 
-            var cancel = new Button
-            {
-                Content = "取消",
-                Width = 88,
-                Height = 32,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                Margin = new Thickness(0, 8, 0, 0),
-                Cursor = System.Windows.Input.Cursors.Hand,
-            };
+            var cancel = DialogChrome.SecondaryButton("取消");
+            cancel.IsCancel = true;
             cancel.Click += (s, e) => Close();
-            root.Children.Add(cancel);
+            var btns = DialogChrome.ButtonRow(cancel);
+            btns.Margin = new Thickness(0, 4, 0, 0);
+            Grid.SetRow(btns, 3);
+            root.Children.Add(btns);
 
             Content = root;
+            DialogChrome.FitToContent(this, root, 460);
+        }
+
+        private Button MakeButton(string text, bool primary, RoutedEventHandler onClick)
+        {
+            var b = new Button
+            {
+                Content = text,
+                Width = 110,
+                Height = 34,
+                Cursor = System.Windows.Input.Cursors.Hand,
+            };
+            var s = TryFindResource(primary ? "PrimaryButton" : "SecondaryButton") as Style;
+            if (s != null) b.Style = s;
+            if (onClick != null) b.Click += onClick;
+            return b;
         }
 
         private static TextBlock Label(string text)
         {
-            return new TextBlock
+            var t = new TextBlock
             {
                 Text = text,
-                FontSize = 11,
+                FontSize = 12,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x44, 0x40, 0x3C)),
                 Margin = new Thickness(0, 0, 0, 6),
             };
+            t.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+            return t;
         }
 
         private void SetStatus(string text, bool error)
@@ -189,9 +183,8 @@ namespace GeZi
             if (_status == null)
                 return;
             _status.Text = text ?? "";
-            _status.Foreground = new SolidColorBrush(error
-                ? Color.FromRgb(0xB4, 0x1E, 0x1E)
-                : Color.FromRgb(0x78, 0x71, 0x6C));
+            _status.SetResourceReference(TextBlock.ForegroundProperty,
+                error ? "DangerBrush" : "TextTertiaryBrush");
         }
 
         private async void OnSendSms(object sender, RoutedEventArgs e)

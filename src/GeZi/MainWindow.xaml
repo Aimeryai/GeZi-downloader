@@ -2995,12 +2995,13 @@
                                                         <ColumnDefinition Width="*"/>
                                                         <ColumnDefinition Width="*"/>
                                                     </Grid.ColumnDefinitions>
+                                                    <!-- 2026-12-22（用户）：迅雷也做成登录方式菜单（短信登录 / 内嵌登录）。 -->
                                                     <Button Grid.Column="0" x:Name="XunleiWebLoginBtn" Content="登录账号"
-                                                            Click="OnXunleiWebLogin"
+                                                            Click="OnXunleiLoginMenu"
                                                             Style="{StaticResource SecondaryButton}"
                                                             FontSize="11" Padding="6,4"
                                                             HorizontalAlignment="Stretch"
-                                                            ToolTip="在软件内打开迅雷云盘登录页"/>
+                                                            ToolTip="选择登录方式：短信登录 / 内嵌网页"/>
                                                     <!-- 2026-11-02（用户拍板）：删除「手动粘贴」——
                                                          普通用户不会用，且内嵌登录已覆盖导入 Cookie 的能力。
                                                          位置改放「注册账号」。 -->
@@ -3328,6 +3329,29 @@
                      内容在内容区垂直 + 水平居中，一屏不滚动。
                      ⚠️ 它必须是第 5 个 TabItem（索引 4），与侧栏第 5 项严格对应。 -->
                 <TabItem Style="{StaticResource HeadlessTabItem}">
+                    <TabItem.Resources>
+                        <!-- 2026-12-22（用户）：开源地址 / 作者 B 站 —— 下划线文字链接（明显可点，又不像按钮）。 -->
+                        <Style x:Key="AboutLinkButton" TargetType="Button">
+                            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                            <Setter Property="Cursor" Value="Hand"/>
+                            <Setter Property="FontSize" Value="12.5"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="Button">
+                                        <TextBlock x:Name="Txt" Text="{TemplateBinding Content}"
+                                                   FontSize="{TemplateBinding FontSize}"
+                                                   Foreground="{TemplateBinding Foreground}"
+                                                   TextDecorations="Underline" Padding="2,2"/>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </TabItem.Resources>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0"
                                   HorizontalContentAlignment="Stretch">
                         <Grid Margin="20,18,20,16">
@@ -3381,11 +3405,11 @@
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
                                             Margin="0,14,0,0">
                                     <Button Content="开源地址" Click="OnAboutGithub"
-                                            Style="{StaticResource SecondaryButton}"
-                                            FontSize="12" Padding="14,5" Height="30" Margin="0,0,8,0"/>
+                                            Style="{StaticResource AboutLinkButton}"/>
+                                    <TextBlock Text="·" FontSize="12" Margin="10,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextTertiaryBrush}"/>
                                     <Button Content="作者 B 站" Click="OnAboutBilibili"
-                                            Style="{StaticResource SecondaryButton}"
-                                            FontSize="12" Padding="14,5" Height="30"/>
+                                            Style="{StaticResource AboutLinkButton}"/>
                                 </StackPanel>
 
                                 <TextBlock HorizontalAlignment="Center" Margin="0,12,0,0" FontSize="11.5">

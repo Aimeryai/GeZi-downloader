@@ -25,6 +25,9 @@ namespace GeZi
 
         private CancellationTokenSource _cts;
 
+        /// <summary>根内容（FitToContent 重新取高度用）。</summary>
+        private FrameworkElement _rootPanel;
+
         /// <summary>城通登录成功后的整串 Cookie（k=v; k=v）。</summary>
         public string OutCookie { get; private set; }
 
@@ -51,11 +54,12 @@ namespace GeZi
                 : "用邮箱 + 密码登录。";
             AccountLabel.Text = kind == PanKind.PikPak ? "账号（邮箱 / 手机号）" : "邮箱";
 
-            // 与其它弹窗统一外壳：自绘标题栏 + 主题底色 + 按内容取高度。
+            // 与其它弹窗统一外壳：自绘标题栏 + 主题底色 + 按内容取高度（窗口贴合内容，不留大片空白）。
             DialogChrome.StyleWindow(this, 420, 300);
             var surface = TryFindResource("SurfaceBrush") as Brush;
             if (surface != null) Background = surface;
-            DialogChrome.FitToContent(this, (FrameworkElement)Content, 420);
+            _rootPanel = Content as FrameworkElement;
+            DialogChrome.FitToContent(this, _rootPanel, 420);
 
             Loaded += (s, e) => { AccountBox.Focus(); };
             Closed += OnClosedCleanup;
@@ -133,6 +137,9 @@ namespace GeZi
             StatusText.Visibility = Visibility.Visible;
             StatusText.SetResourceReference(TextBlock.ForegroundProperty,
                 isError ? "DangerBrush" : "TextSecondaryBrush");
+            // 状态行出现后按内容重新取高度，窗口跟着长高而不是把内容挤出去。
+            if (_rootPanel != null)
+                DialogChrome.FitToContent(this, _rootPanel, 420);
         }
     }
 }

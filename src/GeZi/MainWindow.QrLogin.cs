@@ -464,6 +464,57 @@ namespace GeZi
         }
 
 
+        /// <summary>迅雷「登录账号」：弹出短信登录 / 内嵌登录两种方式（2026-12-22 同夸克）。</summary>
+        private void OnXunleiLoginMenu(object sender, RoutedEventArgs e)
+        {
+            ShowChoiceMenu(sender, new[]
+            {
+                Tuple.Create("短信登录", (Action)(() => OnXunleiAccountLogin(sender, e))),
+                Tuple.Create("内嵌登录", (Action)(() => OnXunleiWebLogin(sender, e))),
+            });
+        }
+
+
+        /// <summary>迅雷云盘短信登录（手机号 + 验证码）：拿长期 refresh_token，比网页登录更耐用。</summary>
+        private void OnXunleiAccountLogin(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var win = new XunleiLoginWindow(_settings.XunleiDeviceId,
+                    (result, deviceId) =>
+                    {
+                        // 设备标识必须存下来复用，否则下次登录会被当成新设备。
+                        if (!string.IsNullOrEmpty(deviceId))
+                            _settings.XunleiDeviceId = deviceId;
+                        _settings.XunleiRefreshToken = result.RefreshToken ?? "";
+
+                        // access_token 就是业务令牌，直接当 pan_token 用。
+                        if (XunleiTokenBox != null)
+                            XunleiTokenBox.Text = result.AccessToken ?? "";
+
+                        ApplySettings();
+                        Log("迅雷账号登录成功，已保存长期令牌（昵称=" + (result.NickName ?? "") + "）。");
+                        if (!string.IsNullOrEmpty(result.NickName))
+                            _settings.Who = result.NickName;
+
+                        // 立刻设成当前账号
+                        _ = ApplyProviderLoginAsync(PanKind.Xunlei, result.AccessToken ?? "");
+                    },
+                    msg => LogDetail(msg))
+                {
+                    Owner = this,
+                };
+                win.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                Log("迅雷账号登录失败: " + ex.Message);
+                AppDialog.Show(this, "打开账号登录失败：\n\n" + ex.Message,
+                    "迅雷登录", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+
         /// <summary>迅雷云盘内嵌登录：登录后自动从 localStorage 取 pan_token。</summary>
         private void OnXunleiWebLogin(object sender, RoutedEventArgs e)
         {
