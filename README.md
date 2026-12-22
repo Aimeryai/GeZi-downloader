@@ -1,11 +1,11 @@
 # 鸽子下载（GeZi）
 
-> 一个 Windows 桌面端的**四网盘下载器** —— 夸克 / UC / 阿里云盘 / 迅雷云盘，
+> 一个 Windows 桌面端的**八网盘下载器** —— 夸克 / UC / 阿里云盘 / 迅雷云盘 / 移动云盘 / 城通网盘 / 天翼云盘 / PikPak，
 > 分享链接解析、免转存直链、高并发多连接下载、边下边播、多账号管理、深色模式。
 > 基于 **.NET Framework 4.8 + WPF** 开发，第三方库固化随仓库分发（仅内嵌登录需还原 1 个 NuGet 包）。
 >
-> 当前版本 **v2.4.5** —— 界面按现代简约风整体重做，账号体系改用网盘真实 ID 识别。
-> 本版改了什么见 [RELEASE-2.4.5.md](RELEASE-2.4.5.md)。
+> 当前版本 **v2.5.0** —— 新增移动云盘 / 城通 / 天翼 / PikPak 四家，内嵌登录与账号稳定性全面修复。
+> 本版改了什么见 [RELEASE-2.5.0.md](RELEASE-2.5.0.md)。
 
 <p align="center">
   <img src="src/GeZi/Resources/app-logo.png" width="120" alt="鸽子下载">
@@ -91,7 +91,7 @@
 
 ### 方式一：下载发行版（推荐）
 
-1. 从 [Releases](https://github.com/huaotem-bot/GeZi-downloader/releases) 下载 `GeZi-v2.4.5-win-x64.zip` 并解压到任意目录
+1. 从 [Releases](https://github.com/huaotem-bot/GeZi-downloader/releases) 下载 `GeZi-v2.5.0-win-x64.zip` 并解压到任意目录
 2. 双击 `GeZi-download.exe` 即可运行
 3. 若系统缺少 .NET Framework 4.8，Windows 会弹窗提示，按引导安装即可
 
@@ -169,7 +169,7 @@ GeZi/
 ├── .github/workflows/build.yml   # CI 门禁（构建 + 自测 + 打包）
 ├── LICENSE                       # AGPL-3.0
 ├── THIRD-PARTY-NOTICES.md        # 第三方组件声明
-└── RELEASE-2.4.5.md              # 本版发布说明
+└── RELEASE-2.5.0.md              # 本版发布说明
 ```
 
 ---
