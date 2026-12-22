@@ -89,10 +89,15 @@ namespace GeZi.Providers.Ctfile
                 string code = PanJson.AsString(PanJson.Get(obj, "code"));
                 if (!resp.IsSuccessStatusCode || code == "401")
                     throw new QuarkApiException("城通登录态失效", "401", null, (int)resp.StatusCode);
-                _token = PanJson.AsString(PanJson.Get(obj, "token")) ?? "";
+                // v4 响应的 token/userid/expires_in 可能包在 data 里（登录接口实测就是 data.token），两种都认。
+                object data = PanJson.Get(obj, "data") ?? obj;
+                _token = PanJson.AsString(PanJson.Get(obj, "token"))
+                         ?? PanJson.AsString(PanJson.Get(data, "token")) ?? "";
                 _userId = PanJson.AsString(PanJson.Get(obj, "userid"))
+                          ?? PanJson.AsString(PanJson.Get(data, "userid"))
                           ?? PanJson.AsString(PanJson.GetPath(obj, "user", "userid")) ?? _userId;
                 long exp = PanJson.AsLong(PanJson.Get(obj, "expires_in"));
+                if (exp <= 0) exp = PanJson.AsLong(PanJson.Get(data, "expires_in"));
                 if (exp <= 0) exp = 900;
                 _tokenExpiresAt = DateTime.UtcNow.AddSeconds(Math.Max(1, exp - 30));
                 if (string.IsNullOrEmpty(_token))
@@ -432,7 +437,7 @@ namespace GeZi.Providers.Ctfile
                     new Dictionary<string, object>
                     {
                         { "workspace_id", ws },
-                        { "folder_id", string.IsNullOrEmpty(parentId) ? "d0" : parentId },
+                        { "folder_id", string.IsNullOrEmpty(parentId) || parentId == "0" || parentId == "d0" ? "d0" : parentId },
                         { "start", start }, { "pagesize", 100 }, { "orderby", "old" },
                     }, cancel);
                 object[] rows = PanJson.AsArray(PanJson.Get(res, "results")) ?? new object[0];
@@ -499,7 +504,11 @@ namespace GeZi.Providers.Ctfile
             {
                 object res = await PostV4Async("/user/profile/info",
                     new Dictionary<string, object>(), cancel);
-                string nick = PanJson.AsString(PanJson.Get(res, "nick_name"))
+                object data = PanJson.Get(res, "data") ?? res;
+                string nick = PanJson.AsString(PanJson.Get(data, "nick_name"))
+                              ?? PanJson.AsString(PanJson.Get(data, "display_name"))
+                              ?? PanJson.AsString(PanJson.Get(data, "username"))
+                              ?? PanJson.AsString(PanJson.Get(res, "nick_name"))
                               ?? PanJson.AsString(PanJson.Get(res, "display_name"))
                               ?? PanJson.AsString(PanJson.Get(res, "username")) ?? _userId;
                 _loginState = PanLoginState.Ok(nick);

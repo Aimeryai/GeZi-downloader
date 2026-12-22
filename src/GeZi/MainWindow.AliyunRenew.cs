@@ -219,7 +219,7 @@ namespace GeZi
                 if (!await AliyunCapturedTokenBelongsToCurrentAsync(capturedToken).ConfigureAwait(true))
                 {
                     Log("阿里续期抓到的令牌不属于当前账号（内嵌浏览器里登录的是另一个阿里账号），已放弃；请点「登录账号」重新登录。");
-                    try { ShowIslandNotice("阿里云盘续期失败：内嵌浏览器里是另一个阿里账号，请重新登录"); } catch { /* 灵动岛提示失败不影响续期结果。 */ }
+                    ShowRenewResultNotice(false, "阿里云盘", "内嵌浏览器里是另一个阿里账号，请重新登录。");
                     captured = false;
                     capturedToken = null;
                 }
@@ -228,7 +228,7 @@ namespace GeZi
             if (captured && !string.IsNullOrWhiteSpace(capturedToken))
             {
                 Log("阿里自动续期成功，正在应用新令牌…");
-                try { ShowIslandNotice("阿里云盘续期成功"); } catch { /* 灵动岛提示失败不影响续期结果。 */ }
+                ShowRenewResultNotice(true, "阿里云盘", "");
                 try
                 {
                     if (_panAccount.ActiveKind == PanKind.Aliyun)
@@ -267,7 +267,7 @@ namespace GeZi
                 Log("阿里自动续期未成功（内嵌浏览器里的登录态可能也已过期），"
                     + (int)AliyunAutoRenewCooldown.TotalMinutes
                     + " 分钟内不再自动尝试；需要时点阿里卡的「登录账号」重新登录。");
-                try { ShowIslandNotice("阿里云盘续期失败，请点「登录账号」重新登录"); } catch { /* 灵动岛提示失败不影响续期结果。 */ }
+                ShowRenewResultNotice(false, "阿里云盘", "请点「登录账号」重新登录。");
                 RefreshPanCards();
                 RefreshPanStateList(force: true);
             }

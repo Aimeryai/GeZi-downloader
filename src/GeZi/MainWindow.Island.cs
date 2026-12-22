@@ -276,6 +276,21 @@ namespace GeZi
         }
 
 
+        /// <summary>续期结果提示：灵动岛 + 独立软弹窗（主窗口隐藏/最小化时也能看到）。</summary>
+        private void ShowRenewResultNotice(bool ok, string panName, string detail)
+        {
+            string title = (panName ?? "") + (ok ? "续期成功" : "续期失败");
+            string text = ok
+                ? "登录状态已更新，可以继续使用。"
+                : (string.IsNullOrEmpty(detail) ? "请点「登录账号」重新登录。" : detail);
+            RunOnUi(() =>
+            {
+                try { ShowIslandNotice(ok ? title : title + "：" + text); } catch { /* 灵动岛提示失败不影响续期结果。 */ }
+                try { NotifyToast.Show(title, text, null); } catch { /* 软弹窗提示失败不影响续期结果。 */ }
+            });
+        }
+
+
         /// <summary>统一的「需要登录」轻提示（用户 m18669/m18688：所有需登录的提示都改走灵动岛， 不再弹模态框）。</summary>
         private void NoticeNeedLogin(string message, bool goToLogin = true)
         {

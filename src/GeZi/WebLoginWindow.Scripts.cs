@@ -648,14 +648,30 @@ namespace GeZi
                 }
             }
 
-            // 兜底：万一上面按域名一个都没读到，再试一次"取全部"
-            if (merged.Count == 0)
+            // 兜底：按域名没读到、或关键登录 Cookie 不齐（城通的 ctfile_session 可能只落在
+            // rest.ctfile.com / api.ctfile.com 等子域，或只挂在当前页面地址上），
+            // 再用当前页面地址和空地址各读一次补齐缺的键。
+            if (merged.Count == 0 || !LooksPlausible(CookieStringOf(merged)))
             {
+                var extraUrls = new List<string>();
                 try
                 {
-                    var all = await _web.CoreWebView2.CookieManager.GetCookiesAsync("");
-                    if (all != null)
+                    string src = _web != null && _web.CoreWebView2 != null ? _web.CoreWebView2.Source : "";
+                    if (!string.IsNullOrEmpty(src))
+                        extraUrls.Add(src);
+                }
+                catch
+                {
+                    // 取当前页面地址失败：只影响兜底读哪几个域，下面仍会试空地址。
+                }
+                extraUrls.Add("");
+                foreach (var extraUrl in extraUrls)
+                {
+                    try
                     {
+                        var all = await _web.CoreWebView2.CookieManager.GetCookiesAsync(extraUrl);
+                        if (all == null)
+                            continue;
                         foreach (var c in all)
                         {
                             if (c == null || string.IsNullOrEmpty(c.Name))
@@ -666,16 +682,21 @@ namespace GeZi
                             merged.Add(new KeyValuePair<string, string>(c.Name, c.Value ?? ""));
                         }
                     }
-                }
-                catch
-                {
-                    // 按域名没读到 Cookie 才走这里，再失败就返回空串，界面继续轮询等登录
+                    catch
+                    {
+                        // 单个地址读不到（空地址可能不被接受）：继续试下一个；全失败就返回已读到的部分
+                    }
                 }
             }
 
-            if (merged.Count == 0)
-                return "";
+            return CookieStringOf(merged);
+        }
 
+        /// <summary>把合并后的 Cookie 键值对拼成请求头串（空集合返回空串）。</summary>
+        private static string CookieStringOf(List<KeyValuePair<string, string>> merged)
+        {
+            if (merged == null || merged.Count == 0)
+                return "";
             var sb = new StringBuilder();
             foreach (var kv in merged)
             {
@@ -724,12 +745,15 @@ namespace GeZi
                         "https://yun.139.com",
                     };
                 case PanKind.Ctfile:
-                    // 城通：.ctfile.com 全域（ctfile_session 由登录接口下发）。
+                    // 城通：.ctfile.com 全域（ctfile_session 由登录接口下发，可能只落在 rest/api 子域）。
                     return new[]
                     {
                         "https://ctfile.com",
                         "https://www.ctfile.com",
                         "https://my.ctfile.com",
+                        "https://rest.ctfile.com",
+                        "https://api.ctfile.com",
+                        "https://webapi.ctfile.com",
                     };
                 case PanKind.Tianyi:
                     // 天翼：.189.cn 全域（COOKIE_LOGIN_USER 在 cloud.189.cn）。

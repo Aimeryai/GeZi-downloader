@@ -119,7 +119,7 @@ namespace GeZi
             {
                 // 其余令牌型（PikPak）：provider 内部会自动 refresh，
                 // 没有独立的外部续期入口 —— 重跑一次本家校验即完成续期。
-                _ = ValidatePanSessionsAsync(kind);
+                _ = RenewPikPakAsync(kind);
                 started = true;
             }
             else
@@ -128,6 +128,21 @@ namespace GeZi
             // 即反馈：续期开内嵌登录，几十秒无变化会茫然。
             if (started)
                 try { ShowIslandNotice("正在为 " + PanUrlParser.DisplayNameOf(kind) + " 续期，请稍候…"); } catch { /* 灵动岛提示失败不影响续期流程。 */ }
+        }
+
+        /// <summary>PikPak 手动续期：重跑一次本家校验，并按结果给灵动岛 + 软弹窗提示。</summary>
+        private async Task RenewPikPakAsync(PanKind kind)
+        {
+            if (_panAccount.PanLiveValidating)
+            {
+                try { ShowIslandNotice("正在校验登录状态，请稍候…"); } catch { /* 灵动岛提示失败不影响续期流程。 */ }
+                return;
+            }
+            await ValidatePanSessionsAsync(kind).ConfigureAwait(true);
+            bool live;
+            bool ok = _panAccount.PanLive.TryGetValue(kind, out live) && live;
+            ShowRenewResultNotice(ok, PanUrlParser.DisplayNameOf(kind),
+                ok ? "" : "请点「登录账号」重新登录。");
         }
 
         /// <summary>把资源画刷换成同色的半透明版本（状态胶囊底色用），主题切换后自动跟随。</summary>

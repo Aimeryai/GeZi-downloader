@@ -334,13 +334,20 @@ namespace GeZi.Providers.PikPak
 
             var ids = new List<string>();
             var ancestors = new List<string>();
+            var seenAnc = new HashSet<string>(StringComparer.Ordinal);
             foreach (var f in files)
             {
-                ids.Add(LastSegment(f.Fid));
-                int slash = f.Fid.LastIndexOf('/');
-                if (slash > 0)
-                    ancestors.Add(f.Fid.Substring(0, slash));
+                string[] segs = (f.Fid ?? "").Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
+                if (segs.Length == 0)
+                    continue;
+                ids.Add(segs[segs.Length - 1]);
+                // ancestor_ids 要的是每一级祖先 id，不是拼起来的整条路径。
+                for (int i = 0; i < segs.Length - 1; i++)
+                    if (seenAnc.Add(segs[i]))
+                        ancestors.Add(segs[i]);
             }
+            if (ids.Count == 0)
+                throw new QuarkApiException("PikPak 未选中可转存的文件", "empty");
             object restore = await RequestAsync(HttpMethod.Post, ApiBase + "/drive/v1/share/restore",
                 new Dictionary<string, object>
                 {
@@ -352,6 +359,7 @@ namespace GeZi.Providers.PikPak
                     { "specify_parent_id", true },
                 }, "POST:/drive/v1/share/restore", cancel);
             string taskId = PanJson.AsString(PanJson.Get(restore, "restore_task_id")) ?? "";
+            bool done = false;
             for (int i = 0; i < 60; i++)
             {
                 object t = await RequestAsync(HttpMethod.Get,
@@ -359,11 +367,16 @@ namespace GeZi.Providers.PikPak
                     "GET:/drive/v1/tasks", cancel);
                 string phase = PanJson.AsString(PanJson.Get(t, "phase"));
                 if (phase == "PHASE_TYPE_COMPLETE")
+                {
+                    done = true;
                     break;
+                }
                 if (phase == "PHASE_TYPE_ERROR" || phase == "PHASE_TYPE_CANCELED")
                     throw new QuarkApiException("PikPak 转存失败（" + phase + "）", "restore");
                 await Task.Delay(1000, cancel);
             }
+            if (!done)
+                throw new QuarkApiException("PikPak 转存任务超时", "timeout");
 
             var copies = new List<PanFileEntry>();
             for (int i = 0; i < 8; i++)
@@ -445,7 +458,8 @@ namespace GeZi.Providers.PikPak
             string pageToken = "";
             for (int page = 0; page < 100; page++)
             {
-                string url = ApiBase + "/drive/v1/files?parent_id=" + Uri.EscapeDataString(parentId ?? "")
+                string pid = (string.IsNullOrEmpty(parentId) || parentId == "0") ? "" : parentId;
+                string url = ApiBase + "/drive/v1/files?parent_id=" + Uri.EscapeDataString(pid)
                     + "&limit=500&thumbnail_size=SIZE_SMALL&with_audit=false"
                     + "&filters=" + Uri.EscapeDataString("{\"trashed\":{\"eq\":false}}");
                 if (!string.IsNullOrEmpty(pageToken))

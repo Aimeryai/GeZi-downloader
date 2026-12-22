@@ -231,8 +231,9 @@ namespace GeZi
                     if (e2.IsSuccess)
                     {
                         // 2026-12-22：SPA 渲染完再测页面宽度，宽于视口就自动缩小到完整显示。
-                        ScheduleFitWebContent(1200);
-                        ScheduleFitWebContent(3500);
+                        // 原来两次 Schedule 共用一个 _fitTimer，后一次会覆盖前一次；改成按序列多次测量。
+                        _fitAfterZoom = 0;
+                        _ = FitSequenceAsync(++_fitSeq);
                     }
                 };
                 _web.SizeChanged += (s2, e2) => ScheduleFitWebContent(350);
@@ -298,6 +299,21 @@ namespace GeZi
             }
         }
 
+        private int _fitAfterZoom;
+        private int _fitSeq;
+
+        /// <summary>导航完成后按 1s / 2.2s / 4.5s 再各测一次（SPA 慢渲染），直到页面宽度稳定。</summary>
+        private async Task FitSequenceAsync(int seq)
+        {
+            int[] delays = { 1000, 2200, 4500 };
+            foreach (int delay in delays)
+            {
+                try { await Task.Delay(delay); } catch { return; }
+                if (seq != _fitSeq || _web == null || _web.CoreWebView2 == null) return;
+                await FitWebContentAsync();
+            }
+        }
+
         /// <summary>页面比视口宽时按比例缩小（ZoomFactor），让桌面版登录页完整显示不裁右侧； 页面不宽时恢复 1.0。</summary>
         private async Task FitWebContentAsync()
         {
@@ -305,9 +321,20 @@ namespace GeZi
             {
                 var core = _web != null ? _web.CoreWebView2 : null;
                 if (core == null) return;
+                // 2026-12-22：天翼等页面用 overflow-x:hidden 裁掉右侧登录面板，scrollWidth 测不出真实内容宽；
+                // 遍历可见元素取最大右边界（position:fixed 相对视口，不算），再与 scrollWidth 取较大者。
                 string json = await core.ExecuteScriptAsync(
-                    "(function(){var d=document.documentElement;"
-                    + "var w=Math.max(d?d.scrollWidth:0,document.body?document.body.scrollWidth:0);"
+                    "(function(){var d=document.documentElement,b=document.body;"
+                    + "var w=Math.max(d?d.scrollWidth:0,b?b.scrollWidth:0);"
+                    + "var sx=window.scrollX||0;"
+                    + "if(b&&b.querySelectorAll){var els=b.querySelectorAll('*');"
+                    + "for(var i=0;i<els.length;i++){var el=els[i];"
+                    + "if(!el.getClientRects||el.getClientRects().length===0)continue;"
+                    + "var st=window.getComputedStyle?window.getComputedStyle(el):null;"
+                    + "if(st&&(st.visibility==='hidden'||st.position==='fixed'))continue;"
+                    + "var r=el.getBoundingClientRect();"
+                    + "if(r.width<=0||r.height<=0)continue;"
+                    + "var right=r.right+sx;if(right>w)w=right;}}"
                     + "var v=window.innerWidth||0;return String(Math.round(w))+'|'+String(Math.round(v));})()");
                 string raw = (json ?? "").Trim();
                 if (raw.Length >= 2 && raw[0] == '"' && raw[raw.Length - 1] == '"')
@@ -321,13 +348,24 @@ namespace GeZi
                     return;
 
                 double cur = _web.ZoomFactor;
+                if (cur <= 0) cur = 1.0;
+                // viewW 随 ZoomFactor 反向变化（zoom=1 时的视口宽 = viewW * cur），用它算目标缩放可避免来回振荡。
+                double baseView = viewW * cur;
                 double target = cur;
-                if (contentW > viewW + 8)
-                    target = Math.Max(0.5, Math.Round(cur * (viewW / contentW) * 100) / 100.0);
+                if (contentW > baseView + 8)
+                    target = Math.Max(0.5, Math.Round(baseView / contentW * 100) / 100.0);
                 else if (cur < 0.999)
                     target = 1.0;
                 if (Math.Abs(target - cur) > 0.02)
+                {
                     _web.ZoomFactor = target;
+                    // 缩放后页面可能重新排版：延迟复测一次（最多两次，防止死循环）。
+                    if (_fitAfterZoom < 2)
+                    {
+                        _fitAfterZoom++;
+                        ScheduleFitWebContent(600);
+                    }
+                }
             }
             catch
             {

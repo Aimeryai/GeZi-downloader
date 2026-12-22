@@ -131,8 +131,9 @@ namespace GeZi.Providers.C139
         {
             var envelope = new Dictionary<string, object> { { reqKey, inner } };
             string plain = PanJson.Serialize(envelope);
+            string body = C139Crypto.EncryptShare(plain);
             var req = new HttpRequestMessage(HttpMethod.Post, C139Constants.ShareBase + path);
-            req.Content = new StringContent(C139Crypto.EncryptShare(plain), Encoding.UTF8, "application/json");
+            req.Content = new StringContent(body, Encoding.UTF8, "application/json");
             req.Headers.TryAddWithoutValidation("User-Agent", C139Constants.MobileUserAgent);
             req.Headers.TryAddWithoutValidation("hcy-cool-flag", "1");
             req.Headers.TryAddWithoutValidation("x-deviceinfo", C139Constants.ShareDeviceInfo);
@@ -142,9 +143,20 @@ namespace GeZi.Providers.C139
             req.Headers.TryAddWithoutValidation("Referer", C139Constants.Referer);
             if (authenticated)
             {
+                // 2026-12-22：mcloud-sign 签的是**实际发送的密文 body**（不是明文），
+                // 原来拿明文签名，dlFromOutLinkV3 鉴权不过导致分享取链失败。
                 req.Headers.TryAddWithoutValidation("Authorization", _authorization);
                 req.Headers.TryAddWithoutValidation("mcloud-sign",
-                    C139Crypto.SignHeader(plain, BeijingNow, C139Crypto.NewRandom16()));
+                    C139Crypto.SignHeader(body, BeijingNow, C139Crypto.NewRandom16()));
+                string skey;
+                if (_cookies.TryGetValue("skey", out skey) && !string.IsNullOrEmpty(skey))
+                    req.Headers.TryAddWithoutValidation("mcloud-skey", skey);
+                string authToken;
+                if (_cookies.TryGetValue("auth_token", out authToken) && !string.IsNullOrEmpty(authToken))
+                    req.Headers.TryAddWithoutValidation("x-m4c-token", authToken);
+                string encAccount;
+                if (_cookies.TryGetValue("ORCHES-I-ACCOUNT-ENCRYPT", out encAccount) && !string.IsNullOrEmpty(encAccount))
+                    req.Headers.TryAddWithoutValidation("x-m4c-account", encAccount);
             }
             HttpResponseMessage resp = await _http.SendAsync(req, cancel);
             string text = await resp.Content.ReadAsStringAsync();
@@ -326,7 +338,11 @@ namespace GeZi.Providers.C139
             var list = new List<QuarkFileEntry>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
             string cursor = null;
+            // 根目录两种口径（"/" 与 "root"）都试：界面传 "0"/"root" 也归一化到根。
             string parent = string.IsNullOrEmpty(parentId) ? "/" : parentId;
+            bool rootLike = parent == "0" || parent == "root" || parent == "/";
+            if (rootLike)
+                parent = "/";
             bool rootRetried = false;
             for (int page = 0; page < 100; page++)
             {
@@ -347,11 +363,11 @@ namespace GeZi.Providers.C139
                 catch (QuarkApiException ex)
                 {
                     // 根目录 id 两份参考不一致（"/" vs "root"）：首页失败且非登录问题时换另一种试一次。
-                    if (!rootRetried && page == 0 && string.IsNullOrEmpty(parentId)
+                    if (!rootRetried && page == 0 && rootLike
                         && !C139Rules.IsLoginExpiredCode(PanJson.AsString(ex.Code)))
                     {
                         rootRetried = true;
-                        parent = "root";
+                        parent = parent == "/" ? "root" : "/";
                         page--;
                         continue;
                     }

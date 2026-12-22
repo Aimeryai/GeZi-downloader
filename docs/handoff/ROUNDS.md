@@ -2439,7 +2439,7 @@ UC/阿里/迅雷的限速后单路速度仍是推算值。
 - **阿里账号库同步**（MainWindow.Account.cs PersistProviderToken）：refresh_token 轮换后同步 `AccountMirror.MirrorSecret` 写回账号库
   （原来只写 `_settings`，重启/切号读账号库旧值会立刻失效 = 用户报「阿里老是过期」的根因）。
 - **阿里账号专属 WebView2 profile**（WebView2Runtime.cs / WebLoginWindow.cs / LoginMenu.cs / LoginFlow.cs / AliyunRenew.cs）：
-  `WebView2Runtime` 加账号→profile 映射文件（`%LOCALAPPDATA%\GeZi\webview2ccount-profiles.txt`）；登录新账号用全新 profile
+  `WebView2Runtime` 加账号→profile 映射文件（`%LOCALAPPDATA%\GeZi\webview2account-profiles.txt`）；登录新账号用全新 profile
   `aliyun-new-<guid8>`（不再清共享 profile 的旧账号登录态），登录成功登记映射；续期按 `AliyunUserId` 打开该账号自己的 profile。
 - **阿里网页续期归属校验**（AliyunRenew.cs `AliyunCapturedTokenBelongsToCurrentAsync`）：网页抓到的令牌先用 user_id 比对当前主账号，
   不匹配就丢弃并提示重新登录（防共享 profile 串号）；静默续期（已保存 refresh_token）不做额外校验。
@@ -2456,3 +2456,15 @@ UC/阿里/迅雷的限速后单路速度仍是推算值。
 
 **什么没验证**：真机多账号阿里登录→续期（专属 profile 映射、归属校验、账号库同步）；迅雷续传中换链是否只转存一份；
 ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占用。
+
+### 2026-12-22（三）第五轮：天翼登录页完整显示 + 城通 Cookie 提取 + 139 取链签名 + 新四家根目录/审计 + 续期软弹窗
+
+- **天翼内嵌登录页被裁**（WebLoginWindow.cs）：`FitWebContentAsync` 原来只测 scrollWidth（天翼 overflow-x:hidden 测不出），改为遍历可见元素取最大右边界（排除 fixed）与 scrollWidth 取大；目标缩放按 zoom=1 视口宽算（`viewW*cur/contentW`）防振荡；两次 `ScheduleFitWebContent` 共用一个 timer 后一次覆盖前一次 → 改 `FitSequenceAsync` 1s/2.2s/4.5s 三次测量 + 缩放后 600ms 复测（最多 2 次）。
+- **城通已登录不提取**（WebLoginWindow.Scripts.cs / CtfileClient.cs）：Cookie 域补 `rest/api/webapi.ctfile.com`，关键 Cookie 不齐时按当前页面地址+空地址兜底补读；`exchange-token`/`profile` 响应兼容 `data` 包层（v4 登录返回 `data.token`，原来取顶层拿不到 → 校验必败）。
+- **139 分享取链失败**（C139Client.cs）：`PostShareAsync` 的 `mcloud-sign` 原来签的是明文，实际发送的是 AES 密文 body → 改为签密文，并补 `mcloud-skey`/`x-m4c-token`/`x-m4c-account` 头；自有列表根目录 `/` 与 `root` 互试、`"0"` 归一化。
+- **新四家浏览我的网盘根目录**（MainWindow.Browse.Files.cs + 四家 provider）：界面传 root fid `"0"`（夸克口径），新四家根 id 各不相同（139 root/城通 d0/天翼 -11/PikPak 空）→ `OwnListDirAsync` 按 `RootShareFidOf` 先归一化，provider 内部也容忍 `"0"`。
+- **PikPak 审计修复**（PikPakClient.cs）：分享转存 `ancestor_ids` 原来把整条路径当一项，改为逐级祖先 id；转存任务轮询超时不再静默继续（抛 timeout）。
+- **续期软弹窗**（MainWindow.Island.cs / AliyunRenew.cs / XunleiRenew.cs / PanSession.cs）：加 `ShowRenewResultNotice`（灵动岛 + `NotifyToast` 独立软弹窗，主窗口隐藏也能看到）；阿里成功/失败/串号、迅雷成功/失败、PikPak 手动续期都走它。续期按钮范围：阿里/迅雷/PikPak（token 型）有，其余五家（夸克/UC/139/城通/天翼，Cookie 型）没有也不需要。
+- 验证：Rebuild 0 警告 0 错误、自检 1198 PASS / `SELFTEST_OK`（r17）、打包门禁通过（空 catch 43/43、交接文档 OK）、部署 md5 `64ee4d0fce8e7048d67404b5d22caed5` 两处一致。
+
+**什么没验证**：真机天翼内嵌登录页 960×740 缩放后是否完整；城通网页登录后 Cookie 提取/校验成功；139 真实分享取链+下载；新四家「我的网盘」浏览/容量/取直链/转存/清理；阿里/迅雷/PikPak 续期成功/失败软弹窗显示；四家协议层（城通 v4 `/file/browse/*`、天翼份额码/批量转存、PikPak 容量与转存、139 自有下载）仍需真实账号逐项验证。

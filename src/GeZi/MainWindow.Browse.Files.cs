@@ -59,7 +59,12 @@ namespace GeZi
 
             if (_panAccount.OwnProvider == null)
                 throw new InvalidOperationException(ActivePanDisplayName + " 客户端未就绪，请重新登录。");
-            return await _panAccount.OwnProvider.ListOwnDirAsync(fid).ConfigureAwait(true);
+            // 2026-12-22：界面根目录传 "0"（夸克/UC 口径）；新四家根目录 id 各不相同
+            // （阿里 root / 迅雷空串 / 139 root / 城通 d0 / 天翼 -11 / PikPak 空串），先归一化。
+            string pFid = fid;
+            if (string.IsNullOrEmpty(pFid) || pFid == "0")
+                pFid = RootShareFidOf(_panAccount.ActiveKind, null);
+            return await _panAccount.OwnProvider.ListOwnDirAsync(pFid).ConfigureAwait(true);
         }
 
         /// <summary>列当前账号网盘目录的**一页**。</summary>
