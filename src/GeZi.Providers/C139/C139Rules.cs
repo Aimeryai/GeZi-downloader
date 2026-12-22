@@ -6,7 +6,7 @@ using GeZi.Core.Api;
 
 namespace GeZi.Providers.C139
 {
-    /// <summary>139 的判据与字段映射（纯函数，自检覆盖）。矛盾裁决见 PLAN-8PAN.md 与协议规格 E 节。</summary>
+    /// <summary>139 的判据与字段映射（纯函数，自检覆盖）。</summary>
     public static class C139Rules
     {
         // 登录失效业务码集合（wenxi）。04000005 刻意不在内：YunX 实测为缺渠道头，不是失效。

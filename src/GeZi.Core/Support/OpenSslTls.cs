@@ -626,7 +626,7 @@ namespace GeZi.Core.Support
             public override void SetLength(long value) { throw new NotSupportedException(); }
             public override void Write(byte[] buffer, int offset, int count) { throw new NotSupportedException(); }
 
-            /// <summary>同步读的异步包装。 **为什么必须重写**：SSL_read 本身就是阻塞调用，而 .NET Framework 4.8 里 的默认实现会走 BeginRead/EndRead → 基类用 Task.Run 把同步 R…</summary>
+            /// <summary>同步读的异步包装。</summary>
             public override Task<int> ReadAsync(byte[] buffer, int offset, int count,
                 CancellationToken cancellationToken)
             {
@@ -649,7 +649,7 @@ namespace GeZi.Core.Support
                 }
             }
 
-            /// <summary>关闭连接。**必须幂等** —— 这条流会被多层包装各释放一次： ThrottledStream.Dispose → _baseStream.Close()， 外层 ChunkResponse.Dispose → St…</summary>
+            /// <summary>关闭连接。</summary>
             protected override void Dispose(bool disposing)
             {
                 if (Interlocked.Exchange(ref _disposeOnce, 1) != 0)

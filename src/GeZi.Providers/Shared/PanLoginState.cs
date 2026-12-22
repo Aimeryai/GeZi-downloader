@@ -8,7 +8,7 @@ using GeZi.Core.Api;
 
 namespace GeZi.Providers.Shared
 {
-    /// <summary>登录态的统一结论。四家网盘各有一套校验入口，返回值形态也各不相同 （bool / 抛异常 / 业务错误码 / LastError 文本），上层过去只能拿到一个 "true/false"，于是**任何失败都被当成"登录失…</summary>
+    /// <summary>登录态的统一结论。</summary>
     public enum PanLoginStatus
     {
         /// <summary>服务端确认凭据有效。</summary>

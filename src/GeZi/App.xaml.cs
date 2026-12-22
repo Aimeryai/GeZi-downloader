@@ -29,6 +29,12 @@ namespace GeZi
         /// <summary>主窗口是否已显示过（供第二实例激活逻辑判断）。</summary>
         internal static bool MainShown;
 
+        /// <summary>启动分段计时（毫秒，自 OnStartup 起）：主窗构造完成 / Show 返回。</summary>
+        internal static long BootConstructMs = -1;
+        internal static long BootShowMs = -1;
+        private static readonly System.Diagnostics.Stopwatch BootClock = System.Diagnostics.Stopwatch.StartNew();
+        internal static long BootClockMs { get { return BootClock.ElapsedMilliseconds; } }
+
         /// <summary>主窗口实例（托盘/激活消息要用）。</summary>
         internal static MainWindow MainWin;
 
@@ -210,10 +216,12 @@ namespace GeZi
             // ---------------- 主窗口 ----------------
             // 手动创建（App.xaml 里已去掉 StartupUri，见那里的注释）。
             MainWin = new MainWindow();
+            BootConstructMs = BootClock.ElapsedMilliseconds;
             // ⚠️ 写 this.MainWindow（属性）而不是 MainWindow：后者与类型名同名，
             //    不限定会有歧义（CS0119/CS0122 那类"名字既像类型又像成员"的老问题）。
             this.MainWindow = MainWin;
             MainWin.Show();
+            BootShowMs = BootClock.ElapsedMilliseconds;
 
             MainShown = true;
             // ⚠️ 不能写无参调用：Apply 的默认参数是 64，会在主窗口构造

@@ -11,11 +11,7 @@ using GeZi.Providers.PikPak;
 
 namespace GeZi
 {
-    /// <summary>
-    /// 城通 / PikPak 账密登录小窗（模态）。
-    /// 登录按钮调对应客户端的静态 LoginAsync；成功 DialogResult=true 关窗，
-    /// 结果经 OutCookie / OutRefreshToken / OutDeviceId 暴露；失败状态行显示原因不关窗。
-    /// </summary>
+    /// <summary>城通 / PikPak 账密登录小窗（模态）。</summary>
     public partial class PanPasswordLoginWindow : Window
     {
         private readonly PanKind _kind;
@@ -27,6 +23,9 @@ namespace GeZi
 
         /// <summary>根内容（FitToContent 重新取高度用）。</summary>
         private FrameworkElement _rootPanel;
+
+        /// <summary>当前是否显示明文密码（眼睛按钮切换）。</summary>
+        private bool _showPassword;
 
         /// <summary>城通登录成功后的整串 Cookie（k=v; k=v）。</summary>
         public string OutCookie { get; private set; }
@@ -68,7 +67,7 @@ namespace GeZi
         private async void OnLoginClick(object sender, RoutedEventArgs e)
         {
             string account = (AccountBox.Text ?? "").Trim();
-            string password = PasswordInput.Password ?? "";
+            string password = _showPassword ? (PasswordPlain.Text ?? "") : (PasswordInput.Password ?? "");
             if (account.Length == 0 || password.Length == 0)
             {
                 SetStatus("请填写账号和密码。", true);
@@ -78,6 +77,7 @@ namespace GeZi
             LoginBtn.IsEnabled = false;
             AccountBox.IsEnabled = false;
             PasswordInput.IsEnabled = false;
+            PasswordPlain.IsEnabled = false;
             SetStatus("正在登录…", false);
             _cts = new CancellationTokenSource();
             try
@@ -106,6 +106,34 @@ namespace GeZi
                 LoginBtn.IsEnabled = true;
                 AccountBox.IsEnabled = true;
                 PasswordInput.IsEnabled = true;
+                PasswordPlain.IsEnabled = true;
+            }
+        }
+
+        /// <summary>眼睛按钮：密码框与明文框互相切换并同步文本。</summary>
+        private void OnTogglePassword(object sender, RoutedEventArgs e)
+        {
+            _showPassword = !_showPassword;
+            if (_showPassword)
+            {
+                PasswordPlain.Text = PasswordInput.Password ?? "";
+                PasswordPlain.Visibility = Visibility.Visible;
+                PasswordInput.Visibility = Visibility.Collapsed;
+                PasswordPlain.Focus();
+                PasswordPlain.CaretIndex = PasswordPlain.Text.Length;
+                EyeIcon.Data = (Geometry)FindResource("IconEyeOff");
+                EyeBtn.ToolTip = "隐藏密码";
+                System.Windows.Automation.AutomationProperties.SetName(EyeBtn, "隐藏密码");
+            }
+            else
+            {
+                PasswordInput.Password = PasswordPlain.Text ?? "";
+                PasswordInput.Visibility = Visibility.Visible;
+                PasswordPlain.Visibility = Visibility.Collapsed;
+                PasswordInput.Focus();
+                EyeIcon.Data = (Geometry)FindResource("IconEye");
+                EyeBtn.ToolTip = "显示密码";
+                System.Windows.Automation.AutomationProperties.SetName(EyeBtn, "显示密码");
             }
         }
 

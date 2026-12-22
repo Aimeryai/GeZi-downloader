@@ -330,7 +330,7 @@ public class DownloadConfiguration : ICloneable, INotifyPropertyChanged
         }
     }
 
-    /// <summary>当前任务所属网盘（<see cref="GeZi.Core.Api.PanKind"/> 的整数值），限速判定按网盘分家。</summary>
+    /// <summary>当前任务所属网盘（ 的整数值），限速判定按网盘分家。</summary>
     public int PanKind { get; set; }
 
     /// <summary>用户设置的并发（限速降并发后用它恢复）。</summary>

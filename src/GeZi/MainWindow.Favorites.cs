@@ -728,7 +728,7 @@ namespace GeZi
 
         // ============================================================
 
-        /// <summary>按网盘拼出分享链接。 ⚠️ 域名必须对：夸克 pan.quark.cn、UC drive.uc.cn、阿里 aliyundrive.com、迅雷 pan.xunlei.com、 移动 yun.139.com、城通 ctfile.com、天翼 cloud.189.cn、PikPak mypikpak.com。</summary>
+        /// <summary>按网盘拼出分享链接。 ⚠️ 域名必须对：夸克 pan.quark.cn、UC drive.uc.cn、阿里 aliyundrive.com、迅雷 pan.xunlei.com、 移动 yun.139.com、城通 ct…</summary>
         internal static string BuildShareUrl(PanKind kind, string shareId, string startFid)
         {
             if (string.IsNullOrEmpty(shareId)) return "";

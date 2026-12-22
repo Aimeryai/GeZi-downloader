@@ -1,15 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Collections.Generic;
@@ -20,35 +9,7 @@ using System.Threading;
 
 namespace GeZi
 {
-    /// <summary>
-    /// 边下边看用的**本地流代理**（F 方案）。
-    ///
-    /// <para>
-    /// 为什么需要它：播放器直接用文件路径打开一个「还没下完」的文件时，会读到预分配留下的零填充
-    /// 空洞，于是「能播几秒就卡死」或者干脆报错退出。而这个问题的本质不是文件坏了，
-    /// 是**播放器无法等待**。
-    /// </para>
-    /// <para>
-    /// 这里起一个只绑 <c>127.0.0.1</c> 的 HTTP 服务：播放器请求 <c>http://127.0.0.1:端口/play/令牌</c>，
-    /// 读到还没下载到的位置时**挂住等待**（每 50ms 问一次引擎），下载追上就继续吐数据。
-    /// 播放器看到的是标准的 206 分片响应，表现是「缓冲中」，不会退出。
-    /// </para>
-    /// <para>
-    /// 🚨 2026-12-13 修「VLC 一直在加载」，两个致命问题：
-    /// <list type="number">
-    /// <item>原来**所有请求都在这一个线程里串行处理**。播放器打开文件时至少并发两个连接
-    ///   （一个读数据流、一个跳末尾读索引），第二个请求要等第一个响应**整个**写完 ——
-    ///   而第一个可能是 <c>bytes=0-</c>（几个 GB），于是永远打不开。现在每个请求一个线程。</item>
-    /// <item>「能不能读」原来问的是「从 0 开始的连续前缀」，而索引就在文件末尾，
-    ///   永远落在前缀之外 → 每个请求死等 60 秒再被断 → 表现为无限「正在打开」。
-    ///   现在由引擎按**分片**回答（<c>IsRangeDownloaded</c>）。</item>
-    /// </list>
-    /// </para>
-    /// <para>
-    /// 好处：**下载引擎不需要为播放改调度顺序** —— 唯一的例外是「播放器正在读、但还没下完」
-    /// 的那一片会被提到队首（<c>onNeed</c>），否则等＝白等。
-    /// </para>
-    /// </summary>
+    /// <summary>边下边看用的**本地流代理**（F 方案）。</summary>
     internal static class LocalPlaybackServer
     {
         private static readonly object Gate = new object();
@@ -58,48 +19,16 @@ namespace GeZi
         private static HttpListener _listener;
         private static int _port;
 
-        /// <summary>
-        /// 一次响应里最长连续等待下载的秒数（读到数据就重置）。
-        ///
-        /// 🚨 2026-12-13：原来是 60 秒。往回拖进度条时播放器一次会发近十个探测请求，
-        /// 每个都等 60 秒 → 十来个连接同时死等一分钟，界面就是「卡死」。
-        /// 等不到就早点断开让播放器重试，比挂着有用。
-        ///
-        /// 🚨 2026-12-20：改回 30 秒（不是 60）。实测日志里 10 秒太短：MP4 的索引在文件中间
-        /// （4.6 GB 处）时，那片数据被慢连接占着，10 秒必然超时 → libvlc 断开重连 →
-        /// **重开一次要把容器头重新解析一遍**，于是每 15 秒重来一次，用户等 5 分钟都出不了画面。
-        /// 30 秒给换链（每 2 秒一次）留出拿到快链的机会，又不至于让拖动探测把线程全占死。
-        /// </summary>
+        /// <summary>一次响应里最长连续等待下载的秒数（读到数据就重置）。</summary>
         private const int WaitSeconds = 30;
 
-        /// <summary>
-        /// 探测/索引请求（读尾部索引、小范围探测）的等待上限。
-        ///
-        /// 2026-12-20（起播优化）：数据流请求 30 秒等不到就断开是对的（播放器会重试），
-        /// 但索引请求断开代价极大 —— libvlc 重连后要把容器头与索引**重新解析一遍**，
-        /// 之前读到的全部作废，表现为「等几分钟都出不了画面」。索引给 90 秒。
-        /// </summary>
+        /// <summary>探测/索引请求（读尾部索引、小范围探测）的等待上限。</summary>
         private const int ProbeWaitSeconds = 90;
 
-        /// <summary>
-        /// 单次响应最多吐这么多字节。
-        ///
-        /// <para>
-        /// 播放器发 <c>bytes=X-</c> 时如果按「一直到文件末尾」响应，一个响应能占住
-        /// 一个线程几十分钟（边下边播时永远吐不完），拖动几次就把线程耗光。
-        /// 吐 8 MB 就结束，播放器会自己接着发 <c>bytes=X+8M-</c>，响应短、恢复快。
-        /// </para>
-        /// </summary>
+        /// <summary>单次响应最多吐这么多字节。</summary>
         private const int MaxResponseBytes = 8 * 1024 * 1024;
 
-        /// <summary>
-        /// 等这么久还没数据，就给那一片换一条直链。
-        ///
-        /// 🚨 2026-12-21：2 秒 → 5 秒。2 秒一次等于每两秒断一次 TCP/TLS 重连，
-        /// 握手本身耗带宽，CDN 侧也会看到大量短连接（用户担心触发风控，方向是对的）。
-        /// 救援通道（2 秒、开新连接不断旧连接）已经覆盖了「等不到数据」的主场景，
-        /// 强制重连退到 5 秒只做兜底。
-        /// </summary>
+        /// <summary>等这么久还没数据，就给那一片换一条直链。</summary>
         private const int NudgeAfterMs = 5000;
 
         private sealed class Entry
@@ -107,7 +36,7 @@ namespace GeZi
             public string FilePath;
             /// <summary>[start, endInclusive] 这段数据现在能不能读。</summary>
             public Func<long, long, bool> IsReadable;
-            /// <summary>从 from 起连续可读到哪（含）；一个字节都没有返回 from-1。2026-12-20 新增。</summary>
+            /// <summary>从 from 起连续可读到哪（含）；一个字节都没有返回 from-1。</summary>
             public Func<long, long> ReadableEndFrom;
             /// <summary>文件是否已经下完（下完了就不必再等）。</summary>
             public Func<bool> IsFinished;
@@ -131,9 +60,7 @@ namespace GeZi
             public int RequestCount;
         }
 
-        /// <summary>
-        /// 注册一个文件并返回可供播放器打开的 URL。失败返回 null（调用方退回按文件路径打开）。
-        /// </summary>
+        /// <summary>注册一个文件并返回可供播放器打开的 URL。</summary>
         public static string Register(string filePath,
             Func<long, long, bool> isReadable,
             Func<long, long> readableEndFrom,
@@ -214,9 +141,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 只负责「取连接」，处理交给线程池 —— 一个请求卡在等待上不能拖住别的请求。
-        /// </summary>
+        /// <summary>只负责「取连接」，处理交给线程池 —— 一个请求卡在等待上不能拖住别的请求。</summary>
         private static void Loop(HttpListener listener)
         {
             while (true)
@@ -473,10 +398,7 @@ namespace GeZi
                             try { entry.Flush(200); } catch { }
                         }
 
-                        // 探测/索引等满 1 秒、数据流等满 2 秒就请引擎「救援」——并行补这一小段。
                         // 🚨 2026-12-21 扩到数据流：夸克单连接约 51KB/s，头部洞钉在一条慢连接上，
-                        // 光换链救不回来（日志：等待 30 秒仍未下到 498784，卡在第 0 号分片中间）。
-                        // 每 2 秒可重救一次（引擎侧有同位置 1.5 秒去重 + 单飞，不会打爆）。
                         int rescueAfterMs = probe ? 1000 : 2000;
                         if (entry.Rescue != null
                             && (DateTime.UtcNow - stallStart).TotalMilliseconds >= rescueAfterMs

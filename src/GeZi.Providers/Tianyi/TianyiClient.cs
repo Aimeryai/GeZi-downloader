@@ -14,11 +14,7 @@ using GeZi.Providers.Shared;
 
 namespace GeZi.Providers.Tianyi
 {
-    /// <summary>
-    /// 天翼云盘客户端（首期 Cookie 导入登录，主站 cloud.189.cn/api 通道）。
-    /// 分享必须临时转存再取链，取完清理；直链为签名 CDN URL（只替换 &amp;amp; 不重建 query）。
-    /// 协议事实参考 wenxi tianyi.dart / LinkSwift $tcloud（AGPL-3.0 同证署名）。
-    /// </summary>
+    /// <summary>天翼云盘客户端（首期 Cookie 导入登录，主站 cloud.189.cn/api 通道）。</summary>
     public sealed class TianyiClient : IPanProvider, IPanLoginStateSource
     {
         private const string ApiBase = "https://cloud.189.cn/api/";

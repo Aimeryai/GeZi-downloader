@@ -14,11 +14,7 @@ using GeZi.Providers.Shared;
 
 namespace GeZi.Providers.C139
 {
-    /// <summary>
-    /// 中国移动云盘客户端。个人云明文+渠道头+mcloud-sign；分享走 AES 加密通道。
-    /// 分享取链主路线 dlFromOutLinkV3（免转存、无副作用）；转存兜底留待真机风控验证后补。
-    /// 协议事实与矛盾裁决见 docs/handoff/PLAN-8PAN.md；参考署名见 C139Constants。
-    /// </summary>
+    /// <summary>中国移动云盘客户端。个人云明文+渠道头+mcloud-sign；分享走 AES 加密通道。</summary>
     public sealed class C139Client : IPanProvider, IPanLoginStateSource
     {
         private readonly HttpClient _http;

@@ -30,15 +30,7 @@ namespace GeZi.DownloadEngine.Transport
 
         private static int _maxConnections = 64;   // 2026-12-13：48 → 64，让 1024 档位能铺满
 
-        /// <summary>
-        /// 限速期暂停连接退役（2026-12-21）。
-        /// <para>
-        /// 🚨 真机日志：夸克限速后每条连接 4 KB/s，低于「8 KB/s/路」的期望 → 连续 10 秒判低 →
-        /// 退役重建 → 新连接同样慢 → 再退役（一轮 12 次），连接池越退越少、速度越下越低。
-        /// 服务端按 IP 限速时，退役是纯自伤：换一条连接还是同一个 IP 配额。
-        /// 由 <c>DownloadService</c> 在「整体限速」判定成立时置 true。
-        /// </para>
-        /// </summary>
+        /// <summary>限速期暂停连接退役（2026-12-21）。</summary>
         private static int _suppressRetireCount;
 
         /// <summary>当前是否有限速中的任务要求暂停退役（多任务共享，按计数隔离）。</summary>
@@ -56,29 +48,10 @@ namespace GeZi.DownloadEngine.Transport
                 Interlocked.Decrement(ref _suppressRetireCount);
         }
 
-        /// <summary>
-        /// 固定连接数（0 = 用下面的公式）。
-        /// <para>
-        /// 🚨 2026-12-13 实验（用户要求）：把 h2 的连接数硬性固定成 64 条。
-        /// 背景：原公式 `并发 ÷ 96 + 1` 在 512 并发下只开 7 条 TCP，实测总速 7 MB/s；
-        /// 而 h1 开 1022 条独立 TCP 能到 15~21 MB/s —— 说明夸克按连接给配额。
-        /// 固定 64 条是想验证「把 TCP 拉到 64 条时，h2 能拿回多少配额」。
-        /// 想回到按并发放开：把它设为 0。
-        /// </para>
-        /// </summary>
+        /// <summary>固定连接数（0 = 用下面的公式）。</summary>
         public static int ForcedConnections = 0;
 
-        /// <summary>
-        /// 这条连接最多承载多少条流 —— **按并发档位**决定，不再固定 96。
-        /// <para>
-        /// 🚨 2026-12-13：实测 `连接数=48 在途分布 95/96/96/…/0/0`，48 条里只有 10 条有流，
-        /// 其余 38 条空转。根因是「每连接 96 流」——1024 路 ÷ 96 = 11 条就装得下，
-        /// 而服务端额度是按连接给的，空转的连接等于白建。
-        /// 现在按档位压小每连接流数，让流铺到更多连接上：
-        /// 并发 ≥1024 → 16 流/连接（1024 路铺满 64 条）；512~1023 → 24（512 路 ≈ 22 条）；
-        /// 256~511 → 32；更小的任务仍用 96（少量连接就够，省握手）。
-        /// </para>
-        /// </summary>
+        /// <summary>这条连接最多承载多少条流 —— **按并发档位**决定，不再固定 96。</summary>
         private static int StreamsPerConnectionFor(int streams)
         {
             if (streams >= 1024) return 16;
@@ -90,18 +63,7 @@ namespace GeZi.DownloadEngine.Transport
         /// <summary>单条连接允许的在途流数，96 = 服务端上限（128）的 75%。</summary>
         public const int MaxStreamsPerConnection = 96;
 
-        /// <summary>
-        /// 给定「总路数」和「连接数」，每条连接最多分到几条流（纯函数，自检钉住）。
-        ///
-        /// <para>
-        /// 🚨 2026-12-13：这是分流的关键量。<see cref="StreamsPerConnectionFor"/> 只决定
-        /// 「要开几条连接」，而 <see cref="AcquireAsync"/> 判断「这条连接还能不能塞」用的是
-        /// 固定的 <c>_limitPerConn</c>（96）—— 于是「填满优先」把前一条压到 96 路才往后走，
-        /// 几十条连接一条流都分不到。实测 `连接数=48 在途分布 96/96/…96/64/0/0…`：
-        /// 48 条 TCP 只有 11 条有流量，总速 7.2 MB/s，开头那一片 7 MB 下了 64 秒。
-        /// 现在按「路数 ÷ 连接数」向上取整，48 条 × 22 路 = 1056 ≥ 1024，每条 TCP 都用上。
-        /// </para>
-        /// </summary>
+        /// <summary>给定「总路数」和「连接数」，每条连接最多分到几条流（纯函数，自检钉住）。</summary>
         internal static int StreamsPerConnectionCeiling(int streams, int connections)
         {
             if (streams < 1)
@@ -117,9 +79,7 @@ namespace GeZi.DownloadEngine.Transport
             return perConn;
         }
 
-        /// <summary>
-        /// 当前这次分派实际允许的「每连接在途流数」= 均摊配额，再与 AIMD 的刹车上限取小。
-        /// </summary>
+        /// <summary>当前这次分派实际允许的「每连接在途流数」= 均摊配额，再与 AIMD 的刹车上限取小。</summary>
         private static int StreamsPerConnectionNow()
         {
             int perConn = StreamsPerConnectionCeiling(

@@ -223,8 +223,7 @@ namespace GeZi.SelfTest
             catch { return "<no message>"; }
         }
 
-        /// <summary>八家扩展（2026-12-20）：四家新网盘的离线可证部分 ——
-        /// 139 签名/AES/身份/链接/判据、PikPak captcha_sign、解析器识别、注册表、预算与并发默认。</summary>
+        /// <summary>八家扩展（2026-12-20）：四家新网盘的离线可证部分 —— 139 签名/AES/身份/链接/判据、PikPak captcha_sign、解析器识别、注册表、预算与并发默认。</summary>
         private static void TestEightPanExtension()
         {
             // ---- 139 签名与编码 ----
@@ -421,10 +420,7 @@ namespace GeZi.SelfTest
             Console.WriteLine("FAIL " + name + (string.IsNullOrEmpty(detail) ? "" : " :: " + detail));
         }
 
-        /// <summary>
-        /// 边下边看代理的放行判据：分片没收满时，只有「已经交给落盘层」的区间才能读。
-        /// 这条判据错一边就是「永远不开播」（太严）或「读到零填充」（太松），必须有断言看着。
-        /// </summary>
+        /// <summary>边下边看代理的放行判据：分片没收满时，只有「已经交给落盘层」的区间才能读。</summary>
         private static void TestPlaybackLedger()
         {
             var ledger = new ChunkWriteLedger();
@@ -4933,8 +4929,6 @@ namespace GeZi.SelfTest
         private static void TestH2Connections()
         {
             // 2026-12-04 T56：h2 连接数公式是吞吐核心（原零断言），
-            // 改错仅表现为「512 路几 MB/s」，须钉住。
-            // 2026-12-13：先清「固定连接数」开关再验公式。
             int savedForced = GeZi.DownloadEngine.Transport.H2ChunkTransport.ForcedConnections;
             GeZi.DownloadEngine.Transport.H2ChunkTransport.ForcedConnections = 0;
             Func<int, int> f = GeZi.DownloadEngine.Transport.H2ChunkTransport.ConnectionsFor;

@@ -1,15 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Collections.Generic;
@@ -30,22 +19,7 @@ using GeZi.Providers.Qr;
 using GeZi.Services;
 namespace GeZi
 {
-    /// <summary>
-    /// 「打开外部东西」——**逐行对齐 Python Flet 版的逻辑**。
-    /// 之前几版反复失败，原因不是语言，而是**没照抄到位**。Python 版真正的做法是：
-    ///   os.startfile(path)
-    ///     → CPython 内部：ShellExecuteW(NULL, L"open", path, NULL, cwd, SW_SHOWNORMAL)
-    ///     → 在**普通后台线程**里调用，**不显式初始化 COM**
-    ///     → **不看返回值**，而是**枚举 Explorer 窗口，确认新窗口真的出现**
-    ///     → 出现后 ShowWindow + BringWindowToTop + SetForegroundWindow 置前
-    ///     → 失败才退到 ShellExecuteW("explore", path, dir=dirname(path))
-    /// 我此前犯的四个错：
-    ///   1. operation 传 NULL（Python 传的是 "open"）
-    ///   2. 自作主张加 CoInitializeEx + COINIT_DISABLE_OLE1DDE（那是 qBittorrent 的路，不是 Python 的）
-    ///   3. **拿 ShellExecute 的返回值当成功判据**——ShellExecute 的返回码在目录打开这条路上并不可靠
-    ///   4. 还带一个"3 秒超时就把 result 置 false"的 bug
-    /// 所以本版把成功判据换成 Python 的：**窗口真的出现了才算成功**。
-    /// </summary>
+    /// <summary>「打开外部东西」——**逐行对齐 Python Flet 版的逻辑**。</summary>
     internal static class ShellLaunch
     {
         /// <summary>诊断日志出口，由 MainWindow 注入。</summary>
@@ -78,10 +52,7 @@ namespace GeZi
 
         // ---- URL ----
 
-        /// <summary>
-        /// 等价于 Python 的 <c>webbrowser.open(url)</c>（Windows 下即 <c>os.startfile(url)</c>）：
-        /// 让系统激活**已有的默认浏览器**，不直接启动第二个 Edge。
-        /// </summary>
+        /// <summary>等价于 Python 的 webbrowser.open(url)（Windows 下即 os.startfile(url)）： 让系统激活**已有的默认浏览器**，不直接启动第二个 Edge。</summary>
         public static bool OpenUrl(string url)
         {
             if (string.IsNullOrWhiteSpace(url)) return false;
@@ -100,15 +71,8 @@ namespace GeZi
 
         // ---- 文件夹 ----
 
-        /// <summary>等价于 Python 的 <c>_open_dir_front</c>（不选中具体文件）。</summary>
-        /// <summary>
-        /// 用探测到的播放器打开一个 **URL**（本地播放代理用）。
-        /// <para>
-        /// 与 <see cref="OpenFile"/> 的区别：不检查文件是否存在、不规范化路径 ——
-        /// 传进来的是 <c>http://127.0.0.1:端口/play/令牌</c>，VLC/mpv 都直接吃。
-        /// 没有探测到播放器时返回 false，调用方退回按文件路径打开。
-        /// </para>
-        /// </summary>
+        /// <summary>等价于 Python 的 _open_dir_front（不选中具体文件）。</summary>
+        /// <summary>用探测到的播放器打开一个 **URL**（本地播放代理用）。</summary>
         public static bool OpenUrlInPlayer(string url)
         {
             if (string.IsNullOrWhiteSpace(url))
@@ -186,8 +150,6 @@ namespace GeZi
             if (string.IsNullOrWhiteSpace(file) || !File.Exists(file)) return false;
 
             // VLC 开了不播（须手动「打开文件」）：路径混正/反斜杠，如 C:/Users/<用户名>/Downloads\xxx.mp4。
-            // Windows 认（File.Exists true），VLC 把 C:/ 当 c: 协议头，打不开只显示交通锥。
-            // → 交外部程序前一律 Path.GetFullPath 规范化（分隔符统一 \）。
             try { file = Path.GetFullPath(file); } catch { }
 
             var player = PlayerLocator.Find();
@@ -197,8 +159,6 @@ namespace GeZi
                 try
                 {
                     // VLC 单实例：已有实例时 vlc.exe "文件" 只入播放列表即退（窗口出但不播）。
-                    // 资源管理器走文件关联命令行（实测 "D://VLC//vlc.exe" --started-from-file "%1"）正常。
-                    // --started-from-file 使 VLC 直接播；此处参数对齐资源管理器。
                     string args = Quote(file);
                     if (!string.IsNullOrEmpty(player.ExePath)
                         && Path.GetFileName(player.ExePath)
@@ -262,10 +222,7 @@ namespace GeZi
             return list;
         }
 
-        /// <summary>
-        /// 轮询等待"新出现的 Explorer 窗口"（或标题里含 folderName 的窗口），
-        /// 找到就置前。这正是 Python 用来判断成功的依据。
-        /// </summary>
+        /// <summary>轮询等待"新出现的 Explorer 窗口"（或标题里含 folderName 的窗口）， 找到就置前。</summary>
         internal static bool WaitForExplorerWindow(List<IntPtr> before, string folderName, int timeoutMs)
         {
             var sw = Stopwatch.StartNew();
@@ -299,10 +256,7 @@ namespace GeZi
 
         // ---- 内部 ----
 
-        /// <summary>
-        /// 在**普通后台线程**调用 ShellExecute（对齐 Python 的线程模型：不显式初始化 COM），
-        /// 并把返回值带回。注意返回值只用于**诊断日志**，不作为成功判据。
-        /// </summary>
+        /// <summary>在**普通后台线程**调用 ShellExecute（对齐 Python 的线程模型：不显式初始化 COM）， 并把返回值带回。</summary>
         private static long Fire(string operation, string file, string lpDirectory)
         {
             long code = -1;

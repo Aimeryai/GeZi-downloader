@@ -27,7 +27,7 @@ namespace GeZi
         }
 
         /// <summary>忙碌拦截：忙就弹灵动岛提示、返回 true（调用方立刻 return）。</summary>
-        /// <param name="origin">触发拦截的控件。非 null 时会把它的界面状态**回滚**成配置里的真实值 —— ComboBox 的 SelectionChanged / CheckBox 的 Click 都是"先变值后通知"， 不回滚的话界面显…</param>
+        /// <param name="origin">触发拦截的控件。</param>
         private bool BlockSettingsWhenBusy(object origin)
         {
             if (!HasRunningTasks()) return false;

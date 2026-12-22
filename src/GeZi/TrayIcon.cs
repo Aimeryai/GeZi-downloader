@@ -329,7 +329,7 @@ namespace GeZi
             _miPause.Header = allPaused ? "恢复全部" : "暂停全部";
         }
 
-        /// <summary>弹一条通知。 ⚠️ **不再用 `_ni.ShowBalloonTip`**：Win10/11 会把它转成系统 toast， 而 toast 的图标取自进程的 AppUserModelID（= exe 的 app.ic…</summary>
+        /// <summary>弹一条通知。</summary>
         public void ShowBalloon(string title, string text)
         {
             try { NotifyToast.Show(title, text, RenderGlyph(32)); } catch { /* 气泡只是提醒，同一事件已写进主界面日志；通知弹不出来不影响下载或登录状态 */ }

@@ -58,8 +58,7 @@ namespace GeZi.Core.Support
             return IsProviderKind((PanKind)panKindValue);
         }
 
-        /// <summary>这条网盘支不支持「免转存直链」（游客额度那条路）。
-        /// 139 走 dlFromOutLinkV3、城通游客 webapi 直下，均免转存；天翼/PikPak 必须转存。</summary>
+        /// <summary>这条网盘支不支持「免转存直链」（游客额度那条路）。</summary>
         public static bool SupportsNoSaveDirectLink(PanKind kind)
         {
             return kind == PanKind.Quark || kind == PanKind.Uc

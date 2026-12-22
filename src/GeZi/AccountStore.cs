@@ -60,15 +60,7 @@ namespace GeZi
         [XmlIgnore]
         public string Caption => string.IsNullOrEmpty(Remark) ? DisplayName : Remark;
 
-        /// <summary>
-        /// 这份档案是从哪个文件读出来的（不落盘，仅本次进程有效）。
-        /// <para>
-        /// 🚨 2026-12-13 修「无法删除账号」：删除原来是拿 <c>Key</c> 重新拼文件名，
-        /// 而 <c>Key</c> 可能存在档案里、与文件名（<see cref="SafeKey"/> 处理过）不完全一致，
-        /// 甚至整条为空（老档案）—— 这时删不掉、界面上却还列着这个账号。
-        /// 记下真实来源文件，删除时直接删它。
-        /// </para>
-        /// </summary>
+        /// <summary>这份档案是从哪个文件读出来的（不落盘，仅本次进程有效）。</summary>
         [XmlIgnore]
         public string SourcePath { get; set; } = "";
     }
@@ -323,8 +315,6 @@ namespace GeZi
         public static void Save(string key, string nick, string cookie, int panKind, string accountId)
         {
             // 2026-12-13：key 为空绝不能直接 return。实测：登录成功、界面已登录，但档案未落盘，重启后列表无此人。
-            // key 源自账号指纹，指纹算不出（凭证形态不识/accountId 缺）即空串。
-            // 今按「账号 id→凭证指纹→网盘+时间戳」三级兜底，必落盘且不覆盖他人；兜底记 account-errors.log。
             if (string.IsNullOrEmpty(key))
             {
                 string fallback = null;

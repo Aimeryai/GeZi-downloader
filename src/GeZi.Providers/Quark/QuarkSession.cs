@@ -36,7 +36,7 @@ namespace GeZi.Providers.Quark
 
         public HttpClient Http => _http;
 
-        /// <summary>这个会话服务的网盘。夸克与 UC 共用同一套 ucpro 协议， 差别只在域名、UA 与 Cookie 域 —— 用 Kind 一次性切换， 避免复制两份几乎相同的 HTTP 底座（Cookie 解析、节流、退避重试都…</summary>
+        /// <summary>这个会话服务的网盘。</summary>
         public PanKind Kind { get; private set; }
 
         /// <summary>诊断出口：重试与长时间节流（由上层挂到日志面板，只进 GeZi.log 与诊断包）。</summary>

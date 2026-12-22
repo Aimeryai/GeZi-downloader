@@ -56,9 +56,6 @@ namespace GeZi
             if (_exiting)
                 return;   // 已经在走退出流程，放行
 
-            // 2026-12-22（issue #35）：关闭/最小化到托盘前都记住窗口大小，下次打开按调整后的尺寸显示。
-            SaveWindowSize();
-
             var action = _settings.OnCloseButton;
             if (action == CloseAction.Ask)
             {
@@ -101,9 +98,6 @@ namespace GeZi
             }
 
             // 直接退出：列表里还有活任务才问。
-            // 2026-12-20：原来判 _batchRunning（整批有没有返回）。删除任务只是摘行 + 发取消信号，
-            // 批要等调度器真正退出才减计数，取消卡在读流时会拖很久 ——
-            // 于是任务列表已经空了，退出还提示「还有下载任务正在运行」。
             if (HasLiveTaskRows())
             {
                 var r = AppDialog.Show(this,
@@ -120,29 +114,6 @@ namespace GeZi
             // 否则"最后关掉的那个窗口"会决定进程去留（App 已设 OnExplicitShutdown）。
             e.Cancel = true;
             ExitApp();
-        }
-
-
-        /// <summary>把当前窗口大小（最大化时取还原尺寸）写回设置并落盘。</summary>
-        private void SaveWindowSize()
-        {
-            try
-            {
-                if (_settings == null) return;
-                bool max = WindowState == WindowState.Maximized;
-                Rect b = max ? RestoreBounds : new Rect(Left, Top, ActualWidth, ActualHeight);
-                if (b.Width >= MinWidth && b.Height >= MinHeight)
-                {
-                    _settings.WindowWidth = Math.Round(b.Width);
-                    _settings.WindowHeight = Math.Round(b.Height);
-                }
-                _settings.WindowMaximized = max;
-                SettingsStore.Save(_settings);
-            }
-            catch
-            {
-                // 记窗口大小失败不影响退出流程；下次打开仍是默认尺寸。
-            }
         }
 
 

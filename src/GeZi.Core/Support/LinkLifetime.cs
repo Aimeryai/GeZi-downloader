@@ -2,7 +2,7 @@
 
 namespace GeZi.Core.Support
 {
-    /// <summary>直链寿命的唯一来源。 🚨 2026-10-30 建立：以前「缓存多久」和「自愈时一次刷新能撑多久」是两处独立硬编码 （`LinkCache` 600 秒 / 融合引擎 300 秒），而且缓存比服务端有效期还长 —— 等…</summary>
+    /// <summary>直链寿命的唯一来源。</summary>
     public static class LinkLifetime
     {
         /// <summary>服务端直链有效期（秒）。</summary>

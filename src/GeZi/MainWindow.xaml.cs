@@ -657,12 +657,17 @@ namespace GeZi
 
             // 加载完再提示未完成任务。
             Loaded += (s, e) =>            {
+                // 2026-12-22：启动分段计时（主窗构造 / Show / 首帧），用于定位启动慢在哪。
+                try
+                {
+                    LogDetail("启动耗时：主窗构造 " + App.BootConstructMs + " ms，Show " + App.BootShowMs
+                        + " ms，首帧 " + App.BootClockMs + " ms（自 OnStartup 起）");
+                }
+                catch { }
                 // 账号库日志接入主日志。
                 AccountMirror.Log = Log;
 
                 // 2026-12-20：阿里客户端首次生成设备身份时立刻落盘。
-                // 原来只在登录流程里写回，而那时会话还没建、设备号是空串，等于永远存不下来 ——
-                // 每次启动都当新设备登录，阿里「登录设备」页越堆越多（一个账号只有 10 台）。
                 GeZi.Providers.Aliyun.AliyunClient.DeviceIdentityCreated = (id, key) =>
                 {
                     try
@@ -684,10 +689,7 @@ namespace GeZi
                 try { var unusedRepo = AccountMirror.Repository; } catch { }
 
                 // 🚨小屏 1366×768 工作区 ~728。
-                // 2026-12-22（issue #35）：先恢复上次退出时的窗口大小，再按工作区夹取居中。
-                try { RestoreWindowSize(); } catch { }
                 try { FitToWorkArea(); } catch { }
-                try { if (_settings != null && _settings.WindowMaximized) WindowState = WindowState.Maximized; } catch { }
 
                 // 根因在单实例激活（App.ActivateExistingInstance），此处兜底：
                 try
@@ -955,18 +957,6 @@ namespace GeZi
             try { SweepOrphanResumeFiles(); } catch (Exception ex) { LogDetail("清理孤儿续传记录未执行：" + ex.Message); }
         }
 
-
-        /// <summary>恢复上次退出时记下的窗口大小（没记过或异常值 → 保留默认）。</summary>
-        private void RestoreWindowSize()
-        {
-            if (_settings == null) return;
-            double w = _settings.WindowWidth, h = _settings.WindowHeight;
-            if (w >= MinWidth && h >= MinHeight && w <= 10000 && h <= 10000)
-            {
-                Width = w;
-                Height = h;
-            }
-        }
 
         /// <summary>把主窗口收进当前工作区（已扣掉任务栏）。</summary>
         private void FitToWorkArea()

@@ -837,14 +837,7 @@ namespace GeZi.Providers.Uc
             return string.Format("{0} 接口返回 HTTP {1}：{2}", who, status, Truncate(text, 200));
         }
 
-        /// <summary>
-        /// 清理为取链而转存的中转副本。
-        /// <para>
-        /// 2026-12-20：原实现是空方法，注释写「UC 分享免转存、不留副本」——
-        /// 这句只在未登录/强制免转存时成立：已登录时下载走「转存→取直链」，
-        /// 中转文件夹里确实有副本，删任务时必须真的删掉。
-        /// </para>
-        /// </summary>
+        /// <summary>清理为取链而转存的中转副本。</summary>
         public async Task CleanupStoredAsync(IList<string> storedIds, CancellationToken cancel = default(CancellationToken))
         {
             if (storedIds == null || storedIds.Count == 0)

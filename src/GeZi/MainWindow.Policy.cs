@@ -21,7 +21,7 @@ namespace GeZi
             get { return _policyProvider.Current(CapturePolicy); }
         }
 
-        /// <summary>重建并发布快照。**四个捕获点都调它**： 启动：LoadSettingsToUi() 之后（必须先跑完目录可写兜底，否则快照里是旧目录）； ApplySettings()：绝大多数设置项走这里； OnMaxTotal…</summary>
+        /// <summary>重建并发布快照。</summary>
         private void RebuildPolicy()
         {
             try

@@ -163,10 +163,7 @@ namespace GeZi
                 SaveStoredJournal();
         }
 
-        /// <summary>
-        /// 按网盘 + id 直接清理转存副本（不依赖 dest→item 登记）。
-        /// 续传任务没有 DownloadItem，完成时只能靠任务里记的 <c>SavedFid</c> 走这条路。
-        /// </summary>
+        /// <summary>按网盘 + id 直接清理转存副本（不依赖 dest→item 登记）。</summary>
         public async Task CleanupStoredIdsAsync(PanKind kind, IList<string> storedIds)
         {
             if (storedIds == null || storedIds.Count == 0)

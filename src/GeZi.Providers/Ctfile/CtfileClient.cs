@@ -15,11 +15,7 @@ using GeZi.Providers.Shared;
 
 namespace GeZi.Providers.Ctfile
 {
-    /// <summary>
-    /// 城通网盘客户端。自有盘走 v4（Cookie ctfile_session 换短期 Bearer）；
-    /// 分享走游客 webapi（免转存，可能有 wait_seconds 倒计时）。
-    /// 协议事实参考 wenxi ctfile.dart / ctfile_web.dart（AGPL-3.0 同证署名）。
-    /// </summary>
+    /// <summary>城通网盘客户端。自有盘走 v4（Cookie ctfile_session 换短期 Bearer）； 分享走游客 webapi（免转存，可能有 wait_seconds 倒计时）。</summary>
     public sealed class CtfileClient : IPanProvider, IPanLoginStateSource
     {
         private const string V4Base = "https://api.ctfile.com/v4";
@@ -550,11 +546,7 @@ namespace GeZi.Providers.Ctfile
             }
         }
 
-        /// <summary>
-        /// 邮箱 + 密码登录（静态，不依赖实例）：POST p8/public/login/login，
-        /// 收集响应 Set-Cookie 拼成 "k=v; k=v" 返回，供配置 CtfileCookie 字段保存。
-        /// 服务端只回 token 不回 Cookie 时无法走 v4 会话，提示改用网页 Cookie 导入。
-        /// </summary>
+        /// <summary>邮箱 + 密码登录（静态，不依赖实例）：POST p8/public/login/login， 收集响应 Set-Cookie 拼成 "k=v; k=v" 返回，供配置 CtfileCookie 字段保存。</summary>
         public static async Task<string> LoginAsync(string email, string password,
             CancellationToken cancel = default)
         {

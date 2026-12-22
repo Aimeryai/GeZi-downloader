@@ -1539,7 +1539,7 @@ VLC 因此等满一个 60 秒超时才重连出画面。
 **新增文件**
 - `src/GeZi/LibVlc.cs`：19 个函数的 P/Invoke（LoadLibrary 绝对路径 + GetProcAddress 委托）。
   定位顺序复用 `PlayerLocator`（注册表 App Paths → 常见目录 → PATH），再加几个兜底目录。
-- `src/GeZi/VideoHost.cs`：`HwndHost` 子类，`CreateWindowEx("static")` 提供渲染窗口。
+- `VideoHost.cs（已删除）`：`HwndHost` 子类，`CreateWindowEx("static")` 提供渲染窗口。
 - `src/GeZi/PlayerWindow.xaml(.cs)`：播放窗口。标题栏/圆角/配色沿用主窗的资源键
   （`AppBgBrush` / `SurfaceBrush` / `PrimaryBrush` / `CaptionButton` / `CaptionCloseButton`）。
   功能：播放暂停、±10 秒、可拖进度条、时间、音量、倍速（0.5~2.0 循环）、截图、全屏、空格/左右键/双击/Esc。
@@ -1602,7 +1602,7 @@ play=0 | t=2s st=3 len=2836
   会盖住叠在上面的 WPF 元素）。
 - 双击全屏改挂 WinForms 面板自己的 `MouseDoubleClick`（WPF 的鼠标事件被它吃掉）。
 - 控制条新增「用 VLC 打开」兜底按钮：画面真出不来时一键用外部 VLC 播同一个源。
-- 删除 `src/GeZi/VideoHost.cs`。
+- 删除 `VideoHost.cs（已删除）`。
 
 **验收结果**：`验收：自检绿`（0 错误、`SELFTEST_OK`、md5 `71cdcb19` 一致）。**未真机**。
 
@@ -2391,3 +2391,28 @@ UC/阿里/迅雷的限速后单路速度仍是推算值。
 
 **什么没验证**：真机 125% DPI 下密码框底边是否恢复；导出 Cookie 8 家全显；窗口大小记忆；
 #44 预览流报错、#46 尾部 8KB 切分、#56 -1 重试均无真实样本复现（只编译+自检通过）。
+
+### 2026-12-22（二）第二轮：内嵌登录完整页面 + 眼睛按钮 + #59 已存在文件跳过 + 撤销 #35 + 注释再压缩 + 拆分大文件 + 启动度量
+
+- **内嵌登录窗口完整显示**（WebLoginWindow.cs）：构造按工作区算尺寸 `min(1280, max(960, wa.Width-40)) × min(900, max(660, wa.Height-80))`；
+  `FitWebContentAsync` 用 `ExecuteScriptAsync` 测 `scrollWidth/innerWidth`，宽于视口按比例设 `ZoomFactor`（下限 0.5，不宽恢复 1.0）；
+  NavigationCompleted 成功 1200ms/3500ms 各适配一次，`_web.SizeChanged` 350ms 防抖。
+- **密码框眼睛按钮**（PanPasswordLoginWindow.xaml/.cs + Icons.xaml）：新增 Lucide `IconEye` / `IconEyeOff`（ISC），密码框改为
+  PasswordBox + 明文 `PasswordPlain` + 淡色 EyeBtn（34×36），点击切换明文/密文并同步文本、图标、ToolTip。
+- **#59 已存在文件检查/跳过**（MainWindow.Download.Fetch.cs）：`IsCompleteLocalFile`（存在 + 无 `.parts` 残留 + 长度 == expected）、
+  `IsPathBusy`（活跃任务/待续传占用）、`ResolveEnqueueDest`（完整→跳过；有 `.geziresume` 且不忙→复用原路径；大小不一致→UniquePath 并记日志）；
+  `StartDownloadFromItems` / `BuildJobs` 两处统一改走 `ResolveEnqueueDest`，日志汇总「已跳过 N 个本地已完整存在的文件。」。
+- **撤销 #35**：Settings.cs 删 WindowWidth/WindowHeight/WindowMaximized；MainWindow.xaml.cs 删 RestoreWindowSize；MainWindow.Tray.cs 删 SaveWindowSize。
+- **注释再压缩**（repo_squeeze2/3）：src 注释 11,889 行（14.1%）→ 9,164 行（11.2%），总行数 84,597 → 82,031（76 文件 +688/-3234）。
+- **拆大文件**（纯移动代码，partial 类）：DownloadService → 核心 1000 + Resume 834 + Verify 762 + Playback 617 + Chunking 791；
+  MainWindow → Tasks/PanState/PanSession、Account/AccountsDialog/LoginFlow、Download/Download.Dialog/Download.Fetch、
+  Pending/Pending.Resume、Browse/Browse.Files、Settings/Settings.PerPan、Log/Diagnostics、History/History.Rows、QrLogin/LoginMenu；
+  XunleiClient/Http、AliyunClient/Auth、QuarkClient/Download、WebLoginWindow/Scripts，共新增 20 个 partial 文件。
+- **启动度量**（App.xaml.cs + MainWindow.xaml.cs）：`BootConstructMs` / `BootShowMs` / `BootClockMs`，Loaded 首行 LogDetail
+  「启动耗时：主窗构造 … ms，Show … ms，首帧 … ms（自 OnStartup 起）」。
+- **门禁修复**：ROUNDS.md 失效路径引用 `VideoHost.cs` 修正；`tools/empty_catch_baseline.json` 更新为当前 43 处（纯移动导致行号变化）。
+- 验证：Rebuild 0 警告 0 错误、自检 1198 PASS / `SELFTEST_OK`（r10–r13）、打包空 catch/交接文档门禁通过、
+  部署 md5 `e53b3bdf0251036421e9c90defb54726` 两处一致。
+
+**什么没验证**：真机内嵌登录 8 家页面完整性与 ZoomFactor 自动缩放；密码框眼睛按钮明文切换与图标显示；
+#59 重复下载跳过/断点复用/大小不一致另存日志；启动耗时日志真实输出；拆分后各功能仅编译+自检，未逐项手测。

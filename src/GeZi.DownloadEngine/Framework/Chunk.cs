@@ -24,15 +24,7 @@ public class Chunk
 
     /// <summary>的底层字段，供 原子访问。</summary>
     public long PositionRaw;
-    /// <summary>
-    /// 连续多少个采样窗口「一个字节都没读到」（0 B/s）。
-    /// <para>
-    /// 2026-12-10（R-4）：慢连接看门狗原来「bps == 0 就一定换连接」。实测限速期日志：
-    /// 分片 2720 实测 0 B/s → 换连接 → 还是 0 B/s → 再换，而在飞分片本来就只有个位数，
-    /// 越换越少。现在要求连续 2 个窗口（约 6 秒）都为 0 才换，单个窗口的抖动、
-    /// 慢启动首包延迟都不算。换连接本身仍然保留（用户实测换新连接确实会提速）。
-    /// </para>
-    /// </summary>
+    /// <summary>连续多少个采样窗口「一个字节都没读到」（0 B/s）。</summary>
     public int ZeroSpeedWindows;
 
     /// <summary>How many times to try again after the error</summary>

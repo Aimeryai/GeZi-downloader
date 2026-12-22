@@ -7,11 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace GeZi.Providers.C139
 {
-    /// <summary>
-    /// 139 登录态解析（纯函数）：Cookie → Authorization → 账号。
-    /// authorization 形态为 Basic base64("pc:手机号:authToken")；网页 Cookie 可能直接下发，
-    /// 也可能只给 auth_token + ORCHES-I-ACCOUNT-ENCRYPT（base64 手机号）需要合成。
-    /// </summary>
+    /// <summary>139 登录态解析（纯函数）：Cookie → Authorization → 账号。</summary>
     public static class C139Identity
     {
         private static readonly Regex AccountPattern = new Regex(@"^\+?\d{6,20}$", RegexOptions.Compiled);

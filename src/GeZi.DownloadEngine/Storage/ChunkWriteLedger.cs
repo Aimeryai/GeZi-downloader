@@ -128,19 +128,7 @@ public sealed class ChunkWriteLedger
         }
     }
 
-    /// <summary>
-    /// <c>[from, to]</c> 是否**整段**都已经被「交给过落盘层」的区间覆盖。
-    ///
-    /// <para>
-    /// 边下边看代理拿它放行「分片还没收满、但这一段确实写下去了」的读 ——
-    /// 否则分片只要没满，连它的第一个字节都不给，播放器就永远开不了播
-    /// （实测：分片 0 已收 330KB、连接 0 B/s、换链次数用尽，播放器等多久都不出画面）。
-    /// </para>
-    /// <para>
-    /// 账本记不全（<see cref="Overflowed"/>）时返回 false：宁可让播放器多等一会儿，
-    /// 也不能给它「可能是零填充」的字节。
-    /// </para>
-    /// </summary>
+    /// <summary>[from, to] 是否**整段**都已经被「交给过落盘层」的区间覆盖。</summary>
     public bool Covers(long from, long to)
     {
         if (to < from)

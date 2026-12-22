@@ -17,7 +17,7 @@ namespace GeZi.Core.Support
         Trace = 2,
     }
 
-    /// <summary>日志分级判据。 🚨 为什么单独搬出来：原来这套规则埋在 MainWindow 里（IsDiagnosticOnly 的 9 条前缀匹配 + EnqueueLog 里的 trace 计算 + 落盘前缀三处各写一遍）， 而…</summary>
+    /// <summary>日志分级判据。</summary>
     public static class LogClassify
     {
         /// <summary>这几类前缀只进诊断包，不上面向用户的「简单」「详细」两个视图。</summary>

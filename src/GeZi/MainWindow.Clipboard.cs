@@ -132,7 +132,7 @@ namespace GeZi
         }
 
 
-        /// <summary>设置页「剪贴板」开关。 走独立处理器而不是 （同 的理由）：这个开关只影响"要不要注册一条系统通知"，与并发数/下载目录无关， 走 ApplySettings() 会顺带 RecreateScheduler() 去重建…</summary>
+        /// <summary>设置页「剪贴板」开关。</summary>
         private void OnClipboardAutoParseChanged(object sender, RoutedEventArgs e)
         {
             // 回填控件时也会触发 Click（走 _applyingSettings 保护，同其它设置项）

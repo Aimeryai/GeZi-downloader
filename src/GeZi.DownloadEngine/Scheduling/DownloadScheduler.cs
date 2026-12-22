@@ -1,18 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-//
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Collections.Concurrent;
@@ -38,28 +24,10 @@ namespace GeZi.DownloadEngine
         Failed,
         Cancelled,
 
-        /// <summary>
-        /// 任务被**主动跳过**，不是失败。
-        ///
-        /// 目前只有一种情况：同一落盘路径已经有任务在跑（去重命中）。
-        /// 原来这里报的是 <see cref="Failed"/>，于是任务卡显示「失败」、
-        /// 「重试下载」菜单亮起、历史记录记一条失败 —— 用户以为下载出错了，
-        /// 其实只是同一个文件被点了两次。跳过不是错误，也不该占用失败统计。
-        /// </summary>
+        /// <summary>任务被**主动跳过**，不是失败。</summary>
         Skipped,
 
-        /// <summary>
-        /// 「已请求取消，但下载器还没真正退出」的中间态。
-        ///
-        /// 为什么需要它：<see cref="DownloadJob.CancelJob"/> 只是发一个取消信号，
-        /// 而 worker 可能正卡在 ReadAsync 里等数据，要等那次读返回才检查取消标志 ——
-        /// 所以状态**不能立即**变成 Cancelled。
-        /// 在这个窗口期里，任务看起来还是"下载中"，用户点「清空已完成」清不掉它，
-        /// 会以为按钮坏了。
-        ///
-        /// 由 **UI 层**在调用 CancelJob 之后立即置位；下载器真正退出后，
-        /// Core 会回一个 Cancelled 把它覆盖掉。Core 自身不会产生这个状态。
-        /// </summary>
+        /// <summary>「已请求取消，但下载器还没真正退出」的中间态。</summary>
         Cancelling,
     }
 
@@ -72,37 +40,15 @@ namespace GeZi.DownloadEngine
         public string Error { get; set; }
     }
 
-    /// <summary>
-    /// 批量下载调度器：限制并发任务数，每个任务内部再用融合引擎分片下载。
-    /// 进度通过 IProgress&lt;JobUpdate&gt; 上报（Progress&lt;T&gt; 自动切回 UI 线程）。
-    /// </summary>
+    /// <summary>批量下载调度器：限制并发任务数，每个任务内部再用融合引擎分片下载。</summary>
     public class DownloadScheduler : IDisposable
     {
         private readonly SemaphoreSlim _sem;
 
-        /// <summary>同时下载任务数上限（构造时固定）。用于把连接预算按任务数摊开。</summary>
+        /// <summary>同时下载任务数上限（构造时固定）。</summary>
         private readonly int _maxConcurrent;
 
-        /// <summary>
-        /// 全局连接预算租约。UI 的「按文件大小分配」只是每个任务的**期望值**，
-        /// 这里才是**硬上限**：多个批次（续传批次 + 新下载批次）、甚至多个
-        /// <see cref="DownloadScheduler"/> 实例同时存在时，所有在飞任务的连接额度
-        /// 合计也不会超过各自的网盘预算。
-        /// 刻意做成静态：目标是账号/IP 级总连接数，不是某个调度器实例的局部预算。
-        ///
-        /// <para>
-        /// 🚨🚨 2026-11-07 改造：原来是**一个** <c>SemaphoreSlim(512)</c>，四家网盘共用。
-        /// 但四家的服务端配额是各自独立结算的（夸克按账号、UC/阿里/迅雷按单 IP），
-        /// 共用一份预算只会让它们互相侵占 —— 典型症状：
-        /// 「夸克设 512 + 迅雷设 16 同时下载」时迅雷先占住额度，
-        /// 夸克再被「不超过平均份额 2 倍」夹一道，**永远拿不到 512**。
-        /// 现在拆成四个独立信号量，各拿各的上限，互不影响。
-        /// </para>
-        /// <para>
-        /// 各家的数字与 UI 层 <c>MainWindow.MaxParallelFor</c> 逐字一致
-        /// （见 <see cref="GeZi.Core.Support.PanConnBudget"/>）：夸克 512 / UC 256 / 阿里 64 / 迅雷 16。
-        /// </para>
-        /// </summary>
+        /// <summary>全局连接预算租约。UI 的「按文件大小分配」只是每个任务的**期望值**， 这里才是**硬上限**：多个批次（续传批次 + 新下载批次）、甚至多个 实例同时存在时，所有在飞任务的连接额度 合计也不会超过各自的网盘预算。</summary>
         private static readonly SemaphoreSlim[] PanConnLease = new SemaphoreSlim[]
         {
             new SemaphoreSlim(GeZi.Core.Support.PanConnBudget.Quark, GeZi.Core.Support.PanConnBudget.Quark),
@@ -111,31 +57,10 @@ namespace GeZi.DownloadEngine
             new SemaphoreSlim(GeZi.Core.Support.PanConnBudget.Xunlei, GeZi.Core.Support.PanConnBudget.Xunlei),
         };
 
-        /// <summary>
-        /// 每个网盘当前**正在跑**的任务数（用于算单任务平均份额与阻塞下限）。
-        /// 只统计真正进了 <see cref="RunOneAsync"/> 主体、已经拿到并发槽的任务。
-        /// </summary>
+        /// <summary>每个网盘当前**正在跑**的任务数（用于算单任务平均份额与阻塞下限）。</summary>
         private static readonly int[] PanRunning = new int[GeZi.Core.Support.PanConnBudget.PanCount];
 
-        /// <summary>
-        /// 每个**磁盘**当前正在跑的任务数（用于机械盘并发按盘聚合）。
-        ///
-        /// <para>
-        /// 🚨🚨 2026-11-07 新增：原来机械盘限制是**逐任务**判定的
-        /// （<c>DiskMedia.DetectForPath(job.Dest) == Hdd</c> 就把自己要的并发夹到 128），
-        /// 谁也不知道别人也在同一块盘上。于是 3 个任务写同一块 HDD = 3×128 = 384 路
-        /// 随机写同一颗磁头，比单任务 512 路还糟（三个任务各有各的写合并窗口，
-        /// 磁头要在三套偏移之间来回跳）。机械盘是寻道物理限制，加连接只会更慢。
-        /// </para>
-        /// <para>
-        /// 现在按盘符聚合：同一块盘上 N 个任务时，单任务软上限 =
-        /// min(盘配额 ÷ N × 2, 盘配额)。N=1 时结果与改造前**逐字等价**。
-        /// </para>
-        /// <para>
-        /// 键用 <see cref="GeZi.Core.Support.DiskConnBudget.DriveKey"/>（大写盘符 / UNC 共享名）。
-        /// 用 <see cref="StringComparer.OrdinalIgnoreCase"/> 避免大小写重复计数。
-        /// </para>
-        /// </summary>
+        /// <summary>每个**磁盘**当前正在跑的任务数（用于机械盘并发按盘聚合）。</summary>
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> DiskRunning =
             new System.Collections.Concurrent.ConcurrentDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
@@ -146,7 +71,7 @@ namespace GeZi.DownloadEngine
             return DiskRunning.AddOrUpdate(key, 1, (k, v) => v + 1);
         }
 
-        /// <summary>撤销登记（<c>&lt; 0</c> 时归零，绝不出现负数导致份额算错）。</summary>
+        /// <summary>撤销登记（&lt; 0 时归零，绝不出现负数导致份额算错）。</summary>
         private static void LeaveDisk(string path)
         {
             string key = GeZi.Core.Support.DiskConnBudget.DriveKey(path);
@@ -191,10 +116,7 @@ namespace GeZi.DownloadEngine
             lock (GlobalLeaseLock) return _globalLeaseSize;
         }
 
-        /// <summary>
-        /// 取全局在飞池。容量变了就换一个新池：旧池里还挂着的任务照旧归还到旧池，
-        /// 新任务用新池 —— 切换窗口内可能短暂超出新上限，但绝不会永久泄漏。
-        /// </summary>
+        /// <summary>取全局在飞池。容量变了就换一个新池：旧池里还挂着的任务照旧归还到旧池， 新任务用新池 —— 切换窗口内可能短暂超出新上限，但绝不会永久泄漏。</summary>
         private static SemaphoreSlim GlobalLease()
         {
             // 显式档位：容量=档位×任务数，单任务拿满档位，
@@ -246,39 +168,16 @@ namespace GeZi.DownloadEngine
         /// <summary>诊断日志出口（转给融合引擎）。</summary>
         public Action<string> Log { get; set; }
 
-        /// <summary>
-        /// 结构化诊断出口。由 UI 层的诊断面板挂上，转发自融合引擎的进度事件。
-        /// </summary>
+        /// <summary>结构化诊断出口。由 UI 层的诊断面板挂上，转发自融合引擎的进度事件。</summary>
         public Action<DiagnosticsSnapshot> Diagnostics { get; set; }
 
-        /// <summary>
-        /// 融合引擎的落盘策略。
-        /// <para><c>null</c> = <b>自动</b>（默认）：按目标磁盘介质挑 ——
-        /// 固态盘用随机写（无合并阶段，写完即完），机械盘用顺序写（全程顺序 I/O）。</para>
-        /// <para>设成具体值 = 用户在设置页手动覆盖，强制使用该策略。</para>
-        /// </summary>
+        /// <summary>融合引擎的落盘策略。 null = 自动（默认）：按目标磁盘介质挑 —— 固态盘用随机写（无合并阶段，写完即完），机械盘用顺序写（全程顺序 I/O）。</summary>
         public GeZi.DownloadEngine.Storage.StorageMode? FusionStorageMode { get; set; }
 
         /// <summary>融合引擎顺序落盘的重排窗口；0 = 默认 32 MB。</summary>
         public long FusionSequentialWindowBytes { get; set; }
 
-        /// <summary>
-        /// 目标在机械盘时的并发上限。
-        ///
-        /// <para>
-        /// HDD 上「并发越低越快」，与固态盘完全相反：写合并只能把「每 64 KB 跳一次」
-        /// 变成「每 2 MB 跳一次」，跳的次数仍与并发数同阶。512 条连接时每 4 MB
-        /// 要 64 次寻道（约 10 ms/次），上限约 6 MB/s；降到 32 条后每 32 MB
-        /// 才 32 次寻道，上限约 60 MB/s。
-        /// </para>
-        /// <para>
-        /// 默认 <b>128</b>：介于「磁头被打散」与「吃不满宽带」之间。
-        /// 设置页把它做成了 32 / 64 / 96 / 128 / 192 / 256 六档
-        /// （<c>HddThreadPresets</c>，默认第 4 档 128），用户可按自己的盘调。
-        /// 越往 32 走寻道越少、上限越高但单连接带宽吃不满；
-        /// 越往 256 走越接近固态盘行为，机械盘上会明显掉速。
-        /// </para>
-        /// </summary>
+        /// <summary>目标在机械盘时的并发上限。</summary>
         public int HddMaxConcurrency { get; set; } = 128;
 
         // ==== 同路径互斥 ====
@@ -302,10 +201,7 @@ namespace GeZi.DownloadEngine
         /// <summary>全局连接预算上限。仅供诊断/日志。</summary>
         public int ConnectionBudget => ThreadAllocator.DefaultBudget;
 
-        /// <summary>
-        /// 当前已被在飞任务占用的连接额度（跨实例、四网盘合计）。仅供诊断/日志。
-        /// <para>2026-11-07：由「单个全局预算」改为四网盘分别统计后求和。</para>
-        /// </summary>
+        /// <summary>当前已被在飞任务占用的连接额度（跨实例、四网盘合计）。</summary>
         public int LeasedConnections
         {
             get
@@ -331,17 +227,7 @@ namespace GeZi.DownloadEngine
 
         public void Dispose() => _sem.Dispose();
 
-        /// <summary>
-        /// 决定这次任务用哪种落盘策略。
-        /// <para><b>2026-10-24 起统一为一种：共写 + 写合并窗口</b>（大厂形态）。
-        /// 预分配整个文件、多连接各写最终偏移、16 MB 批量按偏移排序后刷盘，
-        /// 因此<b>没有合并阶段</b>；配合 moov 优先即可边下边看。</para>
-        /// <para>机械盘的寻道代价由 <c>ConcurrentStream</c> 的 16 MB 写合并窗口
-        /// 压到每批 2~4 段，不再需要按磁盘类型退回顺序写。
-        /// <see cref="SequentialFileStorage"/> 实现保留作兜底，但不再自动选用。</para>
-        /// <para>磁盘类型仍然探测，但只用于日志（让用户知道探测到了什么）。</para>
-        /// <para>2026-11-22：顺序写已下架，恒走共写（见 <see cref="DiskMedia.StorageModeForPath"/>）。</para>
-        /// </summary>
+        /// <summary>决定这次任务用哪种落盘策略。</summary>
         private StorageMode ResolveStorageMode(DownloadJob job)
         {
             DiskMediaKind kind = DiskMedia.DetectForPath(job.Dest);
@@ -364,29 +250,15 @@ namespace GeZi.DownloadEngine
             return mode;
         }
 
-        /// <summary>
-        /// 正在下载的融合引擎服务实例，按目标路径索引。
-        ///
-        /// 用途：UI 点「边下边看」时要知道**哪个** DownloadService 在写这个文件，
-        /// 才能调它的 SetPriorityWindow 把播放位置附近的分片提前。
-        /// 表里只有融合引擎的实例。
-        /// </summary>
+        /// <summary>正在下载的融合引擎服务实例，按目标路径索引。</summary>
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DownloadService> _activeServices =
             new System.Collections.Concurrent.ConcurrentDictionary<string, DownloadService>(StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>
-        /// 还没开始下载就点了「边下边看」的文件：记下播放位置，等服务创建后补设窗口。
-        /// key = 目标路径，value = 播放偏移。
-        /// </summary>
+        /// <summary>还没开始下载就点了「边下边看」的文件：记下播放位置，等服务创建后补设窗口。</summary>
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> _playbackHints =
             new System.Collections.Concurrent.ConcurrentDictionary<string, long>(StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>
-        /// 设置某个文件的播放优先级窗口（边下边看）。
-        ///
-        /// 返回 false 表示该文件当前没有在下载（或走的是老引擎），调用方忽略即可。
-        /// 线程安全，可从 UI 线程直接调用。
-        /// </summary>
+        /// <summary>设置某个文件的播放优先级窗口（边下边看）。</summary>
         public bool SetPlaybackPriority(string destPath, long offset, long length)
         {
             if (string.IsNullOrEmpty(destPath))
@@ -404,10 +276,7 @@ namespace GeZi.DownloadEngine
             return true;
         }
 
-        /// <summary>
-        /// 这个文件「从 0 开始已经连续下完」多少字节；不在下载中返回 false。
-        /// 本地播放代理用它判断某段能不能读（F 方案）。
-        /// </summary>
+        /// <summary>这个文件「从 0 开始已经连续下完」多少字节；不在下载中返回 false。</summary>
         public bool TryGetContiguousPrefix(string destPath, out long prefix)
         {
             prefix = 0;
@@ -420,11 +289,7 @@ namespace GeZi.DownloadEngine
             return true;
         }
 
-    /// <summary>
-    /// 边下边看（本地代理）：<c>[from, to]</c> 能不能读。
-    /// 返回 false 有两种含义（任务不在下载 / 这段确实没下完），调用方先用
-    /// <see cref="TryGetContiguousPrefix"/> 区分「在不在下载」。
-    /// </summary>
+    /// <summary>边下边看（本地代理）：[from, to] 能不能读。</summary>
     public bool IsRangeDownloaded(string destPath, long from, long to)
     {
         if (string.IsNullOrEmpty(destPath))
@@ -448,7 +313,7 @@ namespace GeZi.DownloadEngine
         return svc.ReadableEndFrom(from, limit);
     }
 
-    /// <summary>边下边看：播放器正在读 <paramref name="offset"/>，把那一片提到队首。</summary>
+    /// <summary>边下边看：播放器正在读 ，把那一片提到队首。</summary>
     public void PointPlaybackAt(string destPath, long offset)
     {
         if (string.IsNullOrEmpty(destPath))
@@ -459,7 +324,7 @@ namespace GeZi.DownloadEngine
         svc.PointPlaybackAt(offset);
     }
 
-        /// <summary>边下边看：播放器已经读走 <c>[from, to]</c>，记进消费账本（回看时优先补齐）。</summary>
+        /// <summary>边下边看：播放器已经读走 [from, to]，记进消费账本（回看时优先补齐）。</summary>
         public void MarkPlaybackConsumed(string destPath, long from, long to)
         {
             if (string.IsNullOrEmpty(destPath))
@@ -470,7 +335,7 @@ namespace GeZi.DownloadEngine
             svc.MarkPlaybackConsumed(from, to);
         }
 
-        /// <summary>边下边看：播放器卡在 <paramref name="offset"/>，给那一片换一条直链。</summary>
+        /// <summary>边下边看：播放器卡在 ，给那一片换一条直链。</summary>
         public void NudgeChunkAt(string destPath, long offset)
         {
             if (string.IsNullOrEmpty(destPath))
@@ -503,10 +368,7 @@ namespace GeZi.DownloadEngine
             svc.RescueRange(from, to);
         }
 
-        /// <summary>
-        /// 边下边看：让正在写这个文件的服务把内存里的数据刷到盘上，播放器才读得到。
-        /// 返回 false 表示该文件没在下载（或刷盘超时），调用方忽略即可。
-        /// </summary>
+        /// <summary>边下边看：让正在写这个文件的服务把内存里的数据刷到盘上，播放器才读得到。</summary>
         public bool FlushForPlayback(string destPath, int timeoutMs)
         {
             if (string.IsNullOrEmpty(destPath))
@@ -517,10 +379,7 @@ namespace GeZi.DownloadEngine
             return svc.FlushForPlayback(timeoutMs);
         }
 
-        /// <summary>
-        /// 边下边看：打开「跟随第一个空洞」模式（点播放时调用）。
-        /// 返回 false 表示这个文件当前没在下载（或走的是老引擎），调用方忽略即可。
-        /// </summary>
+        /// <summary>边下边看：打开「跟随第一个空洞」模式（点播放时调用）。</summary>
         public bool SetPlaybackFollow(string destPath, long anchor)
         {
             if (string.IsNullOrEmpty(destPath))
@@ -617,8 +476,6 @@ namespace GeZi.DownloadEngine
                 if (want > ThreadAllocator.DefaultBudget) want = ThreadAllocator.DefaultBudget;
 
                 // 机械盘按盘聚合：HDD 随机写受寻道限（512 并发约 6 MB/s、32 并发约 60 MB/s）。
-                // 单任务软上限=min(盘配额÷任务数×2, 盘配额)，单任务时即配额。
-                // 2026-11-07 前逐任务判，3 任务同盘 384 路，比单任务 512 还糟。
                 if (DiskMedia.TreatsAsHdd(job.Dest))
                 {
                     int diskCap = GeZi.Core.Support.DiskConnBudget.DiskCapFor(true, HddMaxConcurrency);
@@ -645,8 +502,6 @@ namespace GeZi.DownloadEngine
                 }
 
                 // 预算按网盘独立（2026-11-07）：四家配额各算，共用 512 会互相侵占（夸克 512+迅雷 16，夸克永远拿不到 512）。
-                // budget=本盘预算(512/256/64/16)，running=本盘在跑数，16 保底。
-                // 旧坑：全局 512 下 3 任务各要 256→第 3 个卡 WaitAsync；RecommendedMaxThreads=256 把 512 压回 256。
                 int panBudget = GeZi.Core.Support.PanConnBudget.BudgetFor(job.PanKind);
                 int running = RunningInPan(job.PanKind);
 
@@ -661,8 +516,6 @@ namespace GeZi.DownloadEngine
                 }
 
                 // 记申请/实得，纯日志：leased≈want＝服务端配额慢；leased≪want＝预算/分母卡。
-                // 保底几条阻塞拿，余者拿空闲；
-                // blockingFloor=本盘预算÷在跑数（迅雷 16，两任务各要 16 会互等死）。
                 int blockingFloor = GeZi.Core.Support.PanConnBudget.BlockingMinimum(panBudget, running);
                 SemaphoreSlim lease = LeaseOf(job.PanKind);
                 int wantedLease = want;
@@ -813,25 +666,8 @@ namespace GeZi.DownloadEngine
             }
         }
 
-        /// <summary>
-        /// 判断这次失败值不值得自动重试。
-        /// <para>
-        /// 判据基于引擎给的人话 Message（<c>FusionDownloader.DescribeFailure</c> 的产物）。
-        /// 只有「换条连接/换个时机就可能好」的失败才重试：网络类、直链类、超时类。
-        /// 内容校验不符、磁盘满、没权限、文件在服务器上已不存在 —— 重试纯粹浪费用户时间。
-        /// </para>
-        /// <para>
-        /// 这是**兜底**，不是主路径：真正的韧性在引擎内部（连接断开已纳入重试判据、
-        /// 停滞分片熔断转暂停）。这里只处理「整个任务级失败」的最后一道网。
-        /// </para>
-        /// </summary>
-        /// <summary>
-        /// 这次失败值不值得自动重试。
-        /// <para>
-        /// 🚨 2026-11-14：判据已统一到 <see cref="GeZi.Core.Support.RetryPolicy.IsRetryableFailure"/>，
-        /// 自检可以直接断言，也避免与 Fusion 那边各留一份慢慢漂移。
-        /// </para>
-        /// </summary>
+        /// <summary>判断这次失败值不值得自动重试。</summary>
+        /// <summary>这次失败值不值得自动重试。</summary>
         private static bool IsRetryableFailure(string message)
         {
             return GeZi.Core.Support.RetryPolicy.IsRetryableFailure(message);
@@ -845,7 +681,7 @@ namespace GeZi.DownloadEngine
 
         private sealed class JobProgressAdapter : IProgress<DownloadProgress>
         {
-            /// <summary>进度帧的合并窗口（毫秒）。10 帧/秒对界面已经完全够用。</summary>
+            /// <summary>进度帧的合并窗口（毫秒）。</summary>
             /// <remarks>
             /// 🚨 2026-11-22：引擎每读一个 64KB 就抛一次进度，25 MB/s 下是每秒 400 帧、
             /// 多任务叠加轻松破千。原来这里原样转给 <see cref="IProgress{T}"/>，

@@ -39,7 +39,7 @@ public sealed class VerifyFacts
     public List<HashProbe> Probes { get; set; } = new List<HashProbe>(3);
 }
 
-/// <summary>内容校验的纯判定函数。 为什么必须收敛成一个纯函数： 2026-11 之前，判定散落在 IfRangeValidator.VerifyCore 的 if-else 与 DownloadService.VerifyCon…</summary>
+/// <summary>内容校验的纯判定函数。</summary>
 public static class VerifyDecision
 {
     /// <summary>把观测事实翻译成唯一一份校验结论。</summary>

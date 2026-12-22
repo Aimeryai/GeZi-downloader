@@ -103,8 +103,6 @@ namespace GeZi
             try
             {
                 // 2026-12-20：先走纯 HTTP —— refresh_token 直接换 access_token。
-                // 网页登录每做一次，阿里后台就多一条登录设备记录（一个账号只有 10 台），
-                // 所以只有 refresh_token 也失效时才退回网页。
                 if (!string.IsNullOrEmpty(_settings.AliyunRefreshToken))
                 {
                     try

@@ -14,11 +14,7 @@ using GeZi.Providers.Shared;
 
 namespace GeZi.Providers.PikPak
 {
-    /// <summary>
-    /// PikPak 客户端（Bearer + 设备指纹 + captcha_sign）。分享必须 restore 转存再取链。
-    /// 协议事实参考 wenxi pikpak.dart（源自 NihilDigit/pikpak-kotlin，AGPL-3.0 同证署名）。
-    /// 境外接口：网络不可达时三态化提示，不判死。
-    /// </summary>
+    /// <summary>PikPak 客户端（Bearer + 设备指纹 + captcha_sign）。</summary>
     public sealed class PikPakClient : IPanProvider, IPanLoginStateSource
     {
         private const string ApiBase = "https://api-drive.mypikpak.com";
@@ -570,12 +566,7 @@ namespace GeZi.Providers.PikPak
             }
         }
 
-        /// <summary>
-        /// 账号 + 密码登录（静态，不依赖实例）：先 shield/captcha/init 拿 captcha_token
-        /// （url 非空 = 服务端要求人机验证，直接抛），再 /v1/auth/signin 换
-        /// (refresh_token, sub)。deviceId 为空时生成 32 位 hex，调用方须保存复用。
-        /// 境外接口：网络不可达时按异常原文上抛，由 UI 提示。
-        /// </summary>
+        /// <summary>账号 + 密码登录（静态，不依赖实例）：先 shield/captcha/init 拿 captcha_token （url 非空 = 服务端要求人机验证，直接抛），再 /v1/auth/signin 换 (refre…</summary>
         public static async Task<(string refreshToken, string sub)> LoginAsync(
             string username, string password, string deviceId, CancellationToken cancel = default)
         {

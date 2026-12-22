@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace GeZi.Providers.C139
 {
-    /// <summary>139 分享链接识别（纯函数）。链接形态与提取码规则参考 YunX ShareLinkParser / wenxi links.dart。</summary>
+    /// <summary>139 分享链接识别（纯函数）。</summary>
     public static class C139ShareLink
     {
         private static readonly Regex ShareWeb = new Regex(

@@ -1,15 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Collections.Generic;
@@ -18,32 +7,12 @@ using System.Runtime.InteropServices;
 
 namespace GeZi
 {
-    /// <summary>
-    /// libvlc 的最小可用封装 —— **自己 P/Invoke，不引入第三方包，也不把 120 MB 的播放器打进仓库**。
-    ///
-    /// <para>
-    /// 为什么这么做：用户要的是「用 VLC 的引擎，但窗口是我们自己的」。VLC 自己提供
-    /// <c>libvlc.dll</c>，把窗口句柄交给 <c>libvlc_media_player_set_hwnd</c> 之后，
-    /// 画面就渲染进我们指定的子窗口 —— 引擎还是 VLC（格式支持、解码能力一模一样），
-    /// 界面完全由 GeZi 控制。
-    /// </para>
-    /// <para>
-    /// 加载方式：先按 <see cref="PlayerLocator"/> 找到用户装的 VLC 目录，再从那里
-    /// <c>LoadLibrary</c> 绝对路径的 <c>libvlc.dll</c>；找不到就返回 null，调用方退回
-    /// 「外部 VLC 窗口」。**不复制、不打包、不注册**，用户卸载 VLC 也只是退回老路径。
-    /// </para>
-    /// <para>
-    /// ABI：这里只用了 libvlc 3.x 起就稳定的那批函数（VLC 3.0 ~ 3.0.24 实测可用）。
-    /// 若将来 VLC 4 改了 ABI，<see cref="Create"/> 里的加载会失败并安静退回。
-    /// </para>
-    /// </summary>
+    /// <summary>libvlc 的最小可用封装 —— **自己 P/Invoke，不引入第三方包，也不把 120 MB 的播放器打进仓库**。</summary>
     internal sealed class LibVlc : IDisposable
     {
         // ------------------------------------------------------------ DLL 定位
 
-        /// <summary>
-        /// 找到用户机器上的 libvlc.dll。找不到返回 null。
-        /// </summary>
+        /// <summary>找到用户机器上的 libvlc.dll。</summary>
         public static string FindLibVlc()
         {
             var player = PlayerLocator.FindVlc();
@@ -238,7 +207,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>创建一个 libvlc 实例并挂上播放器。失败返回 null。</summary>
+        /// <summary>创建一个 libvlc 实例并挂上播放器。</summary>
         public static LibVlc Create()
         {
             if (!Available)
@@ -286,17 +255,12 @@ namespace GeZi
             _setVolume = Bind<FnAudioSetVolume>(module, "libvlc_audio_set_volume");
             _getVolume = Bind<FnAudioGetVolume>(module, "libvlc_audio_get_volume");
             // 🚨 VLC 3 里**没有** libvlc_media_player_set_aspect 这个导出（2.x 的老名字），
-            //    用旧名字 TryBind 会静默拿到 null → 「比例」按钮点了完全没反应。
-            //    正名是 libvlc_video_set_aspect_ratio，两个都试一遍。
             _setAspect = TryBind<FnPlayerSetAspect>(module, "libvlc_video_set_aspect_ratio")
                       ?? TryBind<FnPlayerSetAspect>(module, "libvlc_media_player_set_aspect");
             _setMute = TryBind<FnAudioSetMute>(module, "libvlc_audio_set_mute");
             _getMute = TryBind<FnAudioGetMute>(module, "libvlc_audio_get_mute");
 
             // 🚨 这两个是「点画面没反应」的正解：
-            //    libvlc 把画面渲进我们给的窗口句柄时，会**自己建一个子窗口**接管鼠标，
-            //    左键、双击全被它吃掉 —— 父面板的 MouseClick/MouseDoubleClick 永远不来。
-            //    关掉它自己的鼠标/键盘处理后，消息才落回我们的面板。
             _setMouseInput = TryBind<FnVideoMouseInput>(module, "libvlc_video_set_mouse_input");
             _setKeyInput = TryBind<FnVideoKeyInput>(module, "libvlc_video_set_key_input");
 
@@ -307,12 +271,6 @@ namespace GeZi
             _playerNewFromMedia = Bind<FnPlayerNewFromMedia>(module, "libvlc_media_player_new_from_media");
 
             // --quiet：别往控制台喷日志（我们没控制台）；
-            // --no-video-title-show：不要 VLC 自己在画面上叠文件名；
-            // --no-snapshot-preview：免得截图时闪一下。
-            // 2026-12-20（边下边看首帧）：
-            // · network/file-caching 默认 1000ms，本地代理读的是本地 HTTP，
-            //   缓存那么大只会让首帧多等一秒；压到 300ms。
-            // · avcodec-hw=any：4K HEVC 让 VLC 优先硬解，软解首帧要好几秒。
             string[] args =
             {
                 "--quiet",
@@ -388,8 +346,6 @@ namespace GeZi
             CloseMedia();
 
             // 🚨 2026-12-13：libvlc_media_new_path 只认**本地文件路径**，把
-            // `http://127.0.0.1:端口/play/令牌` 交给它会当成文件名 → 永远打不开，
-            // 表现就是窗口一直停在「正在打开…」。带协议的一律走 new_location。
             bool isMrl = target.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
                       || target.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
                       || target.StartsWith("rtsp://", StringComparison.OrdinalIgnoreCase)
@@ -468,10 +424,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 把画面区的鼠标/键盘交还给我们自己的界面。
-        /// 必须在 <see cref="Open"/> 之后调用（libvlc 是拿到窗口句柄才建子窗口的）。
-        /// </summary>
+        /// <summary>把画面区的鼠标/键盘交还给我们自己的界面。</summary>
         public void TakeOverInput()
         {
             if (_player == IntPtr.Zero)
@@ -481,7 +434,7 @@ namespace GeZi
             try { if (_setKeyInput != null) _setKeyInput(_player, 0); } catch { }
         }
 
-        /// <summary>静音开关（不影响 <see cref="Volume"/> 的取值）。</summary>
+        /// <summary>静音开关（不影响 的取值）。</summary>
         public bool Muted
         {
             get { return _player != IntPtr.Zero && _getMute != null && _getMute(_player) != 0; }
@@ -492,9 +445,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 画面比例：null / 空 = 按视频原始比例适应窗口；"16:9"、"4:3"、"1:1" 强制拉伸。
-        /// </summary>
+        /// <summary>画面比例：null / 空 = 按视频原始比例适应窗口；"16:9"、"4:3"、"1:1" 强制拉伸。</summary>
         public void SetAspect(string ratio)
         {
             if (_player == IntPtr.Zero || _setAspect == null)
@@ -502,7 +453,7 @@ namespace GeZi
             try { _setAspect(_player, string.IsNullOrEmpty(ratio) ? null : ratio); } catch { }
         }
 
-        /// <summary>把当前画面存成 PNG。成功返回 true。</summary>
+        /// <summary>把当前画面存成 PNG。</summary>
         public bool TakeSnapshot(string filePath)
         {
             if (_player == IntPtr.Zero || _takeSnapshot == null || string.IsNullOrEmpty(filePath))

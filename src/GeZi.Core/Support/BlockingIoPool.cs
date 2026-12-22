@@ -7,9 +7,7 @@ using System.Threading.Tasks;
 
 namespace GeZi.Core.Support
 {
-    /// <summary>
-    /// 给「必须同步阻塞的原生调用」用的专用线程池。
-    /// </summary>
+    /// <summary>给「必须同步阻塞的原生调用」用的专用线程池。</summary>
     /// <remarks>
     /// BoringSSL 的 <c>SSL_read</c> 是阻塞的。原来这些调用直接扔进 .NET 线程池，
     /// 开几百条连接就会把全局池占满 —— 线程池每秒只补 1~2 个线程，补不上时

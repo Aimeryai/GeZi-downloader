@@ -1,18 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-//
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Collections.Generic;
@@ -27,33 +13,8 @@ using GeZi.Providers.Shared;
 
 namespace GeZi.Providers.Xunlei
 {
-    /// <summary>
-    /// 迅雷云盘客户端（免转存取直链）。
-    /// <para>
-    /// <b>关于 <c>x-captcha-token</c>：</b>迅雷 pan 接口在部分情况下要求它。
-    /// 早前本项目以为「该 token 只能由真人拖极验滑块产生」，因此把它做成半自动
-    /// （用户手动粘贴）。<b>该结论已被实测推翻</b>：<c>POST /v1/shield/captcha/init</c>
-    /// 用 alist 那套 10 层 md5 签名即可在无任何用户交互的情况下拿到有效 token
-    /// （实测 HTTP 200、744 字符、<c>expires_in</c> 300 秒）。现在由
-    /// <see cref="InitCaptchaAsync"/> 自动申请，失败时才回落到用户手动粘贴的值。
-    /// </para>
-    /// <para>
-    /// 签名算法见 <see cref="XunleiProtocol.CaptchaSign"/>，协议对照
-    /// <c>refs/YunX</c> 的 <c>XunleiApi.initPanCaptcha</c>。
-    /// </para>
-    /// <para>
-    /// <b>免转存：</b>带上 share 凭证与 captcha token 调
-    /// <c>GET /drive/v1/files/{file_id}</c>，响应里的 <c>web_content_link</c>
-    /// 或 <c>medias[].link.url</c> 就是直链（通常落在 <c>lixian.xunlei.com</c> 镜像域）。
-    /// 不需要先把文件转存到自己网盘。
-    /// </para>
-    /// <para>
-    /// <b>诚实说明：</b>迅雷的风控是三家里最严、变动最频繁的。
-    /// 本实现按公开协议写成，但**未经过真实账号验证**（缺少凭证）。
-    /// 一旦服务端改了签名或验证码策略，这里会明确报错，而不是返回坏链接。
-    /// </para>
-    /// </summary>
-    public sealed class XunleiClient : IPanProvider, IPanLoginStateSource
+    /// <summary>迅雷云盘客户端（免转存取直链）。</summary>
+    public sealed partial class XunleiClient : IPanProvider, IPanLoginStateSource
     {
         private readonly HttpClient _http;
         private readonly HttpClientHandler _handler;
@@ -61,29 +22,7 @@ namespace GeZi.Providers.Xunlei
         /// <summary>captcha 盾主机（默认官方地址；自检时指向 mock 服务器）。</summary>
         private readonly string _authBase;
 
-        /// <summary>
-        /// 网页路线取验证码的钩子（由 UI 层注入）。
-        /// <para>
-        /// 迅雷的 captcha 盾按 <c>client_id</c> 分体系：网页签发的 <c>pan_token</c>
-        /// 必须配网页签发的 captcha。App 体系申请的会被判
-        /// <c>captcha_invalid / detail="client_id not match"</c>。
-        /// 网页签名是一层层混淆函数，纯算法复现不划算，所以交给 WebView2
-        /// 让网页自己生成（refs/YunX 的做法）。
-        /// </para>
-        /// <para>
-        /// 入参 <c>clientId</c>：当前 pan_token 声明的 client_id（token 的 aud），
-        /// 取码器要按它去读网页 localStorage 里的 <c>captcha_&lt;clientId&gt;</c>。
-        /// 写死默认 client_id 会在 aud 不是它的时候读不到对应体系的 captcha。
-        /// </para>
-        /// <para>
-        /// 返回 <c>(captcha, deviceId, altDeviceId)</c>：
-        /// captcha 非空时替换当前验证码；
-        /// deviceId 非空时替换当前设备标识；
-        /// altDeviceId 是备用设备号 —— 网页把设备号同时写在 localStorage 和 Cookie 里，
-        /// 两份不是同一个值，服务端到底认哪一份取决于 captcha 是用哪份签的，
-        /// 所以第一次失败后要能换另一份再试。
-        /// </para>
-        /// </summary>
+        /// <summary>网页路线取验证码的钩子（由 UI 层注入）。</summary>
         public Func<string, Task<(string captcha, string deviceId, string altDeviceId)>> CaptchaRefresher;
 
         private string _panToken;
@@ -98,107 +37,38 @@ namespace GeZi.Providers.Xunlei
         /// <summary>请求层自动续期只做一次：新 token 仍 401 就直接失败，避免风暴。</summary>
         private bool _tokenRenewTried;
 
-        /// <summary>
-        /// 请求层自动续期成功后的回调：(新 access_token, 新 refresh_token, 是否来自网页登录)。
-        /// 宿主用它立刻落盘 —— refresh_token 单次有效，不存就会作废。
-        /// </summary>
+        /// <summary>请求层自动续期成功后的回调：(新 access_token, 新 refresh_token, 是否来自网页登录)。</summary>
         public Action<string, string, bool> TokenRenewed { get; set; }
 
-        /// <summary>
-        /// 申请 captcha 的互斥闸门。
-        /// <para>
-        /// 🚨 必须串行：列目录/取链是并发的，一个 captcha 过期会让多个请求**同时**
-        /// 打 <c>/v1/shield/captcha/init</c>——既浪费（每申请一次都是一次风控调用，
-        /// 打多了更容易被限），又会互相覆盖 <c>_captchaToken</c>：
-        /// A 拿到 token1、B 拿到 token2，最后写进去的是 B 的，
-        /// 而 A 那条请求还拿着 token1 在飞，服务端可能已经作废它。
-        /// </para>
-        /// </summary>
+        /// <summary>申请 captcha 的互斥闸门。</summary>
         private readonly System.Threading.SemaphoreSlim _captchaGate =
             new System.Threading.SemaphoreSlim(1, 1);
 
         /// <summary>最近一次申请 captcha 失败的原因（空 = 成功或还没试过）。</summary>
         private string _lastCaptchaError = "";
 
-        /// <summary>
-        /// 诊断日志钩子，由主程序挂到落盘日志（Detail 级）。
-        ///
-        /// <para>
-        /// 🚨 2026-12-07：验证码这条路以前**一行日志都不写**。用户报「验证码无效」时，
-        /// 诊断包里只有最后那句「刷新后仍失败」，看不到是 client_id 体系不一致、
-        /// device_id 不是网页那份，还是服务端直接拒发 token —— 只能靠猜。
-        /// 现在把每次换盾的关键事实打出来（全部掩码，只留前 4 位）。
-        /// </para>
-        /// </summary>
+        /// <summary>诊断日志钩子，由主程序挂到落盘日志（Detail 级）。</summary>
         public static Action<string> Log;
 
-        private static void Diag(string msg)
-        {
-            try
-            {
-                var h = Log;
-                if (h != null) h(msg);
-            }
-            catch
-            {
-                // 日志失败勿影响取链
-            }
-        }
-
-        /// <summary>诊断用掩码：保留前 4 位（够区分是哪个，不足以冒用）。</summary>
-        internal static string Mask(string v)
-        {
-            if (string.IsNullOrEmpty(v)) return "(空)";
-            return v.Length <= 8 ? "***" : v.Substring(0, 4) + "***";
-        }
-
         private string _accountName = "";
-        /// <summary>账号头像 URL（<c>/drive/v1/about</c> 里的头像字段），取不到为空串。</summary>
+        /// <summary>账号头像 URL（/drive/v1/about 里的头像字段），取不到为空串。</summary>
         private string _avatarUrl = "";
         /// <summary>最近一次校验失败的原因，供界面显示（成功时为空串）。</summary>
         private string _lastError = "";
         private string _deviceId;
-        /// <summary>
-        /// 请求里用的 <c>client_id</c>，从 <c>pan_token</c> 的 JWT <c>aud</c> 解析。
-        /// <para>
-        /// <b>实测：<c>client_id</c> 必须等于签发该 token 的客户端，硬编码会 400。</b>
-        /// 网页登录可能用不同 clientId 签发 token，本机就同时存在
-        /// <c>aud=Xqp0kJBXWhwaTpB6</c>（scope 含 sso）与 <c>aud=XW5SkOhLDjnOZP7J</c>
-        /// （scope 含 offline）两种；拿前者去配后者的 token，服务端一律回
-        /// <c>{"error":"captcha_invalid","error_code":9,...,"detail":"client_id not match"}</c>。
-        /// </para>
-        /// </summary>
+        /// <summary>请求里用的 client_id，从 pan_token 的 JWT aud 解析。</summary>
         private string _clientId = "";
-        /// <summary>
-        /// 从 access_token(JWT) 解析出的用户 ID，<c>captcha/init</c> 的 meta 需要它。
-        /// <para>服务端对空 user_id 会发「降级 captcha token」，POST 类接口会拒绝，
-        /// 所以这里必须尽量带上真实值。</para>
-        /// </summary>
+        /// <summary>从 access_token(JWT) 解析出的用户 ID，captcha/init 的 meta 需要它。</summary>
         private string _userId = "";
-        /// <summary>
-        /// 分享的 <c>pass_code_token</c>（按 share_id 缓存）。
-        /// <para>
-        /// 迅雷的分享分两个接口：根目录 <c>/drive/v1/share</c> 会顺带返回它，
-        /// 进子目录 <c>/drive/v1/share/detail</c> 时必须原样带上，否则服务端
-        /// 视作「提取码未验证」直接拒绝。
-        /// 依据 refs/YunX <c>XunleiApi.getShareDetail</c>（参数 <c>pass_code_token</c>）
-        /// 与 refs/wenxi <c>xunlei.dart:581-593</c>。
-        /// </para>
-        /// </summary>
+        /// <summary>分享的 pass_code_token（按 share_id 缓存）。</summary>
         private readonly Dictionary<string, string> _sharePassCodeTokens =
             new Dictionary<string, string>();
         private bool _disposed;
 
         /// <param name="panToken">网页版登录态（Authorization: Bearer &lt;panToken&gt;）。</param>
         /// <param name="captchaToken">极验滑块验证通过后得到的 x-captcha-token，可为空。</param>
-        /// <param name="apiBase">
-        /// API 根地址（默认真实端点）。指向本地 mock 服务器即可在无账号情况下
-        /// 验证请求构造与响应解析。
-        /// </param>
-        /// <param name="authBase">
-        /// captcha 盾主机（默认官方地址）。自检时指向 mock 服务器，
-        /// 用来验证「遇到 captcha_required 自动换 token 重试」这条链路。
-        /// </param>
+        /// <param name="apiBase">API 根地址（默认真实端点）。</param>
+        /// <param name="authBase">captcha 盾主机（默认官方地址）。</param>
         public XunleiClient(string panToken = null, string captchaToken = null, string apiBase = null,
             string deviceId = null, string authBase = null,
             string refreshToken = null, string webRefreshToken = null)
@@ -210,8 +80,6 @@ namespace GeZi.Providers.Xunlei
             _apiBase = string.IsNullOrEmpty(apiBase) ? XunleiConstants.ApiBase : apiBase.TrimEnd('/');
             _authBase = string.IsNullOrEmpty(authBase) ? XunleiConstants.AuthBase : authBase.TrimEnd('/');
             // 实测：缺 device_id 报 "device_id is empty"。
-            // 2026-11-15 修：随机 GUID 兜底＝不存在设备，必判 device not match。
-            // 今留空，等取码器带回签发 captcha 的同源设备（实测新设备+过期 captcha=400，旧设备+新 captcha=400）。
             _deviceId = deviceId ?? "";
 
             _handler = new HttpClientHandler
@@ -264,33 +132,19 @@ namespace GeZi.Providers.Xunlei
             get { return _accountName ?? ""; }
         }
 
-        /// <summary>
-        /// 迅雷的账号 id（OAuth 的 sub）在**凭证串**里，不在客户端实例上 ——
-        /// 由 <c>AccountIdentity.AccountIdFrom</c> 从 <c>xlrec:at|rt|sub|dev|cap</c> 解析。
-        /// </summary>
+        /// <summary>迅雷的账号 id（OAuth 的 sub）在**凭证串**里，不在客户端实例上 —— 由 AccountIdentity.AccountIdFrom 从 xlrec:at|rt|sub|dev|cap 解析。</summary>
         public string AccountId
         {
             get { return ""; }
         }
 
-        /// <summary>
-        /// 账号头像 URL。迅雷把头像放在 <c>/drive/v1/about</c> 的头像字段里
-        /// （实测可能是 <c>icon</c> / <c>avatar</c> / <c>portrait</c> 之一，各家版本不一致），
-        /// 取不到就是空串 → 界面回退昵称首字。
-        /// </summary>
+        /// <summary>账号头像 URL。迅雷把头像放在 /drive/v1/about 的头像字段里 （实测可能是 icon / avatar / portrait 之一，各家版本不一致）， 取不到就是空串 → 界面回退昵称首字。</summary>
         public string AvatarUrl
         {
             get { return _avatarUrl ?? ""; }
         }
 
-        /// <summary>
-        /// 设置/更新验证码 token。
-        /// <para>
-        /// 正常情况下用不到：<see cref="InitCaptchaAsync"/> 会自动申请，请求遇到
-        /// <c>captcha_required</c> 也会自动换新 token 重试。
-        /// 保留这个入口只是兜底（自动申请连续失败时用户仍可手动粘贴）。
-        /// </para>
-        /// </summary>
+        /// <summary>设置/更新验证码 token。</summary>
         public void SetCaptchaToken(string token)
         {
             _captchaToken = token ?? "";
@@ -309,22 +163,7 @@ namespace GeZi.Providers.Xunlei
 
         // ---- 分享列目录 ----
 
-        /// <summary>
-        /// 列出分享目录。
-        /// <para>
-        /// 迅雷的分享是<b>两个接口</b>，不是一个：
-        /// <list type="bullet">
-        /// <item>根目录 <c>GET /drive/v1/share</c>：带 <c>share_id</c> + <c>pass_code</c>，
-        ///   返回文件列表、<c>share_status</c> 与 <b><c>pass_code_token</c></b>。</item>
-        /// <item>子目录 <c>GET /drive/v1/share/detail</c>：带 <c>share_id</c> +
-        ///   <c>parent_id</c> + <b><c>pass_code_token</c></b>。</item>
-        /// </list>
-        /// 早先本实现只用了第一个接口、也没取 <c>pass_code_token</c>，结果是
-        /// 「根目录能列、进子目录必失败」，且提取码错误时被当成「此目录为空」。
-        /// 依据 refs/YunX <c>XunleiApi.getShare</c>/<c>getShareDetail</c>
-        /// 与 refs/wenxi <c>xunlei.dart:566-600</c>。
-        /// </para>
-        /// </summary>
+        /// <summary>列出分享目录。 迅雷的分享是两个接口，不是一个： 根目录 GET /drive/v1/share：带 share_id + pass_code， 返回文件列表、share_status 与 pass_code_toke…</summary>
         public async Task<IReadOnlyList<PanFileEntry>> ListShareAsync(
             PanShareRef shareRef, string parentFid, CancellationToken cancel = default)
         {
@@ -424,21 +263,7 @@ namespace GeZi.Providers.Xunlei
             return merged;
         }
 
-
-        /// <summary>
-        /// 轻量探测分享是否还有效：**只打一次分享根目录（limit=1）**，不翻页、不取文件列表。
-        /// <para>
-        /// 迅雷的分享根目录接口（<c>GET /drive/v1/share</c>）会在 <c>share_status</c> 里
-        /// 明确给出分享状态，这就是我们要的判据：
-        /// <list type="bullet">
-        /// <item><c>PASS_CODE_ERROR</c> → 提取码错了 ⇒ <b>确定失效</b>；</item>
-        /// <item><c>PASS_CODE_EMPTY</c> / <c>PASS_CODE_NEED</c> → 需要提取码但我们没给
-        ///       ⇒ <b>判断不了</b>（不能算失效）；</item>
-        /// <item>正常返回 ⇒ <b>还有效</b>。</item>
-        /// </list>
-        /// 网络异常 ⇒ 判断不了（<b>绝不能</b>当失效）。
-        /// </para>
-        /// </summary>
+        /// <summary>轻量探测分享是否还有效：**只打一次分享根目录（limit=1）**，不翻页、不取文件列表。</summary>
         public async Task<ShareProbeResult> ProbeShareAsync(
             PanShareRef shareRef, CancellationToken cancel = default)
         {
@@ -521,13 +346,7 @@ namespace GeZi.Providers.Xunlei
             }
         }
 
-        /// <summary>
-        /// 只打一次分享根目录，把 <c>pass_code_token</c> 取回来缓存。
-        /// <para>
-        /// 用于「没先列根目录就直接进子目录」的场景（例如链接里带了子目录 ID）。
-        /// 失败不抛：让后续的子目录请求带着空 token 去，由服务端给出真实错误。
-        /// </para>
-        /// </summary>
+        /// <summary>只打一次分享根目录，把 pass_code_token 取回来缓存。</summary>
         private async Task PrimeSharePassCodeTokenAsync(PanShareRef shareRef,
             CancellationToken cancel)
         {
@@ -556,26 +375,7 @@ namespace GeZi.Providers.Xunlei
 
         // ---- 免转存取直链 ----
 
-        /// <summary>
-        /// 取分享文件的直链。
-        /// <para>
-        /// 🚨 <b>迅雷没有真正的「免转存」</b>：<c>GET /drive/v1/files/{id}</c> 只认自己
-        /// 网盘里的 file_id，拿分享里的 file_id 直接问会 <c>not_found</c>。
-        /// 所以流程是「转存到自己网盘的临时文件夹 → 取直链 → **下载结束后**再清理」。
-        /// </para>
-        /// <para>
-        /// 🚨 清理**绝不能**放在取链之后立刻做（早期实现就是放在 finally 里）。
-        /// 直链是 CDN 回源模式：源文件一删，正在下载的在途分片全部回源失败，
-        /// 服务端持续返回 503，速度从十几 MB/s 掉到 1 MB/s 以下，且越并发越糟。
-        /// 实测现象就是一屏 <c>Download response status of the chunk N was 503</c>。
-        /// </para>
-        /// <para>
-        /// 现在的做法：把转存出来的 id 通过 <see cref="DownloadLink.StoredId"/> 交给调用方，
-        /// 由它在下载任务进入终态（完成/失败/取消）时调
-        /// <see cref="CleanupStoredAsync"/> 统一删除。
-        /// 只有「一个直链都没拿到」时才在 finally 里当场清理 —— 那种情况没有任何东西要下载。
-        /// </para>
-        /// </summary>
+        /// <summary>取分享文件的直链。 🚨 迅雷没有真正的「免转存」：GET /drive/v1/files/{id} 只认自己 网盘里的 file_id，拿分享里的 file_id 直接问会 not_found。</summary>
         public async Task<IReadOnlyList<DownloadLink>> GetShareDownloadLinksAsync(
             PanShareRef shareRef, IList<PanFileEntry> files, CancellationToken cancel = default)
         {
@@ -598,8 +398,6 @@ namespace GeZi.Providers.Xunlei
             var result = new List<DownloadLink>();
 
             // 2026-12-04：迅雷分享部分文件自带直链（web_content_link/link.url），
-            // 无需转存、不占网盘、免 restore+轮询。
-            // 其余仍走转存（迅雷无通用免转存，异于夸克/UC/阿里）。
             var pending = new List<PanFileEntry>(files.Count);
             foreach (var f in files)
             {
@@ -639,8 +437,6 @@ namespace GeZi.Providers.Xunlei
                 tempFolderId = await EnsureTempFolderAsync(cancel).ConfigureAwait(false);
 
                 // 2026-12-20：转存前先看中转文件夹里有没有**同名同大小**的副本。
-                // 原来每次取链/换链都无条件再转存一份，迅雷遇同名会改名成 (1)(2)(3)…，
-                // 用户实测一个任务就堆出五份、白占十几 GB。
                 var existingByName = new Dictionary<string, string>(StringComparer.Ordinal);
                 // 只有名字的索引：续传记录往往没有 Size（旧记录甚至连 SavedFid 都没有），
                 // 这时按同名复用就行 —— 同一个中转文件夹里的同名文件就是同一份副本。
@@ -741,8 +537,6 @@ namespace GeZi.Providers.Xunlei
             finally
             {
                 // 2026-12-04 修泄漏：旧用 bool handedOff（本轮任一链成功）→ 第 2 个文件失败时其转存副本永不删。
-                // 今按 id 对账：仅在 DownloadLink.StoredId 者归调用方，余者当场删。
-                // 勿改回取完链就删（CDN 回源，源删→在途分片全败、503 洪泛、<1 MB/s）；tempFolderId 不删（共用中转）；清理用 None 非 cancel（取消位已置，立刻抛取消）。
                 var orphans = new List<string>();
                 foreach (string id in trash)
                 {
@@ -765,10 +559,7 @@ namespace GeZi.Providers.Xunlei
             return result;
         }
 
-        /// <summary>
-        /// 拿到（必要时创建）转存用的临时文件夹，返回其 id。
-        /// 已存在同名文件夹就复用，避免每取一次链就在根目录留一个。
-        /// </summary>
+        /// <summary>拿到（必要时创建）转存用的临时文件夹，返回其 id。</summary>
         private async Task<string> EnsureTempFolderAsync(CancellationToken cancel)
         {
             string existing = await FindRootFolderAsync(XunleiConstants.TempFolderName, cancel)
@@ -826,14 +617,7 @@ namespace GeZi.Providers.Xunlei
             return null;
         }
 
-        /// <summary>
-        /// 把一个分享文件转存到指定文件夹，返回它在自己网盘里的新 file_id。
-        /// <para>
-        /// 服务端把「旧 id → 新 id」的映射放在 <c>params.trace_file_ids</c>（一个 JSON 字符串），
-        /// 而不是数组里 —— 只认 <c>recycle_files</c> 之类的字段会拿不到新 id。
-        /// 依据 refs/wenxi <c>xunlei.dart</c> 的 <c>restore()</c>。
-        /// </para>
-        /// </summary>
+        /// <summary>把一个分享文件转存到指定文件夹，返回它在自己网盘里的新 file_id。</summary>
         private async Task<string> RestoreShareFileAsync(PanShareRef shareRef, string passCodeToken,
             PanFileEntry file, string parentId, CancellationToken cancel)
         {
@@ -901,25 +685,8 @@ namespace GeZi.Providers.Xunlei
             await PostJsonAsync(XunleiConstants.BatchDeletePath, body, cancel).ConfigureAwait(false);
         }
 
-        /// <summary>
-        /// 清理「为取直链而转存」的文件（下载任务进入终态后由上层调用）。
-        /// <para>
-        /// 失败只记进 <see cref="LastError"/>，**不抛**：下载已经结束了，
-        /// 删不掉只是网盘里留个残留文件，不该因此把任务标成失败。
-        /// </para>
-        /// </summary>
-        /// <summary>
-        /// 把文件从用户网盘删除（进回收站）。
-        /// <para>
-        /// 🚨 2026-11-04：能力一直有（<see cref="CleanupStoredAsync"/> 内部就是 batchDelete），
-        /// 只是没暴露给界面 —— 界面上那句「迅雷暂不支持删除」是错的。
-        /// </para>
-        /// <para>
-        /// 与 refs/YunX 对齐：<c>XunleiApi.kt:625 batchDelete()</c> 走
-        /// <c>POST /drive/v1/files:batchDelete</c>，body 是 <c>{ids, space:""}</c>。
-        /// 这里是**用户主动删除**，所以失败必须抛异常（不能像清理那样吞掉）。
-        /// </para>
-        /// </summary>
+        /// <summary>清理「为取直链而转存」的文件（下载任务进入终态后由上层调用）。</summary>
+        /// <summary>把文件从用户网盘删除（进回收站）。</summary>
         public async Task DeleteFilesAsync(IList<string> fileIds, CancellationToken cancel = default)
         {
             if (fileIds == null || fileIds.Count == 0)
@@ -927,7 +694,6 @@ namespace GeZi.Providers.Xunlei
             PanLoginGuard.RequireLogin(PanKind.Xunlei, !string.IsNullOrEmpty(_panToken), "删除网盘文件");
             await BatchDeleteAsync(fileIds, cancel).ConfigureAwait(false);
         }
-
 
         public async Task CleanupStoredAsync(IList<string> storedIds, CancellationToken cancel = default)
         {
@@ -948,14 +714,7 @@ namespace GeZi.Providers.Xunlei
             }
         }
 
-        /// <summary>
-        /// 清空「为取直链而转存」的临时文件夹（<c>GeZi</c>），返回删掉的文件数。
-        /// <para>
-        /// 只用于**没有活任务**时的历史残留清理：旧版每次取链/换链都无条件转存，
-        /// 迅雷遇同名自动改名成 <c>(1)(2)(3)…</c>，一个任务能在网盘里堆五份。
-        /// 正在下载的任务可能还用着里面的文件，调用方必须先确认列表里没有活任务。
-        /// </para>
-        /// </summary>
+        /// <summary>清空「为取直链而转存」的临时文件夹（GeZi），返回删掉的文件数。</summary>
         public async Task<int> PurgeTempFolderAsync(CancellationToken cancel = default)
         {
             string tempId;
@@ -1002,30 +761,6 @@ namespace GeZi.Providers.Xunlei
                 return 0;
             }
         }
-        /// <summary>
-        /// 诊断出口（取链部分失败等），由上层挂到日志（只进 GeZi.log 与诊断包）。
-        /// <para>
-        /// 🚨 2026-12-04：批量取链改成并发后，失败会被隔离成「这一个文件没拿到」，
-        /// 而原来是整批作废 —— 隔离是好事，但**不能变成静默**：
-        /// 用户看到「只下了一半」时，日志里必须能查到哪几个文件、为什么。
-        /// </para>
-        /// </summary>
-        public static Action<string> DiagSink { get; set; }
-
-        private static void Report(string msg)
-        {
-            try
-            {
-                Action<string> sink = DiagSink;
-                if (sink != null)
-                    sink(msg);
-            }
-            catch
-            {
-                // 诊断坏勿影响取链
-            }
-        }
-
 
         /// <summary>取自己网盘内文件的直链。</summary>
         public async Task<IReadOnlyList<DownloadLink>> GetOwnDownloadLinksAsync(
@@ -1074,11 +809,7 @@ namespace GeZi.Providers.Xunlei
             return links;
         }
 
-        /// <summary>
-        /// 从文件详情里挖出直链。迅雷把地址放在两个可能的位置：
-        /// ① <c>web_content_link</c>（网页直链，最常见）；
-        /// ② <c>medias[].link.url</c>（多码率视频，取第一条）。
-        /// </summary>
+        /// <summary>从文件详情里挖出直链。迅雷把地址放在两个可能的位置： ① web_content_link（网页直链，最常见）； ② medias[].link.url（多码率视频，取第一条）。</summary>
         private static string ExtractDownloadUrl(object res)
         {
             string direct = PanJson.AsString(PanJson.Get(res, "web_content_link"));
@@ -1112,21 +843,14 @@ namespace GeZi.Providers.Xunlei
 
         // ---- 自有网盘浏览 ----
 
-        /// <summary>
-        /// 校验登录态并取昵称。
-        /// <para>
-        /// 用 <c>/drive/v1/about</c>：带合法 pan_token 时返回账号与空间信息，
-        /// 失效时返回错误对象。这里**只看能否取到账号字段**，不额外要求 captcha
-        /// —— 验证码只在取直链时才需要，不该拦住"能不能看到自己的网盘"。
-        /// </para>
-        /// </summary>
+        /// <summary>校验登录态并取昵称。 用 /drive/v1/about：带合法 pan_token 时返回账号与空间信息， 失效时返回错误对象。</summary>
         /// <summary>最近一次校验失败的原因（成功时为空串）。</summary>
         public string LastError
         {
             get { return _lastError ?? ""; }
         }
 
-        /// <summary>最近一次校验的统一结论（见 <see cref="PanLoginState"/>）。</summary>
+        /// <summary>最近一次校验的统一结论（见 ）。</summary>
         public PanLoginState LoginState { get; private set; } = PanLoginState.Unknown("尚未校验登录态");
 
         public async Task<(bool ok, string nick)> ValidateAsync(CancellationToken cancel = default)
@@ -1192,7 +916,6 @@ namespace GeZi.Providers.Xunlei
 
                 // 验证码失败≠令牌失效（2026-10-25 实测）：about 返回 captcha_invalid(9)，
                 // 但 file/list 仍通；captcha 属附加风控，申请失败多因取不到真实 user_id（JWT），
-                // 非 pan_token 失效。故 captcha 类改用「能否列根目录」判令牌。
                 if (msg.IndexOf("captcha", StringComparison.OrdinalIgnoreCase) >= 0
                     || msg.IndexOf("验证码", StringComparison.Ordinal) >= 0)
                 {
@@ -1223,10 +946,7 @@ namespace GeZi.Providers.Xunlei
             }
         }
 
-        /// <summary>
-        /// 列出自己网盘某个目录下的条目（<paramref name="parentId"/> 空 = 根目录）。
-        /// 迅雷的根目录用空字符串表示（不是 "0"）。
-        /// </summary>
+        /// <summary>列出自己网盘某个目录下的条目（ 空 = 根目录）。</summary>
         public async Task<IReadOnlyList<QuarkFileEntry>> ListOwnDirAsync(
             string parentId, CancellationToken cancel = default)
         {
@@ -1299,24 +1019,7 @@ namespace GeZi.Providers.Xunlei
             return result;
         }
 
-        /// <summary>
-        /// 查容量用量。
-        /// <para>
-        /// 实测 <c>/drive/v1/about</c> 的真实返回（2026-10-24）：
-        /// <code>
-        /// {"kind":"drive#about",
-        ///  "quota":{"kind":"drive#quota","limit":"10737418240","usage":"0",
-        ///           "usage_in_trash":"0","is_unlimited":false,"upgrade_type":"user"},
-        ///  "expires_at":"","quotas":{}}
-        /// </code>
-        /// 容量在 <c>quota.limit</c> / <c>quota.usage</c>，而且是**字符串**。
-        /// 早先这里读 <c>space</c> / <c>space_used</c>（两个字段根本不存在），
-        /// 取到的永远是 0，界面因此一直停在「容量获取中…」。
-        /// </para>
-        /// <para>
-        /// 这里同时保留旧字段与 <c>quotas</c> 兜底：服务端换字段名时不至于又白屏。
-        /// </para>
-        /// </summary>
+        /// <summary>查容量用量。 实测 /drive/v1/about 的真实返回（2026-10-24）： {"kind":"drive#about", "quota":{"kind":"drive#quota","limit":"10…</summary>
         public async Task<PanSpaceInfo> GetSpaceAsync(CancellationToken cancel = default)
         {
             try
@@ -1376,22 +1079,7 @@ namespace GeZi.Providers.Xunlei
             };
         }
 
-        /// <summary>
-        /// 取直链（<c>GET /drive/v1/files/{file_id}</c>）专用的查询参数。
-        /// <para>
-        /// <b>这几个参数直接决定下载速度，实测差 10~13 倍</b>（同一文件、同一
-        /// <c>fid</c>/<c>tid</c>/<c>mid</c>，A/B 交错各 3 轮，排除抖动）：
-        /// </para>
-        /// <list type="table">
-        /// <item><description>只带 <c>device_id</c>+<c>client_id</c>：1 连接 0.02、8 连接 0.10、32 连接 0.10 MB/s（加并发完全不涨，被硬限速）</description></item>
-        /// <item><description>再补上下面这四个：1 连接 0.14、8 连接 1.07、32 连接 1.31 MB/s（加并发会涨）</description></item>
-        /// </list>
-        /// <para>
-        /// 差别不在文件也不在并发，而在服务端据此返回的 CDN 主机不同
-        /// （<c>vod1284-aliyun06-vip-lixian</c> vs <c>vod1363-…</c>）以及 <c>pt</c> 取值。
-        /// 参数取自 <c>refs/wenxi/lib/data/providers/xunlei.dart:684-701</c>。
-        /// </para>
-        /// </summary>
+        /// <summary>取直链（GET /drive/v1/files/{file_id}）专用的查询参数。</summary>
         private Dictionary<string, string> FileDetailQuery()
         {
             var q = FileQuery();
@@ -1402,14 +1090,7 @@ namespace GeZi.Providers.Xunlei
             return q;
         }
 
-        /// <summary>
-        /// 取单个文件的详情（内含直链）。
-        /// <para>
-        /// 先按「加速参数」取；服务端对某些非媒体文件（如 <c>.dzip</c>）可能因为
-        /// <c>usage=PLAY</c> 不返回可用链接，此时退回普通参数再取一次，
-        /// 保证「加速失败也不至于取不到链接」。
-        /// </para>
-        /// </summary>
+        /// <summary>取单个文件的详情（内含直链）。</summary>
         private async Task<object> FetchFileDetailAsync(string fid, CancellationToken cancel)
         {
             string url = _apiBase + "/drive/v1/files/" + Uri.EscapeDataString(fid);
@@ -1420,691 +1101,6 @@ namespace GeZi.Providers.Xunlei
 
             // usage=PLAY 无链→退回无加速参数写法
             return await GetJsonAsync(url, FileQuery(), cancel).ConfigureAwait(false);
-        }
-
-        private Task<object> GetJsonAsync(string url, Dictionary<string, string> query,
-            CancellationToken cancel)
-        {
-            return SendWithCaptchaAsync(url, query, HttpMethod.Get, null, cancel);
-        }
-
-        /// <summary>
-        /// 发 POST（JSON body）。与 GET 共用同一套 captcha 自动重试，
-        /// 因为迅雷的写接口（转存、建目录、删除）同样可能回 <c>captcha_required</c>。
-        /// </summary>
-        private Task<object> PostJsonAsync(string path, object body, CancellationToken cancel)
-        {
-            return SendWithCaptchaAsync(_apiBase + path, null, HttpMethod.Post,
-                PanJson.Serialize(body), cancel);
-        }
-
-        /// <summary>
-        /// 带 captcha 自动重试的请求。第一次按当前 token 发；遇到
-        /// <c>captcha_required</c> / <c>captcha_invalid</c> 就申请新 token 再发一次
-        /// （对齐 refs/YunX 的 panCallInternal）。
-        /// </summary>
-        /// <summary>
-        /// 用 refresh_token 静默换一次 pan_token（纯 HTTP，不开网页、不新增登录设备）。
-        /// 成功返回 true，并通过 <see cref="TokenRenewed"/> 让宿主立刻落盘。
-        /// </summary>
-        private async Task<bool> TryRenewTokenAsync(CancellationToken cancel)
-        {
-            if (string.IsNullOrEmpty(_refreshToken) && string.IsNullOrEmpty(_webRefreshToken))
-                return false;
-            try
-            {
-                using (var svc = new XunleiLoginService(_deviceId))
-                {
-                    XunleiLoginResult r = null;
-                    bool fromWeb = false;
-                    if (!string.IsNullOrEmpty(_refreshToken))
-                        r = await svc.RefreshAsync(_refreshToken, cancel).ConfigureAwait(false);
-                    if ((r == null || !r.Ok) && !string.IsNullOrEmpty(_webRefreshToken))
-                    {
-                        r = await svc.RefreshWebAsync(_webRefreshToken, _deviceId, cancel)
-                            .ConfigureAwait(false);
-                        fromWeb = true;
-                    }
-                    if (r == null || !r.Ok || string.IsNullOrEmpty(r.AccessToken))
-                        return false;
-
-                    _panToken = r.AccessToken;
-                    if (!string.IsNullOrEmpty(svc.DeviceId))
-                        _deviceId = svc.DeviceId;
-                    var cb = TokenRenewed;
-                    if (cb != null)
-                    {
-                        try { cb(r.AccessToken, r.RefreshToken ?? "", fromWeb); }
-                        catch
-                        {
-                            // 宿主落盘失败不该让已经换到的新 token 作废，本次请求继续用。
-                        }
-                    }
-                    Diag("[迅雷] 请求遇 401，已用 refresh_token 自动续期");
-                    return true;
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                Diag("[迅雷] 自动续期失败：" + ex.Message);
-                return false;
-            }
-        }
-
-
-        private async Task<object> SendWithCaptchaAsync(string url, Dictionary<string, string> query,
-            HttpMethod method, string jsonBody, CancellationToken cancel, bool allowTokenRenew = true)
-        {
-            // 2026-11-15 修：query 的 device_id 是构造时副本，换 _deviceId 不更新
-            // ⇒ header 新、query 旧→device not match；每次换号须同改 query。
-            SyncDeviceIdInQuery(query, _deviceId);
-
-            // 设备号空⇒首撞 "device_id is empty"（非 captcha_required，
-            // 进不了换盾流程）⇒先取 captcha 并带回设备号。
-            if (string.IsNullOrEmpty(_deviceId) && CaptchaRefresher != null)
-            {
-                try
-                {
-                    var got0 = await CaptchaRefresher(ResolveClientId()).ConfigureAwait(false);
-                    if (!string.IsNullOrEmpty(got0.deviceId))
-                        _deviceId = got0.deviceId;
-                    if (!string.IsNullOrEmpty(got0.captcha))
-                        _captchaToken = got0.captcha;
-                }
-                catch { /* 预取设备号 / 验证码失败就按空值继续：第一发会以服务端的 device_id 错误失败，进不了换盾流程。 */ }
-                SyncDeviceIdInQuery(query, _deviceId);
-            }
-
-            string full = BuildUrl(url, query);
-
-            SendOutcome first;
-            try
-            {
-                first = await SendOnceAsync(full, method, jsonBody, cancel).ConfigureAwait(false);
-            }
-            catch (QuarkApiException ex) when (ex.HttpStatus == 401
-                                               && allowTokenRenew
-                                               && !_tokenRenewTried)
-            {
-                // 2026-12-20：token 过期不再让用户去点「续期」——先静默换一次再重发。
-                // 实例级只做一次：新 token 仍 401 说明 refresh_token 也废了，直接抛。
-                _tokenRenewTried = true;
-                if (!await TryRenewTokenAsync(cancel).ConfigureAwait(false))
-                    throw;
-                return await SendWithCaptchaAsync(url, query, method, jsonBody, cancel, false)
-                    .ConfigureAwait(false);
-            }
-            if (!first.NeedsCaptcha)
-                return first.Payload;
-
-            Diag("[迅雷] 接口要求验证码：" + method.Method + " " + UrlPathOf(url)
-                + "；当前 captcha=" + Mask(_captchaToken)
-                + " clientId=" + Mask(ResolveClientId())
-                + " deviceId=" + Mask(_deviceId));
-
-            // 首选网页：仅网页 captcha 认网页 pan_token。
-            // 须同换网页 deviceid（wdi10.<64hex>），否则 device not match。
-            string action = method.Method + ":" + UrlPathOf(url);
-            string fresh = null;
-            string altDeviceId = null;
-
-            // captcha 按 client_id 分体系：网页 token 认网页 captcha，App token 认 App。
-            // 先走同体系，失败再试另一条；顺序反则「登录成功列不了目录」。
-            bool appToken = IsAppToken();
-
-            if (appToken)
-                fresh = await InitCaptchaAsync(action, cancel).ConfigureAwait(false);
-
-            if (string.IsNullOrEmpty(fresh) && CaptchaRefresher != null)
-            {
-                try
-                {
-                    // 须传 token 自声明的 client_id（aud）：localStorage 键 captcha_<clientId>，
-                    // 写死默认值在 aud 不同时读不到 captcha。
-                    var got = await CaptchaRefresher(ResolveClientId()).ConfigureAwait(false);
-                    if (got.captcha != null && got.captcha.Length > 0)
-                    {
-                        fresh = got.captcha;
-                        if (!string.IsNullOrEmpty(got.deviceId))
-                        {
-                            _deviceId = got.deviceId;
-                            // query 副本须同换，否则与 header 冲突。
-                            SyncDeviceIdInQuery(query, _deviceId);
-                            full = BuildUrl(url, query);
-                        }
-                        altDeviceId = string.IsNullOrEmpty(got.altDeviceId) ? null : got.altDeviceId;
-                    }
-                }
-                catch { /* 网页路线刷新验证码失败就继续用旧值：下面 fresh 为空会退回 InitCaptcha 并带出失败原因。 */ }
-            }
-
-            // 另一体系兜底（网页 captcha 取不到时）
-            if (string.IsNullOrEmpty(fresh) && !appToken)
-                fresh = await InitCaptchaAsync(action, cancel).ConfigureAwait(false);
-
-            if (string.IsNullOrEmpty(fresh))
-            {
-                // 须带「为何申请不到」：旧仅报「自动申请失败」，
-                // 用户看不出未登录/风控/网络。
-                string why = string.IsNullOrEmpty(_lastCaptchaError) ? "" : "（" + _lastCaptchaError + "）";
-                Diag("[迅雷] captcha 刷新失败：" + (_lastCaptchaError ?? "") + "；clientId=" + Mask(ResolveClientId()));
-                throw new QuarkApiException("迅雷云盘要求验证码，但自动申请 captcha_token 失败"
-                    + why + "：" + Truncate(first.ErrorText, 200));
-            }
-
-            _captchaToken = fresh;
-            Diag("[迅雷] captcha 已刷新：token=" + Mask(fresh) + "；deviceId=" + Mask(_deviceId)
-                + "；备用设备号=" + Mask(altDeviceId));
-            SendOutcome second = await SendOnceAsync(full, method, jsonBody, cancel).ConfigureAwait(false);
-            if (!second.NeedsCaptcha)
-                return second.Payload;
-
-            // 网页设备号在 localStorage 与 Cookie 两份不同；
-            // device not match 认签发 captcha 那份；首败换另一份，YunX 用 Cookie 版。
-            if (!string.IsNullOrEmpty(altDeviceId) && altDeviceId != _deviceId)
-            {
-                _deviceId = altDeviceId;
-                SyncDeviceIdInQuery(query, _deviceId);
-                full = BuildUrl(url, query);
-                SendOutcome third = await SendOnceAsync(full, method, jsonBody, cancel).ConfigureAwait(false);
-                if (!third.NeedsCaptcha)
-                    return third.Payload;
-                second = third;
-            }
-
-            Diag("[迅雷] 换盾后仍被拒：" + DescribeCaptchaFailure(second.ErrorText));
-            throw new QuarkApiException("迅雷云盘验证码刷新后仍失败："
-                + DescribeCaptchaFailure(second.ErrorText));
-        }
-
-        /// <summary>一次 GET 的结果：成功则带 <see cref="Payload"/>，否则带错误信息。</summary>
-        private sealed class SendOutcome
-        {
-            public object Payload;
-            public bool NeedsCaptcha;
-            public string ErrorText = "";
-        }
-
-        /// <summary>
-        /// 发一次 GET 并判定结果。<c>captcha_required</c>/<c>captcha_invalid</c> 不抛异常，
-        /// 而是打上 <see cref="SendOutcome.NeedsCaptcha"/> 让上层换 token 重试。
-        /// </summary>
-        private Task<SendOutcome> SendOnceAsync(string full, CancellationToken cancel)
-        {
-            return SendOnceAsync(full, HttpMethod.Get, null, cancel);
-        }
-
-        /// <summary>
-        /// 发请求并判定结果：对 429 / 5xx / 网络抖动做有限退避重试。
-        /// <para>
-        /// 🚨 2026-12-04（四网盘对齐）：在这之前迅雷是四家里**唯一没有重试**的一家 ——
-        /// 夸克/UC 走 <c>QuarkSession.SendWithRetryAsync</c>（节流 + 5xx/429 退避），
-        /// 阿里在 <c>PostJsonAsync</c> 里有 429/BlockException 退避，
-        /// 而迅雷只要服务端回一次 503 或连接抖一下，就直接把异常甩给用户。
-        /// 用户反馈里「迅雷老报错」有相当一部分是这一类：本来等 1 秒就好。
-        /// </para>
-        /// <para>
-        /// ⚠️ 401/403 不重试：那是凭据问题，重试只会把用户多晾几秒；
-        /// captcha 相关的结果也不在这里重试（由 <see cref="SendWithCaptchaAsync"/> 换盾）。
-        /// </para>
-        /// </summary>
-        private async Task<SendOutcome> SendOnceAsync(string full, HttpMethod method, string jsonBody,
-            CancellationToken cancel)
-        {
-            const int MaxAttempts = 3;
-
-            for (int attempt = 1; ; attempt++)
-            {
-                cancel.ThrowIfCancellationRequested();
-                try
-                {
-                    return await SendRawAsync(full, method, jsonBody, cancel).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    throw;
-                }
-                catch (QuarkApiException ex)
-                {
-                    int status = ex.HttpStatus ?? 0;
-                    if (!GeZi.Core.Support.RetryPolicy.IsRetryableHttpStatus(status) || attempt >= MaxAttempts)
-                        throw;
-
-                    Report(string.Format("迅雷接口 HTTP {0}，第 {1}/{2} 次失败，退避后重试", status, attempt, MaxAttempts));
-                    await GeZi.Core.Support.RetryPolicy.BackoffAsync(attempt, cancel).ConfigureAwait(false);
-                }
-                catch (Exception ex) when (GeZi.Core.Support.RetryPolicy.IsTransportIo(ex))
-                {
-                    if (attempt >= MaxAttempts)
-                        throw;
-
-                    Report(string.Format("迅雷接口网络异常（{0}），第 {1}/{2} 次失败，退避后重试",
-                        ex.GetType().Name, attempt, MaxAttempts));
-                    await GeZi.Core.Support.RetryPolicy.BackoffAsync(attempt, cancel).ConfigureAwait(false);
-                }
-            }
-        }
-
-        /// <summary>真正发一次请求（不含重试）。</summary>
-        private async Task<SendOutcome> SendRawAsync(string full, HttpMethod method, string jsonBody,
-            CancellationToken cancel)
-        {
-            using (var req = new HttpRequestMessage(method, full))
-            {
-                if (jsonBody != null)
-                    req.Content = new StringContent(jsonBody, System.Text.Encoding.UTF8, "application/json");
-                req.Headers.TryAddWithoutValidation("User-Agent", XunleiConstants.ApiUa);
-                req.Headers.TryAddWithoutValidation("Accept", "application/json, text/plain, */*");
-                req.Headers.TryAddWithoutValidation("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
-                req.Headers.TryAddWithoutValidation("Referer", XunleiConstants.Referer);
-                req.Headers.TryAddWithoutValidation("Origin", XunleiConstants.Origin);
-                req.Headers.TryAddWithoutValidation("Cache-Control", "no-cache");
-                req.Headers.TryAddWithoutValidation("Sec-Fetch-Dest", "empty");
-                req.Headers.TryAddWithoutValidation("Sec-Fetch-Mode", "cors");
-                req.Headers.TryAddWithoutValidation("Sec-Fetch-Site", "same-site");
-                // 设备号入头：captcha/init 与 pan 接口按它认设备，须同签发 token 那台（取 deviceid Cookie）。
-                // 实测加不加 X-Device-Id 都 401，非 captcha_required 因；真因缺 captcha_token，GetJsonAsync 自动补。
-                if (!string.IsNullOrEmpty(_deviceId))
-                    req.Headers.TryAddWithoutValidation("X-Device-Id", _deviceId);
-                req.Headers.TryAddWithoutValidation("X-Client-Version", XunleiConstants.ClientVersion);
-
-                if (!string.IsNullOrEmpty(_panToken))
-                    req.Headers.TryAddWithoutValidation(
-                        XunleiConstants.AuthorizationHeader, "Bearer " + _panToken);
-                if (!string.IsNullOrEmpty(_captchaToken))
-                    req.Headers.TryAddWithoutValidation(
-                        XunleiConstants.CaptchaTokenHeader, _captchaToken);
-
-                using (var resp = await _http.SendAsync(req, cancel).ConfigureAwait(false))
-                {
-                    string text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
-                    var outcome = new SendOutcome { ErrorText = text ?? "" };
-
-                    var obj = PanJson.Deserialize(text);
-                    string err = obj == null ? "" :
-                        (PanJson.AsString(PanJson.Get(obj, "error")) ?? "");
-                    if (err == "captcha_required" || err == "captcha_invalid")
-                    {
-                        outcome.NeedsCaptcha = true;
-                        return outcome;
-                    }
-
-                    if (!resp.IsSuccessStatusCode)
-                    {
-                        // 带 HTTP 状态：401=凭据拒，5xx/429=稍后重试，
-                        // 上层勿靠文本猜（T66）。
-                        throw new QuarkApiException(string.Format(
-                            "迅雷云盘接口返回 HTTP {0}：{1}",
-                            (int)resp.StatusCode, Truncate(text, 200)),
-                            null, null, (int)resp.StatusCode);
-                    }
-
-                    if (obj == null)
-                        throw new QuarkApiException("迅雷云盘接口返回无法解析：" + Truncate(text, 200));
-
-                    outcome.Payload = obj;
-                    return outcome;
-                }
-            }
-        }
-
-        /// <summary>
-        /// 申请一个新的 <c>captcha_token</c>。
-        /// <para>
-        /// 协议来自 refs/YunX 的 <c>initPanCaptcha</c>（其签名算法又与 alist 一致）：
-        /// <c>meta.captcha_sign</c> = <see cref="XunleiProtocol.CaptchaSign"/>，
-        /// <c>meta.user_id</c> 必须是真实用户（空值只发降级 token）。
-        /// </para>
-        /// <para>注意用 App 端 client_id —— 网页 client_id 不参与 captcha 盾。</para>
-        /// </summary>
-        private async Task<string> InitCaptchaAsync(string action, CancellationToken cancel)
-        {
-            // 串行化：并发申请耗风控且互覆 _captchaToken。
-            await _captchaGate.WaitAsync(cancel).ConfigureAwait(false);
-            try
-            {
-                _lastCaptchaError = "";
-                string ts = XunleiProtocol.NowTimestamp();
-                var body = new Dictionary<string, object>
-                {
-                    { "client_id", XunleiConstants.AppClientId },
-                    { "action", action },
-                    { "device_id", _deviceId },
-                    { "redirect_uri", "xlaccsdk01://xunlei.com/callback?state=harbor" },
-                    { "meta", new Dictionary<string, object>
-                        {
-                            { "client_version", XunleiConstants.AppVersion },
-                            { "package_name", XunleiConstants.AppPackageName },
-                            { "timestamp", ts },
-                            { "captcha_sign", XunleiProtocol.CaptchaSign(_deviceId, ts) },
-                            { "user_id", ResolveUserId() },
-                        }
-                    },
-                    { "captcha_token", _captchaToken ?? "" },
-                };
-
-                using (var req = new HttpRequestMessage(HttpMethod.Post,
-                    _authBase + "/v1/shield/captcha/init"))
-                {
-                    req.Headers.TryAddWithoutValidation("User-Agent", XunleiConstants.AppUa);
-                    req.Headers.TryAddWithoutValidation("Accept", "application/json;charset=UTF-8");
-                    req.Headers.TryAddWithoutValidation("X-Client-Id", XunleiConstants.AppClientId);
-                    req.Headers.TryAddWithoutValidation("X-Device-Id", _deviceId);
-                    req.Headers.TryAddWithoutValidation("X-Client-Version", XunleiConstants.AppVersion);
-                    req.Content = new StringContent(PanJson.Serialize(body),
-                        System.Text.Encoding.UTF8, "application/json");
-
-                    using (var resp = await _http.SendAsync(req, cancel).ConfigureAwait(false))
-                    {
-                        string text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
-                        if (!resp.IsSuccessStatusCode)
-                        {
-                            // 原不看状态码，把取不到 captcha_token 压成空串，
-                            // 用户看不出未登录/风控/网络。
-                            _lastCaptchaError = "HTTP " + (int)resp.StatusCode + "："
-                                                + XunleiSafeReason(text);
-                            return "";
-                        }
-                        var obj = PanJson.Deserialize(text);
-                        string token = PanJson.AsString(PanJson.Get(obj, "captcha_token")) ?? "";
-                        if (string.IsNullOrEmpty(token))
-                            _lastCaptchaError = "服务端没有返回 captcha_token：" + XunleiSafeReason(text);
-                        return token;
-                    }
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                _lastCaptchaError = "已取消";
-                throw;
-            }
-            catch (Exception ex)
-            {
-                // 保留原因，勿静默空串
-                _lastCaptchaError = ex.Message ?? "未知错误";
-                return "";
-            }
-            finally
-            {
-                try { _captchaGate.Release(); } catch { /* 验证码请求的并发闸门：Release 失败不能覆盖本次申请结果（成功或 _lastCaptchaError 已写好）。 */ }
-            }
-        }
-
-        /// <summary>
-        /// 从失败响应里抽一句安全的原因：只取 JSON 的错误字段，绝不回吐原文
-        /// （captcha 响应里可能带 token）。
-        /// </summary>
-        private static string XunleiSafeReason(string text)
-        {
-            if (string.IsNullOrEmpty(text))
-                return "服务端未给出原因";
-            try
-            {
-                var obj = PanJson.Deserialize(text);
-                if (obj != null)
-                {
-                    string msg = PanJson.AsString(PanJson.Get(obj, "error_description"))
-                                 ?? PanJson.AsString(PanJson.Get(obj, "errorDesc"))
-                                 ?? PanJson.AsString(PanJson.Get(obj, "error"))
-                                 ?? PanJson.AsString(PanJson.Get(obj, "message")) ?? "";
-                    string detail = PanJson.AsString(PanJson.Get(obj, "detail")) ?? "";
-                    if (!string.IsNullOrEmpty(detail))
-                        msg = string.IsNullOrEmpty(msg) ? detail : (msg + "（" + detail + "）");
-                    if (!string.IsNullOrEmpty(msg))
-                        return msg;
-                }
-            }
-            catch
-            {
-                // 不是 JSON，走兜底
-            }
-            return "服务端未给出原因";
-        }
-
-        /// <summary>
-        /// 从 access_token 的 JWT payload 里取 <c>sub</c>/<c>user_id</c>。
-        /// <para>网页 token 是标准 JWT；解析失败返回空串（不抛异常，宁可降级也不阻断）。</para>
-        /// </summary>
-        private string ResolveUserId()
-        {
-            if (!string.IsNullOrEmpty(_userId))
-                return _userId;
-            try
-            {
-                var obj = DecodeJwtPayload(_panToken);
-                _userId = PanJson.AsString(PanJson.Get(obj, "sub"))
-                          ?? PanJson.AsString(PanJson.Get(obj, "user_id")) ?? "";
-                return _userId;
-            }
-            catch
-            {
-                return "";
-            }
-        }
-
-        /// <summary>
-        /// 当前 <c>pan_token</c> 是否来自 App（手机号账号登录）体系。
-        /// <para>
-        /// 用它决定 captcha 走哪套盾：App token 必须配 App 的 <c>captcha/init</c>
-        /// （<see cref="InitCaptchaAsync"/>），网页 token 必须配网页自己写的 captcha。
-        /// </para>
-        /// </summary>
-        private bool IsAppToken()
-        {
-            return string.Equals(ResolveClientId(), XunleiConstants.AppClientId,
-                StringComparison.Ordinal);
-        }
-
-        /// <summary>
-        /// 从 access_token 的 JWT payload 里取 <c>aud</c> 当 <c>client_id</c>。
-        /// <para>
-        /// <b>为什么不能硬编码：</b>迅雷会校验 <c>client_id</c> 与 token 的 <c>aud</c> 是否一致，
-        /// 不一致就回 <c>captcha_invalid / detail="client_id not match"</c>。
-        /// 网页登录在不同入口会签发不同 aud 的 token（本机实测见过
-        /// <c>Xqp0kJBXWhwaTpB6</c> 与 <c>XW5SkOhLDjnOZP7J</c> 两种），
-        /// 所以必须用 token 自己声明的那个。
-        /// </para>
-        /// <para>
-        /// 解析失败或 <c>aud</c> 为空时退回 <see cref="XunleiConstants.ClientId"/>（网页版默认值），
-        /// 保证不会因为解析问题把请求打瘫。
-        /// </para>
-        /// </summary>
-        private string ResolveClientId()
-        {
-            if (!string.IsNullOrEmpty(_clientId))
-                return _clientId;
-            try
-            {
-                var obj = DecodeJwtPayload(_panToken);
-                string aud = PanJson.AsString(PanJson.Get(obj, "aud"));
-                if (string.IsNullOrEmpty(aud))
-                {
-                    // aud 为数组时取首个
-                    var arr = PanJson.AsArray(PanJson.Get(obj, "aud"));
-                    if (arr != null && arr.Length > 0)
-                        aud = PanJson.AsString(arr[0]);
-                }
-                _clientId = string.IsNullOrEmpty(aud) ? XunleiConstants.ClientId : aud;
-                return _clientId;
-            }
-            catch
-            {
-                _clientId = XunleiConstants.ClientId;
-                return _clientId;
-            }
-        }
-
-        /// <summary>解出 JWT 的 payload 对象；不是 JWT 或解析失败返回 <c>null</c>。</summary>
-        private static object DecodeJwtPayload(string token)
-        {
-            string t = token ?? "";
-            int d1 = t.IndexOf('.');
-            if (d1 < 0) return null;
-            int d2 = t.IndexOf('.', d1 + 1);
-            if (d2 < 0) return null;
-
-            string payload = t.Substring(d1 + 1, d2 - d1 - 1)
-                              .Replace('-', '+').Replace('_', '/');
-            int pad = payload.Length % 4;
-            if (pad == 2) payload += "==";
-            else if (pad == 3) payload += "=";
-
-            string json = System.Text.Encoding.UTF8.GetString(
-                Convert.FromBase64String(payload));
-            return PanJson.Deserialize(json);
-        }
-
-        /// <summary>把完整 URL 还原成 <c>/drive/v1/about</c> 这种路径（captcha 的 action 要用）。</summary>
-        private static string UrlPathOf(string url)
-        {
-            try
-            {
-                int i = url.IndexOf("://", StringComparison.Ordinal);
-                if (i >= 0)
-                {
-                    int slash = url.IndexOf('/', i + 3);
-                    if (slash < 0) return "/";
-                    url = url.Substring(slash);
-                }
-                int q = url.IndexOf('?');
-                if (q >= 0) url = url.Substring(0, q);
-                return url;
-            }
-            catch
-            {
-                return "/";
-            }
-        }
-
-        /// <summary>
-        /// 把 <c>query</c> 里那份 device_id 副本同步成当前的 <see cref="_deviceId"/>。
-        /// <para>
-        /// 🚨 2026-11-15：<c>query</c> 是构造时按值拷进去的，改 <c>_deviceId</c> 不会改到它。
-        /// 不同步的话，请求头是新设备号、URL 里是旧设备号，服务端直接判 device not match。
-        /// </para>
-        /// </summary>
-        private static void SyncDeviceIdInQuery(Dictionary<string, string> query, string deviceId)
-        {
-            if (query == null || string.IsNullOrEmpty(deviceId))
-                return;
-            if (query.ContainsKey(XunleiConstants.DeviceIdParam))
-                query[XunleiConstants.DeviceIdParam] = deviceId;
-        }
-
-        private static string BuildUrl(string baseUrl, Dictionary<string, string> query)
-        {
-            if (query == null || query.Count == 0)
-                return baseUrl;
-
-            var sb = new System.Text.StringBuilder(baseUrl);
-            char sep = baseUrl.IndexOf('?') >= 0 ? '&' : '?';
-            foreach (var kv in query)
-            {
-                if (string.IsNullOrEmpty(kv.Value))
-                    continue;
-                sb.Append(sep).Append(Uri.EscapeDataString(kv.Key))
-                  .Append('=').Append(Uri.EscapeDataString(kv.Value));
-                sep = '&';
-            }
-            return sb.ToString();
-        }
-
-        /// <summary>迅雷返回的 40 位 hash（GCID）不是 MD5：只有合法 32 位十六进制才写入 Md5，否则 null。</summary>
-        private static string NormalizeMd5OrNull(string value)
-        {
-            if (string.IsNullOrEmpty(value)) return null;
-            string s = value.Trim();
-            if (s.Length != 32) return null;
-            for (int i = 0; i < s.Length; i++)
-            {
-                char ch = s[i];
-                bool hex = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
-                if (!hex) return null;
-            }
-            return s;
-        }
-
-        private static PanFileEntry NormalizeEntry(object it)
-        {
-            var d = PanJson.AsDict(it);
-            if (d == null)
-                return new PanFileEntry { Fid = "", Name = "", Size = 0 };
-
-            string kind = PanJson.AsString(PanJson.Get(d, "kind")) ?? "";
-            return new PanFileEntry
-            {
-                Fid = PanJson.AsString(PanJson.Get(d, "id"))
-                      ?? PanJson.AsString(PanJson.Get(d, "file_id")) ?? "",
-                Name = PanJson.AsString(PanJson.Get(d, "name")) ?? "",
-                Size = PanJson.AsLong(PanJson.Get(d, "size")),
-                IsDir = string.Equals(kind, "drive#folder", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(kind, "folder", StringComparison.OrdinalIgnoreCase),
-                Token = PanJson.AsString(PanJson.Get(d, "id")) ?? "",
-                Md5 = NormalizeMd5OrNull(PanJson.AsString(PanJson.Get(d, "hash"))),
-                // 2026-12-04：分享条目或自带直链。
-                // 只认明确文件地址，媒体转码链不认。
-                DirectUrl = PanJson.AsString(PanJson.Get(d, "web_content_link"))
-                            ?? PanJson.AsString(PanJson.GetPath(d, "link", "url")),
-            };
-        }
-
-        /// <summary>
-        /// 把验证码失败的响应体压成一句能定位问题的话。
-        ///
-        /// <para>
-        /// 🚨 2026-12-07：以前这里是 <c>Truncate(err, 200)</c>，而迅雷的响应体把
-        /// <c>error</c> / <c>error_description</c> 放在前面、真正有用的 <c>detail</c>
-        /// （<c>client_id not match</c> / <c>device not match</c> / <c>no client info found</c>）
-        /// 放在最后 —— 200 字符一刀切正好把 detail 截掉。用户报「验证码无效」时，
-        /// 日志里看到的永远是同一句「验证码刷新后仍失败」，分不清是滑块过期还是 token 体系不匹配。
-        /// 现在按字段取值；一个都取不到时才退回截断。
-        /// </para>
-        /// </summary>
-        private static string DescribeCaptchaFailure(string raw)
-        {
-            if (string.IsNullOrEmpty(raw)) return "(服务端无返回)";
-
-            var parts = new List<string>();
-            string err = PickJsonField(raw, "error");
-            string desc = PickJsonField(raw, "error_description");
-            string detail = PickJsonField(raw, "detail");
-            // 判据或在 error_details[].message，外层 detail 可空
-            if (string.IsNullOrEmpty(detail)) detail = PickJsonField(raw, "message");
-
-            if (!string.IsNullOrEmpty(err)) parts.Add("error=" + err);
-            if (!string.IsNullOrEmpty(desc)) parts.Add("说明=" + desc);
-            if (!string.IsNullOrEmpty(detail)) parts.Add("detail=" + detail);
-
-            if (parts.Count == 0) return Truncate(raw, 200);
-            return Truncate(string.Join("；", parts.ToArray()), 300);
-        }
-
-        /// <summary>从 JSON 文本里取一个字符串字段（不引入反序列化：这里只需要几个短字段）。</summary>
-        private static string PickJsonField(string json, string name)
-        {
-            if (string.IsNullOrEmpty(json) || string.IsNullOrEmpty(name)) return null;
-            var m = System.Text.RegularExpressions.Regex.Match(json,
-                @"""" + System.Text.RegularExpressions.Regex.Escape(name) + @"""\s*:\s*""([^""]*)""");
-            return m.Success ? UnescapeJson(m.Groups[1].Value) : null;
-        }
-
-        /// <summary>把 JSON 的 \uXXXX 转义还原成字符（服务端有时整段转义，直接显示会是一串 \u9a8c）。</summary>
-        private static string UnescapeJson(string s)
-        {
-            if (string.IsNullOrEmpty(s) || s.IndexOf("\\u", StringComparison.Ordinal) < 0) return s;
-            return System.Text.RegularExpressions.Regex.Replace(s, @"\\u([0-9a-fA-F]{4})",
-                m => ((char)Convert.ToInt32(m.Groups[1].Value, 16)).ToString());
-        }
-
-        private static string Truncate(string s, int max)
-        {
-            if (string.IsNullOrEmpty(s))
-                return "";
-            return s.Length <= max ? s : s.Substring(0, max) + "…";
         }
 
         public void Dispose()

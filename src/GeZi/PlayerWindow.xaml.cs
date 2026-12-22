@@ -1,15 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Collections.Generic;
@@ -27,15 +16,7 @@ using WinForms = System.Windows.Forms;
 
 namespace GeZi
 {
-    /// <summary>
-    /// 承载 libvlc 画面的 WinForms 面板。
-    ///
-    /// <para>
-    /// 为什么要自己派生一个：<see cref="WinForms.Panel"/> 默认**没有打开**
-    /// <c>StandardDoubleClick</c> 样式，<c>MouseDoubleClick</c> 事件永远不会触发
-    /// （双击进全屏就靠它）。
-    /// </para>
-    /// </summary>
+    /// <summary>承载 libvlc 画面的 WinForms 面板。</summary>
     public sealed class VideoSurface : WinForms.Panel
     {
         public VideoSurface()
@@ -47,19 +28,7 @@ namespace GeZi
         }
     }
 
-    /// <summary>
-    /// GeZi 自己的播放窗口 —— 引擎是 libvlc（用户装的 VLC），界面是 GeZi 的。
-    ///
-    /// <para>
-    /// 为什么不用 WPF 的 <c>MediaElement</c>：它走 Windows Media Player 的老管线，
-    /// MKV 容器、HEVC、Dolby Vision、DDP 5.1 全都播不了 —— 而用户下的大多是这类文件。
-    /// 用 libvlc 就没有这个问题，且不增加安装包体积（复用用户装的 VLC）。
-    /// </para>
-    /// <para>
-    /// ⚠️ 图标状态由窗口自己维护（<c>_paused</c>），不去轮询 <c>IsPlaying</c> ——
-    /// 缓冲期间 <c>IsPlaying</c> 会短暂为 false，跟着它转图标就会闪。
-    /// </para>
-    /// </summary>
+    /// <summary>GeZi 自己的播放窗口 —— 引擎是 libvlc（用户装的 VLC），界面是 GeZi 的。</summary>
     public partial class PlayerWindow : Window
     {
         private const int WM_GETMINMAXINFO = 0x0024;
@@ -120,10 +89,7 @@ namespace GeZi
         /// <param name="log">写日志。</param>
         /// <param name="volume">上次记住的音量（0~100）。</param>
         /// <param name="onVolume">窗口关闭时把当前音量交回去落盘。</param>
-        /// <param name="item">
-        /// 正在下载的任务（本地文件已下完时可以为 null）。用来在左下角显示
-        /// 这个视频自己的下载进度 —— 边下边看时用户最想知道的就是「还能往后拉多远」。
-        /// </param>
+        /// <param name="item">正在下载的任务（本地文件已下完时可以为 null）。</param>
         public PlayerWindow(string title, string target, Action<string> log = null,
                             int volume = 80, Action<int> onVolume = null,
                             TaskItem item = null)
@@ -289,12 +255,7 @@ namespace GeZi
             SetCornerPreference(2 /* DWMWCP_ROUND */);
         }
 
-        /// <summary>
-        /// 设置 DWM 圆角偏好（<c>DWMWA_WINDOW_CORNER_PREFERENCE</c>）。
-        /// 2026-12-20（全屏四角露桌面）：显式设过 ROUND 后，Win11 的 DWM 会**一直**按圆角
-        /// 裁剪窗口——最大化/全屏也不例外，四个角被切掉的区域直接透出桌面。
-        /// 全屏期间必须改成 DONOTROUND，退出时再还原 ROUND。
-        /// </summary>
+        /// <summary>设置 DWM 圆角偏好（DWMWA_WINDOW_CORNER_PREFERENCE）。</summary>
         private void SetCornerPreference(int pref)
         {
             try
@@ -360,10 +321,10 @@ namespace GeZi
         private const uint SwpNoMove = 0x0002;
         private const uint SwpNoZOrder = 0x0004;
 
-        /// <summary>进全屏前的窗口样式（<c>GWL_STYLE</c> 原值），退出全屏时整份还原。</summary>
+        /// <summary>进全屏前的窗口样式（GWL_STYLE 原值），退出全屏时整份还原。</summary>
         private long _styleBeforeFullScreen;
 
-        /// <summary>进全屏前的 <see cref="ResizeMode"/>（全屏期间强制 NoResize，去掉调整边框）。</summary>
+        /// <summary>进全屏前的 （全屏期间强制 NoResize，去掉调整边框）。</summary>
         private ResizeMode _resizeBeforeFullScreen = ResizeMode.CanResize;
 
         [DllImport("user32.dll")]
@@ -396,16 +357,7 @@ namespace GeZi
             public WinPoint ptMaxTrackSize;
         }
 
-        /// <summary>
-        /// 修正「最大化盖住任务栏」。
-        ///
-        /// <para>
-        /// 🚨 <c>WindowStyle=None</c> + <c>WindowChrome</c> 的窗口最大化时，系统默认把窗口
-        /// 撑到**整块屏幕**而不是工作区 —— 底部控制条就被任务栏压住了。这里自己回
-        /// <c>WM_GETMINMAXINFO</c>，把最大化尺寸钉在工作区上（WPF 自己的 WindowChrome
-        /// 处理不了这个，会把我们设置的值覆盖回去）。
-        /// </para>
-        /// </summary>
+        /// <summary>修正「最大化盖住任务栏」。</summary>
         private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
             if (msg == WM_GETMINMAXINFO)
@@ -503,8 +455,6 @@ namespace GeZi
                     SetPlayingIcon(false);          // 播完了：回到「播放」图标
 
                 // 2026-12-21：卡住检测。高码率视频下载追不上播放时，libvlc 的 state 仍是
-                // Playing、时长也拿到了，只是 pos 不再前进 —— 界面看起来像正常播放但画面冻住。
-                // 按「pos 连续不前进」判卡顿：2 秒给反馈，5 秒自动暂停等缓冲。
                 if (state == 3 && !_draggingSeek)
                 {
                     if (pos == _lastTickPos)
@@ -674,14 +624,7 @@ namespace GeZi
             TogglePlayPause();
         }
 
-        /// <summary>
-        /// 点画面 = 暂停/继续。
-        ///
-        /// <para>
-        /// ⚠️ 双击全屏会先送来一次 <c>MouseClick</c>，所以单击动作延迟 220ms 再执行；
-        /// 这期间来了双击就把它作废 —— 否则双击会变成「暂停→播放→全屏」。
-        /// </para>
-        /// </summary>
+        /// <summary>点画面 = 暂停/继续。</summary>
         private void OnVideoClick(object sender, WinForms.MouseEventArgs e)
         {
             if (e.Button != WinForms.MouseButtons.Left)
@@ -721,14 +664,7 @@ namespace GeZi
             ToggleFullScreen();
         }
 
-        /// <summary>
-        /// 画面顶部的那段文字在屏幕上的中心点（屏幕 DIP）。
-        ///
-        /// <para>
-        /// 位置贴在画面顶端居中 —— 用户原话：「应该是在视频上方显示二倍速并且没有圆形背景」。
-        /// 注意 <c>PointToScreen</c> 返回的是**物理像素**，除 DPI 缩放才是窗口坐标。
-        /// </para>
-        /// </summary>
+        /// <summary>画面顶部的那段文字在屏幕上的中心点（屏幕 DIP）。</summary>
         private bool TryGetOverlayTextAnchor(out double centerX, out double centerY)
         {
             centerX = 0;
@@ -766,10 +702,7 @@ namespace GeZi
             try { _overlay.FlashText(label, x, y); } catch { }
         }
 
-        /// <summary>
-        /// 画面顶部**常驻**显示「2x」（按住右键倍速期间一直挂着，松开才消失）。
-        /// 用户原话：「当我按住键盘右键倍速的时候会一直显示倍速图标」。
-        /// </summary>
+        /// <summary>画面顶部**常驻**显示「2x」（按住右键倍速期间一直挂着，松开才消失）。</summary>
         private void HoldOverlayText(string label)
         {
             double x, y;
@@ -787,18 +720,7 @@ namespace GeZi
             try { _overlay.HideText(); } catch { }
         }
 
-        /// <summary>
-        /// 画面正中淡一个播放/暂停图标。
-        ///
-        /// <para>
-        /// 🔒 传的是**中心点**：原来这里传左上角，而尺寸取的是 <c>_overlay.Width</c> ——
-        /// 上一次用过文字形态（240 宽）之后窗口还没缩回来，算出来的位置就偏了
-        /// （用户看到的「图标没在视频中间」就是它）。
-        /// </para>
-        /// <para>
-        /// VLC 等比缩放并居中显示，所以画面区的几何中心就是视频画面的中心。
-        /// </para>
-        /// </summary>
+        /// <summary>画面正中淡一个播放/暂停图标。</summary>
         private void FlashOverlay(bool playing)
         {
             if (_overlay == null)
@@ -837,15 +759,7 @@ namespace GeZi
             SeekBar.Value = t;
         }
 
-        /// <summary>
-        /// 进度条：**点哪儿跳哪儿**。
-        ///
-        /// <para>
-        /// 原来只靠 Slider 模板里的 RepeatButton 走 LargeChange，被 400ms 的刷新
-        /// 一覆盖就看不见反应（用户感受就是「只能拖不能点」）。这里直接在按下时
-        /// 按点击位置算时间。
-        /// </para>
-        /// </summary>
+        /// <summary>进度条：**点哪儿跳哪儿**。</summary>
         private void OnSeekDragStart(object sender, MouseButtonEventArgs e)
         {
             _draggingSeek = true;
@@ -965,9 +879,7 @@ namespace GeZi
         {
             if (!_fullScreen)
             {
-                // 记住原样：位置、尺寸、是不是最大化 —— 退出时要一模一样地回来。
                 // 🚨 已经是最大化时必须用 RestoreBounds：Left/Top/ActualWidth 这时是
-                // 最大化后的矩形，拿它当「还原尺寸」会让用户点缩小后窗口还是这么大、位置也跑了。
                 _restoreBounds = WindowState == WindowState.Normal
                     ? new Rect(Left, Top, ActualWidth, ActualHeight)
                     : RestoreBounds;
@@ -984,8 +896,6 @@ namespace GeZi
                 Chrome.CaptionHeight = 0;
                 Chrome.ResizeBorderThickness = new Thickness(0);
                 // 2026-12-20（全屏四边留缝）：WindowChrome 会按系统边框裁剪客户区，
-                // 即使 CaptionHeight/ResizeBorderThickness 都置 0，边缘仍可能留 1 px。
-                // 全屏期间直接摘掉 chrome，退出时再装回去。
                 try { System.Windows.Shell.WindowChrome.SetWindowChrome(this, null); }
                 catch
                 {
@@ -996,9 +906,6 @@ namespace GeZi
                 SetCornerPreference(1 /* DWMWCP_DONOTROUND */);
 
                 // 真全屏走**系统最大化**：无边框窗口最大化时客户区天然贴合屏幕边缘
-                // （浏览器 F11 / B 站全屏都是这条路）。手动 SetWindowPos 反而会被
-                // 非客户区、DPI 舍入在四边留 1 px —— 用户能看到的就是露桌面。
-                // 最大化矩形由 WndProc 的 WM_GETMINMAXINFO 钉成整块屏幕（含任务栏区）。
                 _resizeBeforeFullScreen = ResizeMode;
                 ResizeMode = ResizeMode.NoResize;
                 Topmost = true;
@@ -1074,10 +981,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 最大化后校验窗口是否真的盖住整块屏幕；差一点就退回普通状态、按显示器物理矩形钉死。
-        /// 不直接 SetWindowPos 是因为那会取消最大化标志，客户区仍按最大化前的布局算。
-        /// </summary>
+        /// <summary>最大化后校验窗口是否真的盖住整块屏幕；差一点就退回普通状态、按显示器物理矩形钉死。</summary>
         private void VerifyFullScreenBounds()
         {
             if (!_fullScreen)
@@ -1115,17 +1019,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 把窗口钉到它所在显示器的整块屏幕（含任务栏区）。
-        ///
-        /// <para>
-        /// 只设 WPF 的 Left/Top/Width/Height 不够：窗口带 <c>WS_THICKFRAME</c>
-        /// （WindowChrome 的调整边框）时，系统按非客户区把客户区挤小 —— 用户看到的就是
-        /// 四边露一圈桌面。这里先摘掉标题栏/调整边框换成 <c>WS_POPUP</c>，再按
-        /// <c>rcMonitor</c>（物理像素）钉尺寸；任何分辨率、任何缩放比、副屏都按
-        /// 该显示器自己的矩形算，不依赖某台机器的具体数值。
-        /// </para>
-        /// </summary>
+        /// <summary>把窗口钉到它所在显示器的整块屏幕（含任务栏区）。</summary>
         private void PinToMonitor()
         {
             try
@@ -1160,10 +1054,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 控制栏在浮层里时把按钮换成半透明 hover 样式；退出浮层再换回来。
-        /// 不换的话 hover 会铺出近白实底，压在画面上像一块白板（用户直接点出来过）。
-        /// </summary>
+        /// <summary>控制栏在浮层里时把按钮换成半透明 hover 样式；退出浮层再换回来。</summary>
         private void SwapControlBarButtonStyles(bool overlay)
         {
             if (!overlay)
@@ -1271,11 +1162,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 全屏时把控制栏挪进 Popup：画面宿主是 WindowsFormsHost（原生子窗口），
-        /// WPF 元素压不到它上面，只有 Popup（独立 HWND）能浮在画面上；
-        /// 挪出去之后视频区不再被控制栏压扁，控制栏也不再用不透明底色顶住视频。
-        /// </summary>
+        /// <summary>全屏时把控制栏挪进 Popup：画面宿主是 WindowsFormsHost（原生子窗口）， WPF 元素压不到它上面，只有 Popup（独立 HWND）能浮在画面上； 挪出去之后视频区不再被控制栏压扁，控制栏也不再用…</summary>
         private void AttachControlBarToPopup()
         {
             if (_fsControlPopup != null)
@@ -1441,8 +1328,6 @@ namespace GeZi
                     _hold = null;
                 }
 
-                // 右键（+）：哔哩哔哩那样临时 2 倍速；
-                // 左键（-）：用户要的是「一直往后倒」——按住期间持续快退，
                 // 不能用倍速（VLC 没有倒放，倍速只会让画面继续往前走）。
                 if (_holdDir > 0)
                     StartBoost();
@@ -1513,10 +1398,7 @@ namespace GeZi
             HoldOverlayText("2x");
         }
 
-        /// <summary>
-        /// 左键按住不放时的「快退」：每 220ms 往回跳 3 秒（约 13 倍速退），
-        /// 松手就停。VLC 的 <c>rate</c> 只支持正数，倒放只能靠连续 seek。
-        /// </summary>
+        /// <summary>左键按住不放时的「快退」：每 220ms 往回跳 3 秒（约 13 倍速退）， 松手就停。</summary>
         private void StartRewind()
         {
             if (_vlc == null)
@@ -1542,16 +1424,7 @@ namespace GeZi
             _rewinding = false;
         }
 
-        /// <summary>
-        /// 左下角那条「这个视频下了多少」。
-        ///
-        /// <para>
-        /// 边下边看时，播放器能往后拉多远完全取决于已经下到哪 —— 直接给
-        /// 百分比和已下/总量，比原来的「-10s / +10s」有用得多。数据来自任务对象
-        /// （<see cref="TaskItem.Done"/> / <see cref="TaskItem.Total"/>），
-        /// 跟着 400ms 的刷新一起走，不另开线程。
-        /// </para>
-        /// </summary>
+        /// <summary>左下角那条「这个视频下了多少」。</summary>
         private void UpdateDownloadProgress()
         {
             if (DownloadPanel == null || DownloadFill == null || DownloadText == null)

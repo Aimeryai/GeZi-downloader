@@ -212,13 +212,7 @@ namespace GeZi.Providers.Quark
             }
         }
 
-        /// <summary>
-        /// 清理为取链而转存的中转副本。
-        /// <para>
-        /// 2026-12-20：原实现是空方法，但已登录时夸克分享下载走「转存→取直链」，
-        /// 中转文件夹里是有副本的；空实现让删任务/批末清理对夸克完全失效。
-        /// </para>
-        /// </summary>
+        /// <summary>清理为取链而转存的中转副本。</summary>
         public async Task CleanupStoredAsync(IList<string> storedIds, CancellationToken cancel = default(CancellationToken))
         {
             if (storedIds == null || storedIds.Count == 0)

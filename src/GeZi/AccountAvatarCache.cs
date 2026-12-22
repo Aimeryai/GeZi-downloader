@@ -1,9 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
 
 using System;
 using System.IO;
@@ -14,15 +9,7 @@ using System.Threading.Tasks;
 
 namespace GeZi
 {
-    /// <summary>
-    /// 账号头像的本地缓存。
-    /// <para>
-    /// 直接把外链交给 WPF 的 <see cref="System.Windows.Media.Imaging.BitmapImage"/> 时，
-    /// 它用 .NET 的默认 UA 去拉图，图床按 UA/Referer 可能返回占位图（实测解码出来只有 1×1），
-    /// 列表于是永远看不到头像；而且每次重建列表都会重新请求一次。
-    /// 这里改成带浏览器 UA/Referer 下载一次、落本地缓存，之后直接从文件解码。
-    /// </para>
-    /// </summary>
+    /// <summary>账号头像的本地缓存。 直接把外链交给 WPF 的 时， 它用 .NET 的默认 UA 去拉图，图床按 UA/Referer 可能返回占位图（实测解码出来只有 1×1）， 列表于是永远看不到头像；而且每次重建列表都会重新…</summary>
     internal static class AccountAvatarCache
     {
         /// <summary>缓存目录（与配置同根，便携/回退策略一致）。</summary>
@@ -60,10 +47,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 缓存已存在返回 true；没有则后台下载一次，完成后回调 <paramref name="done"/>
-        /// （参数是缓存文件路径，失败为 null；回调在后台线程，调用方自己切 UI）。
-        /// </summary>
+        /// <summary>缓存已存在返回 true；没有则后台下载一次，完成后回调 （参数是缓存文件路径，失败为 null；回调在后台线程，调用方自己切 UI）。</summary>
         public static bool EnsureAsync(string url, Action<string> done)
         {
             string path = PathFor(url);

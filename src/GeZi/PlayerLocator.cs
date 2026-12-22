@@ -29,7 +29,7 @@ namespace GeZi
         private static bool _cached;
         private static Player _value;
 
-        /// <summary>探测 VLC（结果缓存）。没找到返回 null。</summary>
+        /// <summary>探测 VLC（结果缓存）。</summary>
         public static Player Find()
         {
             lock (CacheGate)

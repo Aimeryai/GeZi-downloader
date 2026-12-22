@@ -53,7 +53,7 @@ namespace GeZi.Providers.Xunlei
         /// <summary>列目录的过滤条件：**只要没进回收站的文件**。</summary>
         public const string NotTrashedFilter = "{\"trashed\":{\"eq\":false}}";
 
-        /// <summary>转存用的临时文件夹名。 🚨 2026-11-03 统一命名：原来四家网盘用了三套名字 —— 夸克/UC 是 GeZi、迅雷是 GeZi临时转存、 阿里是 GeZi临时转存_&lt;16位随机&gt;，用户在自己的网盘里…</summary>
+        /// <summary>转存用的临时文件夹名。</summary>
         public const string TempFolderName = "GeZi";
 
         /// <summary>设备标识参数名。 实测确认必需：不带它请求 /drive/v1/share，服务端返回 {"error":"invalid_argument","detail":"device_id is empty"}。</summary>

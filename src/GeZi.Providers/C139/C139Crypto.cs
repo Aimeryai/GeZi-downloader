@@ -8,16 +8,10 @@ using System.Text;
 
 namespace GeZi.Providers.C139
 {
-    /// <summary>
-    /// 139 的 mcloud-sign 签名与分享通道 AES 信封。纯函数、无网络，自检直接覆盖。
-    /// 算法参考 wenxi c139.dart / YunX C139Api.kt（AGPL-3.0，同证署名见 C139Constants）。
-    /// </summary>
+    /// <summary>139 的 mcloud-sign 签名与分享通道 AES 信封。</summary>
     public static class C139Crypto
     {
-        /// <summary>
-        /// JS encodeURIComponent 语义：空格编 %20（不是 +），且 ! ' ( ) * 不编码。
-        /// .NET 的 Uri.EscapeDataString 会编码 ! ' ( ) *，直接用它签名必错。
-        /// </summary>
+        /// <summary>JS encodeURIComponent 语义：空格编 %20（不是 +），且 !</summary>
         public static string JsEncode(string s)
         {
             if (string.IsNullOrEmpty(s))
@@ -72,10 +66,7 @@ namespace GeZi.Providers.C139
             }
         }
 
-        /// <summary>
-        /// sign = MD5( MD5(base64(utf8(排序后的编码body))) + MD5(timestamp + ":" + random) )，大写。
-        /// 签名对象必须是**与实际发送完全一致的明文 JSON**（先签名后加密）。
-        /// </summary>
+        /// <summary>sign = MD5( MD5(base64(utf8(排序后的编码body))) + MD5(timestamp + ":" + random) )，大写。</summary>
         public static string Sign(string plainBody, string timestamp, string random)
         {
             string sorted = SortChars(JsEncode(plainBody));
@@ -84,7 +75,7 @@ namespace GeZi.Providers.C139
             return Md5Hex(m1 + m2).ToUpperInvariant();
         }
 
-        /// <summary>头值形态："yyyy-MM-dd HH:mm:ss,random,SIGN"。时间戳用北京时间（UTC+8）。</summary>
+        /// <summary>头值形态："yyyy-MM-dd HH:mm:ss,random,SIGN"。</summary>
         public static string SignHeader(string plainBody, DateTime beijingNow, string random)
         {
             string ts = beijingNow.ToString("yyyy-MM-dd HH:mm:ss");
@@ -117,7 +108,7 @@ namespace GeZi.Providers.C139
             }
         }
 
-        /// <summary>分享响应解密；解出后若 gzip 魔数 1f 8b 先解压。失败返回 null（调用方兜底明文）。</summary>
+        /// <summary>分享响应解密；解出后若 gzip 魔数 1f 8b 先解压。</summary>
         public static string DecryptShare(string payload)
         {
             try

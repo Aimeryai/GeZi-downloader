@@ -63,8 +63,7 @@ namespace GeZi.Core.Accounts
             }
         }
 
-        /// <summary>凭证是令牌型（非 Cookie）吗？UI/账号归并/续期路由的统一判据，
-        /// 取代散落的「阿里||迅雷」特判。</summary>
+        /// <summary>凭证是令牌型（非 Cookie）吗？</summary>
         public static bool IsTokenKind(PanKind kind)
         {
             return For(kind).CredentialKind != CredentialKind.Cookie;

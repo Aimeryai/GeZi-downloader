@@ -59,7 +59,7 @@ namespace GeZi.Providers.Aliyun
         /// <summary>转存用的**中转文件夹名**（网盘根目录下）。</summary>
         public const string TransitFolderName = "GeZi";
 
-        /// <summary>阿里批量操作网关。新版把转存（）、改名等收在这里， 请求体形如 {resource:"file", requests:[{id,method,url,headers,body}]}， 响应 {responses:[{i…</summary>
+        /// <summary>阿里批量操作网关。</summary>
         public const string BatchPath = "/adrive/v4/batch";
 
         /// <summary>异步任务查询（批量操作可能返回 async_task_id，要轮询到 succeed）。</summary>

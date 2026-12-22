@@ -164,7 +164,7 @@ namespace GeZi
             return true;
         }
 
-        /// <summary>泵 毫秒的消息。 🚨 不能用「Background 优先级的 BeginInvoke 去结束帧」：界面在启动期持续产生 Render/Input/Loaded 优先级更高的任务，Background 回调会被一直往后排…</summary>
+        /// <summary>泵 毫秒的消息。</summary>
         private static void PumpFor(int ms)
         {
             var frame = new DispatcherFrame();

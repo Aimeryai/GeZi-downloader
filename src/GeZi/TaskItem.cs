@@ -450,7 +450,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>百分比文本。 🚨 **必须截断，不能四舍五入** —— 原来直接 `ToString("F1")`，于是 99.95% 会被舍入成「**100.0%**」： 用户看到 100% 却还在跑、文件也没下完（实测反馈：「明明…</summary>
+        /// <summary>百分比文本。</summary>
         public string PercentText
         {
             get

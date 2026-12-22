@@ -23,7 +23,7 @@ namespace GeZi.Services
             /// <summary>凭证明文（Cookie 串 / 令牌串）。</summary>
             public string Secret { get; set; } = "";
 
-            /// <summary>附加凭证（可空）。目前只用于阿里云盘：DeviceId 与 DevicePrivateKey 是设备签名的一部分，**缺了它们导出的阿里凭证换台机器用不了** —— 每次请求都要用私钥签 secp256k1 摘要，没有…</summary>
+            /// <summary>附加凭证（可空）。</summary>
             public System.Collections.Generic.IDictionary<string, string> Extra { get; set; }
         }
 

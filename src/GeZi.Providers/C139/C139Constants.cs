@@ -2,12 +2,7 @@
 
 namespace GeZi.Providers.C139
 {
-    /// <summary>
-    /// 中国移动云盘（139/和彩云）的端点与渠道常量。
-    /// 协议事实经三份开源参考互证（wenxi c139.dart / YunX C139Api.kt / LinkSwift $mcloud 段），
-    /// 三者均 AGPL-3.0、与本项目同证；接口事实与算法参考来源保留此署名。
-    /// 字段以真机抓包定稿，参考只作起点（见 docs/handoff/PLAN-8PAN.md）。
-    /// </summary>
+    /// <summary>中国移动云盘（139/和彩云）的端点与渠道常量。</summary>
     public static class C139Constants
     {
         /// <summary>个人云 API 根（列目录/直链/任务/回收站）。</summary>

@@ -34,10 +34,7 @@ internal class ChunkDownloader
     private readonly IContentValidator _validator;
     private readonly string _validatorValue;
 
-    /// <summary>
-    /// 限速降并发时，超额 worker 的「该退出了」判据（2026-12-21）。
-    /// 返回 true 就关流抛 <see cref="SlowReconnectException"/>，片回队，等并发升回再领。
-    /// </summary>
+    /// <summary>限速降并发时，超额 worker 的「该退出了」判据（2026-12-21）。</summary>
     private readonly Func<bool> _shouldPause;
     /// <summary>本分片当前所属直链序号（0 = 主链），用于分链速度统计。</summary>
     private int _linkIndex;

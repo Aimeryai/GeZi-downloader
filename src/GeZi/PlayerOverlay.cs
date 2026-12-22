@@ -1,15 +1,4 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
-// Copyright (C) 2026  Yi Yuan
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0>.
 
 using System;
 using System.Runtime.InteropServices;
@@ -23,27 +12,7 @@ using System.Windows.Shapes;
 
 namespace GeZi
 {
-    /// <summary>
-    /// 画面上的反馈层：点画面切换播放/暂停时的一次性图标、长按倍速时**常驻**的「2x」、
-    /// 长按快退时一次性的「««」。
-    ///
-    /// <para>
-    /// 为什么必须是独立窗口：画面宿主是 <c>WindowsFormsHost</c>，它用的是 airspace
-    /// （原生子窗口），WPF 里再高的层级也压不到它上面 —— 在主窗口里放一个淡的
-    /// <c>Path</c> 是**看不见的**。只能开一个无边框透明顶层窗口浮在上面。
-    /// </para>
-    /// <para>
-    /// ⚠️ 必须设 <c>WS_EX_TRANSPARENT</c> 让鼠标穿透，否则它会吃掉画面中央的点击
-    /// （表现是「连点两下只有一下管用」）；<c>WS_EX_NOACTIVATE</c> 保证它不抢焦点
-    /// （不然空格/方向键这些快捷键就断了）。
-    /// </para>
-    /// <para>
-    /// 🚨 两种形态：<see cref="Flash"/> 是画面中央的播放/暂停图标（**没有圆底**，
-    /// 靠投影在浅色画面上立住）；<see cref="FlashText"/> / <see cref="HoldText"/>
-    /// 是画面顶部的纯文字（「2x」「««」）。几何一律取仓库的 <c>Icons.xaml</c>
-    /// （Lucide 官方形状），**不要在这里手搓路径**。
-    /// </para>
-    /// </summary>
+    /// <summary>画面上的反馈层：点画面切换播放/暂停时的一次性图标、长按倍速时**常驻**的「2x」、 长按快退时一次性的「««」。</summary>
     internal sealed class PlayerOverlay : Window
     {
         private const int GWL_EXSTYLE = -20;
@@ -58,7 +27,7 @@ namespace GeZi
         private const double IconSize = 126;
         private const double IconGlyph = 52;
 
-        /// <summary>文字形态的窗口尺寸（DIP）。调用方按它算居中位置。</summary>
+        /// <summary>文字形态的窗口尺寸（DIP）。</summary>
         private const double TextWidth = 240;
         private const double TextHeight = 56;
 
@@ -149,10 +118,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>
-        /// 在画面中央淡入淡出一次播放/暂停图标。坐标是**屏幕 DIP 的中心点**
-        /// （调用方已按 DPI 换算好）—— 传中心而不是左上角，切换形态时不会算错位置。
-        /// </summary>
+        /// <summary>在画面中央淡入淡出一次播放/暂停图标。</summary>
         public void Flash(bool playing, double centerX, double centerY)
         {
             UseIconMode();
@@ -165,17 +131,14 @@ namespace GeZi
             FadeInOut(centerX - IconSize / 2, centerY - IconSize / 2);
         }
 
-        /// <summary>画面顶部淡入淡出一次文字（长按快退的「««」）。坐标是中心点。</summary>
+        /// <summary>画面顶部淡入淡出一次文字（长按快退的「««」）。</summary>
         public void FlashText(string label, double centerX, double centerY)
         {
             PrepareText(label);
             FadeInOut(centerX - TextWidth / 2, centerY - TextHeight / 2);
         }
 
-        /// <summary>
-        /// 画面顶部**常驻**显示一段文字（按住右键的 2 倍速）。
-        /// 淡入后一直停在那儿，直到 <see cref="HideText"/>。
-        /// </summary>
+        /// <summary>画面顶部**常驻**显示一段文字（按住右键的 2 倍速）。</summary>
         public void HoldText(string label, double centerX, double centerY)
         {
             PrepareText(label);
