@@ -307,17 +307,20 @@
     <!-- 四段网盘选择器的单段（2026-12-05）。
          选中反色：背景 TextPrimaryBrush、文字 SurfaceBrush —— 亮色下黑底白字、
          暗色下白底深字，两套主题都保证对比；未选中透明，悬停浅底。 -->
+    <!-- 2026-12-22（用户）：选中态不要纯黑/纯白实心 → 透明底 + 1px 描边圈；
+         悬停仍是极淡底。设置页八段网盘图标选择器用。 -->
     <Style x:Key="PanThreadSegment" TargetType="RadioButton">
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}"/>
         <Setter Property="FontSize" Value="12.5"/>
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
         <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="Padding" Value="0,6"/>
+        <Setter Property="Padding" Value="0,4"/>
         <Setter Property="Margin" Value="1"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Bd" Background="Transparent" CornerRadius="8"
+                    <Border x:Name="Bd" Background="Transparent" CornerRadius="7"
+                            BorderThickness="1" BorderBrush="Transparent"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
@@ -325,13 +328,11 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background"
                                     Value="{DynamicResource SurfaceAltBrush}"/>
-                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Bd" Property="Background"
+                            <Setter TargetName="Bd" Property="Background" Value="Transparent"/>
+                            <Setter TargetName="Bd" Property="BorderBrush"
                                     Value="{DynamicResource TextPrimaryBrush}"/>
-                            <Setter Property="Foreground" Value="{DynamicResource SurfaceBrush}"/>
-                            <Setter Property="FontWeight" Value="SemiBold"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

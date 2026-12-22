@@ -2301,3 +2301,19 @@ UC/阿里/迅雷的限速后单路速度仍是推算值。
 - 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `6a1adee4a652ea46de357ec7fb7bf731` 两处一致。
 
 **什么没验证**：真机目视（设置页八图标一行是否全显示且清晰、登录页横线观感、小贴士卡已消失、移动云盘名称）。
+
+### 2026-12-22：关于页完全重构 + 设置页八段透明选中/缩宽对齐 + 滚动条变细 + 阿里/PikPak 图标圆角
+
+- **关于页第七版（完全重构）**：三层结构 —— ① Hero 卡（80px 应用图标 + 26px 名称 + 版本胶囊
+  + 一句话定位；右侧「检查更新/赞赏支持」；底部更新状态行）；② 全宽「它能做什么」3 列 × 2 行
+  横排图标+文字（IconCheckCircle 卡头）；③ 全宽「支持的网盘」8 家真 logo（Resources/pans/*.png）
+  一行；④ 页脚无卡（细分隔线 + 作者/协议/隐私 + 开源地址/作者 B 站 + 反馈小字）。
+  保留 x:Name AboutVersionBadge/AboutUpdateStatusText 与 4 个事件处理器；图标全走 Icons.xaml。
+- **设置页八段**：选中态由纯黑/纯白实心 → 透明底 + 1px 描边圈（PanThreadSegment 模板加
+  BorderThickness/BorderBrush，IsChecked 改 BorderBrush=TextPrimaryBrush、Background=Transparent）；
+  外框 Width 336 → 260（与下方 260 宽 ComboBox 对齐）。
+- **滚动条**：ThinScrollBarVertical Width/MinWidth 10 → 6，Thumb 6 → 4，圆角 3 → 2。
+- **阿里云盘 / PikPak 图标**：原图直角满底 → 用 PIL 加 9px 圆角蒙版（与迅雷等一致）。
+- 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `670584c2bb759421279086b8736b448c` 两处一致。
+
+**什么没验证**：真机目视（关于页新布局一屏效果/层次、八段透明选中态与 260 宽对齐、滚动条粗细、圆角图标）。
