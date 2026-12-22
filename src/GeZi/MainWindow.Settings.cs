@@ -630,19 +630,36 @@ namespace GeZi
                 // 夸克是按连接线性加速的（文件里写明），加连接基本只有收益；
                 if (chosen > def && kind != PanKind.Quark)
                 {
-                    var warn = AppDialog.Show(dlg,
-                        // 2026-12-20（用户：「提示这么多字有什么用，精简一点」）：压成一句。
-                        name + "默认 " + def + " 路，调到 " + chosen + " 路可能触发风控（限速或临时封禁）。确定吗？",
-                        "可能触发风控",
-                        MessageBoxButton.OKCancel, MessageBoxImage.Warning);
-                    if (warn != MessageBoxResult.OK)
+                    // 2026-12-22（用户）：文案改成正常弹窗话术 + 加「此后不再提示」，
+                    // 按网盘分别记住：勾过的网盘不再弹，其它网盘照常弹。
+                    bool skipped = _settings.ThreadRiskWarnSkipped != null
+                        && _settings.ThreadRiskWarnSkipped.Contains(kind.ToString());
+                    if (!skipped)
                     {
-                        // 回滚到调之前的值；回滚本身会再触发一次事件，用 reverting 挡掉。
-                        reverting = true;
-                        picker.SelectedIndex = PresetIndexIn(presets, prev);
-                        reverting = false;
-                        syncValueText();
-                        return;
+                        bool dontAsk;
+                        var warn = AppDialog.ShowWithDontAsk(dlg,
+                            "将「" + name + "」的单文件并发数从 " + def + " 调到 " + chosen + "。\n"
+                            + "并发过高时，网盘可能限速甚至临时封禁，建议保持默认值。",
+                            "确认调高并发数",
+                            "仍然调高", "保持默认",
+                            MessageBoxImage.Warning, out dontAsk);
+                        if (warn != MessageBoxResult.OK)
+                        {
+                            // 回滚到调之前的值；回滚本身会再触发一次事件，用 reverting 挡掉。
+                            reverting = true;
+                            picker.SelectedIndex = PresetIndexIn(presets, prev);
+                            reverting = false;
+                            syncValueText();
+                            return;
+                        }
+                        if (dontAsk)
+                        {
+                            if (_settings.ThreadRiskWarnSkipped == null)
+                                _settings.ThreadRiskWarnSkipped = new List<string>();
+                            if (!_settings.ThreadRiskWarnSkipped.Contains(kind.ToString()))
+                                _settings.ThreadRiskWarnSkipped.Add(kind.ToString());
+                            SettingsStore.Save(_settings);
+                        }
                     }
                 }
 

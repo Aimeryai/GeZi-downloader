@@ -4,6 +4,7 @@ using System;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using GeZi.Core.Api;
 using GeZi.Providers.Ctfile;
 using GeZi.Providers.PikPak;
@@ -45,11 +46,16 @@ namespace GeZi
 
             string name = kind == PanKind.PikPak ? "PikPak" : "城通网盘";
             Title = name + " 登录";
-            TitleText.Text = Title;
             HintText.Text = kind == PanKind.PikPak
                 ? "用账号 + 密码登录。境外接口需网络可达。"
                 : "用邮箱 + 密码登录。";
             AccountLabel.Text = kind == PanKind.PikPak ? "账号（邮箱 / 手机号）" : "邮箱";
+
+            // 与其它弹窗统一外壳：自绘标题栏 + 主题底色 + 按内容取高度。
+            DialogChrome.StyleWindow(this, 420, 300);
+            var surface = TryFindResource("SurfaceBrush") as Brush;
+            if (surface != null) Background = surface;
+            DialogChrome.FitToContent(this, (FrameworkElement)Content, 420);
 
             Loaded += (s, e) => { AccountBox.Focus(); };
             Closed += OnClosedCleanup;

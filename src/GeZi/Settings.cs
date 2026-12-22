@@ -636,6 +636,12 @@ namespace GeZi
         /// 失败后把冷却期持久化，重启后仍在冷却期内就直接跳过；续期成功清零。
         /// </summary>
         public long XunleiRenewFailedTicks { get; set; }
+
+        /// <summary>
+        /// 2026-12-22：用户勾过「此后不再提示」的网盘（PanKind 枚举名）。
+        /// 调高单文件并发数的风控提醒按网盘分别记住：勾过的网盘不再弹，其它网盘照常弹。
+        /// </summary>
+        public List<string> ThreadRiskWarnSkipped { get; set; } = new List<string>();
     }
 
     /// <summary>主窗口「关闭」按钮的行为。</summary>

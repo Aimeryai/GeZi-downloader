@@ -23,9 +23,10 @@ namespace GeZi
             "开启「链接池」可对大文件预取多条直链、分摊连接",
             "收藏的链接下次点一下就能重新解析",
             "「最小化到托盘」后下载不会中断",
-            "四家网盘的并发数可以分别设置",
+            "八家网盘的并发数可以分别设置",
             "开启严格校验后，下载完成会做全量哈希比对",
             "直链失效时会自动换链，不用手动重试",
+            "线程并非越多越好，适合的才是最好的",
         };
 
         private DispatcherTimer _tipTimer;
@@ -38,7 +39,7 @@ namespace GeZi
 
             if (TipDots != null)
             {
-                // 进度点：12 条提示在轮换，当前那条用主色，其余淡下去。
+                // 进度点：13 条提示在轮换，当前那条用主色，其余淡下去。
                 // 没有它的话，人只看到一句话就关掉了，永远不知道后面还有内容。
                 TipDots.Children.Clear();
                 for (int i = 0; i < Tips.Length; i++)
@@ -81,7 +82,7 @@ namespace GeZi
             TipHost.MouseLeave += (s, e) => { if (_tipTimer != null) _tipTimer.Start(); };
 
             // 2026-12-06（用户要求）：轮换间隔 45 秒 → 12 秒。
-            // 12 条内容 × 12 秒 = 两分半走完一轮，既能读到，也不至于等太久。
+            // 13 条内容 × 12 秒 = 两分半多走完一轮，既能读到，也不至于等太久。
             _tipTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(12) };
             _tipTimer.Tick += (s, e) => ShowNextTip();
             _tipTimer.Start();

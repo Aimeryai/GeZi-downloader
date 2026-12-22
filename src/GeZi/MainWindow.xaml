@@ -3098,12 +3098,13 @@
                                                          <ColumnDefinition Width="*"/>
                                                          <ColumnDefinition Width="*"/>
                                                      </Grid.ColumnDefinitions>
+                                                     <!-- 2026-12-22（用户）：像夸克一样点「登录账号」弹登录方式菜单（密码登录 / 内嵌登录）。 -->
                                                      <Button Grid.Column="0" x:Name="CtfilePasswordBtn" Content="登录账号"
-                                                             Click="OnCtfilePasswordLogin"
+                                                             Click="OnCtfileLoginMenu"
                                                              Style="{StaticResource SecondaryButton}"
                                                              FontSize="11" Padding="6,4"
                                                              HorizontalAlignment="Stretch"
-                                                             ToolTip="用账号密码登录城通网盘"/>
+                                                             ToolTip="选择登录方式：密码登录 / 内嵌网页"/>
                                                      <Button Grid.Column="1" Content="注册账号"
                                                              Click="OnPanRegisterMenu" Tag="Ctfile"
                                                              Style="{StaticResource GhostButton}"
@@ -3182,12 +3183,13 @@
                                                          <ColumnDefinition Width="*"/>
                                                          <ColumnDefinition Width="*"/>
                                                      </Grid.ColumnDefinitions>
+                                                     <!-- 2026-12-22（用户）：像夸克一样点「登录账号」弹登录方式菜单（密码登录 / 内嵌登录）。 -->
                                                      <Button Grid.Column="0" x:Name="PikPakPasswordBtn" Content="登录账号"
-                                                             Click="OnPikPakPasswordLogin"
+                                                             Click="OnPikPakLoginMenu"
                                                              Style="{StaticResource SecondaryButton}"
                                                              FontSize="11" Padding="6,4"
                                                              HorizontalAlignment="Stretch"
-                                                             ToolTip="用账号密码登录 PikPak"/>
+                                                             ToolTip="选择登录方式：密码登录 / 内嵌网页"/>
                                                      <Button Grid.Column="1" Content="注册账号"
                                                              Click="OnPanRegisterMenu" Tag="PikPak"
                                                              Style="{StaticResource GhostButton}"
@@ -3379,11 +3381,11 @@
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
                                             Margin="0,14,0,0">
                                     <Button Content="开源地址" Click="OnAboutGithub"
-                                            Style="{StaticResource GhostButton}"/>
-                                    <TextBlock Text="·" FontSize="12" Margin="8,0" VerticalAlignment="Center"
-                                               Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                            Style="{StaticResource SecondaryButton}"
+                                            FontSize="12" Padding="14,5" Height="30" Margin="0,0,8,0"/>
                                     <Button Content="作者 B 站" Click="OnAboutBilibili"
-                                            Style="{StaticResource GhostButton}"/>
+                                            Style="{StaticResource SecondaryButton}"
+                                            FontSize="12" Padding="14,5" Height="30"/>
                                 </StackPanel>
 
                                 <TextBlock HorizontalAlignment="Center" Margin="0,12,0,0" FontSize="11.5">

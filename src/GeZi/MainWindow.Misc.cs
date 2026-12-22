@@ -601,7 +601,10 @@ namespace GeZi
         }
 
 
-        /// <summary>把检查更新的结果写到关于页上的状态文字（用户能直接看到）。</summary>
+        /// <summary>关于页更新状态文字 6 秒自动消失的计时器（2026-12-22 用户要求）。</summary>
+        private DispatcherTimer _aboutStatusTimer;
+
+        /// <summary>把检查更新的结果写到关于页上的状态文字（用户能直接看到；6 秒后自动消失）。</summary>
         private void SetAboutUpdateStatus(string text, bool isError)
         {
             try
@@ -609,11 +612,32 @@ namespace GeZi
                 if (AboutUpdateStatusText == null)
                     return;
                 AboutUpdateStatusText.Text = text ?? "";
-                AboutUpdateStatusText.Visibility = string.IsNullOrEmpty(text)
-                    ? Visibility.Collapsed : Visibility.Visible;
+                bool empty = string.IsNullOrEmpty(text);
+                AboutUpdateStatusText.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
                 AboutUpdateStatusText.SetResourceReference(
                     TextBlock.ForegroundProperty,
                     isError ? "DangerBrush" : "TextTertiaryBrush");
+                if (empty)
+                {
+                    if (_aboutStatusTimer != null) _aboutStatusTimer.Stop();
+                    return;
+                }
+                if (_aboutStatusTimer == null)
+                {
+                    _aboutStatusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+                    _aboutStatusTimer.Tick += (s2, e2) =>
+                    {
+                        _aboutStatusTimer.Stop();
+                        if (AboutUpdateStatusText != null)
+                        {
+                            AboutUpdateStatusText.Visibility = Visibility.Collapsed;
+                            AboutUpdateStatusText.Text = "";
+                        }
+                    };
+                }
+                // 每次写新状态都重新计时 6 秒。
+                _aboutStatusTimer.Stop();
+                _aboutStatusTimer.Start();
             }
             catch
             {

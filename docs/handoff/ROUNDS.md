@@ -2331,3 +2331,22 @@ UC/阿里/迅雷的限速后单路速度仍是推算值。
 - 另：迅雷容量问题用户决定不解决；新鸽子图标已生成 3 个候选（scratch，未装），等用户选定。
 
 **什么没验证**：真机目视（新关于页居中效果、窄窗口换行）。
+
+### 2026-12-22：小贴士文案 + 关于页细节 + 风控弹窗不再提示 + 城通/PikPak 登录菜单与内嵌登录
+
+- **小贴士**（MainWindow.Tips.cs）：第 10 条「四家网盘的并发数可以分别设置」→「八家网盘…」；
+  新增「线程并非越多越好，适合的才是最好的」（共 13 条）。
+- **关于页**：检查更新状态文字 6 秒后自动消失（_aboutStatusTimer，每次写入重新计时）；
+  「开源地址 / 作者 B 站」由 GhostButton 改 SecondaryButton（明显按钮）；去掉中间「·」分隔符。
+- **风控弹窗**（设置页单家连接数弹窗）：文案改「将「移动云盘」的单文件并发数从 64 调到 128。
+  并发过高时，网盘可能限速甚至临时封禁，建议保持默认值。」标题「确认调高并发数」按钮「仍然调高 / 保持默认」；
+  改用 AppDialog.ShowWithDontAsk 加「此后不再提示」，按网盘分别记（Settings.ThreadRiskWarnSkipped）。
+- **PanPasswordLoginWindow**：改用 DialogChrome.StyleWindow + FitToContent 统一外壳（去掉手写标题栏/WindowChrome），
+  修「输入框被按钮挡住」「按钮行背景过宽」；按钮行 取消（左）/登录（右）；状态行常驻占位。
+- **城通 / PikPak 登录**：登录账号按钮改菜单（密码登录 / 内嵌登录，同夸克）；PikPak 新增内嵌登录
+  （WebLoginWindow：mypikpak.com + localStorage credentials_* 取 refresh_token + PikPakClient.ValidateAsync）；
+  城通内嵌登录沿用已有 Ctfile 支持；账号列表「登录」入口两家改走内嵌登录。
+- 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `a0d430515d564e6af9036ec22a42fcac` 两处一致。
+
+**什么没验证**：真机目视（小贴士新文案、关于页 6 秒消失/按钮、风控弹窗文案与勾选框、密码登录窗布局、
+城通/PikPak 菜单与内嵌登录实际流程——PikPak 内嵌登录未实测）。

@@ -21,6 +21,7 @@ using GeZi.Providers.Xunlei;
 using GeZi.Providers.C139;
 using GeZi.Providers.Ctfile;
 using GeZi.Providers.Tianyi;
+using GeZi.Providers.PikPak;
 using GeZi.Providers.Shared;
 using GeZi.Providers.Qr;
 
@@ -328,6 +329,8 @@ namespace GeZi
                 case PanKind.Ctfile: return "https://my.ctfile.com/";
                 // 天翼：网页版入口（COOKIE_LOGIN_USER 在 cloud.189.cn 域）。
                 case PanKind.Tianyi: return "https://cloud.189.cn/web/";
+                // PikPak：网页版入口（登录后 refresh_token 在 localStorage 的 credentials_* 里）。
+                case PanKind.PikPak: return "https://mypikpak.com/";
                 default: return "https://pan.quark.cn/";
             }
         }
@@ -490,7 +493,9 @@ namespace GeZi
             if (_web?.CoreWebView2 == null)
                 return "";
 
-            string script = _kind == PanKind.Aliyun ? AliyunTokenScript : XunleiTokenScript;
+            string script = _kind == PanKind.Aliyun ? AliyunTokenScript
+                : _kind == PanKind.PikPak ? PikPakTokenScript
+                : XunleiTokenScript;
 
             string raw = await _web.CoreWebView2.ExecuteScriptAsync(script);
             return UnquoteJsString(raw);
@@ -769,6 +774,22 @@ namespace GeZi
                   return 'xlrec:'+[at,rt,sb,dev,cap].join('|');
                 }catch(e){ return ''; }
               })()";
+        /// <summary>PikPak：令牌在 localStorage 的 credentials_&lt;clientId&gt;（多账号带 @&lt;sub&gt;），值是 JSON，含 refresh_token。</summary>
+        private const string PikPakTokenScript =
+            @"(function(){
+                try{
+                  var best='';
+                  for(var i=0;i<localStorage.length;i++){
+                    var k=localStorage.key(i)||'';
+                    if(k.indexOf('credentials')!==0) continue;
+                    try{
+                      var o=JSON.parse(localStorage.getItem(k)||'null');
+                      if(o&&typeof o.refresh_token==='string'&&o.refresh_token.length>20) best=o.refresh_token;
+                    }catch(e){}
+                  }
+                  return best;
+                }catch(e){ return ''; }
+              })()";
         /// <summary>ExecuteScriptAsync 返回的是**JSON 编码过的**脚本结果 （字符串结果会带一层引号并转义），这里去掉那层壳。</summary>
         private static string UnquoteJsString(string raw)
         {
@@ -847,6 +868,17 @@ namespace GeZi
                         var (ok, nick) = await a.ValidateAsync().ConfigureAwait(true);
                         return (ok, ok ? nick : "",
                             ok ? "" : (shortLived ? "access_token 无效或已过期" : "refresh_token 无效或已过期"));
+                    }
+                }
+
+                if (_kind == PanKind.PikPak)
+                {
+                    string value = token.StartsWith("pprt:", StringComparison.Ordinal)
+                        ? token.Substring(5) : token;
+                    using (var p = new PikPakClient(value, null))
+                    {
+                        var (ok, nick) = await p.ValidateAsync().ConfigureAwait(true);
+                        return (ok, ok ? nick : "", ok ? "" : "refresh_token 无效或已过期");
                     }
                 }
 
@@ -1200,7 +1232,9 @@ namespace GeZi
                             ? "需要包含 ctfile_session。获取方式：登录 my.ctfile.com → F12 → Application → Cookies → 复制整串。"
                             : kind == PanKind.Tianyi
                                 ? "需要包含 COOKIE_LOGIN_USER 或 LOGIN_USER。获取方式：登录 cloud.189.cn → F12 → Application → Cookies → 复制整串。"
-                                : "请粘贴完整的凭证串。";
+                                : kind == PanKind.PikPak
+                                    ? "需要 refresh_token。获取方式：网页登录 mypikpak.com → F12 → Application → Local Storage → credentials_* → 复制 refresh_token。"
+                                    : "请粘贴完整的凭证串。";
 
             var body = new Grid { Margin = new Thickness(0, 10, 0, 0) };
             body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });

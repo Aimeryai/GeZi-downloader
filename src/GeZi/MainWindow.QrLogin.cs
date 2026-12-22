@@ -218,11 +218,11 @@ namespace GeZi
                 case PanKind.Uc: OnUcWebLogin(this, new RoutedEventArgs()); break;
                 case PanKind.Aliyun: OnAliyunWebLogin(this, new RoutedEventArgs()); break;
                 case PanKind.Xunlei: OnXunleiWebLogin(this, new RoutedEventArgs()); break;
-                // 新四家：139/天翼走内嵌网页抓 Cookie；城通/PikPak 走账密小窗。
+                // 2026-12-22：八家统一走内嵌网页登录（城通/PikPak 也支持了内嵌登录）。
                 case PanKind.C139: OnC139WebLogin(this, new RoutedEventArgs()); break;
                 case PanKind.Tianyi: OnTianyiWebLogin(this, new RoutedEventArgs()); break;
-                case PanKind.Ctfile: OnCtfilePasswordLogin(this, new RoutedEventArgs()); break;
-                case PanKind.PikPak: OnPikPakPasswordLogin(this, new RoutedEventArgs()); break;
+                case PanKind.Ctfile: OnCtfileWebLogin(this, new RoutedEventArgs()); break;
+                case PanKind.PikPak: OnPikPakWebLogin(this, new RoutedEventArgs()); break;
             }
         }
 
@@ -485,6 +485,42 @@ namespace GeZi
         }
 
 
+        /// <summary>城通「登录账号」：弹出密码登录 / 内嵌登录两种方式（2026-12-22 同夸克）。</summary>
+        private void OnCtfileLoginMenu(object sender, RoutedEventArgs e)
+        {
+            ShowChoiceMenu(sender, new[]
+            {
+                Tuple.Create("密码登录", (Action)(() => OnCtfilePasswordLogin(sender, e))),
+                Tuple.Create("内嵌登录", (Action)(() => OnCtfileWebLogin(sender, e))),
+            });
+        }
+
+
+        /// <summary>PikPak「登录账号」：弹出密码登录 / 内嵌登录两种方式（2026-12-22 同夸克）。</summary>
+        private void OnPikPakLoginMenu(object sender, RoutedEventArgs e)
+        {
+            ShowChoiceMenu(sender, new[]
+            {
+                Tuple.Create("密码登录", (Action)(() => OnPikPakPasswordLogin(sender, e))),
+                Tuple.Create("内嵌登录", (Action)(() => OnPikPakWebLogin(sender, e))),
+            });
+        }
+
+
+        /// <summary>城通网盘内嵌登录：网页登录 my.ctfile.com 后自动抓 Cookie。</summary>
+        private void OnCtfileWebLogin(object sender, RoutedEventArgs e)
+        {
+            OpenProviderWebLogin(PanKind.Ctfile);
+        }
+
+
+        /// <summary>PikPak 内嵌登录：网页登录 mypikpak.com 后自动从 localStorage 取 refresh_token。</summary>
+        private void OnPikPakWebLogin(object sender, RoutedEventArgs e)
+        {
+            OpenProviderWebLogin(PanKind.PikPak);
+        }
+
+
         /// <summary>城通网盘账密登录：开 PanPasswordLoginWindow，成功后写 Cookie 字段并设当前账号。</summary>
         private void OnCtfilePasswordLogin(object sender, RoutedEventArgs e)
         {
@@ -540,13 +576,9 @@ namespace GeZi
         }
 
 
-        /// <summary>provider 通道各家共用的内嵌登录入口（PikPak 走账密小窗，不在此列）。</summary>
+        /// <summary>provider 通道各家共用的内嵌登录入口（2026-12-22 起 PikPak 也支持内嵌网页登录）。</summary>
         private void OpenProviderWebLogin(PanKind kind)
         {
-            // PikPak 无网页 Cookie 登录路线，走 OnPikPakPasswordLogin。
-            if (kind == PanKind.PikPak)
-                return;
-
             if (!WebView2Runtime.IsInstalled)
             {
                 ShowWebView2Missing("仍然可以在下方输入框里手动粘贴令牌。");
@@ -577,6 +609,12 @@ namespace GeZi
                                 break;
                             case PanKind.Tianyi:
                                 _settings.TianyiCookie = shown;
+                                break;
+                            case PanKind.PikPak:
+                                // 网页登录从 localStorage 取到的是 refresh_token（无前缀）。
+                                _settings.PikPakRefreshToken = shown.StartsWith("pprt:", StringComparison.Ordinal)
+                                    ? shown
+                                    : "pprt:" + shown;
                                 break;
                         }
                         ApplySettings();
