@@ -849,6 +849,24 @@ namespace GeZi
                     VerticalAlignment = VerticalAlignment.Center,
                 };
 
+                if (needRenew && canRenew)
+                {
+                    var renewStyle = TryFindResource("GhostButton") as Style;
+                    var renewBtn = new Button
+                    {
+                        Content = "续期",
+                        Padding = new Thickness(10, 3, 10, 3),
+                        MinWidth = 48,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Margin = new Thickness(0, 0, 6, 0),
+                        Tag = kind.ToString(),
+                    };
+                    if (renewStyle != null)
+                        renewBtn.Style = renewStyle;
+                    renewBtn.Click += OnPanRenewClick;
+                    actions.Children.Add(renewBtn);
+                }
+
                 // 2026-12-20：切换左边加一个「清理中转文件」图标，点开先确认再清。
                 {
                     var cleanBtn = new Button
@@ -885,23 +903,6 @@ namespace GeZi
                     }
                     cleanBtn.Click += OnPanCleanupClick;
                     actions.Children.Add(cleanBtn);
-                }
-
-                if (needRenew && canRenew)
-                {
-                    var renewStyle = TryFindResource("GhostButton") as Style;
-                    var renewBtn = new Button
-                    {
-                        Content = "续期",
-                        Padding = new Thickness(10, 3, 10, 3),
-                        MinWidth = 48,
-                        VerticalAlignment = VerticalAlignment.Center,
-                        Tag = kind.ToString(),
-                    };
-                    if (renewStyle != null)
-                        renewBtn.Style = renewStyle;
-                    renewBtn.Click += OnPanRenewClick;
-                    actions.Children.Add(renewBtn);
                 }
 
                 var switchBtn = new Button

@@ -87,8 +87,8 @@ namespace GeZi
             Title = PanUrlParser.DisplayNameOf(kind) + " 登录";
             // 与其它弹窗统一：自绘标题栏 + 主题背景 + 主题字体。
             Rect wa = SystemParameters.WorkArea;
-            double winW = wa.Width > 0 ? Math.Min(1280, Math.Max(960, wa.Width - 40)) : 1120;
-            double winH = wa.Height > 0 ? Math.Min(900, Math.Max(660, wa.Height - 80)) : 800;
+            double winW = wa.Width > 0 ? Math.Min(960, Math.Max(840, wa.Width - 240)) : 960;
+            double winH = wa.Height > 0 ? Math.Min(740, Math.Max(580, wa.Height - 200)) : 740;
             DialogChrome.StyleWindow(this, winW, winH);
 
             BuildLayout();

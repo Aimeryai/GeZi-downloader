@@ -38,50 +38,66 @@ namespace GeZi
 
         /// <summary>察觉到阿里令牌失效时调用：在后台重开一次内嵌登录，抓新令牌并落盘。</summary>
         /// <param name="reason">失效原因（写进日志，便于事后判断是真过期还是网络问题）。</param>
-        private void TryAutoRenewAliyunCredential(string reason)
+        /// <param name="manual">用户手动点了「续期」：跳过失败冷却与防抖，并给出明确反馈。</param>
+        private bool TryAutoRenewAliyunCredential(string reason, bool manual = false)
         {
             if (!Dispatcher.CheckAccess())
             {
-                Dispatcher.BeginInvoke(new Action(() => TryAutoRenewAliyunCredential(reason)));
-                return;
+                Dispatcher.BeginInvoke(new Action(() => TryAutoRenewAliyunCredential(reason, manual)));
+                return false;
             }
 
             // 启动早期 _settings 可能还是 null（LoadSettingsToUi 之前）
             if (_settings == null)
-                return;
+                return false;
             if (_aliyunAutoRenewing || _panWebLoginOpen)
-                return;
-
-            // 没有 WebView2 运行时就没有"重开内嵌登录"这条路，只能靠手动粘贴
-            if (!WebView2Runtime.IsInstalled)
-                return;
+            {
+                if (manual)
+                    ShowIslandNotice(_aliyunAutoRenewing
+                        ? "阿里云盘正在续期，请稍候…"
+                        : "请先完成当前登录窗口");
+                return false;
+            }
 
             // 从没登录过就不该偷偷去登：首次登录必须用户主动（否则等于替用户登录）。
             if (string.IsNullOrWhiteSpace(_settings.AliyunRefreshToken)
                 && string.IsNullOrWhiteSpace(_settings.AliyunAccessToken))
-                return;
+            {
+                if (manual)
+                    ShowIslandNotice("没有可续期的阿里云盘凭证，请点「登录账号」重新登录");
+                return false;
+            }
 
             DateTime now = DateTime.UtcNow;
-            if (now < _aliyunAutoRenewBlockedUntil)
-                return;
-            // 🚨 2026-11-07：冷却期跨重启持久化。
-            // 上次失败还在 10 分钟冷却内就别再启动了；用户可随时点阿里卡「登录账号」手动重试。
-            try
+            if (manual)
             {
-                long failedTicks = _settings.AliyunRenewFailedTicks;
-                if (failedTicks > 0)
+                // 手动续期必须立即生效：清掉自动续期留下的冷却标记，不再被 10 分钟冷却 / 30 秒防抖挡住。
+                _aliyunAutoRenewBlockedUntil = DateTime.MinValue;
+                try { _settings.AliyunRenewFailedTicks = 0; } catch { }
+            }
+            else
+            {
+                if (now < _aliyunAutoRenewBlockedUntil)
+                    return false;
+                // 🚨 2026-11-07：冷却期跨重启持久化。
+                // 上次失败还在 10 分钟冷却内就别再启动了；用户可随时点阿里卡「登录账号」手动重试。
+                try
                 {
-                    var failedAt = new DateTime(failedTicks, DateTimeKind.Utc);
-                    if (now - failedAt < AliyunAutoRenewCooldown)
-                        return;
+                    long failedTicks = _settings.AliyunRenewFailedTicks;
+                    if (failedTicks > 0)
+                    {
+                        var failedAt = new DateTime(failedTicks, DateTimeKind.Utc);
+                        if (now - failedAt < AliyunAutoRenewCooldown)
+                            return false;
+                    }
                 }
+                catch
+                {
+                    // 持久化冷却读失败只影响跨重启的那 10 分钟，同一次运行里下一行仍用 _aliyunAutoRenewLastTry 做 30 秒去重，不会连开两个续期窗口。
+                }
+                if (now - _aliyunAutoRenewLastTry < AliyunAutoRenewDebounce)
+                    return false;
             }
-            catch
-            {
-                // 持久化冷却读失败只影响跨重启的那 10 分钟，同一次运行里下一行仍用 _aliyunAutoRenewLastTry 做 30 秒去重，不会连开两个续期窗口。
-            }
-            if (now - _aliyunAutoRenewLastTry < AliyunAutoRenewDebounce)
-                return;
 
             _aliyunAutoRenewing = true;
             _aliyunAutoRenewLastTry = now;
@@ -90,6 +106,7 @@ namespace GeZi
                 + (string.IsNullOrEmpty(reason) ? "校验未通过" : reason)
                 + "），正在后台自动续期…");
             var ignored = RunAliyunAutoRenewAsync();
+            return true;
         }
 
 
@@ -131,8 +148,10 @@ namespace GeZi
                     }
                 }
 
-                // refresh_token 也换不到才开网页。
-                if (!captured)
+                // refresh_token 也换不到才开网页（静默续期不依赖 WebView2，只有开网页才需要）。
+                if (!captured && !WebView2Runtime.IsInstalled)
+                    Log("未检测到 WebView2 运行时，无法打开网页续期。");
+                if (!captured && WebView2Runtime.IsInstalled)
                 {
                 // WebLoginWindow 内部会：加载 https://www.alipan.com/drive（profile 已登录）
                 win = new WebLoginWindow(PanKind.Aliyun,
@@ -184,6 +203,7 @@ namespace GeZi
             if (captured && !string.IsNullOrWhiteSpace(capturedToken))
             {
                 Log("阿里自动续期成功，正在应用新令牌…");
+                try { ShowIslandNotice("阿里云盘续期成功"); } catch { }
                 try
                 {
                     if (_panAccount.ActiveKind == PanKind.Aliyun)
@@ -222,6 +242,7 @@ namespace GeZi
                 Log("阿里自动续期未成功（内嵌浏览器里的登录态可能也已过期），"
                     + (int)AliyunAutoRenewCooldown.TotalMinutes
                     + " 分钟内不再自动尝试；需要时点阿里卡的「登录账号」重新登录。");
+                try { ShowIslandNotice("阿里云盘续期失败，请点「登录账号」重新登录"); } catch { }
                 RefreshPanCards();
                 RefreshPanStateList(force: true);
             }

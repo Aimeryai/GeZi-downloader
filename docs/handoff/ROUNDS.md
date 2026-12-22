@@ -2416,3 +2416,20 @@ UC/阿里/迅雷的限速后单路速度仍是推算值。
 
 **什么没验证**：真机内嵌登录 8 家页面完整性与 ZoomFactor 自动缩放；密码框眼睛按钮明文切换与图标显示；
 #59 重复下载跳过/断点复用/大小不一致另存日志；启动耗时日志真实输出；拆分后各功能仅编译+自检，未逐项手测。
+
+### 2026-12-22（二）第三轮：内嵌登录窗口缩小 + 续期/清理按钮互换 + 眼睛移入输入框 + 手动续期绕过冷却
+
+- **内嵌登录窗口缩小**（WebLoginWindow.cs）：默认尺寸 1280×900 → 960×740（`min(960, max(840, wa.Width-240)) × min(740, max(580, wa.Height-200))`），
+  ZoomFactor 自动缩放保留（页面宽于视口时按比例缩小，保证内容完整）。
+- **续期与清理中转按钮互换**（MainWindow.PanState.cs BuildPanStateRow）：顺序改为「续期 → 清理中转（垃圾桶）→ 切换」，续期按钮加右边距 6。
+- **眼睛按钮移入输入框内**（PanPasswordLoginWindow.xaml）：单列 Grid，EyeBtn 叠在输入框内右侧（30×30，右对齐居中）；
+  PasswordBox 与明文框右侧 Padding 留 38；明文框用与 AppTextBox 一致的模板并绑定 Padding（原 AppTextBox 模板不绑 Padding）。
+- **阿里/迅雷手动续期修复**（MainWindow.AliyunRenew.cs / XunleiRenew.cs / PanSession.cs）：`TryAutoRenew*Credential` 加 `manual` 参数并返回 bool；
+  手动点「续期」跳过 10 分钟失败冷却 / 30 秒防抖并清冷却标记（原来失败一次后手动点续期被冷却直接 return，无任何反馈 = 用户报「点续期没用」）；
+  正在续期/登录窗开着/无凭证时给 island 提示；成功/失败都加 island 提示；阿里 WebView2 检查移到网页续期分支（静默 refresh_token 续期不依赖 WebView2）。
+- **迅雷转存多份**：已排查未改（等用户同意）。残留路径：续传任务运行中换链 `RefreshLinkAsyncForPending` → `RefreshOtherPanLinkForPendingAsync`
+  不带 name/size、不先用 SavedFid → 每次换链转存一份且不登记清理；`FetchShareLinkForPendingAsync` 返回不带 StoredId。
+- 验证：Rebuild 0 警告 0 错误、自检 1198 PASS / `SELFTEST_OK`（r14）、部署 md5 `8b05d726f62717e453dc21238a549c6a` 两处一致。
+
+**什么没验证**：真机内嵌登录窗口 960×740 下 8 家页面是否完整（ZoomFactor 是否触发）；眼睛按钮在输入框内的位置/明文切换；
+续期/清理按钮顺序；阿里/迅雷手动续期（需真实过期令牌）；迅雷转存多份修复未做。

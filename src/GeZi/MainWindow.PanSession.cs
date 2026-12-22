@@ -110,21 +110,24 @@ namespace GeZi
                 return;
 
             LogDetail("用户手动点了「续期」：" + PanUrlParser.DisplayNameOf(kind));
+            bool started = false;
             if (kind == PanKind.Aliyun)
-                TryAutoRenewAliyunCredential("用户点了续期");
+                started = TryAutoRenewAliyunCredential("用户点了续期", manual: true);
             else if (kind == PanKind.Xunlei)
-                TryAutoRenewXunleiCredential("用户点了续期");
+                started = TryAutoRenewXunleiCredential("用户点了续期", manual: true);
             else if (GeZi.Core.Accounts.CredentialPolicies.IsTokenKind(kind))
             {
                 // 其余令牌型（PikPak）：provider 内部会自动 refresh，
                 // 没有独立的外部续期入口 —— 重跑一次本家校验即完成续期。
                 _ = ValidatePanSessionsAsync(kind);
+                started = true;
             }
             else
                 return;
 
             // 即反馈：续期开内嵌登录，几十秒无变化会茫然。
-            try { ShowIslandNotice("正在为 " + PanUrlParser.DisplayNameOf(kind) + " 续期，请稍候…"); } catch { }
+            if (started)
+                try { ShowIslandNotice("正在为 " + PanUrlParser.DisplayNameOf(kind) + " 续期，请稍候…"); } catch { }
         }
 
         /// <summary>把资源画刷换成同色的半透明版本（状态胶囊底色用），主题切换后自动跟随。</summary>

@@ -31,46 +31,66 @@ namespace GeZi
 
         /// <summary>察觉到迅雷令牌失效时调用：用 refresh_token 静默换一张新的并落盘。</summary>
         /// <param name="reason">失效原因（写进日志，便于事后判断是真过期还是网络问题）。</param>
-        private void TryAutoRenewXunleiCredential(string reason)
+        /// <param name="manual">用户手动点了「续期」：跳过失败冷却与防抖，并给出明确反馈。</param>
+        private bool TryAutoRenewXunleiCredential(string reason, bool manual = false)
         {
             if (!Dispatcher.CheckAccess())
             {
-                Dispatcher.BeginInvoke(new Action(() => TryAutoRenewXunleiCredential(reason)));
-                return;
+                Dispatcher.BeginInvoke(new Action(() => TryAutoRenewXunleiCredential(reason, manual)));
+                return false;
             }
 
             // 启动早期 _settings 可能还是 null（LoadSettingsToUi 之前）
             if (_settings == null)
-                return;
+                return false;
             if (_xunleiAutoRenewing || _panWebLoginOpen)
-                return;
+            {
+                if (manual)
+                    ShowIslandNotice(_xunleiAutoRenewing
+                        ? "迅雷云盘正在续期，请稍候…"
+                        : "请先完成当前登录窗口");
+                return false;
+            }
 
             // 从没登录过就不该偷偷去登：首次登录必须用户主动（否则等于替用户登录）。
             if (string.IsNullOrWhiteSpace(_settings.XunleiRefreshToken)
                 && string.IsNullOrWhiteSpace(_settings.XunleiWebRefreshToken))
-                return;
+            {
+                if (manual)
+                    ShowIslandNotice("没有可续期的迅雷云盘凭证，请点「登录账号」重新登录");
+                return false;
+            }
 
             DateTime now = DateTime.UtcNow;
-            if (now < _xunleiAutoRenewBlockedUntil)
-                return;
-            // 🚨 冷却期跨重启持久化（对标阿里 AliyunRenewFailedTicks）：
-            //   迅雷 refresh_token 单次有效，失败后必须冷却，否则每次启动都白耗一次。
-            try
+            if (manual)
             {
-                long failedTicks = _settings.XunleiRenewFailedTicks;
-                if (failedTicks > 0)
+                // 手动续期必须立即生效：清掉自动续期留下的冷却标记，不再被冷却 / 防抖挡住。
+                _xunleiAutoRenewBlockedUntil = DateTime.MinValue;
+                try { _settings.XunleiRenewFailedTicks = 0; } catch { }
+            }
+            else
+            {
+                if (now < _xunleiAutoRenewBlockedUntil)
+                    return false;
+                // 🚨 冷却期跨重启持久化（对标阿里 AliyunRenewFailedTicks）：
+                //   迅雷 refresh_token 单次有效，失败后必须冷却，否则每次启动都白耗一次。
+                try
                 {
-                    var failedAt = new DateTime(failedTicks, DateTimeKind.Utc);
-                    if (now - failedAt < XunleiAutoRenewCooldown)
-                        return;
+                    long failedTicks = _settings.XunleiRenewFailedTicks;
+                    if (failedTicks > 0)
+                    {
+                        var failedAt = new DateTime(failedTicks, DateTimeKind.Utc);
+                        if (now - failedAt < XunleiAutoRenewCooldown)
+                            return false;
+                    }
                 }
+                catch
+                {
+                    // 持久化冷却读失败只影响跨重启的那 10 分钟，同一次运行里下一行仍用 _xunleiAutoRenewLastTry 做 30 秒去重，不会连着换两次 token。
+                }
+                if (now - _xunleiAutoRenewLastTry < XunleiAutoRenewDebounce)
+                    return false;
             }
-            catch
-            {
-                // 持久化冷却读失败只影响跨重启的那 10 分钟，同一次运行里下一行仍用 _xunleiAutoRenewLastTry 做 30 秒去重，不会连着换两次 token。
-            }
-            if (now - _xunleiAutoRenewLastTry < XunleiAutoRenewDebounce)
-                return;
 
             _xunleiAutoRenewing = true;
             _xunleiAutoRenewLastTry = now;
@@ -79,6 +99,7 @@ namespace GeZi
                 + (string.IsNullOrEmpty(reason) ? "校验未通过" : reason)
                 + "），正在后台自动续期…");
             var ignored = RunXunleiAutoRenewAsync();
+            return true;
         }
 
 
@@ -174,6 +195,7 @@ namespace GeZi
                         // 续期成功 → 清掉跨重启冷却标记。
                         try { _settings.XunleiRenewFailedTicks = 0; SettingsStore.Save(_settings); } catch { }
                         Log("迅雷云盘令牌自动续期成功。");
+                        try { ShowIslandNotice("迅雷云盘续期成功"); } catch { }
                     }
                     else
                     {
@@ -200,6 +222,7 @@ namespace GeZi
                 Log("迅雷云盘自动续期未成功，"
                     + (int)XunleiAutoRenewCooldown.TotalMinutes
                     + " 分钟内不再自动尝试；需要时在设置里重新登录迅雷。");
+                try { ShowIslandNotice("迅雷云盘续期失败，请点「登录账号」重新登录"); } catch { }
             }
 
             RefreshPanCards();
