@@ -375,10 +375,19 @@ namespace GeZi
         }
 
         /// <summary>顺手把这一家网盘的容量查回来，填进 _panAccount.PanUsed / _panAccount.PanTotal。</summary>
+        private readonly Dictionary<PanKind, DateTime> _panCapacityAt = new Dictionary<PanKind, DateTime>();
+
         private async Task FillPanCapacityAsync(PanKind kind)
         {
             try
             {
+                // 2026-12-22：5 分钟内查过就复用——登录/启动校验/容量刷新会重复调它，避免重复请求抢网络。
+                DateTime lastAt;
+                long cachedTotal;
+                if (_panCapacityAt.TryGetValue(kind, out lastAt)
+                    && (DateTime.UtcNow - lastAt) < TimeSpan.FromMinutes(5)
+                    && _panAccount.PanTotal.TryGetValue(kind, out cachedTotal) && cachedTotal > 0)
+                    return;
                 long used;
                 long total;
 
@@ -417,6 +426,7 @@ namespace GeZi
                 {
                     _panAccount.PanUsed[kind] = used;
                     _panAccount.PanTotal[kind] = total;
+                    _panCapacityAt[kind] = DateTime.UtcNow;
                 }
                 else
                 {
@@ -492,6 +502,13 @@ namespace GeZi
             SetPanStateBusy(true);
             try
             {
+                // 2026-12-22：启动自动登录还在跑就先等它完成，避免和自动登录抢网络。
+                var startup = _panAccount.StartupLoginTask;
+                if (startup != null && !startup.IsCompleted)
+                {
+                    try { await startup.ConfigureAwait(true); } catch { /* 自动登录失败不影响后面的逐家校验 */ }
+                }
+
                 var kinds = onlyKind.HasValue
                     ? new[] { onlyKind.Value }
                     : new[]
@@ -499,11 +516,40 @@ namespace GeZi
                         PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
                         PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak,
                     };
-                // 🚨2026-12-06：八家并发验证。
-                var tasks = new List<Task>();
+                // 2026-12-22：不再一次性全部并发（家数越多越互相抢网络/触发验证码）。
+                // 已实测可用的家跳过；当前激活家、上次浏览家排前面；每批最多 3 家，家数任意都适用。
+                var ordered = new List<PanKind>();
                 foreach (var kind in kinds)
-                    tasks.Add(ValidateOnePanAsync(kind));
-                await Task.WhenAll(tasks);
+                {
+                    if (!onlyKind.HasValue)
+                    {
+                        bool liveNow;
+                        if (_panAccount.PanLive.TryGetValue(kind, out liveNow) && liveNow)
+                            continue;
+                        if (IsLoggedInAny && _panAccount.ActiveKind == kind)
+                            continue;
+                    }
+                    ordered.Add(kind);
+                }
+                if (!onlyKind.HasValue)
+                {
+                    PanKind active = _panAccount.ActiveKind;
+                    int lastBrowse = _settings.LastBrowsePanKind;
+                    ordered.Sort((a, b) =>
+                    {
+                        int pa = (a == active) ? 0 : ((int)a == lastBrowse ? 1 : 2);
+                        int pb = (b == active) ? 0 : ((int)b == lastBrowse ? 1 : 2);
+                        return pa.CompareTo(pb);
+                    });
+                }
+                const int batchSize = 3;
+                for (int i = 0; i < ordered.Count; i += batchSize)
+                {
+                    var tasks = new List<Task>();
+                    for (int j = i; j < ordered.Count && j < i + batchSize; j++)
+                        tasks.Add(ValidateOnePanAsync(ordered[j]));
+                    await Task.WhenAll(tasks).ConfigureAwait(true);
+                }
             }
             finally
             {

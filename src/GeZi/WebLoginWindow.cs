@@ -32,10 +32,10 @@ namespace GeZi
     internal sealed partial class WebLoginWindow : Window
     {
         /// <summary>轮询间隔：读 Cookie 很便宜，1.5 秒足够灵敏。</summary>
-        private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1.5);
+        private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
 
         /// <summary>真实网络校验的最小间隔（登录过程会先出现中间态 Cookie）。</summary>
-        private static readonly TimeSpan ValidateThrottle = TimeSpan.FromSeconds(5);
+        private static readonly TimeSpan ValidateThrottle = TimeSpan.FromSeconds(1.5);
 
         private readonly PanKind _kind;
         private readonly Action<string> _onCaptured;     // 拿到有效 Cookie 后回调（UI 线程）

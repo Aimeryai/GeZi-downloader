@@ -123,24 +123,33 @@ namespace GeZi
         /// 并且**删除当前账号时也会走这里**（否则只删档案、Cookie 还在配置里，
         /// 表现为"删了但账号还存在"，正是用户反馈的旧版问题）。
         /// </remarks>
-        private void DoLogout(string reason)
+        private void DoLogout(string reason, PanKind? kind = null)
         {
-            PanKind loggedOutKind = _panAccount.ActiveKind;
-            try { _panAccount.Client?.StopKeepAlive(); } catch { /* 登出先停心跳再 Dispose；StopKeepAlive 失败不影响紧接着的 Dispose，_panAccount.Client 随后置空，缓存与凭证也会继续清理。 */ }
-            _panAccount.Client?.Dispose();
-            _panAccount.Client = null;
-            // 阿里/迅雷客户端亦须释放置空，否则IsLoggedInAny仍true。
-            try { _panAccount.OwnProvider?.Dispose(); } catch { }
-            _panAccount.OwnProvider = null;
+            // 2026-12-22：按「被登出的网盘」清，而不是永远清当前激活网盘——
+            // 删除别家账号时原来会把当前激活那家（如夸克）的凭证一起清掉。
+            PanKind target = kind ?? _panAccount.ActiveKind;
+            bool isActive = _panAccount.ActiveKind == target;
+            if (isActive)
+            {
+                try { _panAccount.Client?.StopKeepAlive(); } catch { /* 登出先停心跳再 Dispose；StopKeepAlive 失败不影响紧接着的 Dispose，_panAccount.Client 随后置空，缓存与凭证也会继续清理。 */ }
+                _panAccount.Client?.Dispose();
+                _panAccount.Client = null;
+                // 阿里/迅雷客户端亦须释放置空，否则IsLoggedInAny仍true。
+                try { _panAccount.OwnProvider?.Dispose(); } catch { /* 旧 provider 释放失败只会晚一点回收连接；随后置空，不会继续被当成当前会话。 */ }
+                _panAccount.OwnProvider = null;
+            }
             // 缓存实例亦须销毁，否则复活已登出会话。
-            DropCachedPan(_panAccount.ActiveKind);
+            DropCachedPan(target);
             // 🚨2026-12-20：登出/删号后仍显示「已登录」的根因 ——
             // PanSignedIn 先看 PanLive（实测通过的缓存），登出只清客户端与凭证、不动 PanLive。
-            InvalidatePanLive(loggedOutKind);
-            // 登出=换账号：直链/目录/导航快照皆废（InvalidateAccountCaches）。
-            InvalidateAccountCaches();
+            InvalidatePanLive(target);
+            if (isActive)
+            {
+                // 登出=换账号：直链/目录/导航快照皆废（InvalidateAccountCaches）。
+                InvalidateAccountCaches();
+            }
             // 只清本家凭证：登出UC勿抹夸克Cookie。
-            switch (_panAccount.ActiveKind)
+            switch (target)
             {
                 case PanKind.Uc:
                     _settings.UcCookie = "";
@@ -170,15 +179,22 @@ namespace GeZi
                     _settings.Cookie = "";
                     break;
             }
-            _settings.Who = "";
-            _settings.AvatarUrl = "";
-            _settings.CurrentAccountKey = "";
+            if (isActive)
+            {
+                _settings.Who = "";
+                _settings.AvatarUrl = "";
+                _settings.CurrentAccountKey = "";
+            }
             SettingsStore.Save(_settings);
-            UpdateAccountCard(null, 0, 0);
-            // 勿隐藏「切换账号」：兼登录入口（有档名「选择账号」），显示归SyncLoginPageState。
-            // 若在「我的网盘」则清空列表。
-            if (!ShareMode)
-                ResetNav();
+            if (isActive)
+            {
+                UpdateAccountCard(null, 0, 0);
+                // 勿隐藏「切换账号」：兼登录入口（有档名「选择账号」），显示归SyncLoginPageState。
+                // 若在「我的网盘」则清空列表。
+                if (!ShareMode)
+                    ResetNav();
+            }
+            try { SyncCredentialBoxesFromSettings(); } catch { /* 设置页输入框可能还没建好；保存时按差异判断不会覆盖凭证。 */ }
             Log(string.IsNullOrEmpty(reason) ? "已登出" : reason);
         }
 
@@ -463,6 +479,9 @@ namespace GeZi
                     _settings.Who = nick;
                     // 记昵称：切回走缓存路径、不再ValidateAsync。
                     _panAccount.PanNick[kind] = nick ?? "";
+                    // 2026-12-22：刚登录成功就是实测可用，记下来让启动校验跳过重复请求。
+                    _panAccount.PanLive[kind] = true;
+                    _panAccount.PanNeedRenew.Remove(kind);
                     // 头像存探测值；空串回退首字。
                     _settings.AvatarUrl = realAvatar ?? client.AvatarUrl ?? "";
 
@@ -908,6 +927,9 @@ namespace GeZi
                 _settings.Who = string.IsNullOrEmpty(nick) ? PanUrlParser.DisplayNameOf(kind) : nick;
                 // 记昵称：切回不再ValidateAsync。
                 _panAccount.PanNick[kind] = _settings.Who;
+                // 2026-12-22：刚登录成功就是实测可用，记下来让启动校验跳过重复请求。
+                _panAccount.PanLive[kind] = true;
+                _panAccount.PanNeedRenew.Remove(kind);
                 // 头像：阿里/v2/user/get、迅雷/drive/v1/about；空串回退首字。
                 _settings.AvatarUrl = provider.AvatarUrl ?? "";
 

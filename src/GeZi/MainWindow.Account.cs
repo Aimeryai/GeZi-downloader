@@ -385,46 +385,45 @@ namespace GeZi
                 const string SavedTip = "点「" + LoginEntryName + "」刷新";
 
                 ApplyPanCard(PanKind.Quark, QuarkPanStatusText, QuarkPanHintText,
-                    !string.IsNullOrWhiteSpace(_settings.Cookie), PanSignedIn(PanKind.Quark),
+                    PanCardHasCredential(PanKind.Quark), PanSignedIn(PanKind.Quark),
                     PanAccountName(PanKind.Quark),
                     "", SavedTip, "扫码或" + LoginEntryName);
 
                 ApplyPanCard(PanKind.Uc, UcPanStatusText, UcPanHintText,
-                    !string.IsNullOrWhiteSpace(_settings.UcCookie), PanSignedIn(PanKind.Uc),
+                    PanCardHasCredential(PanKind.Uc), PanSignedIn(PanKind.Uc),
                     PanAccountName(PanKind.Uc),
                     "", SavedTip, LoginEntryName + "或粘贴 Cookie");
 
                 ApplyPanCard(PanKind.Aliyun, AliyunPanStatusText, AliyunPanHintText,
-                    !string.IsNullOrWhiteSpace(_settings.AliyunRefreshToken)
-                        || !string.IsNullOrWhiteSpace(_settings.AliyunAccessToken),
+                    PanCardHasCredential(PanKind.Aliyun),
                     PanSignedIn(PanKind.Aliyun),
                     PanAccountName(PanKind.Aliyun),
                     "", SavedTip, LoginEntryName + "或粘贴令牌");
 
                 // 迅雷「短信登录」已删，空态勿提。
                 ApplyPanCard(PanKind.Xunlei, XunleiPanStatusText, XunleiPanHintText,
-                    !string.IsNullOrWhiteSpace(_settings.XunleiPanToken), PanSignedIn(PanKind.Xunlei),
+                    PanCardHasCredential(PanKind.Xunlei), PanSignedIn(PanKind.Xunlei),
                     PanAccountName(PanKind.Xunlei),
                     "", SavedTip, LoginEntryName + "或粘贴令牌");
 
                 // 新四家：C139/城通/天翼为网页 Cookie，PikPak 为账密换 refresh_token。
                 ApplyPanCard(PanKind.C139, C139PanStatusText, C139PanHintText,
-                    !string.IsNullOrWhiteSpace(_settings.C139Cookie), PanSignedIn(PanKind.C139),
+                    PanCardHasCredential(PanKind.C139), PanSignedIn(PanKind.C139),
                     PanAccountName(PanKind.C139),
                     "", SavedTip, "网页登录 · Cookie 自动保存");
 
                 ApplyPanCard(PanKind.Ctfile, CtfilePanStatusText, CtfilePanHintText,
-                    !string.IsNullOrWhiteSpace(_settings.CtfileCookie), PanSignedIn(PanKind.Ctfile),
+                    PanCardHasCredential(PanKind.Ctfile), PanSignedIn(PanKind.Ctfile),
                     PanAccountName(PanKind.Ctfile),
                     "", SavedTip, "账号密码登录");
 
                 ApplyPanCard(PanKind.Tianyi, TianyiPanStatusText, TianyiPanHintText,
-                    !string.IsNullOrWhiteSpace(_settings.TianyiCookie), PanSignedIn(PanKind.Tianyi),
+                    PanCardHasCredential(PanKind.Tianyi), PanSignedIn(PanKind.Tianyi),
                     PanAccountName(PanKind.Tianyi),
                     "", SavedTip, "网页登录 · Cookie 自动保存");
 
                 ApplyPanCard(PanKind.PikPak, PikPakPanStatusText, PikPakPanHintText,
-                    !string.IsNullOrWhiteSpace(_settings.PikPakRefreshToken), PanSignedIn(PanKind.PikPak),
+                    PanCardHasCredential(PanKind.PikPak), PanSignedIn(PanKind.PikPak),
                     PanAccountName(PanKind.PikPak),
                     "", SavedTip, "账号密码登录");
             }
@@ -432,6 +431,14 @@ namespace GeZi
             {
                 // 各卡派生自登录态；失败由RefreshPanStateList重画。
             }
+        }
+
+        /// <summary>这张卡有没有可用的已保存凭证（配置字段或账号库里存有档案，与「当前状态」同源）。</summary>
+        private bool PanCardHasCredential(PanKind kind)
+        {
+            if (HasPanCredential(kind))
+                return true;
+            try { return AccountStore.GetPrimary((int)kind) != null; } catch { return false; }
         }
 
         /// <summary>这张网盘卡该显示哪个账号名。</summary>

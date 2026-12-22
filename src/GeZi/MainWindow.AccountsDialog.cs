@@ -448,10 +448,14 @@ namespace GeZi
                 }
                 catch { cookieMatch = false; }
             }
-            bool isCurrent = (isPrimary && _panAccount.ActiveKind == kind)
+            // 2026-12-22：isCurrent 必须限定「同一家网盘」——原来看别家列表时 curKey 被清空，
+            // 退回 cookieMatch 只比凭证指纹，会把别家网盘的账号误判成当前账号；
+            // 删除它就会走 DoLogout 把当前激活那家（如夸克）的凭证一起清掉。
+            bool sameKind = _panAccount.ActiveKind == kind;
+            bool isCurrent = sameKind && (isPrimary
                 || (!string.IsNullOrEmpty(curKey)
                     ? string.Equals(acc.Key, curKey, StringComparison.Ordinal)
-                    : cookieMatch);
+                    : cookieMatch));
 
 
             var grid = new Grid();
@@ -676,6 +680,11 @@ namespace GeZi
                             }
                             SettingsStore.Save(_settings);
                             Log("这家网盘已经没有保存的账号，配置里的登录凭证已清除。");
+                            // 2026-12-22：删的是别家网盘也要清掉该家的实测标记/缓存，
+                            // 否则「当前状态」还会显示已登录；不动当前激活网盘。
+                            try { DropCachedPan((PanKind)acc.PanKind); } catch { /* 清缓存失败只是晚一点释放连接，界面状态由下面刷新重算。 */ }
+                            if (_panAccount.ActiveKind != (PanKind)acc.PanKind)
+                                InvalidatePanLive((PanKind)acc.PanKind);
                         }
                     }
                     catch (Exception ex) { LogDetail("清理删号后的配置凭证失败：" + ex.Message); }
@@ -711,7 +720,7 @@ namespace GeZi
                     // 删当前账号⇒同清配置Cookie。
                     if (isCurrent)
                     {
-                        DoLogout("已删除当前账号，同时退出登录。");
+                        DoLogout("已删除当前账号，同时退出登录。", (PanKind)acc.PanKind);
                         owner.Close();
                         return;
                     }
@@ -720,7 +729,7 @@ namespace GeZi
                         && (string.IsNullOrEmpty(_settings.CurrentAccountKey)
                             || AccountStore.Get(acc.PanKind, _settings.CurrentAccountKey) == null))
                     {
-                        DoLogout("已删除正在使用的账号，同时退出登录。");
+                        DoLogout("已删除正在使用的账号，同时退出登录。", (PanKind)acc.PanKind);
                         owner.Close();
                         return;
                     }

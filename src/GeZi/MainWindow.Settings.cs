@@ -100,16 +100,7 @@ namespace GeZi
                 // 且落盘是加密的；这里再遮成圆点反而会让用户没法核对是否粘对。
                 try
                 {
-                    UcCookieBox.Text = _settings.UcCookie ?? "";
-                    // 回填：优先可续期的 refresh_token；只有短期令牌时带 at: 前缀显示，
-                    // 让用户一眼看出"这条两小时后会失效"，而不是以为永久有效。
-                    AliyunTokenBox.Text = !string.IsNullOrEmpty(_settings.AliyunRefreshToken)
-                        ? _settings.AliyunRefreshToken
-                        : (!string.IsNullOrEmpty(_settings.AliyunAccessToken)
-                            ? "at:" + _settings.AliyunAccessToken
-                            : "");
-                    XunleiTokenBox.Text = _settings.XunleiPanToken ?? "";
-                    // _settings.XunleiCaptchaToken 字段保留，只作为自动申请失败时的历史兜底。
+                    SyncCredentialBoxesFromSettings();
                 }
                 catch
                 {
@@ -466,6 +457,32 @@ namespace GeZi
         }
 
         /// <summary>从界面读取全部设置项 → 落盘 → 重建调度器。</summary>
+        private string _ucCookieBoxLoaded = "";
+        private string _aliyunTokenBoxLoaded = "";
+        private string _xunleiTokenBoxLoaded = "";
+
+        /// <summary>把配置里的三家凭证同步到设置页输入框，并记下「回填值」当作未改动的基准。</summary>
+        private void SyncCredentialBoxesFromSettings()
+        {
+            if (_settings == null)
+                return;
+            string uc = _settings.UcCookie ?? "";
+            // 回填：优先可续期的 refresh_token；只有短期令牌时带 at: 前缀显示，
+            // 让用户一眼看出"这条两小时后会失效"，而不是以为永久有效。
+            string ali = !string.IsNullOrEmpty(_settings.AliyunRefreshToken)
+                ? _settings.AliyunRefreshToken
+                : (!string.IsNullOrEmpty(_settings.AliyunAccessToken)
+                    ? "at:" + _settings.AliyunAccessToken
+                    : "");
+            string xl = _settings.XunleiPanToken ?? "";
+            _ucCookieBoxLoaded = uc;
+            _aliyunTokenBoxLoaded = ali;
+            _xunleiTokenBoxLoaded = xl;
+            try { if (UcCookieBox != null) UcCookieBox.Text = uc; } catch { /* 控件未加载/已销毁时跳过，基准值已更新，保存时不会被误判为用户修改。 */ }
+            try { if (AliyunTokenBox != null) AliyunTokenBox.Text = ali; } catch { /* 同上 */ }
+            try { if (XunleiTokenBox != null) XunleiTokenBox.Text = xl; } catch { /* 同上 */ }
+        }
+
         private void ApplySettings()
         {
             try
@@ -516,24 +533,47 @@ namespace GeZi
                 // 用 try 兜住 —— 这几个控件在旧布局里可能不存在，不能因为一个 null 就丢掉整次保存。
                 try
                 {
-                    _settings.UcCookie = (UcCookieBox.Text ?? "").Trim();
+                    // 2026-12-22：只写「用户真改过」的输入框——登录/续期/切换账号会更新 _settings 里的凭证，
+                    // 但输入框还是上次回填的旧值；原来无条件覆盖会把 UC/阿里/迅雷的新凭证回退或清空。
+                    if (UcCookieBox != null)
                     {
-                        // 允许用户在框里贴 at:… （短期令牌）或 rt:… / 裸 refresh_token。
-                        string aliRaw = (AliyunTokenBox.Text ?? "").Trim();
-                        if (aliRaw.StartsWith("at:", StringComparison.Ordinal))
+                        string ucText = (UcCookieBox.Text ?? "").Trim();
+                        if (!string.Equals(ucText, _ucCookieBoxLoaded, StringComparison.Ordinal))
                         {
-                            _settings.AliyunAccessToken = aliRaw.Substring(3);
-                            _settings.AliyunRefreshToken = "";
-                        }
-                        else
-                        {
-                            _settings.AliyunRefreshToken = aliRaw.StartsWith("rt:", StringComparison.Ordinal)
-                                ? aliRaw.Substring(3)
-                                : aliRaw;
-                            _settings.AliyunAccessToken = "";
+                            _settings.UcCookie = ucText;
+                            _ucCookieBoxLoaded = ucText;
                         }
                     }
-                    _settings.XunleiPanToken = (XunleiTokenBox.Text ?? "").Trim();
+                    if (AliyunTokenBox != null)
+                    {
+                        string aliRaw = (AliyunTokenBox.Text ?? "").Trim();
+                        if (!string.Equals(aliRaw, _aliyunTokenBoxLoaded, StringComparison.Ordinal))
+                        {
+                            // 允许用户在框里贴 at:… （短期令牌）或 rt:… / 裸 refresh_token。
+                            if (aliRaw.StartsWith("at:", StringComparison.Ordinal))
+                            {
+                                _settings.AliyunAccessToken = aliRaw.Substring(3);
+                                _settings.AliyunRefreshToken = "";
+                            }
+                            else
+                            {
+                                _settings.AliyunRefreshToken = aliRaw.StartsWith("rt:", StringComparison.Ordinal)
+                                    ? aliRaw.Substring(3)
+                                    : aliRaw;
+                                _settings.AliyunAccessToken = "";
+                            }
+                            _aliyunTokenBoxLoaded = aliRaw;
+                        }
+                    }
+                    if (XunleiTokenBox != null)
+                    {
+                        string xlText = (XunleiTokenBox.Text ?? "").Trim();
+                        if (!string.Equals(xlText, _xunleiTokenBoxLoaded, StringComparison.Ordinal))
+                        {
+                            _settings.XunleiPanToken = xlText;
+                            _xunleiTokenBoxLoaded = xlText;
+                        }
+                    }
                     // x-captcha-token 输入框已删除，这里不再写 _settings.XunleiCaptchaToken：
                     // 自动申请的 token 由 XunleiClient 内部持有，不落盘（临时、5 分钟过期）。
                 }

@@ -61,6 +61,8 @@ namespace GeZi
         {
             if (PanStateList == null)
                 return;
+            // 登录/续期/登出/切换后把设置页的凭证输入框同步成最新值（避免保存设置时把旧值写回）。
+            try { SyncCredentialBoxesFromSettings(); } catch { /* 设置页输入框未建好时跳过；保存时按差异判断不会覆盖凭证。 */ }
             // ⚠️须挂此处，非仅 LoadSettingsToUi。
             RefreshPanCards();
             // 四家切换条随账号状态。
@@ -569,12 +571,79 @@ namespace GeZi
             return IsLoggedInAny && _panAccount.ActiveKind == kind;
         }
 
+        /// <summary>把激活用的凭证写回配置对应网盘的字段（只写该家，不动别家）。</summary>
+        private void WriteCredentialBackToSettings(PanKind kind, string cred)
+        {
+            if (string.IsNullOrEmpty(cred))
+                return;
+            bool changed = false;
+            switch (kind)
+            {
+                case PanKind.Quark:
+                    if (!string.Equals(_settings.Cookie, cred, StringComparison.Ordinal)) { _settings.Cookie = cred; changed = true; }
+                    break;
+                case PanKind.Uc:
+                    if (!string.Equals(_settings.UcCookie, cred, StringComparison.Ordinal)) { _settings.UcCookie = cred; changed = true; }
+                    break;
+                case PanKind.Aliyun:
+                    {
+                        string raw = cred;
+                        if (raw.StartsWith("at:", StringComparison.Ordinal))
+                        {
+                            string at = raw.Substring(3);
+                            if (!string.Equals(_settings.AliyunAccessToken, at, StringComparison.Ordinal)) { _settings.AliyunAccessToken = at; changed = true; }
+                        }
+                        else
+                        {
+                            string rt = raw.StartsWith("rt:", StringComparison.Ordinal) ? raw.Substring(3) : raw;
+                            if (!string.Equals(_settings.AliyunRefreshToken, rt, StringComparison.Ordinal)) { _settings.AliyunRefreshToken = rt; changed = true; }
+                        }
+                    }
+                    break;
+                case PanKind.Xunlei:
+                    // xlrec:/xlrt: 是打包记录/刷新令牌，不能直接当 pan_token 写。
+                    if (!cred.StartsWith("xlrec:", StringComparison.Ordinal)
+                        && !cred.StartsWith("xlrt:", StringComparison.Ordinal)
+                        && !string.Equals(_settings.XunleiPanToken, cred, StringComparison.Ordinal))
+                    {
+                        _settings.XunleiPanToken = cred;
+                        changed = true;
+                    }
+                    break;
+                case PanKind.C139:
+                    if (!string.Equals(_settings.C139Cookie, cred, StringComparison.Ordinal)) { _settings.C139Cookie = cred; changed = true; }
+                    break;
+                case PanKind.Ctfile:
+                    if (!string.Equals(_settings.CtfileCookie, cred, StringComparison.Ordinal)) { _settings.CtfileCookie = cred; changed = true; }
+                    break;
+                case PanKind.Tianyi:
+                    if (!string.Equals(_settings.TianyiCookie, cred, StringComparison.Ordinal)) { _settings.TianyiCookie = cred; changed = true; }
+                    break;
+                case PanKind.PikPak:
+                    {
+                        string rt = cred.StartsWith("pprt:", StringComparison.Ordinal) ? cred : "pprt:" + cred;
+                        if (!string.Equals(_settings.PikPakRefreshToken, rt, StringComparison.Ordinal)) { _settings.PikPakRefreshToken = rt; changed = true; }
+                    }
+                    break;
+            }
+            if (changed)
+            {
+                _settings.ActivePanKind = (int)kind;
+                try { SettingsStore.Save(_settings); } catch { /* 写盘失败只影响重启后；内存已更新，本次切换照常使用。 */ }
+                try { SyncCredentialBoxesFromSettings(); } catch { /* 设置页输入框同步失败不影响切换。 */ }
+            }
+        }
+
         /// <summary>用**已保存的凭证**直接激活一家网盘，不发校验请求。</summary>
         private async Task<bool> ActivateFromCredentialAsync(PanKind kind)
         {
             string cred = PanCredentialFor(kind);
             if (string.IsNullOrWhiteSpace(cred))
                 return false;
+
+            // 2026-12-22：从账号库取到的凭证要写回配置对应字段——
+            // 旧版直接激活成功但 _settings 里还是空/旧值，登录卡片就显示「未登录/凭证已保存」不一致。
+            WriteCredentialBackToSettings(kind, cred);
 
             try
             {

@@ -767,7 +767,14 @@ namespace GeZi
                 {
                     try
                     {
-                        if (!HasPanCredential(k) || AccountStore.LoadAll(k).Count > 0)
+                        if (!HasPanCredential(k))
+                            continue;
+                        // 2026-12-22：只在账号库可用且非空时按库判断——库读失败/为空时
+                        // AccountStore.LoadAll 会回退旧 XML（迁移后已删）得到空列表，误清配置凭证。
+                        var repo = AccountMirror.Repository;
+                        if (repo == null || repo.Count == 0)
+                            continue;
+                        if (repo.List(k).Count > 0)
                             continue;
                         switch (k)
                         {

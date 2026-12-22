@@ -2468,3 +2468,14 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 - 验证：Rebuild 0 警告 0 错误、自检 1198 PASS / `SELFTEST_OK`（r17）、打包门禁通过（空 catch 43/43、交接文档 OK）、部署 md5 `64ee4d0fce8e7048d67404b5d22caed5` 两处一致。
 
 **什么没验证**：真机天翼内嵌登录页 960×740 缩放后是否完整；城通网页登录后 Cookie 提取/校验成功；139 真实分享取链+下载；新四家「我的网盘」浏览/容量/取直链/转存/清理；阿里/迅雷/PikPak 续期成功/失败软弹窗显示；四家协议层（城通 v4 `/file/browse/*`、天翼份额码/批量转存、PikPak 容量与转存、139 自有下载）仍需真实账号逐项验证。
+
+### 2026-12-22（四）第六轮：账号串号/凭证误清修复 + 启动校验与登录提速
+
+- **删除别家账号误清当前网盘（夸克变「凭证已保存」）**（AccountsDialog.cs / LoginFlow.cs）：`isCurrent` 在 `curKey` 被清空时退回 `cookieMatch` 只比凭证指纹、未限定同网盘 → 删除阿里/移动等别家账号时被误判成当前账号 → `DoLogout` 按 `_panAccount.ActiveKind` 清掉当前激活那家（夸克）的 `_settings.Cookie` 与 `PanLive`。修：`isCurrent` 限定同网盘；`DoLogout(reason, kind?)` 按被删网盘清凭证，只有删当前激活网盘才清会话/`Who`/`AvatarUrl`/`CurrentAccountKey`/导航。
+- **凭证直接激活不回写配置**（PanState.cs）：`ActivateFromCredentialAsync` 从账号库取凭证激活成功但不写回 `_settings`（卡片显示「未登录」而当前状态「凭证已保存」）→ 新增 `WriteCredentialBackToSettings`；`RefreshPanCards` 的 `hasCredential` 改为 `HasPanCredential || 账号库有档案`，与「当前状态」同源。
+- **设置页保存覆盖凭证**（Settings.cs）：`ApplySettings` 原来无条件把 `UcCookieBox`/`AliyunTokenBox`/`XunleiTokenBox` 文本写回 `_settings`，而输入框只在启动回填 → 登录/续期/切换后再保存设置会把 UC/阿里/迅雷凭证回退或清空。修：记录回填基准值，只写用户真改过的框；`SyncCredentialBoxesFromSettings` 在登录/登出/切换/删号后同步输入框。
+- **启动清理误清凭证**（xaml.cs）：只在账号库可用且非空时按库判断「本家无档案」，库读失败/为空不再清配置凭证。
+- **登录提速（不硬编码家数）**（PanSession.cs / LoginFlow.cs / Account.cs / WebLoginWindow.cs）：`ValidatePanSessionsAsync` 等启动自动登录完成后再跑、跳过已实测可用/当前激活家、按当前激活→上次浏览排序、每批最多 3 家；`FillPanCapacityAsync` 加 5 分钟缓存避免重复请求；登录成功写 `PanLive`；内嵌登录轮询 1.5s→1s、校验节流 5s→1.5s。
+- 验证：Rebuild 0 警告 0 错误、自检 1198 PASS / `SELFTEST_OK`（r18）、打包门禁通过（空 catch 43/43、交接文档 OK）、部署 md5 `dd1aa61d2d659b8a268388d2a98b9b3a` 两处一致。
+
+**什么没验证**：真机删除别家账号后当前激活网盘是否保持登录；设置页保存是否不再清空凭证；启动校验提速效果（需真机多账号观察）；夸克卡片/当前状态判据是否一致。
