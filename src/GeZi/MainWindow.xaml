@@ -3318,316 +3318,89 @@
                     </ScrollViewer>
                 </TabItem>
 
-                <!-- ============ 关于（2026-12-22 第七版：完全重构） ============
-                     用户要求：完全意义上的重构，放弃之前所有约束，只保留「优秀的 UI、符合软件画风」。
-                     三层结构：
-                       ① Hero 卡：80px 应用图标 + 26px 名称 + 版本胶囊 + 一句话定位；
-                          右侧「检查更新 / 赞赏支持」，底部一行更新状态。
-                       ② 内容区：全宽「它能做什么」（3 列 × 2 行，横排图标 + 标题 + 说明）
-                          与全宽「支持的网盘」（8 家真 logo 一行）。
-                       ③ 页脚（无卡，细分隔线）：作者 / 协议 / 隐私 + 开源地址 / 作者 B 站 + 反馈小字。
-                     ⚠️ 它必须是第 5 个 TabItem（索引 4），与侧栏第 5 项严格对应。
-                     ⚠️ 图标全部走 Icons.xaml 现有几何（REDLINES 39）；网盘 logo 走 Resources/pans/*.png。 -->
+                <!-- ============ 关于（2026-12-22 第八版：大厂极简风） ============
+                     用户：上一版还是丑，参考大厂关于页重做。
+                     大厂（Chrome / VS Code / 微信 / Spotify）关于页共同点：
+                       居中 · 大 logo · 名称 + 版本 · 一个主操作（检查更新）· 一行链接 · 版权/协议小字；
+                       不放功能列表、不放产品卡片。
+                     内容在内容区垂直 + 水平居中，一屏不滚动。
+                     ⚠️ 它必须是第 5 个 TabItem（索引 4），与侧栏第 5 项严格对应。 -->
                 <TabItem Style="{StaticResource HeadlessTabItem}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0"
                                   HorizontalContentAlignment="Stretch">
-                        <StackPanel Margin="20,18,20,16" HorizontalAlignment="Stretch">
+                        <Grid Margin="20,18,20,16">
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        MaxWidth="600">
 
-                            <TextBlock Text="关于" Style="{StaticResource PageTitleText}" Margin="0,0,0,2"/>
-                            <TextBlock Text="鸽子下载 —— 多网盘下载器"
-                                       Style="{StaticResource TertiaryText}" Margin="0,0,0,12"/>
+                                <Border Width="96" Height="96" CornerRadius="24"
+                                        Background="{DynamicResource SurfaceSunkenBrush}"
+                                        HorizontalAlignment="Center">
+                                    <Image Source="/Resources/app-logo.png" Width="66" Height="66"
+                                           Stretch="Uniform"
+                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                </Border>
 
-                            <!-- ① Hero -->
-                            <Border Style="{StaticResource SettingsCard}" Padding="24,22" Margin="0,0,0,12"
-                                    HorizontalAlignment="Stretch">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
+                                <TextBlock Text="鸽子下载" FontSize="28" FontWeight="SemiBold"
+                                           HorizontalAlignment="Center" Margin="0,16,0,0"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
 
-                                    <Border Grid.Row="0" Grid.Column="0" Width="80" Height="80" CornerRadius="20"
-                                            Background="{DynamicResource SurfaceSunkenBrush}"
-                                            VerticalAlignment="Center">
-                                        <Image Source="/Resources/app-logo.png" Width="54" Height="54"
-                                               Stretch="Uniform"
-                                               RenderOptions.BitmapScalingMode="HighQuality"/>
-                                    </Border>
+                                <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="6"
+                                        Padding="8,2,8,3" Margin="0,9,0,0"
+                                        HorizontalAlignment="Center">
+                                    <TextBlock x:Name="AboutVersionBadge" Text="v?" FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                </Border>
 
-                                    <StackPanel Grid.Row="0" Grid.Column="1" Margin="20,0,12,0" VerticalAlignment="Center">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="鸽子下载" FontSize="26" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                                       VerticalAlignment="Center"/>
-                                            <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="6"
-                                                    Padding="7,2,7,3" Margin="14,4,0,0" VerticalAlignment="Center">
-                                                <TextBlock x:Name="AboutVersionBadge" Text="v?" FontSize="12"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                            </Border>
-                                        </StackPanel>
-                                        <TextBlock Text="多网盘下载器 —— 解析分享链接，免转存直链下载，边下边播"
-                                                   FontSize="12.5" Margin="0,8,0,0" TextWrapping="Wrap"
-                                                   Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                    </StackPanel>
+                                <TextBlock Text="多网盘下载器 —— 解析分享链接，免转存直链下载，边下边播"
+                                           FontSize="12.5" HorizontalAlignment="Center"
+                                           Margin="0,14,0,0" TextAlignment="Center" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextTertiaryBrush}"/>
 
-                                    <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button Content="检查更新" Click="OnAboutCheckUpdate"
-                                                Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"/>
-                                        <Button Content="赞赏支持" Click="OnAboutReward"
-                                                Style="{StaticResource SecondaryButton}"/>
-                                    </StackPanel>
-
-                                    <TextBlock x:Name="AboutUpdateStatusText" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2"
-                                               Margin="20,10,0,0" HorizontalAlignment="Right" TextAlignment="Right"
-                                               FontSize="11" MaxWidth="420" TextWrapping="NoWrap"
-                                               TextTrimming="CharacterEllipsis"
-                                               Visibility="Collapsed"
-                                               ToolTipService.ShowDuration="20000"
-                                               Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                </Grid>
-                            </Border>
-
-                            <!-- ② 它能做什么：3 列 × 2 行，横排图标 + 文字 -->
-                            <Border Style="{StaticResource SettingsCard}" Padding="20,16" Margin="0,0,0,12"
-                                    HorizontalAlignment="Stretch">
-                                <StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-                                        <Path Data="{StaticResource IconCheckCircle}" Stretch="Uniform"
-                                              Width="15" Height="15" VerticalAlignment="Center"
-                                              Stroke="{DynamicResource TextTertiaryBrush}" StrokeThickness="1.7"/>
-                                        <TextBlock Text="它能做什么" Style="{StaticResource SettingsCardTitle}"
-                                                   Margin="9,0,0,0"/>
-                                    </StackPanel>
-
-                                    <UniformGrid Columns="3">
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,12,14">
-                                            <Border Width="32" Height="32" CornerRadius="9"
-                                                    Background="{DynamicResource SurfaceAltBrush}"
-                                                    VerticalAlignment="Top">
-                                                <Path Data="{StaticResource IconSearch}" Stretch="Uniform"
-                                                      Width="15" Height="15" HorizontalAlignment="Center"
-                                                      VerticalAlignment="Center"
-                                                      Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.7"/>
-                                            </Border>
-                                            <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock Text="解析分享" FontSize="12.5" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <TextBlock Text="链接、提取码、整段文案直接粘贴" FontSize="11"
-                                                           Margin="0,3,0,0" TextWrapping="Wrap"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                            </StackPanel>
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,12,14">
-                                            <Border Width="32" Height="32" CornerRadius="9"
-                                                    Background="{DynamicResource SurfaceAltBrush}"
-                                                    VerticalAlignment="Top">
-                                                <Path Data="{StaticResource IconFolder}" Stretch="Uniform"
-                                                      Width="15" Height="15" HorizontalAlignment="Center"
-                                                      VerticalAlignment="Center"
-                                                      Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.7"/>
-                                            </Border>
-                                            <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock Text="免转存下载" FontSize="12.5" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <TextBlock Text="夸克 / UC 分享不写中转文件" FontSize="11"
-                                                           Margin="0,3,0,0" TextWrapping="Wrap"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                            </StackPanel>
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,12,14">
-                                            <Border Width="32" Height="32" CornerRadius="9"
-                                                    Background="{DynamicResource SurfaceAltBrush}"
-                                                    VerticalAlignment="Top">
-                                                <Path Data="{StaticResource IconDownload}" Stretch="Uniform"
-                                                      Width="15" Height="15" HorizontalAlignment="Center"
-                                                      VerticalAlignment="Center"
-                                                      Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.7"/>
-                                            </Border>
-                                            <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock Text="高速下载" FontSize="12.5" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <TextBlock Text="单文件最高 512 连接并行" FontSize="11"
-                                                           Margin="0,3,0,0" TextWrapping="Wrap"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                            </StackPanel>
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
-                                            <Border Width="32" Height="32" CornerRadius="9"
-                                                    Background="{DynamicResource SurfaceAltBrush}"
-                                                    VerticalAlignment="Top">
-                                                <Path Data="{StaticResource IconPlay}" Stretch="Uniform"
-                                                      Width="15" Height="15" HorizontalAlignment="Center"
-                                                      VerticalAlignment="Center"
-                                                      Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.7"/>
-                                            </Border>
-                                            <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock Text="边下边播" FontSize="12.5" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <TextBlock Text="下载中即可播放，不必等完成" FontSize="11"
-                                                           Margin="0,3,0,0" TextWrapping="Wrap"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                            </StackPanel>
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
-                                            <Border Width="32" Height="32" CornerRadius="9"
-                                                    Background="{DynamicResource SurfaceAltBrush}"
-                                                    VerticalAlignment="Top">
-                                                <Path Data="{StaticResource IconHistory}" Stretch="Uniform"
-                                                      Width="15" Height="15" HorizontalAlignment="Center"
-                                                      VerticalAlignment="Center"
-                                                      Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.7"/>
-                                            </Border>
-                                            <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock Text="断点续传" FontSize="12.5" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <TextBlock Text="暂停重启不丢进度，续着下" FontSize="11"
-                                                           Margin="0,3,0,0" TextWrapping="Wrap"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                            </StackPanel>
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
-                                            <Border Width="32" Height="32" CornerRadius="9"
-                                                    Background="{DynamicResource SurfaceAltBrush}"
-                                                    VerticalAlignment="Top">
-                                                <Path Data="{StaticResource IconUser}" Stretch="Uniform"
-                                                      Width="15" Height="15" HorizontalAlignment="Center"
-                                                      VerticalAlignment="Center"
-                                                      Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.7"/>
-                                            </Border>
-                                            <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock Text="多账号" FontSize="12.5" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <TextBlock Text="多家多号保存，一键切换" FontSize="11"
-                                                           Margin="0,3,0,0" TextWrapping="Wrap"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                            </StackPanel>
-                                        </StackPanel>
-                                    </UniformGrid>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- ③ 支持的网盘：8 家真 logo 一行 -->
-                            <Border Style="{StaticResource SettingsCard}" Padding="20,16" Margin="0,0,0,12"
-                                    HorizontalAlignment="Stretch">
-                                <StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-                                        <Path Data="{StaticResource IconLink}" Stretch="Uniform"
-                                              Width="15" Height="15" VerticalAlignment="Center"
-                                              Stroke="{DynamicResource TextTertiaryBrush}" StrokeThickness="1.7"/>
-                                        <TextBlock Text="支持的网盘" Style="{StaticResource SettingsCardTitle}"
-                                                   Margin="9,0,0,0"/>
-                                    </StackPanel>
-
-                                    <UniformGrid Columns="8">
-                                        <StackPanel>
-                                            <Image Source="/Resources/pans/quark.png" Width="34" Height="34"
-                                                   HorizontalAlignment="Center" Stretch="Uniform"
-                                                   RenderOptions.BitmapScalingMode="HighQuality"/>
-                                            <TextBlock Text="夸克网盘" FontSize="11" Margin="0,7,0,0"
-                                                       HorizontalAlignment="Center"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                        </StackPanel>
-                                        <StackPanel>
-                                            <Image Source="/Resources/pans/uc.png" Width="34" Height="34"
-                                                   HorizontalAlignment="Center" Stretch="Uniform"
-                                                   RenderOptions.BitmapScalingMode="HighQuality"/>
-                                            <TextBlock Text="UC 网盘" FontSize="11" Margin="0,7,0,0"
-                                                       HorizontalAlignment="Center"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                        </StackPanel>
-                                        <StackPanel>
-                                            <Image Source="/Resources/pans/aliyun.png" Width="34" Height="34"
-                                                   HorizontalAlignment="Center" Stretch="Uniform"
-                                                   RenderOptions.BitmapScalingMode="HighQuality"/>
-                                            <TextBlock Text="阿里云盘" FontSize="11" Margin="0,7,0,0"
-                                                       HorizontalAlignment="Center"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                        </StackPanel>
-                                        <StackPanel>
-                                            <Image Source="/Resources/pans/xunlei.png" Width="34" Height="34"
-                                                   HorizontalAlignment="Center" Stretch="Uniform"
-                                                   RenderOptions.BitmapScalingMode="HighQuality"/>
-                                            <TextBlock Text="迅雷云盘" FontSize="11" Margin="0,7,0,0"
-                                                       HorizontalAlignment="Center"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                        </StackPanel>
-                                        <StackPanel>
-                                            <Image Source="/Resources/pans/c139.png" Width="34" Height="34"
-                                                   HorizontalAlignment="Center" Stretch="Uniform"
-                                                   RenderOptions.BitmapScalingMode="HighQuality"/>
-                                            <TextBlock Text="移动云盘" FontSize="11" Margin="0,7,0,0"
-                                                       HorizontalAlignment="Center"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                        </StackPanel>
-                                        <StackPanel>
-                                            <Image Source="/Resources/pans/ctfile.png" Width="34" Height="34"
-                                                   HorizontalAlignment="Center" Stretch="Uniform"
-                                                   RenderOptions.BitmapScalingMode="HighQuality"/>
-                                            <TextBlock Text="城通网盘" FontSize="11" Margin="0,7,0,0"
-                                                       HorizontalAlignment="Center"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                        </StackPanel>
-                                        <StackPanel>
-                                            <Image Source="/Resources/pans/tianyi.png" Width="34" Height="34"
-                                                   HorizontalAlignment="Center" Stretch="Uniform"
-                                                   RenderOptions.BitmapScalingMode="HighQuality"/>
-                                            <TextBlock Text="天翼云盘" FontSize="11" Margin="0,7,0,0"
-                                                       HorizontalAlignment="Center"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                        </StackPanel>
-                                        <StackPanel>
-                                            <Image Source="/Resources/pans/pikpak.png" Width="34" Height="34"
-                                                   HorizontalAlignment="Center" Stretch="Uniform"
-                                                   RenderOptions.BitmapScalingMode="HighQuality"/>
-                                            <TextBlock Text="PikPak" FontSize="11" Margin="0,7,0,0"
-                                                       HorizontalAlignment="Center"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                        </StackPanel>
-                                    </UniformGrid>
-
-                                    <TextBlock Text="粘贴分享链接自动识别归属 · 登录后可浏览「我的网盘」与转存"
-                                               FontSize="11" Margin="0,14,0,0" TextAlignment="Center"
-                                               Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- ④ 页脚（无卡，细分隔线） -->
-                            <Border Height="1" Background="{DynamicResource BorderBrushSoft}" Margin="0,2,0,0"/>
-                            <Grid Margin="0,14,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock FontSize="12">
-                                        <Run Text="作者 " Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                        <Run Text="Yi Yuan" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                        <Run Text="   ·   " Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                        <Run Text="开源协议 " Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                        <Run Text="AGPL-3.0" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                        <Run Text="   ·   " Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                        <Run Text="隐私 " Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                        <Run Text="无广告 · 无遥测" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                    </TextBlock>
-                                    <TextBlock Margin="0,6,0,0" FontSize="11"
-                                               Foreground="{DynamicResource TextTertiaryBrush}"
-                                               Text="发现问题或有建议，欢迎在 GitHub 提 Issue"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button Content="开源地址" Click="OnAboutGithub"
-                                            Style="{StaticResource SecondaryButton}" Margin="0,0,8,0"/>
-                                    <Button Content="作者 B 站" Click="OnAboutBilibili"
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                                            Margin="0,22,0,0">
+                                    <Button Content="检查更新" Click="OnAboutCheckUpdate"
+                                            Style="{StaticResource PrimaryButton}" Margin="0,0,10,0"/>
+                                    <Button Content="赞赏支持" Click="OnAboutReward"
                                             Style="{StaticResource SecondaryButton}"/>
                                 </StackPanel>
-                            </Grid>
 
-                        </StackPanel>
+                                <TextBlock x:Name="AboutUpdateStatusText" Margin="0,12,0,0"
+                                           HorizontalAlignment="Center" TextAlignment="Center"
+                                           FontSize="11" MaxWidth="420" TextWrapping="NoWrap"
+                                           TextTrimming="CharacterEllipsis"
+                                           Visibility="Collapsed"
+                                           ToolTipService.ShowDuration="20000"
+                                           Foreground="{DynamicResource TextTertiaryBrush}"/>
+
+                                <Border Height="1" Background="{DynamicResource BorderBrushSoft}"
+                                        Width="360" Margin="0,28,0,0" HorizontalAlignment="Center"/>
+
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                                            Margin="0,14,0,0">
+                                    <Button Content="开源地址" Click="OnAboutGithub"
+                                            Style="{StaticResource GhostButton}"/>
+                                    <TextBlock Text="·" FontSize="12" Margin="8,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                    <Button Content="作者 B 站" Click="OnAboutBilibili"
+                                            Style="{StaticResource GhostButton}"/>
+                                </StackPanel>
+
+                                <TextBlock HorizontalAlignment="Center" Margin="0,12,0,0" FontSize="11.5">
+                                    <Run Text="作者 " Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                    <Run Text="Yi Yuan" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    <Run Text="  ·  开源协议 " Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                    <Run Text="AGPL-3.0" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    <Run Text="  ·  " Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                    <Run Text="无广告 · 无遥测" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                </TextBlock>
+
+                                <TextBlock Text="发现问题或有建议，欢迎在 GitHub 提 Issue"
+                                           HorizontalAlignment="Center" Margin="0,8,0,0" FontSize="11"
+                                           Foreground="{DynamicResource TextTertiaryBrush}"/>
+
+                            </StackPanel>
+                        </Grid>
                     </ScrollViewer>
                 </TabItem>
                 </TabControl>
