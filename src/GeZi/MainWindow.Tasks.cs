@@ -516,7 +516,9 @@ namespace GeZi
             }
 
             // ⚠️用户暂停、收尾中：忽略 Downloading。
-            bool keepPaused = item.PauseRequested && u.State == JobState.Downloading;
+            // 2026-12-22（PR #45）：判据加引擎真实暂停状态 —— 脏标志残留时不能把 Downloading 帧全部丢掉。
+            bool keepPaused = item.PauseRequested && u.State == JobState.Downloading
+                && item.Job != null && item.Job.Pause.IsPaused;
             if (!keepPaused)
             {
                 // 2026-12-04：失败打时间戳；离开即清，免沿用旧时间。

@@ -684,7 +684,10 @@ namespace GeZi
                 try { var unusedRepo = AccountMirror.Repository; } catch { }
 
                 // 🚨小屏 1366×768 工作区 ~728。
+                // 2026-12-22（issue #35）：先恢复上次退出时的窗口大小，再按工作区夹取居中。
+                try { RestoreWindowSize(); } catch { }
                 try { FitToWorkArea(); } catch { }
+                try { if (_settings != null && _settings.WindowMaximized) WindowState = WindowState.Maximized; } catch { }
 
                 // 根因在单实例激活（App.ActivateExistingInstance），此处兜底：
                 try
@@ -952,6 +955,18 @@ namespace GeZi
             try { SweepOrphanResumeFiles(); } catch (Exception ex) { LogDetail("清理孤儿续传记录未执行：" + ex.Message); }
         }
 
+
+        /// <summary>恢复上次退出时记下的窗口大小（没记过或异常值 → 保留默认）。</summary>
+        private void RestoreWindowSize()
+        {
+            if (_settings == null) return;
+            double w = _settings.WindowWidth, h = _settings.WindowHeight;
+            if (w >= MinWidth && h >= MinHeight && w <= 10000 && h <= 10000)
+            {
+                Width = w;
+                Height = h;
+            }
+        }
 
         /// <summary>把主窗口收进当前工作区（已扣掉任务栏）。</summary>
         private void FitToWorkArea()

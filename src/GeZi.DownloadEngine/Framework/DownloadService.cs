@@ -4174,10 +4174,6 @@ public class DownloadService : AbstractDownloadService
             if (victim == null)
                 return false;
 
-            // 剩余太小别切：切片要发新 Range（重建连+握手），剩余不足 2×TailRefillMinBytes 时两半太小，纯亏。
-            if (bestRemain < Options.TailRefillMinBytes * 2)
-                return false;
-
             // 只在真有空闲 worker 时补 —— 否则正常并发每轮都切，片极碎、每片重握手，反更慢（YunX 同坑）。
             int live = Volatile.Read(ref _liveWorkers);
             // 不能拿 Package.Chunks.Length 夹 target（2026-11-01）：原始片数正是「末段片少」那个数，其上缺口恒 0。9.5GB/16 起 128 片、末段剩 3 片，target 夹成 3 → live=3>=3 直接 return、一片不补，即「末段只用极少线程」。
@@ -4221,9 +4217,15 @@ public class DownloadService : AbstractDownloadService
             // 每份用 DownloadSizing.TailShrink，基准为**剩余总量**。2026-11-14 修正：原只看 maxRemain —— 66MB 全在一个 2MB 片外算出 256KB、上限 264 片，760 worker 空转。
             // TailShrink：剩余≤workers×baseSlice 才收缩成 remaining/workers（夹 [minBytes,baseSlice]），否则 baseSlice；baseSlice=单连接 5 秒量，测不到则 TailRefillMinBytes。
             // 2026-11-21：最小份 64KB→16KB —— 剩 5MB 时 78 片→312 片。仅剩余 ≤32MB 生效。
+            // 2026-12-22（PR #46）：剩余总量 ≤4MB 再降到 8KB —— 最后几十 KB 挂在 1~2 条慢连接时，
+            // 64KB/16KB 下限一刀都切不动（剩余 29KB / 204KB 实测卡死）。门槛也改按剩余总量判。
             long effMinBytes = Options.TailRefillMinBytes;
             if (remainTotal <= 32L * 1024 * 1024 && effMinBytes > 16L * 1024)
                 effMinBytes = 16L * 1024;
+            if (remainTotal <= 4L * 1024 * 1024 && effMinBytes > 8L * 1024)
+                effMinBytes = 8L * 1024;
+            if (maxRemain < effMinBytes * 2)
+                return false;
 
             long baseSlice = AdaptiveTailSliceBytes();
             if (baseSlice < effMinBytes)
@@ -4236,6 +4238,9 @@ public class DownloadService : AbstractDownloadService
             // 按「份」切：从剩余最大片起，每片切 sliceBytes 塞回队列。2026-11-14 修两问题：① 原每刀重扫 active 找最大（一轮几十万次遍历）—— 改用循环外排序的 candidates；② 原「切不动最大片」即 break（TrySplitChunkTail 失败未必因太小），现只有「剩余真不够」才收工。
             int produced = 0;
             int budget = deficit < target ? deficit : target;
+            // 8KB 微片只在 ≤4MB 收尾用，最多 64 片（防一次切太碎）。
+            if (remainTotal <= 4L * 1024 * 1024 && budget > 64)
+                budget = 64;
             foreach (Chunk c in candidates)
             {
                 if (produced >= budget)

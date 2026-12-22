@@ -719,7 +719,7 @@ namespace GeZi.Providers.Xunlei
                             DownloadUrl = url,
                             Name = f.Name,
                             Size = f.Size > 0 ? f.Size : PanJson.AsLong(PanJson.Get(res, "size")),
-                            Md5 = f.Md5 ?? PanJson.AsString(PanJson.Get(res, "hash")),
+                            Md5 = NormalizeMd5OrNull(f.Md5) ?? NormalizeMd5OrNull(PanJson.AsString(PanJson.Get(res, "hash"))),
                             Sha1 = f.Sha1,
                             Sha256 = f.Sha256,
                             // 复用的副本不归本任务清理（可能还有别的任务在用）。
@@ -2013,6 +2013,21 @@ namespace GeZi.Providers.Xunlei
             return sb.ToString();
         }
 
+        /// <summary>迅雷返回的 40 位 hash（GCID）不是 MD5：只有合法 32 位十六进制才写入 Md5，否则 null。</summary>
+        private static string NormalizeMd5OrNull(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return null;
+            string s = value.Trim();
+            if (s.Length != 32) return null;
+            for (int i = 0; i < s.Length; i++)
+            {
+                char ch = s[i];
+                bool hex = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+                if (!hex) return null;
+            }
+            return s;
+        }
+
         private static PanFileEntry NormalizeEntry(object it)
         {
             var d = PanJson.AsDict(it);
@@ -2029,7 +2044,7 @@ namespace GeZi.Providers.Xunlei
                 IsDir = string.Equals(kind, "drive#folder", StringComparison.OrdinalIgnoreCase)
                         || string.Equals(kind, "folder", StringComparison.OrdinalIgnoreCase),
                 Token = PanJson.AsString(PanJson.Get(d, "id")) ?? "",
-                Md5 = PanJson.AsString(PanJson.Get(d, "hash")),
+                Md5 = NormalizeMd5OrNull(PanJson.AsString(PanJson.Get(d, "hash"))),
                 // 2026-12-04：分享条目或自带直链。
                 // 只认明确文件地址，媒体转码链不认。
                 DirectUrl = PanJson.AsString(PanJson.Get(d, "web_content_link"))

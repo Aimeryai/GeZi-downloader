@@ -87,7 +87,9 @@ namespace GeZi.Services
                             sb.Append(" -U \"").Append(ua).Append('"');
                         // aria2 的自定义 header 需要逐条给出；Cookie 与 Referer
                         // 都是防盗链校验项，缺任一都可能 403。
-                        sb.Append(" --header=\"Cookie: ").Append(cookie ?? "").Append('"');
+                        // 2026-12-22（PR #60）：空 Cookie 不拼（与 Curl 一致），免得多一条无效头。
+                        if (!string.IsNullOrEmpty(cookie))
+                            sb.Append(" --header=\"Cookie: ").Append(cookie).Append('"');
                         if (!string.IsNullOrEmpty(referer))
                             sb.Append(" --header=\"Referer: ").Append(referer).Append('"');
                         sb.AppendLine();

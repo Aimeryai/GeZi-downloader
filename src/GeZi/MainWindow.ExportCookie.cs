@@ -58,17 +58,8 @@ namespace GeZi
             DialogChrome.StyleWindow(win, 560, 580);
 
             var root = DialogChrome.DialogRoot();
-            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                 // 说明
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // 列表
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                 // 按钮
-
-            // ---------- 说明 ----------
-            var tip = DialogChrome.Tip(
-                "勾选要导出的账号，点「导出」打成一个 zip。\n"
-                + "zip 里按网盘分八个文件夹：quark / uc / aliyun / xunlei / c139 / ctfile / tianyi / pikpak。\n"
-                + "⚠️ 这些文件等同于账号登录凭证，请勿分享给他人。", 0, 12);
-            Grid.SetRow(tip, 0);
-            root.Children.Add(tip);
 
             // ---------- 八家 + 账号 ----------
             var groups = new List<ExportPanGroup>();
@@ -103,7 +94,7 @@ namespace GeZi
                 Content = listPanel,
                 Padding = new Thickness(0, 0, 4, 0),
             };
-            Grid.SetRow(scroll, 1);
+            Grid.SetRow(scroll, 0);
             root.Children.Add(scroll);
 
             // ---------- 底部按钮 ----------
@@ -127,7 +118,7 @@ namespace GeZi
             var row = DialogChrome.ButtonRow(exportBtn, cancelBtn);
             row.HorizontalAlignment = HorizontalAlignment.Right;
             row.Margin = new Thickness(0, 12, 0, 0);
-            Grid.SetRow(row, 2);
+            Grid.SetRow(row, 1);
             root.Children.Add(row);
 
             win.Content = root;

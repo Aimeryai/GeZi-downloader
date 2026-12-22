@@ -2368,3 +2368,26 @@ UC/阿里/迅雷的限速后单路速度仍是推算值。
 - 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `cc0d8d2245af50fbb12362a35d01705f` 两处一致。
 
 **什么没验证**：真机目视（二维码虚线框 280 正方形、关于页下划线链接、密码登录窗紧凑度、迅雷短信登录流程）。
+
+### 2026-12-22（二）：125% DPI 密码框底边被裁 + 导出 Cookie 去提示 + 解析历史网盘名 + A 类 issue 修复
+
+- **密码登录窗**（PanPasswordLoginWindow.xaml）：PasswordBox 的 `Padding="10,7"` 在 125% 缩放下让 Border 自然高度超过
+  Height=36，底部 1px 边框被裁（用户截图实锤）。改 `Padding="10,0"`，文本仍垂直居中。
+- **导出 Cookie**（MainWindow.ExportCookie.cs）：删掉顶部「勾选要导出的账号…」提示块，行定义 3→2 行，
+  8 家网盘（含 PikPak）全部显示不再被底部按钮行挡住。
+- **解析历史**（MainWindow.History.cs）：`HistoryMetaOf` 最前面加 `PanUrlParser.DisplayNameOf((PanKind)it.PanKind)`，
+  与收藏夹副标题一致（「夸克网盘 · 昨天 20:11 · /s/…」）。
+- **A 类 issue 修复**：
+  - #56：收尾 `TryFileLengthStable`（-1 重试 3 次×120ms）；`ResumeGuard.DataFileMatchesResume` 的 File.Exists 重试。
+  - #58/#60：`XunleiClient.NormalizeMd5OrNull`（只认 32 位十六进制，40 位 hash 不再写 Md5）。
+  - #60：`noUrl = Math.Max(0, files.Count - withUrl.Count)`；aria2 导出空 Cookie 不拼 `--header="Cookie: "`。
+  - #46：`TryRefillTail` 去掉 `bestRemain < TailRefillMinBytes*2` 提前返回；剩余总量 ≤4MB 时切分下限降到 8KB、
+    门槛按剩余总量判、budget 上限 64 片。
+  - #45：`keepPaused` 加 `item.Job.Pause.IsPaused`（引擎真实暂停状态）。
+  - #25 第 3 项：`CommitResumedJobs` 按 Dest 去重（已有活跃任务/本批重复 → 跳过并记日志）。
+  - #44：`DownloadJob.ExpectedSize`（新建/续传都填）；收尾直链长度比列表大小小 >1MB 时报「疑似预览流」。
+  - #35：`AppSettings.WindowWidth/WindowHeight/WindowMaximized` + `RestoreWindowSize`/`SaveWindowSize`。
+- 验证：Rebuild 0 警告 0 错误、`SELFTEST_OK`、部署 md5 `1f6c0c0aeb55cedd87eef1fee308f231` 两处一致。
+
+**什么没验证**：真机 125% DPI 下密码框底边是否恢复；导出 Cookie 8 家全显；窗口大小记忆；
+#44 预览流报错、#46 尾部 8KB 切分、#56 -1 重试均无真实样本复现（只编译+自检通过）。

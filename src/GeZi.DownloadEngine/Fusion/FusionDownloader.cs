@@ -741,7 +741,9 @@ namespace GeZi.DownloadEngine
                 if (failure == null)
                 {
                     // 「200+错误页」：过期链回 200 加几十字节，框架当正常下完、唯长度可辨⇒必重取链。
-                    long actualLen = TryFileLength(job.Dest);
+                    // 2026-12-22（issue #56）：瞬时读不到长度（句柄未释放/杀软扫描）重试几次，
+                    // 不能把一次 -1 当成「文件不存在」触发整份重下。
+                    long actualLen = TryFileLengthStable(job.Dest);
                     // 2026-11-06（S0）：收尾记应有/实长，纯日志零行为，判定未动。
                     if (log != null && package.TotalFileSize > 0)
                     {
@@ -792,6 +794,16 @@ namespace GeZi.DownloadEngine
                         failure = new LinkLengthMismatchException(string.Format(
                             "下载完成但长度不符（期望 {0} 字节，实际 {1} 字节），疑似直链已过期返回了错误页。",
                             package.TotalFileSize, actualLen));
+                    }
+                    // 2026-12-22（issue #44）：直链长度明显小于网盘列表大小 → 多半是预览流/截断内容，
+                    // 不能静默当「100% 完成」。
+                    else if (job.ExpectedSize > 0 && package.TotalFileSize > 0
+                        && package.TotalFileSize < job.ExpectedSize
+                        && job.ExpectedSize - package.TotalFileSize > 1024 * 1024)
+                    {
+                        failure = new LinkLengthMismatchException(string.Format(
+                            "直链长度 {0} 字节小于网盘列表大小 {1} 字节，疑似返回了预览流或截断内容。",
+                            package.TotalFileSize, job.ExpectedSize));
                     }
                     else
                     {
@@ -1568,6 +1580,18 @@ namespace GeZi.DownloadEngine
             {
                 return -1;
             }
+        }
+
+        /// <summary>收尾读文件长度：读不到时短暂重试（句柄未释放/杀软扫描），避免瞬时 -1 触发整份重下。</summary>
+        private static long TryFileLengthStable(string path)
+        {
+            long len = TryFileLength(path);
+            for (int i = 0; i < 3 && len < 0; i++)
+            {
+                System.Threading.Thread.Sleep(120);
+                len = TryFileLength(path);
+            }
+            return len;
         }
 
         /// <summary>

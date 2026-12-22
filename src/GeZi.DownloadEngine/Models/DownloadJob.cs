@@ -64,6 +64,9 @@ namespace GeZi.DownloadEngine
         /// <summary>本任务的总速上限（字节/秒）。</summary>
         public long MaxTotalSpeedBytes { get; set; } = 0;
 
+        /// <summary>网盘列表里声明的文件大小（0 = 未知）。收尾时与直链长度交叉比对，防预览流假完成。</summary>
+        public long ExpectedSize { get; set; }
+
         /// <summary>内容哈希（取链接口有就带；没有则完成时标记“未校验”）。</summary>
         public string Md5 { get; set; }
         public string Sha1 { get; set; }

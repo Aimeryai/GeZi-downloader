@@ -473,7 +473,8 @@ namespace GeZi
                 if (items == null || items.Count == 0) { Log("未取到任何直链"); return; }
 
                 var withUrl = items.Where(it => !string.IsNullOrEmpty(it.Url)).ToList();
-                int noUrl = items.Count - withUrl.Count;
+                // 2026-12-22（PR #60）：items 只含成功项，失败数必须用展开总数 files.Count 算。
+                int noUrl = Math.Max(0, files.Count - withUrl.Count);
                 if (withUrl.Count == 0)
                 {
                     Log("全部条目都没有直链（分享可能已失效或限制游客下载）。");
@@ -962,6 +963,8 @@ namespace GeZi
                 jobs.Add(new DownloadJob
                 {
                     Name = item.Name, Url = item.Url, Dest = dest,
+                    // 2026-12-22（issue #44）：列表大小存进任务，收尾与直链长度交叉比对防预览流假完成。
+                    ExpectedSize = item.Size,
                     // 2026-12-21：限速/恢复这类状态变化走灵动岛提示，让用户明确感知（不让他以为是 bug）。
                     Notice = msg => RunOnUi(() => ShowIslandNotice(msg)),
                     // 降速自愈随换链；关则仅失效换。
@@ -1532,6 +1535,8 @@ namespace GeZi
                 jobs.Add(new DownloadJob
                 {
                     Name = item.Name, Url = item.Url, Dest = dest,
+                    // 2026-12-22（issue #44）：列表大小存进任务，收尾与直链长度交叉比对防预览流假完成。
+                    ExpectedSize = item.Size,
                     // 2026-12-21：限速/恢复这类状态变化走灵动岛提示，让用户明确感知（不让他以为是 bug）。
                     Notice = msg => RunOnUi(() => ShowIslandNotice(msg)),
                     // 降速自愈随换链。

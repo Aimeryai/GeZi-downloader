@@ -132,6 +132,11 @@ namespace GeZi
         public int H2MaxConnections { get; set; } = 48;
 
         public int ConcurrentTasks { get; set; } = 3;
+        /// <summary>上次退出时的主窗口尺寸（0 = 没记过，用默认 1240×780）。</summary>
+        public double WindowWidth { get; set; }
+        public double WindowHeight { get; set; }
+        /// <summary>上次退出时主窗口是否最大化。</summary>
+        public bool WindowMaximized { get; set; }
         public string OutDir { get; set; } = "";
         /// <summary>
         /// 上一次因为「目录不可写」被临时降级时，用户原本选的目录。

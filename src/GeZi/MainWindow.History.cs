@@ -439,10 +439,14 @@ namespace GeZi
         }
 
 
-        /// <summary>行里的副行：「今天 11:58 · /s/1f842a86 · 提取码 4k3p」。</summary>
+        /// <summary>行里的副行：「夸克网盘 · 今天 11:58 · /s/1f842a86 · 提取码 4k3p」。</summary>
         private static string HistoryMetaOf(ShareHistoryEntry it)
         {
-            var sb = new StringBuilder(FormatHistoryTime(it.Time));
+            var sb = new StringBuilder();
+            // 2026-12-22：与收藏夹副标题一致，最前面标出网盘名（旧记录 PanKind 默认 0=夸克，
+            // HistoryStore 加载时已用 GuessPanKind 修过）。
+            sb.Append(PanUrlParser.DisplayNameOf((PanKind)it.PanKind));
+            sb.Append(" · ").Append(FormatHistoryTime(it.Time));
             if (!string.IsNullOrEmpty(it.PwdId))
             {
                 sb.Append(" · /s/");

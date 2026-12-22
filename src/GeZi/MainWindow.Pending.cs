@@ -1411,6 +1411,8 @@ namespace GeZi
             {
                 Name = p.Name ?? Path.GetFileName(dest),
                 Url = url,
+                // 2026-12-22（issue #44）：续传任务也带上列表大小，收尾交叉比对。
+                ExpectedSize = knownSizes.ContainsKey(p) && knownSizes[p] > 0 ? knownSizes[p] : p.Size,
                 // 2026-12-21：限速/恢复提示走灵动岛。
                 Notice = msg => RunOnUi(() => ShowIslandNotice(msg)),
                 // 链龄起点：续传取链后可能还要排队，同样交给引擎判断是否先换链。
@@ -1828,18 +1830,38 @@ namespace GeZi
         private void CommitResumedJobs(List<DownloadJob> jobs, int[] alloc)
         {
             LogAllocation(alloc);
-            // 一次性加：续传可能一次恢复几十上百条，逐条加会让分组视图反复重排
-            var resumedRows = new List<TaskItem>(jobs.Count);
-            foreach (var job in jobs)
-                resumedRows.Add(new TaskItem(job, job.Name));
 
             // 🚨 2026-11-01：这三步**全是 UI 操作**（改 _tasks 集合、刷日志框、
             // 「任务加进来了但一直排队、没速度」。必须整体切回主线程。
             RunOnUi(() =>
             {
+                // 2026-12-22（PR #25 第 3 项）：同 Dest 已有活跃任务/本批重复 → 跳过，避免点一次继续任务翻倍。
+                var liveDests = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var t in _tasks)
+                {
+                    if (t == null || t.Job == null || string.IsNullOrEmpty(t.Job.Dest)) continue;
+                    if (t.State == JobState.Completed || t.State == JobState.Failed || t.State == JobState.Cancelled) continue;
+                    liveDests.Add(t.Job.Dest);
+                }
+
+                // 一次性加：续传可能一次恢复几十上百条，逐条加会让分组视图反复重排
+                var resumedRows = new List<TaskItem>(jobs.Count);
+                var accepted = new List<DownloadJob>(jobs.Count);
+                foreach (var job in jobs)
+                {
+                    if (!string.IsNullOrEmpty(job.Dest) && !liveDests.Add(job.Dest))
+                    {
+                        Log("已跳过同名任务：" + job.Name + "（该路径已有任务在跑，不会再起第二条）");
+                        continue;
+                    }
+                    accepted.Add(job);
+                    resumedRows.Add(new TaskItem(job, job.Name));
+                }
+                if (accepted.Count == 0) return;
+
                 AddTaskRows(resumedRows);
-                Log("已续传 " + jobs.Count + " 个任务。");
-                RunJobs(jobs);
+                Log("已续传 " + accepted.Count + " 个任务。");
+                RunJobs(accepted);
             });
         }
 

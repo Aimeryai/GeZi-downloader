@@ -76,7 +76,16 @@ namespace GeZi.DownloadEngine.Resume
 
             // 位图里一个字节都没下完 → 数据文件存不存在都不影响续传（下载自己会建）
             if (needed <= 0) return true;
-            if (!System.IO.File.Exists(path)) return false;
+            // 2026-12-22（issue #56）：File.Exists 瞬时 false（句柄/杀软）重试两次再判不存在。
+            if (!System.IO.File.Exists(path))
+            {
+                System.Threading.Thread.Sleep(100);
+                if (!System.IO.File.Exists(path))
+                {
+                    System.Threading.Thread.Sleep(150);
+                    if (!System.IO.File.Exists(path)) return false;
+                }
+            }
 
             try
             {
