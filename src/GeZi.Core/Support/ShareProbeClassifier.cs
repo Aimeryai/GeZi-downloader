@@ -83,7 +83,7 @@ namespace GeZi.Core.Support
         {
             if (string.IsNullOrEmpty(message)) return false;
 
-            string[] mentions = { "提取码", "访问码", "访问密码", "口令", "passcode", "pass_code", "密码", "password" };
+            string[] mentions = { "提取码", "访问码", "访问密码", "口令", "passcode", "pass_code", "accesscode", "access_code", "密码", "password" };
             bool mentioned = false;
             foreach (string m in mentions)
             {
