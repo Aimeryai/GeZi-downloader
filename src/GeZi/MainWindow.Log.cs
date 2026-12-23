@@ -50,6 +50,8 @@ namespace GeZi
 {
     public partial class MainWindow : Window
     {
+        /// <summary>独立运行日志窗口（按需创建，关闭后置空；日志照常收进 _logAll）。</summary>
+        private LogWindow _logWindow;
         /// <summary>🚨 2026-11-07：引擎侧重复日志抑制器。</summary>
         private readonly Dictionary<string, int> _logDupCount = new Dictionary<string, int>();
         private readonly Dictionary<string, DateTime> _logDupSince = new Dictionary<string, DateTime>();
@@ -314,7 +316,7 @@ namespace GeZi
 
             if (!IsLogViewOnScreen())
             {
-                // 无人看则不动控件，免 200ms 折行。
+                // 日志窗口没开/最小化：只保留内存历史，打开时整体重建。
                 _logViewDirty = true;
                 return;
             }
@@ -322,29 +324,23 @@ namespace GeZi
             if (trimmed || _logViewDirty)
             {
                 // 整体重建省一个数量级。
-                _logViewDirty = false;
                 RebuildLogBox();
                 return;
             }
 
-            if (sb.Length > 0)
+            if (sb.Length > 0 && _logWindow != null)
             {
                 // 可见时仅增量几百行。
-                LogBox.AppendText(sb.ToString());
-                LogBox.ScrollToEnd();
+                _logWindow.AppendText(sb.ToString());
             }
         }
 
-        /// <summary>日志框此刻是否**真的在屏幕上被人看着**。</summary>
+        /// <summary>日志窗口此刻是否**真的在屏幕上被人看着**。</summary>
         private bool IsLogViewOnScreen()
         {
             try
             {
-                if (LogBox == null || !LogBox.IsVisible)
-                    return false;
-                if (WindowState == WindowState.Minimized)
-                    return false;
-                return IsVisible;
+                return _logWindow != null && _logWindow.IsViewOnScreen;
             }
             catch
             {
@@ -405,11 +401,11 @@ namespace GeZi
                 }
                 string text = sb.ToString();
                 _logRenderedCount = _logAll.Count;
-                // 内容未变不重赋值。
-                if (!string.Equals(LogBox.Text, text, StringComparison.Ordinal))
+                _logViewDirty = false;
+                // 内容未变不重赋值（LogWindow.SetText 内部比较）。
+                if (_logWindow != null)
                 {
-                    LogBox.Text = text;
-                    LogBox.ScrollToEnd();
+                    _logWindow.SetText(text);
                 }
             }
             catch
@@ -451,14 +447,54 @@ namespace GeZi
             }
         }
 
-        /// <summary>日志档位分段控件（简要 / 详细）切换。</summary>
-        private void OnLogLevelChanged(object sender, RoutedEventArgs e)
+        /// <summary>底部日志按钮：打开（或唤回）独立运行日志窗口。</summary>
+        private void OnOpenLogWindow(object sender, RoutedEventArgs e)
         {
-            // 两 RadioButton 共用，认「详细」。
-            bool verbose = LogVerboseRadio != null && LogVerboseRadio.IsChecked == true;
-            if (verbose == _logVerbose) return;
-            _logVerbose = verbose;
-            RebuildLogBox();
+            try
+            {
+                var win = EnsureLogWindow();
+                if (win.IsVisible)
+                {
+                    if (win.WindowState == WindowState.Minimized)
+                        win.WindowState = WindowState.Normal;
+                    win.Activate();
+                }
+                else
+                {
+                    win.Show();
+                }
+                RebuildLogBox();
+            }
+            catch
+            {
+                // 日志窗口打不开不影响主流程
+            }
+        }
+
+        private LogWindow EnsureLogWindow()
+        {
+            if (_logWindow != null) return _logWindow;
+
+            var win = new LogWindow { Owner = this };
+            win.SetVerbose(_logVerbose);
+            win.VerboseChanged += verbose =>
+            {
+                if (verbose == _logVerbose) return;
+                _logVerbose = verbose;
+                RebuildLogBox();
+            };
+            win.ExportRequested += () =>
+            {
+                try { OnExportDiagnosticsPack(win, new RoutedEventArgs()); }
+                catch { /* 导出失败不影响日志窗口 */ }
+            };
+            win.Closed += (s, e) =>
+            {
+                if (ReferenceEquals(_logWindow, win))
+                    _logWindow = null;
+            };
+            _logWindow = win;
+            return win;
         }
 
     }

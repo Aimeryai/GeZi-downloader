@@ -491,9 +491,10 @@ namespace GeZi
             _stallTickTimer = new System.Windows.Threading.DispatcherTimer(
                 TimeSpan.FromSeconds(StallTickSec),
                 System.Windows.Threading.DispatcherPriority.Background,
-                (s, e) => RefreshStallIndicators(),
+                (s, e) => { RefreshStallIndicators(); UpdateBottomBar(); },
                 Dispatcher);
             _stallTickTimer.Start();
+            UpdateBottomBar();
             // 保活状态写日志。
             SleepGuard.Log = Log;
 

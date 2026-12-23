@@ -1106,7 +1106,7 @@
                                  星号让任务列表吃掉剩余空间，空态也能正常居中。
                                  ⚠️ 危险的是「Auto 行里套星号子行」，不是「行本身写星号」。 -->
                             <RowDefinition Height="*"/>      <!-- Row2 任务列表 -->
-                            <RowDefinition Height="Auto"/>   <!-- Row3 日志区 -->
+                            <RowDefinition Height="Auto"/>   <!-- Row3 底部仪表栏 -->
                         </Grid.RowDefinitions>
 
                         <StackPanel Grid.Row="0" Margin="0,0,0,14">
@@ -1726,147 +1726,139 @@
                             </StackPanel>
                         </Grid>
 
-                        <!-- 运行日志（从「下载」页迁来：日志讲的是任务跑得怎么样，放任务页更贴）
-                             高度固定 132px，不出内容时也占位，避免切换任务多寡时整页跳动。 -->
-                        <!-- 🚨 2026-11-01：这里**不要**写 MinHeight / Height="*"。
-                             Auto 行里再套 * 行 + MinHeight，会让 WPF 的测量阶段
-                             在「Auto 给无限高」与「* 需要确定高」之间来回震荡 ——
-                             表现为整个程序 CPU 飙高、窗口无响应（实测卡死）。
-                             恢复成原来已验证的写法：标题行 Auto + 日志框固定 132。 -->
-                        <!-- 日志框高度 132 → 104（2026-11-01）。
-                             默认窗口 780 高时，任务页「标题+筛选+工具栏+列表」已占满，
-                             132 的日志框会把整块日志区（含分段控件）顶到窗口外，
-                             只露出标题行。104 能完整放下，且仍够看 5~6 行日志。
-                             ⚠️ 不要改成 MinHeight / Height="*" —— 见下方注释，那会引发测量死循环。 -->
-                        <!-- 🚨 ClipToBounds：日志框是 TextWrapping=NoWrap，
-                             长行会让 TextBox 想变得更宽，把整个日志区 Grid 撑开 ——
-                             标题行右侧的「简要/详细」「导出诊断包」就会被顶到窗口外。
-                             ClipToBounds 让超宽部分直接裁掉，不再影响布局测量。 -->
-                        <!-- 🚨🚨 绝不要在这里写 MaxWidth 绑定到父级 ActualWidth：
-                             那会在测量阶段形成「父测子→子问父」的循环，
-                             实测直接把程序卡死（窗口无响应、CPU 飙高）。
-                             保持最朴素的写法，宽度交给 WPF 布局系统。 -->
-                        <Grid Grid.Row="3" Margin="0,14,0,0" ClipToBounds="True">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <!-- 日志框高度 132（2026-11-01 用户拍板方案 C）。
-                                     曾临时降到 104 让整页放得下，但日志只能显示 5 行、偏少；
-                                     调回 132 恢复 6~7 行。
-                                     ⚠️ 这是纯数值调整，**不会**引发测量死循环；
-                                     真正危险的是把 Auto 行改成 * 行、或绑 ActualWidth。 -->
-                                <RowDefinition Height="132"/>
-                            </Grid.RowDefinitions>
-                            <!-- 标题行：左标题 + 右「详细」开关 -->
-                            <!-- 默认只显示日常必要信息（下载/解析/报错的
-                                 结果），点「详细」才显示专业级（目录加载、缓存命中、连接分配、
-                                 内部状态等过程细节）。按钮背景透明（GhostButton）。 -->
-                            <Grid Grid.Row="0" Margin="0,0,0,6">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <!-- 🚨 第 0 列必须**能被压缩**：原来是水平 StackPanel，
-                                     两个 TextBlock 并排会按内容撑宽；一旦超过可用宽度，
-                                     右侧 Auto 列（简要/详细、导出诊断包）就被顶到窗口外看不见。
-                                     改成 Grid + 第 2 个 TextBlock 可裁剪，列宽才会让位。 -->
-                                <!-- 🚨 2026-11-01（用户反馈「左侧运行日志文字应下移，
-                                     与右侧文字保持在同一水平线上」）：
-                                     实测截图：左侧「运行日志」y=30~41（中心 35.5），
-                                     右侧「简要/导出诊断包」y=36~48（中心 41.5）——
-                                     左侧比右侧**高了约 6px**。
-                                     根因：SectionLabel 样式带较大的行高，且两个 TextBlock 只靠
-                                     VerticalAlignment=Center 对齐的是**文本框**而非**文字基线**，
-                                     字号不同（左侧 13px SemiBold / 右侧 11px）时中心对齐仍会视觉偏移。
-                                     修法：整块加 Margin 下移 6px，并统一 VerticalAlignment=Center。 -->
-                                <Grid Grid.Column="0" Margin="0,0,12,0" VerticalAlignment="Center">
+                        <!-- 底部仪表扁条（第十一轮）：总速度 + 总进度波浪条 | 60 秒速度折线 | 日志窗口入口。
+                             🚨 Row3 保持 Auto + 固定 64 高度，不写 Height="*"、不绑父级 ActualWidth（会引发测量死循环）。 -->
+                        <Grid Grid.Row="3" Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="2*" MinWidth="300"/>
+                                <ColumnDefinition Width="*" MinWidth="220"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- ① 总速度 + 总进度 -->
+                            <Border Grid.Column="0" Height="64" CornerRadius="12"
+                                    Background="{DynamicResource SurfaceBrush}"
+                                    BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
+                                    SnapsToDevicePixels="True">
+                                <Grid Margin="16,0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="1"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="运行日志"
-                                               Style="{StaticResource SectionLabel}"
-                                               Margin="0,6,0,0" VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="1" Margin="8,6,0,0"
-                                               Text="下载 / 解析 / 报错都会打在这里"
-                                               FontSize="11" VerticalAlignment="Center"
-                                               TextTrimming="CharacterEllipsis"
-                                               Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                </Grid>
-                                <!-- 日志档位：两段式分段控件（简要 / 详细），
-                                     与「分享链接 / 我的网盘」同一套滑块写法。
-                                     🚨 2026-11-01（用户反馈「运行日志和详细都给改错了，
-                                        其实它改好，变成以前那样」）：
-                                     上一轮 XAML 恢复事故后，这里被我误改成了**单个 RadioButton**
-                                     套 FilterTabRadio 样式 —— 那个样式是「下划线式页签」，
-                                     单用会显得又大又偏、还没有"当前档位"的视觉表达。
-                                     现在按原设计恢复成两段式（共用 LogThumb 滑块）。 -->
-                                <Border Grid.Column="1" HorizontalAlignment="Left" CornerRadius="6"
-                                        Background="{DynamicResource SurfaceSunkenBrush}"
-                                        Padding="2" VerticalAlignment="Center">
-                                    <Grid local:SegmentedSlider.IsEnabled="True"
-                                          local:SegmentedSlider.Thumb="{x:Reference LogThumb}">
-                                        <Border x:Name="LogThumb" CornerRadius="5" HorizontalAlignment="Left"
-                                                VerticalAlignment="Stretch" IsHitTestVisible="False"
-                                                Background="{DynamicResource SurfaceBrush}"/>
-                                        <StackPanel Orientation="Horizontal">
-                                            <RadioButton x:Name="LogBriefRadio" Content="简要"
-                                                         Style="{StaticResource SegmentedRadio}"
-                                                         FontSize="11" Padding="10,3" Margin="0"
-                                                         IsChecked="True"
-                                                         Checked="OnLogLevelChanged"/>
-                                            <RadioButton x:Name="LogVerboseRadio" Content="详细"
-                                                         Style="{StaticResource SegmentedRadio}"
-                                                         FontSize="11" Padding="10,3" Margin="2,0,0,0"
-                                                         Checked="OnLogLevelChanged"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </Border>
 
-                            </Grid>
-                            <!-- 🚨 HorizontalAlignment=Stretch + ClipToBounds：
-                                 日志框是 NoWrap，测量阶段会按最长行报告期望宽度，
-                                 这个宽度会向上传递把整页撑得比窗口还宽，
-                                 导致标题行右侧的「简要/详细」「导出诊断包」被推出窗口。
-                                 Stretch 让它跟随父级宽度，ClipToBounds 裁掉超宽部分。 -->
-                            <!-- 🚨🚨 2026-11-01（用户报「点下载页卡死」连带发现的布局炸弹）：
-                                 日志框原来是 TextWrapping=NoWrap。WPF 的 TextBox 在**测量阶段**
-                                 会按「最长的那一行」报告期望宽度，这个期望宽度会一路向上传递，
-                                 把整个任务页 Grid 撑得比窗口还宽 ——
-                                 于是标题行右侧的「简要/详细」「导出诊断包」被推出窗口看不见，
-                                 日志框自己也超出右边界被裁掉。
-                                 （ClipToBounds 只裁渲染、管不了测量，所以之前没用。）
-                                 正解：**改成折行显示**。日志本来就是给人读的，
-                                 横向滚动反而更难看清；折行后宽度完全由父级决定。 -->
-                            <!-- 日志框 + 右下角浮动的「导出诊断包」。
-                                 2026-11-01（用户要求）：按钮移入日志框内部、贴靠右下角。
-                                 做法：LogBox 与按钮放进**同一个 Grid 单元**（Row1），
-                                 按钮用 HorizontalAlignment=Right + VerticalAlignment=Bottom
-                                 浮在日志文字之上，并留 Margin 避开圆角与滚动条。
-                                 ✅ 只改位置：Content / Click / Style / FontSize / Padding / ToolTip 全部原样。
-                                 ✅ 日志滚动或内容增多时，按钮始终钉在右下角（它不参与滚动）。
-                                 ⚠️ 不要给外层加 ClipToBounds 之外的裁剪，也不要用 Canvas 绝对定位
-                                    （窗口缩放时绝对坐标会跑偏）。 -->
-                            <Grid Grid.Row="1">
-                                <!-- ⚠️ 底部 Padding 留出 26px：给右下角的「导出诊断包」让位，
-                                     否则滚到最后几行时文字会被按钮盖住。
-                                     只覆盖 Padding 一个属性，其余仍走 LogTextBox 样式。 -->
-                                <TextBox x:Name="LogBox" Style="{StaticResource LogTextBox}"
-                                         HorizontalAlignment="Stretch" ClipToBounds="True"
-                                         TextWrapping="Wrap"
-                                         Padding="10,10,10,26"
-                                         HorizontalScrollBarVisibility="Disabled"
-                                         VerticalScrollBarVisibility="Auto"/>
-                                <Button x:Name="DiagnosticsPackBtn"
-                                        Content="导出诊断包"
-                                        Click="OnExportDiagnosticsPack"
-                                        Style="{StaticResource GhostButton}"
-                                        FontSize="11"
-                                        Padding="8,3"
-                                        HorizontalAlignment="Right"
-                                        VerticalAlignment="Bottom"
-                                        Margin="0,0,14,10"
-                                        ToolTip="把运行日志、环境信息与设置摘要打包成 zip，便于反馈问题。&#10;不包含账号 Cookie 与登录票据。"/>
-                            </Grid>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="总速度" FontSize="10.5"
+                                                   Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                        <TextBlock x:Name="BottomTotalSpeedText" Text="0 B/s"
+                                                   FontSize="19" FontWeight="SemiBold" Margin="0,2,0,0"
+                                                   Style="{StaticResource NumericText}"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    </StackPanel>
+
+                                    <Border Grid.Column="1" Width="1" Margin="0,14"
+                                            Background="{DynamicResource BorderBrushSoft}"/>
+
+                                    <Grid Grid.Column="2" Margin="16,0,0,0" VerticalAlignment="Center">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+
+                                        <TextBlock Grid.Row="0" Text="总进度" FontSize="10.5"
+                                                   Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                        <TextBlock Grid.Row="0" x:Name="BottomTotalPercentText" Text="0.0%"
+                                                   HorizontalAlignment="Right" FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Style="{StaticResource NumericText}"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+
+                                        <local:WavyProgressBar x:Name="BottomTotalProgress" Grid.Row="1"
+                                                               Height="16" Margin="0,4,0,3"
+                                                               Minimum="0" Maximum="100" Value="0"
+                                                               ActiveBrush="{DynamicResource PrimaryBrush}"
+                                                               TrackBrush="{DynamicResource SurfaceSunkenBrush}"/>
+
+                                        <TextBlock Grid.Row="2" x:Name="BottomTotalBytesText" Text="—"
+                                                   FontSize="10.5"
+                                                   Style="{StaticResource NumericText}"
+                                                   Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                        <TextBlock Grid.Row="2" x:Name="BottomTotalTasksText" Text="空闲"
+                                                   HorizontalAlignment="Right" FontSize="10.5"
+                                                   Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <!-- ② 最近 60 秒速度折线 -->
+                            <Border Grid.Column="1" Height="64" Margin="8,0,0,0"
+                                    CornerRadius="12"
+                                    Background="{DynamicResource SurfaceBrush}"
+                                    BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
+                                    SnapsToDevicePixels="True"
+                                    Padding="12,8">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Text="下载速度 · 最近 60 秒" FontSize="10"
+                                               Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                    <local:SpeedSparkline x:Name="BottomSpeedChart" Grid.Row="1"
+                                                          Margin="0,4,0,0"
+                                                          LineBrush="{DynamicResource PrimaryBrush}"
+                                                          AreaBrush="{DynamicResource PrimaryBrush}"
+                                                          GridBrush="{DynamicResource BorderBrushSoft}"
+                                                          ToolTip="最近 60 秒总下载速度"/>
+                                </Grid>
+                            </Border>
+
+                            <!-- ③ 日志窗口入口：圆角正方形按钮 -->
+                            <Button x:Name="OpenLogWindowBtn" Grid.Column="2" Width="64" Height="64"
+                                    Margin="8,0,0,0"
+                                    Click="OnOpenLogWindow"
+                                    Cursor="Hand"
+                                    ToolTip="打开运行日志窗口"
+                                    AutomationProperties.Name="打开运行日志窗口">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Bg" CornerRadius="12"
+                                                Background="{DynamicResource SurfaceBrush}"
+                                                BorderBrush="{DynamicResource BorderBrushSoft}"
+                                                BorderThickness="1">
+                                            <ContentPresenter HorizontalAlignment="Center"
+                                                              VerticalAlignment="Center"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bg" Property="Background"
+                                                        Value="{DynamicResource SurfaceAltBrush}"/>
+                                                <Setter TargetName="Bg" Property="BorderBrush"
+                                                        Value="{DynamicResource BorderBrushStrong}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsPressed" Value="True">
+                                                <Setter TargetName="Bg" Property="Opacity" Value="0.82"/>
+                                            </Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                <Setter TargetName="Bg" Property="BorderBrush"
+                                                        Value="{DynamicResource PrimaryBrush}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource IconFileText}" Stretch="Uniform"
+                                          Width="20" Height="20"
+                                          Stroke="{DynamicResource TextSecondaryBrush}"
+                                          StrokeThickness="1.6"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          StrokeLineJoin="Round"/>
+                                    <TextBlock Text="日志" FontSize="10" Margin="0,4,0,0"
+                                               HorizontalAlignment="Center"
+                                               Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                </StackPanel>
+                            </Button>
                         </Grid>
                     </Grid>
                 </TabItem>

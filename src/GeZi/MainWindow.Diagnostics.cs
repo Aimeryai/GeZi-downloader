@@ -63,7 +63,8 @@ namespace GeZi
                     AddExtension = true,
                     OverwritePrompt = true,
                 };
-                if (dlg.ShowDialog(this) != true)
+                Window ownerWin = sender as Window ?? this;
+                if (dlg.ShowDialog(ownerWin) != true)
                     return;
 
                 string logText = null;
