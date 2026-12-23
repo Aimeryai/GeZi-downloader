@@ -114,7 +114,6 @@ namespace GeZi
             // 淡淡的水平参考线：基线必画，上方两条按 1/3、2/3 处。
             Brush grid = GridBrush ?? FallbackGrid;
             var gridPen = new Pen(grid, 1.0);
-            gridPen.Freeze();
             dc.DrawLine(gridPen, new Point(left, bottom), new Point(right, bottom));
             dc.PushOpacity(0.42);
             dc.DrawLine(gridPen, new Point(left, top + plotH * 0.25), new Point(right, top + plotH * 0.25));
@@ -148,8 +147,6 @@ namespace GeZi
                     new GradientStop(Color.FromArgb(0x00, lineColor.R, lineColor.G, lineColor.B), 1),
                 },
             };
-            areaFill.Freeze();
-
             dc.PushClip(new RectangleGeometry(new Rect(0, 0, w, h)));
 
             var area = new StreamGeometry();
@@ -160,7 +157,6 @@ namespace GeZi
                 gc.LineTo(new Point(pts[pts.Length - 1].X, bottom), false, false);
                 gc.LineTo(new Point(pts[0].X, bottom), false, false);
             }
-            area.Freeze();
             dc.DrawGeometry(areaFill, null, area);
 
             var line = new StreamGeometry();
@@ -169,15 +165,12 @@ namespace GeZi
                 gc.BeginFigure(pts[0], false, false);
                 AppendBezierRun(gc, pts);
             }
-            line.Freeze();
-
             var linePen = new Pen(lineBrush, 1.8)
             {
                 LineJoin = PenLineJoin.Round,
                 StartLineCap = PenLineCap.Round,
                 EndLineCap = PenLineCap.Round,
             };
-            linePen.Freeze();
             dc.DrawGeometry(null, linePen, line);
 
             // 当前值圆点。

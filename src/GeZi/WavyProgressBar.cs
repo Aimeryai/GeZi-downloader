@@ -260,15 +260,12 @@ namespace GeZi
                 }
                 gc.PolyLineTo(points, true, true);
             }
-            geometry.Freeze();
-
             var pen = new Pen(active, thickness)
             {
                 StartLineCap = PenLineCap.Round,
                 EndLineCap = PenLineCap.Round,
                 LineJoin = PenLineJoin.Round,
             };
-            pen.Freeze();
             dc.DrawGeometry(null, pen, geometry);
         }
 

@@ -1778,7 +1778,7 @@
                                                                Height="16" Margin="0,4,0,3"
                                                                Minimum="0" Maximum="100" Value="0"
                                                                ActiveBrush="{DynamicResource PrimaryBrush}"
-                                                               TrackBrush="{DynamicResource SurfaceSunkenBrush}"/>
+                                                               TrackBrush="{DynamicResource BorderBrushSoft}"/>
 
                                         <TextBlock Grid.Row="2" x:Name="BottomTotalBytesText" Text="—"
                                                    FontSize="10.5"

@@ -2532,3 +2532,11 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 - **独立日志窗口**（LogWindow.xaml/.cs / MainWindow.Log.cs）：日志不再常驻主窗；点底部按钮打开非模态窗口，复用简要/详细分段控件与「导出诊断包」（MainWindow.Diagnostics.cs 导出对话框 owner 改为发送者窗口）；关闭后日志继续收进 _logAll，重开整体重建。
 - **验证**：Rebuild 0 警告 0 错误；自检 1209 PASS / SELFTEST_OK（r28）；空 catch 审计通过；部署 md5 b6296fad7de6eb0ab85d44316f2805c9 两处一致；启动 2.5.0.0 存活 5 秒、新增日志 15 行无异常；独立日志窗口 STA 冒烟（创建/自绘标题栏/SetText/简要详细切换/关闭）通过，测试进程已关闭。
 - **未验证**：无远程桌面，底部扁条在真机亮/暗主题的布局观感、波浪动画连续性与 CPU 占用、60 秒折线实际走势、从底部按钮真实点开/关闭/最小化重开日志窗口、简要详细切换联动主窗、导出诊断包对话框与窄窗 900 宽度适配。
+
+### 2026-12-23（五）第十一轮补丁：修复底部仪表渲染崩溃
+
+- **现象**：任务页底部扁条错位叠到页面顶部、窗口卡死后闪退。
+- **根因**：SpeedSparkline / WavyProgressBar 在 OnRender 里对引用 DynamicResource 主题画刷的 Pen 调用 Freeze()，WPF 抛 InvalidOperationException「此 Freezable 无法冻结」，在布局/渲染阶段被反复触发（startup-error.log 与 GeZi.log 大量 DispatcherUnhandledException）。
+- **修复**：移除渲染路径里的 Freeze 调用；底部总进度空轨道从 SurfaceSunkenBrush 改为 BorderBrushSoft，暗/亮主题下都看得清。
+- **验证**：Rebuild 0 警告 0 错误；自检 1209 PASS / SELFTEST_OK（r28）；空 catch 审计通过；部署 md5 718332340534765779cbfc0ad5b5dbc7 两处一致；真实启动后主窗响应正常、新增日志无异常、startup-error.log 零增长；UIA 实际切换到任务页并点开/关闭独立日志窗口，正文 14,305 字符 / 250 行；波浪+折线控件 STA 冒烟通过；已留存实测截图。
+- **未验证**：有真实下载任务时波浪动画的连续性、折线实时走势、日志窗口简要/详细切换与导出诊断包点击、暗色主题观感。
