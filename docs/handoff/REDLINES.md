@@ -75,7 +75,8 @@ bash（MSYS）下恒定 `MSB3883: 意外的异常` + `拒绝访问`，根因是 
 
 **17. 账号与分享是两件事**：`_activeKind`（当前登录账号）≠ `_panKind`（当前分享）。UC 走 `PanKind==2||3`（`UsesProvider`），**不能写成"不是夸克"** —— 写成后者会让 UC 用错客户端取链，CDN 直接 403。
 
-**18. 免转存只对夸克 / UC 成立**（用户原话：linkswift 只有夸克和 uc 可以免转存）。阿里 / 迅雷内部就是转存→取链→删副本。
+**18. 免转存能力以 `LinkRoutePolicy.SupportsNoSaveDirectLink` 为准：夸克 / UC / 移动 / 城通支持，阿里 / 迅雷 / 天翼 / PikPak 走转存→取链→删副本。**
+2026-12-23 核对八家能力后补充：右键「免转下载」入口按该策略显示，不再按 `UsesProvider` 一刀切隐藏（移动/城通也能用）。
 
 **19. 夸克 `share_fid_token` 必须与列目录时的 `stoken` 整组传递**，换一个 stoken 配旧 token → HTTP 403 / code 41020。
 
@@ -318,12 +319,12 @@ UC 单 IP 总带宽 7~8 MB/s、阿里单 IP 2.5 MB/s 硬限，换链换不掉 IP
 
 **56. 转存根目录统一叫 `GeZi`；禁止再在根目录建 `GeZi临时转存_*`。**
 迅雷/夸克/UC 直接用根目录 `GeZi`；阿里/139/天翼/PikPak 用 `GeZi` 根 + `t_<12位十六进制>` 随机子目录
-（并发不冲突、清理只删子目录）；城通没有转存接口，只能免转存。旧版 `GeZi临时转存_<guid>` 由启动清扫
+（并发不冲突、清理只删子目录）；城通客户端尚未实现转存（官方 v1/v4 存在 save 类接口，但参数、目标目录与免费账号权限未实测），分享走免转下载。旧版 `GeZi临时转存_<guid>` 由启动清扫
 （无未完成任务/无活任务时）删除。位置：`C139Client.cs`、`TianyiClient.cs`、`PikPakClient.cs`、`MainWindow.Browse.cs`。
 
 **57. 播放器加载状态只允许转圈+文字浮在画面底部，禁止白底状态条/占布局行；全屏用图标库两个图标切换。**
 加载浮层用 Popup（独立 HWND）叠在 VideoArea 底部，不挤压视频区；全屏按钮用 Icons.xaml 的
-Lucide `maximize-2` / `minimize-2`（`IconFullScreen` / `IconExitFullScreen`）切换，按钮顺序为
+Lucide `maximize` / `minimize` 四角样式（`IconFullScreen` / `IconExitFullScreen`，14px、1.7 描边）切换，按钮顺序为
 `VLC` 在左、全屏图标在右；不要自己画裸 path。位置：`PlayerWindow.xaml` / `PlayerWindow.xaml.cs` / `Icons.xaml`。
 
 

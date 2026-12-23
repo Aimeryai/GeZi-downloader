@@ -471,7 +471,7 @@ namespace GeZi
                 // 原来 UC / 阿里写的是「单 IP 总带宽约 7~8 MB/s」「单 IP 约 2.5 MB/s 硬限速」，
                 case PanKind.Uc: return "单 IP 有总带宽限制，默认 256 路";
                 case PanKind.Aliyun: return "单 IP 有总带宽限制，默认 64 路";
-                case PanKind.Xunlei: return "16 路以上易 503，降到 8 路常常更快（默认 16 路）";
+                case PanKind.Xunlei: return "16 路以上易 503，默认 8 路更稳（仍可手动选 16 路）";
                 // 2026-12-20 新四家：默认路数由引擎侧 DefaultThreadsFor 决定，这里不写死数字。
                 case PanKind.C139: return "按连接限速，加连接基本有效（用默认即可）";
                 case PanKind.Ctfile: return "免费档为服务端限速，加连接也突破不了上限（用默认即可）";

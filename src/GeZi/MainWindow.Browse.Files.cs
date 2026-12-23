@@ -396,7 +396,9 @@ namespace GeZi
                 return;
             }
 
-            if (provider == null || !provider.IsLoggedIn)
+            // 城通游客可免转存解析；其余 provider 仍要求登录。
+            bool guestAllowed = provider != null && !provider.Capabilities.RequiresLogin;
+            if (provider == null || (!provider.IsLoggedIn && !guestAllowed))
             {
                 // 短期access_token已登录。
                 if (shareRef.Kind == PanKind.Aliyun)
@@ -452,7 +454,7 @@ namespace GeZi
                 await LoadDirAsync(_curFid);
                 // 🚨阿里/迅雷须转存取直链，勿称免转存。
                 bool canFree = LinkRoutePolicy.SupportsNoSaveDirectLink(shareRef.Kind);
-                Log("解析成功（" + panName + (canFree ? "，支持免转存" : "，下载时自动转存")
+                Log("解析成功（" + panName + (canFree ? "，支持免转下载" : "，下载时自动转存")
                     + "）。双击文件夹进入子目录；选中文件后点「下载选中」即可下载。");
                 // 2026-12-05历史不记新链接真因：
                 RecordShareHistory(shareRef.ShareId,
@@ -821,11 +823,12 @@ namespace GeZi
         /// <summary>文件列表右键菜单**即将显示**时，按当前模式/网盘决定「免转存下载」是否出现。</summary>
         private void OnFileContextMenuOpened(object sender, RoutedEventArgs e)
         {
-            // 免转存仅分享且非阿里/迅雷。
+            // 只有支持免转存直链的网盘（夸克 / UC / 移动 / 城通）显示该入口。
             if (NoSaveDownloadMenuItem != null)
             {
                 NoSaveDownloadMenuItem.Visibility =
-                    ShareMode && !UsesProvider ? Visibility.Visible : Visibility.Collapsed;
+                    ShareMode && LinkRoutePolicy.SupportsNoSaveDirectLink(_share.Kind)
+                        ? Visibility.Visible : Visibility.Collapsed;
             }
 
             // 🚨2026-11-03加删除可见性。

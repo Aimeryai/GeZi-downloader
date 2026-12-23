@@ -291,7 +291,7 @@ namespace GeZi
                             throw;
                         }
                     }
-                    Log("「" + PanUrlParser.DisplayNameOf(_share.Kind) + "」不支持转存，只能免转存直链下载。");
+                    Log("「" + PanUrlParser.DisplayNameOf(_share.Kind) + "」不支持转存，只能免转下载。");
                     return await NoSaveGetItemsAsync(files, ct);
                 }
 

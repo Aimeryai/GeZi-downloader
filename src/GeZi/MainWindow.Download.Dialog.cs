@@ -340,14 +340,20 @@ namespace GeZi
         /// 往你网盘写一份、占用空间、还会留下中转垃圾），只有未登录或网盘容量不足时
         /// 才自动降级为免转存。现在给它一个显式入口。
         /// </remarks>
+        private bool RequireDownloadAccess(string action)
+        {
+            if (_share.Provider != null && !_share.Provider.Capabilities.RequiresLogin) return true;
+            return RequireLogin(action);
+        }
+
         private async void OnDownloadSelectedNoSave(object sender, RoutedEventArgs e)
         {
             if (!ShareMode)
             {
-                Log("「免转存下载」只在分享模式下可用（网盘文件无需转存）。");
+                Log("「免转下载」只在分享模式下可用（网盘文件无需转存）。");
                 return;
             }
-            if (!RequireLogin("下载")) return;
+            if (!RequireDownloadAccess("下载")) return;
             long t0 = BusyClock();
             if (!BeginEnqueue(DownloadSelBtn)) return;
             try
@@ -368,7 +374,7 @@ namespace GeZi
 
         private async void OnDownloadSelected(object sender, RoutedEventArgs e)
         {
-            if (!RequireLogin("下载")) return;
+            if (!RequireDownloadAccess("下载")) return;
             // 递归展开+取直链→「入队中…」；可点=终止。
             long t0 = BusyClock();
             if (!BeginEnqueue(DownloadSelBtn)) return;
@@ -389,7 +395,7 @@ namespace GeZi
 
         private async void OnDownloadAll(object sender, RoutedEventArgs e)
         {
-            if (!RequireLogin("下载")) return;
+            if (!RequireDownloadAccess("下载")) return;
             long t0 = BusyClock();
             if (!BeginEnqueue(DownloadAllBtn)) return;
             try
@@ -411,7 +417,7 @@ namespace GeZi
         /// <summary>「获取直链」—— 取到链接后弹出对话框，**上方**给出三种导出格式按钮： aria2c 命令 / curl 命令 / 纯直链；点任一个即按该格式导出（写文件 + 剪贴板）。</summary>
         private async void OnFetchLinks(object sender, RoutedEventArgs e)
         {
-            if (!RequireLogin("获取直链")) return;
+            if (!RequireDownloadAccess("获取直链")) return;
             var selected = FileList.SelectedItems.Cast<ShareFileItem>().ToList();
             if (selected.Count == 0)
             {

@@ -340,9 +340,9 @@
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Bd" Property="BorderBrush"
-                                    Value="{DynamicResource TextPrimaryBrush}"/>
+                                    Value="{DynamicResource BorderBrushStrong}"/>
                             <Setter TargetName="Bd" Property="Background"
-                                    Value="{DynamicResource SurfaceSunkenBrush}"/>
+                                    Value="{DynamicResource SurfaceAltBrush}"/>
                         </Trigger>
                         <!-- 键盘焦点：WPF 默认会给一个虚线焦点框，套在圆角卡片上很难看，
                              所以 FocusVisualStyle 已被关掉（见下方 Setter）。这里用主色描边

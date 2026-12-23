@@ -867,7 +867,7 @@
                                              **漏掉了 Click 绑定** —— 菜单能显示，但点了毫无反应。
                                              处理方法一直存在（MainWindow.Download.cs 的
                                              OnDownloadSelectedNoSave），补上绑定即可。 -->
-                                        <MenuItem x:Name="NoSaveDownloadMenuItem" Header="免转存下载"
+                                        <MenuItem x:Name="NoSaveDownloadMenuItem" Header="免转下载"
                                                   Click="OnDownloadSelectedNoSave">
                                             <MenuItem.Icon>
                                                 <Path Data="{StaticResource IconDownload}" Stretch="Uniform"
@@ -1190,61 +1190,61 @@
                                            · 右上角一个实心红点 + 白色数字；
                                            · 文案只留「未完成」，数字进角标（更紧凑）。
                                          红点由 RefreshPendingEntry 控制显隐。 -->
-                                    <Grid Grid.Column="2" VerticalAlignment="Center" Margin="0,0,2,0">
-                                        <Button x:Name="PendingEntryBtn"
-                                                Visibility="Collapsed"
-                                                Click="OnOpenPendingEntry"
-                                                VerticalAlignment="Center"
-                                                Padding="10,5"
-                                                Cursor="Hand"
-                                                ToolTip="上次没下完的任务，点这里继续">
-                                            <Button.Template>
-                                                <ControlTemplate TargetType="Button">
-                                                    <Border x:Name="Bg" CornerRadius="11"
-                                                            Background="{DynamicResource DangerLightBrush}"
-                                                            BorderBrush="{DynamicResource DangerBrush}"
-                                                            BorderThickness="1"
-                                                            Padding="{TemplateBinding Padding}">
-                                                        <ContentPresenter VerticalAlignment="Center"
-                                                                          HorizontalAlignment="Center"/>
-                                                    </Border>
-                                                    <ControlTemplate.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="Bg" Property="Opacity" Value="0.82"/>
-                                                        </Trigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Button.Template>
-                                            <StackPanel Orientation="Horizontal">
-                                                <Path Data="{StaticResource IconDownload}" Stretch="Uniform"
-                                                      Width="11" Height="11" VerticalAlignment="Center"
-                                                      Stroke="{DynamicResource DangerBrush}"
-                                                      StrokeThickness="1.9"
-                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                      StrokeLineJoin="Round"/>
-                                                <TextBlock Text="未完成"
-                                                           Margin="5,0,0,0" FontSize="11" FontWeight="SemiBold"
-                                                           VerticalAlignment="Center"
-                                                           Foreground="{DynamicResource DangerBrush}"/>
-                                            </StackPanel>
-                                        </Button>
-                                        <!-- 角标：实心红圆 + 白色数字，压在胶囊右上角 -->
-                                        <Border x:Name="PendingBadge"
-                                                Visibility="Collapsed"
-                                                HorizontalAlignment="Right" VerticalAlignment="Top"
-                                                Margin="0,-5,-5,0"
-                                                MinWidth="17" Height="17"
-                                                CornerRadius="9"
-                                                Background="{DynamicResource DangerBrush}"
-                                                IsHitTestVisible="False">
-                                            <TextBlock x:Name="PendingBadgeText" Text="0"
-                                                       FontSize="10" FontWeight="Bold"
-                                                       Foreground="{DynamicResource TextOnPrimaryBrush}"
-                                                       HorizontalAlignment="Center"
+                                    <Button Grid.Column="2" x:Name="PendingEntryBtn"
+                                            Visibility="Collapsed"
+                                            Click="OnOpenPendingEntry"
+                                            VerticalAlignment="Center"
+                                            Height="26" Padding="10,0"
+                                            Cursor="Hand"
+                                            ToolTip="上次没下完的任务，点这里继续">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="Bg" CornerRadius="13"
+                                                        Background="{DynamicResource PrimaryLightBrush}"
+                                                        BorderBrush="{DynamicResource PrimarySoftBrush}"
+                                                        BorderThickness="1"
+                                                        Padding="{TemplateBinding Padding}">
+                                                    <ContentPresenter VerticalAlignment="Center"
+                                                                      HorizontalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bg" Property="Background"
+                                                                Value="{DynamicResource PrimarySoftBrush}"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsPressed" Value="True">
+                                                        <Setter TargetName="Bg" Property="Opacity" Value="0.86"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Data="{StaticResource IconDownload}" Stretch="Uniform"
+                                                  Width="12" Height="12" VerticalAlignment="Center"
+                                                  Stroke="{DynamicResource PrimaryBrush}"
+                                                  StrokeThickness="1.8"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  StrokeLineJoin="Round"/>
+                                            <TextBlock Text="未完成"
+                                                       Margin="5,0,0,0" FontSize="11.5" FontWeight="SemiBold"
                                                        VerticalAlignment="Center"
-                                                       Margin="4,0"/>
-                                        </Border>
-                                    </Grid>
+                                                       Foreground="{DynamicResource PrimaryBrush}"/>
+                                            <Border x:Name="PendingBadge"
+                                                    Visibility="Collapsed"
+                                                    Margin="6,0,0,0"
+                                                    MinWidth="16" Height="16" Padding="4,0"
+                                                    CornerRadius="8"
+                                                    Background="{DynamicResource SolidBtnBgBrush}"
+                                                    VerticalAlignment="Center"
+                                                    IsHitTestVisible="False">
+                                                <TextBlock x:Name="PendingBadgeText" Text="0"
+                                                           FontSize="10" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource SolidBtnFgBrush}"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </Button>
                                 </Grid>
                             </Grid>
                         </StackPanel>
@@ -1444,18 +1444,72 @@
                                                      现在改成「文件名 | 1.86 MB/s | 下载中」，
                                                      速度紧贴文件名，状态退到后面。
                                                      两列的 Grid.Column 直接互换即可。 -->
-                                                <TextBlock Grid.Column="2" Text="{Binding DetailText}"
-                                                           Margin="10,0,0,0" TextWrapping="NoWrap"
-                                                           MaxWidth="240" TextTrimming="CharacterEllipsis"
-                                                           VerticalAlignment="Center"
-                                                           Style="{StaticResource SecondaryText}"/>
+                                                <Border Grid.Column="2" Margin="10,0,0,0"
+                                                        VerticalAlignment="Center"
+                                                        CornerRadius="7" Padding="8,2">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="Background"
+                                                                    Value="{DynamicResource SurfaceSunkenBrush}"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding State}" Value="Downloading">
+                                                                    <Setter Property="Background"
+                                                                            Value="{DynamicResource PrimaryLightBrush}"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding State}" Value="Paused">
+                                                                    <Setter Property="Background"
+                                                                            Value="{DynamicResource WarningLightBrush}"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding State}" Value="Failed">
+                                                                    <Setter Property="Background"
+                                                                            Value="{DynamicResource DangerLightBrush}"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <TextBlock Text="{Binding DetailText}"
+                                                               TextWrapping="NoWrap"
+                                                               MaxWidth="220" TextTrimming="CharacterEllipsis"
+                                                               FontSize="11"
+                                                               VerticalAlignment="Center"
+                                                               ToolTip="{Binding DetailText}">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground"
+                                                                        Value="{DynamicResource TextSecondaryBrush}"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding State}" Value="Downloading">
+                                                                        <Setter Property="Foreground"
+                                                                                Value="{DynamicResource PrimaryBrush}"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding State}" Value="Paused">
+                                                                        <Setter Property="Foreground"
+                                                                                Value="{DynamicResource WarningBrush}"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding State}" Value="Failed">
+                                                                        <Setter Property="Foreground"
+                                                                                Value="{DynamicResource DangerBrush}"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding State}" Value="Completed">
+                                                                        <Setter Property="Foreground"
+                                                                                Value="{DynamicResource SuccessBrush}"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding State}" Value="Cancelled">
+                                                                        <Setter Property="Foreground"
+                                                                                Value="{DynamicResource TextTertiaryBrush}"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Border>
                                                 <!-- 行内「播放/暂停」切换按钮（纯图标，图标随状态互换）。
                                                      控制的是**这个下载任务**的暂停/恢复，
                                                      不是控制外部播放器（那做不到）。 -->
                                                 <!-- 速度（紧贴文件名，在状态之前） -->
                                                 <TextBlock Grid.Column="1" Text="{Binding SpeedText}"
-                                                           Margin="12,0,0,0" FontWeight="SemiBold"
-                                                           VerticalAlignment="Center" MinWidth="96"
+                                                           Margin="14,0,0,0" FontWeight="SemiBold"
+                                                           VerticalAlignment="Center" MinWidth="88"
                                                            TextAlignment="Right"
                                                            Foreground="{DynamicResource TextPrimaryBrush}"
                                                            Style="{StaticResource NumericText}"/>
@@ -1496,10 +1550,9 @@
                                                  数据由 OnDiagnostics 从 DiagnosticsSnapshot 喂入（未改下载器内核）。 -->
                                             <Grid Grid.Row="1" Margin="16,8,0,0">
                                                 <Grid.ColumnDefinitions>
-                                                    <!-- 🚨 2026-11-05 四列：车道 / 连接数 / 进度条 / 已完成+百分比。
-                                                         连接数独立成列，落在车道与进度条中间。 -->
-                                                    <ColumnDefinition Width="116"/>   <!-- 车道（固定） -->
-                                                    <ColumnDefinition Width="Auto"/>  <!-- 连接数（MinWidth 92） -->
+                                                    <!-- 车道 / 连接数 / 进度条 / 已完成+百分比 -->
+                                                    <ColumnDefinition Width="Auto"/>  <!-- 车道 -->
+                                                    <ColumnDefinition Width="Auto"/>  <!-- 连接数 -->
                                                     <ColumnDefinition Width="*"/>     <!-- 进度条（吃满剩余） -->
                                                     <ColumnDefinition Width="Auto"/>  <!-- 已完成 + 百分比 -->
                                                 </Grid.ColumnDefinitions>
@@ -1520,7 +1573,7 @@
                                                      文字自然落在「车道 / 进度条」之间。
                                                      ⚠️ 列0 固定宽、列1 给 MinWidth，保证所有行的
                                                      非进度条部分等宽 → 进度条长度一致（见原注释的坑）。 -->
-                                                <StackPanel Grid.Column="0" Orientation="Horizontal" Width="116" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
                                                 <local:LaneStrip
                                                                  Filled="{Binding LaneFilled}"
                                                                  Slots="20"
@@ -1531,7 +1584,7 @@
                                                 </StackPanel>
                                                 <TextBlock Grid.Column="1" Text="{Binding LaneText}"
                                                            VerticalAlignment="Center" FontSize="11"
-                                                           MinWidth="92" Margin="0,0,12,0"
+                                                           MinWidth="82" Margin="0,0,12,0"
                                                            TextAlignment="Right"
                                                            Style="{StaticResource TertiaryText}"/>
                                                 <ProgressBar Grid.Column="2"
@@ -1541,13 +1594,13 @@
                                                 <!-- 速度已移到第一排（见上方），这里不再占位 -->
                                                 <StackPanel Grid.Column="3" Orientation="Horizontal"
                                                             Margin="12,0,0,0" VerticalAlignment="Center"
-                                                            MinWidth="210" HorizontalAlignment="Right">
+                                                            MinWidth="184" HorizontalAlignment="Right">
                                                     <TextBlock Text="{Binding DoneText}"
-                                                               VerticalAlignment="Center"
+                                                               VerticalAlignment="Center" FontSize="11"
                                                                Style="{StaticResource TertiaryText}"/>
                                                     <TextBlock Text="{Binding PercentText}"
-                                                               Margin="14,0,0,0" VerticalAlignment="Center"
-                                                               MinWidth="52" TextAlignment="Right"
+                                                               Margin="12,0,0,0" VerticalAlignment="Center"
+                                                               MinWidth="46" TextAlignment="Right"
                                                                Style="{StaticResource NumericText}"/>
                                                 </StackPanel>
                                             </Grid>
@@ -1585,28 +1638,22 @@
                                                         <ControlTemplate TargetType="GroupItem">
                                                             <Expander x:Name="PanGroupExpander"
                                                                       Style="{StaticResource GroupExpander}"
-                                                                      IsExpanded="True" Margin="0,2,0,2">
+                                                                      IsExpanded="True" Margin="0,4,0,2">
                                                                 <Expander.Header>
                                                                     <StackPanel Orientation="Horizontal">
-                                                                        <Path Data="{StaticResource IconFolder}"
-                                                                              Stretch="Uniform" Width="13" Height="13"
-                                                                              VerticalAlignment="Center"
-                                                                              Stroke="{DynamicResource TextSecondaryBrush}"
-                                                                              StrokeThickness="1.6"
-                                                                              StrokeLineJoin="Round"/>
+                                                                        <Image Source="{Binding Name, Converter={StaticResource PanGroupIcon}}"
+                                                                               Width="18" Height="18"
+                                                                               VerticalAlignment="Center"/>
                                                                         <TextBlock Text="{Binding Name}"
-                                                                                   Margin="6,0,0,0"
+                                                                                   Margin="8,0,0,0"
                                                                                    VerticalAlignment="Center"
-                                                                                   FontSize="12.5" FontWeight="SemiBold"
+                                                                                   FontSize="13" FontWeight="SemiBold"
                                                                                    Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                                        <Border Margin="8,0,0,0" Padding="6,1"
-                                                                                VerticalAlignment="Center"
-                                                                                CornerRadius="7"
-                                                                                Background="{DynamicResource SurfaceSunkenBrush}">
-                                                                            <TextBlock Text="{Binding ItemCount}"
-                                                                                       FontSize="11"
-                                                                                       Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                                                        </Border>
+                                                                        <TextBlock Text="{Binding ItemCount, StringFormat='{}{0} 个任务'}"
+                                                                                   Margin="8,0,0,0"
+                                                                                   VerticalAlignment="Center"
+                                                                                   FontSize="11"
+                                                                                   Foreground="{DynamicResource TextTertiaryBrush}"/>
                                                                     </StackPanel>
                                                                 </Expander.Header>
                                                                 <ItemsPresenter/>
@@ -1628,21 +1675,21 @@
                                                             <!-- 缩进 20px：视觉上明确「任务在网盘之下」 -->
                                                             <Expander x:Name="TaskGroupExpander"
                                                                       Style="{StaticResource GroupExpander}"
-                                                                      IsExpanded="True" Margin="20,1,0,1">
+                                                                      IsExpanded="True" Margin="20,0,0,2">
                                                                 <Expander.Header>
                                                                     <StackPanel Orientation="Horizontal">
-                                                                        <Path Data="{StaticResource IconFile}"
-                                                                              Stretch="Uniform" Width="12" Height="12"
-                                                                              VerticalAlignment="Center"
-                                                                              Stroke="{DynamicResource TextTertiaryBrush}"
-                                                                              StrokeThickness="1.6"
-                                                                              StrokeLineJoin="Round"/>
+                                                                        <Border Width="3" Height="12" CornerRadius="1.5"
+                                                                                VerticalAlignment="Center"
+                                                                                Background="{DynamicResource BorderBrushStrong}"/>
                                                                         <TextBlock Text="{Binding Name}"
-                                                                                   Margin="6,0,0,0"
+                                                                                   Margin="8,0,0,0"
                                                                                    VerticalAlignment="Center"
-                                                                                   FontSize="12" FontWeight="Medium"
+                                                                                   MaxWidth="360"
+                                                                                   TextTrimming="CharacterEllipsis"
+                                                                                   FontSize="11.5" FontWeight="Medium"
                                                                                    Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                                                        <TextBlock Text="{Binding ItemCount, StringFormat=' · {0} 个文件'}"
+                                                                        <TextBlock Text="{Binding ItemCount, StringFormat='{}{0} 个文件'}"
+                                                                                   Margin="8,0,0,0"
                                                                                    VerticalAlignment="Center"
                                                                                    FontSize="11"
                                                                                    Foreground="{DynamicResource TextTertiaryBrush}"/>
@@ -2383,6 +2430,10 @@
                                         <StackPanel x:Name="PlayerCardContent">
                                             <!-- 标题行（与其它卡一致的图标+标题） -->
                                             <Grid Style="{StaticResource SettingsCardHeader}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
                                                 <StackPanel Orientation="Horizontal">
                                                     <Path Data="{StaticResource IconFileVideo}" Stretch="Uniform"
                                                           Width="16" Height="16" VerticalAlignment="Center"

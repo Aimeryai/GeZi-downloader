@@ -146,7 +146,8 @@ namespace GeZi
                 info.Add(new KeyValuePair<string, string>("当前网盘",
                     IsLoggedInAny ? PanUrlParser.DisplayNameOf(_panAccount.ActiveKind) : "(未登录)"));
                 info.Add(new KeyValuePair<string, string>("当前模式", ShareMode ? "分享链接" : "我的网盘"));
-                foreach (var k in new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei })
+                foreach (var k in new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
+                    PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak })
                 {
                     string state;
                     try
