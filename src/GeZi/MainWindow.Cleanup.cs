@@ -54,7 +54,13 @@ namespace GeZi
             if (_panAccount.ProviderCache != null && _panAccount.ProviderCache.TryGetValue(kind, out cached) && cached != null)
                 return cached;
 
-            try { return CreateProviderFor(kind); }
+            try
+            {
+                if (kind == PanKind.C139 || kind == PanKind.Ctfile
+                    || kind == PanKind.Tianyi || kind == PanKind.PikPak)
+                    return CreateExtendedPanProvider(kind);
+                return CreateProviderFor(kind);
+            }
             catch { return null; }
         }
     }

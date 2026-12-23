@@ -213,9 +213,8 @@ namespace GeZi
                 // 🚨 2026-11-15 去掉了「只探已经铺出来的行」的限制：
                 if (it.PanKind < (int)PanKind.Quark || it.PanKind > (int)PanKind.PikPak) continue;
 
-                // 缓存有效期 1 小时：结论已经落盘（ShareHistoryEntry.Validity / ValidityAt），
-                // 所以"本会话探过"和"上次运行探过"用同一套判断，不再需要单独的内存字典。
-                if (it.Validity != 0 && FreshEnough(it.ValidityAt))
+                // 新判据（版本 2）的结论缓存 1 小时；旧版本结论（含误标的失效）一律重探。
+                if (it.Validity != 0 && it.ValidityVersion >= 2 && FreshEnough(it.ValidityAt))
                     continue;
                 todo.Add(it);
             }
@@ -258,39 +257,9 @@ namespace GeZi
                                     StartFid = string.IsNullOrEmpty(entry.StartFid) ? "0" : entry.StartFid,
                                 };
 
-                                // 阶段一：只换凭证，不列目录。
-                                var probe = await p.ProbeShareAsync(shareRef).ConfigureAwait(false);
-                                if (probe == null) return;
-                                if (probe.IsInvalid)
-                                {
-                                    verdict = 2;   // 服务端明确拒绝 = 确定失效
-                                }
-                                else if (probe.IsAlive)
-                                {
-                                    // 阶段二：只有"还活着"的才列一次目录，看是不是空分享。
-                                    try
-                                    {
-                                        var files = await p.ListShareAsync(shareRef, shareRef.StartFid)
-                                            .ConfigureAwait(false);
-                                        verdict = (files != null && files.Count > 0) ? 1 : 2;
-                                    }
-                                    catch (QuarkApiException ex)
-                                    {
-                                        // 服务端明确拒绝（分享被删 / 子目录没了）= 失效；
-                                        // 但 429/5xx/超时/登录态不是「明确拒绝」，一律不下结论（0）。
-                                        verdict = DeadShareVerdict(ex);
-                                    }
-                                    catch
-                                    {
-                                        // 网络问题 ≠ 失效，别把好好的链接标红。
-                                        verdict = 0;
-                                    }
-                                }
-                                else
-                                {
-                                    // Unknown：连不上或者需要提取码才能判断 —— 不下结论。
-                                    verdict = 0;
-                                }
+                                // 八家统一判据：只有服务端明确说分享被删/取消才判失效；
+                                // 提取码错/缺、空目录、网络/限流/登录态一律不算失效。
+                                verdict = await ProbeShareVerdictAsync(p, shareRef).ConfigureAwait(false);
                             }
                             catch (QuarkApiException ex)
                             {
@@ -311,9 +280,8 @@ namespace GeZi
 
                             if (verdict == 0) return;
                             lock (verdicts) verdicts[entry.PwdId] = verdict;
-                            if (verdict == 1) return;
 
-                            // 回到 UI 线程改标签；代次变了说明面板已经重建，这一行作废。
+                            // 回到 UI 线程改标签：有效=收起旧红标，失效=点亮；代次变了说明面板已经重建，这一行作废。
                             try
                             {
                                 // 用 `_ =` 丢掉 DispatcherOperation：它在 .NET 4.5+ 是可 await 的，
@@ -323,7 +291,7 @@ namespace GeZi
                                     if (gen != _historyGen) return;
                                     Border b;
                                     if (_historyBadges.TryGetValue(entry.PwdId, out b) && b != null)
-                                        b.Visibility = Visibility.Visible;
+                                        b.Visibility = verdict == 2 ? Visibility.Visible : Visibility.Collapsed;
                                 }));
                             }
                             catch

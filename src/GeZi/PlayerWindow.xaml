@@ -21,7 +21,7 @@
         ⚠️ 画面宿主必须用 WindowsFormsHost + WinForms Panel：
            HwndHost 里 CreateWindowEx("static") 的子窗口会自己响应 WM_ERASEBKGND 画背景，
            把 libvlc 的 D3D 交换链盖住（实测：libvlc 在播、窗口全黑）。
-        ⚠️ airspace：WPF 元素压不到画面上面，所以「正在加载」的转圈放在画面下方的状态带，
+        ⚠️ airspace：WPF 元素压不到画面上面，所以「正在加载中」的转圈+文字用 Popup 浮在画面底部；
            点击播放/暂停的淡图标用独立的透明小窗口（PlayerOverlay）浮。
     -->
     <shell:WindowChrome.WindowChrome>
@@ -194,25 +194,31 @@
                 </wfi:WindowsFormsHost>
             </Grid>
 
-            <!-- ============ 状态带（转圈 + 文字） ============ -->
-            <Border x:Name="StatusBar" Grid.Row="2" Background="{DynamicResource SurfaceBrush}"
-                    BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="0,1,0,0"
-                    Padding="16,7">
-                <StackPanel Orientation="Horizontal">
-                    <Path x:Name="SpinnerIcon" Data="{StaticResource IconSpinner}" Stretch="Uniform"
-                          Width="14" Height="14" Margin="0,0,8,0" VerticalAlignment="Center"
-                          Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="2"
-                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                          RenderTransformOrigin="0.5,0.5">
-                        <Path.RenderTransform>
-                            <RotateTransform x:Name="SpinnerRotate" Angle="0"/>
-                        </Path.RenderTransform>
-                    </Path>
-                    <TextBlock x:Name="StatusText" FontSize="12" VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis"
-                               Foreground="{DynamicResource TextSecondaryBrush}" Text="正在打开…"/>
-                </StackPanel>
-            </Border>
+            <!-- ============ 加载状态（只浮在画面底部：转圈 + 文字，不占布局高度、不画白条） ============ -->
+            <Popup x:Name="StatusPopup" Grid.Row="1" Placement="Relative"
+                   HorizontalOffset="0" VerticalOffset="0" StaysOpen="True" AllowsTransparency="True"
+                   PopupAnimation="None" IsHitTestVisible="False" Focusable="False">
+                <Border x:Name="StatusBar" Background="Transparent" Padding="0" IsHitTestVisible="False">
+                    <StackPanel Orientation="Horizontal">
+                        <Path x:Name="SpinnerIcon" Data="{StaticResource IconSpinner}" Stretch="Uniform"
+                              Width="14" Height="14" Margin="0,0,8,0" VerticalAlignment="Center"
+                              Stroke="White" StrokeThickness="2"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              RenderTransformOrigin="0.5,0.5">
+                            <Path.RenderTransform>
+                                <RotateTransform x:Name="SpinnerRotate" Angle="0"/>
+                            </Path.RenderTransform>
+                        </Path>
+                        <TextBlock x:Name="StatusText" FontSize="12" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   Foreground="White" Text="正在加载中…">
+                            <TextBlock.Effect>
+                                <DropShadowEffect Color="Black" BlurRadius="6" ShadowDepth="0" Opacity="0.85"/>
+                            </TextBlock.Effect>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+            </Popup>
 
             <!-- ============ 控制条 ============ -->
             <Border x:Name="ControlBar" Grid.Row="3" Background="{DynamicResource SurfaceBrush}"
@@ -317,13 +323,21 @@
                                 Style="{StaticResource PlayerButton}" MinWidth="54" Margin="8,0,0,0"
                                 Content="适应"/>
 
-                        <Button x:Name="FullScreenBtn" Grid.Column="9" Click="OnFullScreenClick"
+                        <Button x:Name="VlcBtn" Grid.Column="9" Click="OnOpenExternalClick"
                                 Style="{StaticResource PlayerButton}" MinWidth="54" Margin="8,0,0,0"
-                                Content="全屏"/>
+                                Content="VLC" ToolTip="用 VLC 打开"
+                                AutomationProperties.Name="用 VLC 打开"/>
 
-                        <Button Grid.Column="10" Click="OnOpenExternalClick"
-                                Style="{StaticResource PlayerButton}" MinWidth="86" Margin="8,0,0,0"
-                                Content="用 VLC 打开"/>
+                        <Button x:Name="FullScreenBtn" Grid.Column="10" Click="OnFullScreenClick"
+                                Style="{StaticResource IconGhostButton}" Width="34" Height="34"
+                                Padding="0" Margin="8,0,0,0" Focusable="False" ToolTip="全屏"
+                                AutomationProperties.Name="全屏">
+                            <Path x:Name="FullScreenIcon" Data="{StaticResource IconFullScreen}"
+                                  Stretch="Uniform" Width="16" Height="16"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                  StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Fill="Transparent"/>
+                        </Button>
                     </Grid>
                 </Grid>
             </Border>

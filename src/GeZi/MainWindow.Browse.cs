@@ -246,6 +246,30 @@ namespace GeZi
             }
         }
 
+        /// <summary>旧版把临时转存文件夹命名为 GeZi临时转存_&lt;guid&gt;；启动且无活任务时清掉这些遗留目录。</summary>
+        private async Task SweepLegacyTempFoldersAsync()
+        {
+            if (HasLiveTaskRows())
+                return;
+            PanKind[] kinds = { PanKind.C139, PanKind.Tianyi, PanKind.PikPak };
+            foreach (PanKind kind in kinds)
+            {
+                try
+                {
+                    var cleaner = ResolveProviderForCleanup(kind) as GeZi.Core.Api.IPanLegacyTempCleaner;
+                    if (cleaner == null)
+                        continue;
+                    int n = await cleaner.PurgeLegacyTempFoldersAsync().ConfigureAwait(true);
+                    if (n > 0)
+                        LogDetail("已清理" + PanUrlParser.DisplayNameOf(kind) + "旧版临时转存文件夹 " + n + " 个");
+                }
+                catch (Exception ex)
+                {
+                    LogDetail("清理旧版临时转存文件夹失败（" + PanUrlParser.DisplayNameOf(kind) + "）：" + ex.Message);
+                }
+            }
+        }
+
         /// <summary>任务列表里是否还有活任务（下载中 / 排队 / 暂停 / 取消中）。</summary>
         private bool HasLiveTaskRows()
         {

@@ -15,7 +15,7 @@ using GeZi.Providers.Shared;
 namespace GeZi.Providers.PikPak
 {
     /// <summary>PikPak 客户端（Bearer + 设备指纹 + captcha_sign）。</summary>
-    public sealed class PikPakClient : IPanProvider, IPanLoginStateSource, IPanShareSaver
+    public sealed class PikPakClient : IPanProvider, IPanLoginStateSource, IPanShareSaver, IPanLegacyTempCleaner
     {
         private const string ApiBase = "https://api-drive.mypikpak.com";
         private const string UserBase = "https://user.mypikpak.com";
@@ -253,6 +253,7 @@ namespace GeZi.Providers.PikPak
         public async Task<IReadOnlyList<PanFileEntry>> ListShareAsync(
             PanShareRef shareRef, string parentFid, CancellationToken cancel = default)
         {
+            bool rootLike = string.IsNullOrEmpty(parentFid) || parentFid == "0";
             string token;
             if (!_shareTokens.TryGetValue(shareRef.ShareId, out token))
             {
@@ -269,10 +270,10 @@ namespace GeZi.Providers.PikPak
                 if (string.IsNullOrEmpty(token))
                     throw new QuarkApiException("PikPak 分享打不开（pass_code_token 为空）", "share");
                 _shareTokens[shareRef.ShareId] = token;
-                if (string.IsNullOrEmpty(parentFid))
+                if (rootLike)
                     return MapShareFiles(PanJson.Get(obj, "files"), "");
             }
-            string parentId = string.IsNullOrEmpty(parentFid)
+            string parentId = rootLike
                 ? ""
                 : LastSegment(parentFid);
             string detail = ApiBase + "/drive/v1/share/detail?share_id=" + Uri.EscapeDataString(shareRef.ShareId)
@@ -312,7 +313,50 @@ namespace GeZi.Providers.PikPak
             return list;
         }
 
-        /// <summary>默认转存路线：PikPak 分享先 restore 到临时目录再取链。</summary>
+        private async Task<(string id, string name)> CreateTempFolderAsync(CancellationToken cancel)
+        {
+            string rootId = "";
+            try
+            {
+                IReadOnlyList<QuarkFileEntry> root = await ListOwnDirAsync("", cancel).ConfigureAwait(false);
+                foreach (QuarkFileEntry e in root)
+                {
+                    if (e.IsDir && string.Equals(e.Name, "GeZi", StringComparison.Ordinal))
+                    {
+                        rootId = e.Fid;
+                        break;
+                    }
+                }
+            }
+            catch (QuarkApiException)
+            {
+                // 列根目录失败不阻断转存：下面仍会尝试建 GeZi。
+            }
+            if (string.IsNullOrEmpty(rootId))
+                rootId = await CreateFolderAsync("", "GeZi", cancel).ConfigureAwait(false);
+
+            string name = "t_" + Guid.NewGuid().ToString("N").Substring(0, 12);
+            string id = await CreateFolderAsync(rootId, name, cancel).ConfigureAwait(false);
+            return (id, name);
+        }
+
+        private async Task<string> CreateFolderAsync(string parentId, string name, CancellationToken cancel)
+        {
+            object mk = await RequestAsync(HttpMethod.Post, ApiBase + "/drive/v1/files",
+                new Dictionary<string, object>
+                {
+                    { "kind", "drive#folder" },
+                    { "name", name },
+                    { "parent_id", parentId ?? "" },
+                }, "POST:/drive/v1/files", cancel);
+            string id = PanJson.AsString(PanJson.GetPath(mk, "file", "id"))
+                     ?? PanJson.AsString(PanJson.Get(mk, "id")) ?? "";
+            if (string.IsNullOrEmpty(id))
+                throw new QuarkApiException("PikPak 临时目录创建失败", "empty");
+            return id;
+        }
+
+        /// <summary>默认转存路线：PikPak 分享先 restore 到 GeZi 下的临时子目录再取链。</summary>
         public Task<IReadOnlyList<DownloadLink>> SaveShareAsync(
             PanShareRef shareRef, IList<PanFileEntry> files, CancellationToken cancel = default)
         {
@@ -330,17 +374,8 @@ namespace GeZi.Providers.PikPak
             string tempId = "";
             try
             {
-                object mk = await RequestAsync(HttpMethod.Post, ApiBase + "/drive/v1/files",
-                    new Dictionary<string, object>
-                    {
-                        { "kind", "drive#folder" },
-                        { "name", "GeZi临时转存_" + Guid.NewGuid().ToString("N") },
-                        { "parent_id", "" },
-                    }, "POST:/drive/v1/files", cancel);
-                tempId = PanJson.AsString(PanJson.GetPath(mk, "file", "id"))
-                         ?? PanJson.AsString(PanJson.Get(mk, "id")) ?? "";
-                if (string.IsNullOrEmpty(tempId))
-                    throw new QuarkApiException("PikPak 临时目录创建失败", "empty");
+                var temp = await CreateTempFolderAsync(cancel).ConfigureAwait(false);
+                tempId = temp.id;
 
                 var ids = new List<string>();
                 var ancestors = new List<string>();
@@ -594,8 +629,8 @@ namespace GeZi.Providers.PikPak
                 if (string.IsNullOrEmpty(PanJson.AsString(PanJson.Get(obj, "pass_code_token"))))
                     return new ShareProbeResult
                     {
-                        Status = ShareProbeStatus.Invalid,
-                        Reason = "分享打不开（可能需要提取码或已失效）",
+                        Status = ShareProbeStatus.Unknown,
+                        Reason = "可能需要提取码，暂时判断不了",
                     };
                 return new ShareProbeResult { Status = ShareProbeStatus.Alive };
             }
@@ -682,6 +717,24 @@ namespace GeZi.Providers.PikPak
                 string sub = PanJson.AsString(PanJson.Get(obj, "sub")) ?? "";
                 return (rt, sub);
             }
+        }
+
+        public async Task<int> PurgeLegacyTempFoldersAsync(CancellationToken cancel = default)
+        {
+            if (!IsLoggedIn) return 0;
+            IReadOnlyList<QuarkFileEntry> root;
+            try { root = await ListOwnDirAsync("", cancel).ConfigureAwait(false); }
+            catch (QuarkApiException) { return 0; }
+            var ids = new List<string>();
+            foreach (QuarkFileEntry e in root)
+            {
+                if (e.IsDir && !string.IsNullOrEmpty(e.Name)
+                    && e.Name.StartsWith("GeZi临时转存_", StringComparison.Ordinal))
+                    ids.Add(e.Fid);
+            }
+            if (ids.Count == 0) return 0;
+            await CleanupStoredAsync(ids, cancel).ConfigureAwait(false);
+            return ids.Count;
         }
 
         public void Dispose()

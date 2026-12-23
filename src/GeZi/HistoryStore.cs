@@ -65,6 +65,9 @@ namespace GeZi
 
         /// <summary>解析时用户粘的**原始链接**。</summary>
         [DataMember(Order = 11)] public string Url { get; set; }
+
+        /// <summary>失效判据版本：2 起才把「失效」结论当可信缓存（旧版本误标过）。</summary>
+        [DataMember(Order = 12)] public int ValidityVersion { get; set; }
     }
 
     /// <summary>下载历史 + 未完成任务记录 + 解析历史的持久化。</summary>
@@ -474,9 +477,10 @@ namespace GeZi
                     int v;
                     if (e == null || e.PwdId == null) continue;
                     if (!results.TryGetValue(e.PwdId, out v)) continue;
-                    if (e.Validity == v && !string.IsNullOrEmpty(e.ValidityAt)) continue;
+                    if (e.Validity == v && e.ValidityVersion >= 2 && !string.IsNullOrEmpty(e.ValidityAt)) continue;
                     e.Validity = v;
                     e.ValidityAt = now;
+                    e.ValidityVersion = 2;
                     changed = true;
                 }
                 if (changed) Save(s);

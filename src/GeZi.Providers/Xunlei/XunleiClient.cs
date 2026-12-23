@@ -288,10 +288,11 @@ namespace GeZi.Providers.Xunlei
                 string status = PanJson.AsString(PanJson.Get(res, "share_status")) ?? "";
                 if (status == "PASS_CODE_ERROR")
                 {
+                    // 提取码不对只说明这次没给对码，不等于分享被删。
                     return new ShareProbeResult
                     {
-                        Status = ShareProbeStatus.Invalid,
-                        Reason = "提取码不对",
+                        Status = ShareProbeStatus.Unknown,
+                        Reason = "提取码不对，暂时判断不了",
                     };
                 }
                 if (status == "PASS_CODE_EMPTY" || status == "PASS_CODE_NEED")

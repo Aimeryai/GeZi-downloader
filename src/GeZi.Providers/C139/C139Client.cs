@@ -15,7 +15,7 @@ using GeZi.Providers.Shared;
 namespace GeZi.Providers.C139
 {
     /// <summary>中国移动云盘客户端。个人云明文+渠道头+mcloud-sign；分享走 AES 加密通道。</summary>
-    public sealed class C139Client : IPanProvider, IPanLoginStateSource, IPanShareSaver
+    public sealed class C139Client : IPanProvider, IPanLoginStateSource, IPanShareSaver, IPanLegacyTempCleaner
     {
         private readonly HttpClient _http;
         private readonly HttpClientHandler _handler;
@@ -222,7 +222,7 @@ namespace GeZi.Providers.C139
                     { "linkID", shareRef.ShareId },
                     { "passwd", pwd },
                     { "caSrt", 1 }, { "coSrt", 1 }, { "srtDr", 0 },
-                    { "pCaID", string.IsNullOrEmpty(parentFid) ? "root" : parentFid },
+                    { "pCaID", C139Rules.NormalizeShareParentId(parentFid) },
                     { "bNum", bNum }, { "eNum", bNum + 199 },
                 };
                 object data = await PostShareAsync("/IOutLink/getOutLinkInfoV6",
@@ -251,7 +251,7 @@ namespace GeZi.Providers.C139
             PanLoginGuard.RequireLogin(Kind, IsLoggedIn, "分享转存");
             if (files == null || files.Count == 0)
                 return new List<DownloadLink>();
-            string tempId = await CreateTempFolderAsync(cancel).ConfigureAwait(false);
+            (string tempId, string tempName) = await CreateTempFolderAsync(cancel).ConfigureAwait(false);
             try
             {
                 var contentInfoList = new List<string>();
@@ -278,7 +278,7 @@ namespace GeZi.Providers.C139
                                     { "catalogInfoList", catalogInfoList },
                                     { "newCatalogID", tempId },
                                     { "linkID", shareRef.ShareId },
-                                    { "newCatalogName", "GeZi临时转存" },
+                                    { "newCatalogName", tempName },
                                     { "needPassword", true },
                                 }
                             },
@@ -378,11 +378,39 @@ namespace GeZi.Providers.C139
             }
         }
 
-        private async Task<string> CreateTempFolderAsync(CancellationToken cancel)
+        private async Task<(string id, string name)> CreateTempFolderAsync(CancellationToken cancel)
         {
-            string name = "GeZi临时转存_" + Guid.NewGuid().ToString("N");
-            foreach (string parent in new[] { "/", "root" })
+            string rootId = "";
+            try
             {
+                IReadOnlyList<QuarkFileEntry> root = await ListOwnDirAsync("0", cancel).ConfigureAwait(false);
+                foreach (QuarkFileEntry e in root)
+                {
+                    if (e.IsDir && string.Equals(e.Name, C139Rules.TempRootFolderName, StringComparison.Ordinal))
+                    {
+                        rootId = e.Fid;
+                        break;
+                    }
+                }
+            }
+            catch (QuarkApiException)
+            {
+                // 列根目录失败不阻断转存：下面仍会尝试建 GeZi；最坏残留一个空目录。
+            }
+            if (string.IsNullOrEmpty(rootId))
+                rootId = await CreateFolderAsync(null, C139Rules.TempRootFolderName, cancel).ConfigureAwait(false);
+
+            string name = "t_" + Guid.NewGuid().ToString("N").Substring(0, 12);
+            string id = await CreateFolderAsync(rootId, name, cancel).ConfigureAwait(false);
+            return (id, name);
+        }
+
+        private async Task<string> CreateFolderAsync(string parentId, string name, CancellationToken cancel)
+        {
+            string[] parents = string.IsNullOrEmpty(parentId) ? new[] { "/", "root" } : new[] { parentId };
+            for (int i = 0; i < parents.Length; i++)
+            {
+                string parent = parents[i];
                 try
                 {
                     object res = await PostPersonalAsync("/file/create", new Dictionary<string, object>
@@ -399,7 +427,7 @@ namespace GeZi.Providers.C139
                     if (!string.IsNullOrEmpty(id))
                         return id;
                 }
-                catch (QuarkApiException) when (parent == "/")
+                catch (QuarkApiException) when (i < parents.Length - 1)
                 {
                     // 根目录 id 两种口径（"/" 与 "root"）都试。
                 }
@@ -646,8 +674,8 @@ namespace GeZi.Providers.C139
                 if (C139Rules.IsPasscodeError(PanJson.AsString(ex.Code)))
                     return new ShareProbeResult
                     {
-                        Status = ShareProbeStatus.Invalid,
-                        Reason = "提取码错误或缺失",
+                        Status = ShareProbeStatus.Unknown,
+                        Reason = "需要提取码或提取码不正确，暂时判断不了",
                     };
                 return ShareProbeClassifier.FromApiException(ex, DisplayName);
             }
@@ -659,6 +687,24 @@ namespace GeZi.Providers.C139
                     Reason = "网络没通：" + ex.Message,
                 };
             }
+        }
+
+        public async Task<int> PurgeLegacyTempFoldersAsync(CancellationToken cancel = default)
+        {
+            if (!IsLoggedIn) return 0;
+            IReadOnlyList<QuarkFileEntry> root;
+            try { root = await ListOwnDirAsync("0", cancel).ConfigureAwait(false); }
+            catch (QuarkApiException) { return 0; }
+            var ids = new List<string>();
+            foreach (QuarkFileEntry e in root)
+            {
+                if (e.IsDir && !string.IsNullOrEmpty(e.Name)
+                    && e.Name.StartsWith("GeZi临时转存_", StringComparison.Ordinal))
+                    ids.Add(e.Fid);
+            }
+            if (ids.Count == 0) return 0;
+            await CleanupStoredAsync(ids, cancel).ConfigureAwait(false);
+            return ids.Count;
         }
 
         public void Dispose()

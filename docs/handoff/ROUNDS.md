@@ -2498,3 +2498,19 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 - 验证：Rebuild 0 警告 0 错误、自检 1207 PASS / `SELFTEST_OK`（r20，新增 9 条）、部署 md5 `967dd6fc4fb7af8057c51c784d130c4e` 两处一致；真机启动日志确认「策略 v1…迅雷 8」、迅雷自动续期/登录成功、配置写回 `ConfigVersion=1`/`ThreadsXunlei=8`。
 
 **什么没验证**：真机 139/城通/天翼/PikPak 实际下载（需要分享链接/点击；仅验证到不再越界的自检断言与启动）；139 `redrUrl` 免转存直链下载；139 转存任务接口字段/容量不足降级真机；迅雷改 `links["application/octet-stream"].url` 后 503 是否减少、8 路效果；迅雷下载头 A/B；天翼访问码分享、`taskStatus` 语义；城通自有盘 `file_id` 前缀；PikPak/天翼部分转存；城通 `wait_seconds` 倒计时 UI。
+### 2026-12-23（二）第九轮：失效误标（八家统一）/ 转存目录统一 GeZi / 播放器 VLC 与全屏图标 / 加载浮层
+
+- **失效误标（八家统一）**：提取码/访问码/密码错不再判失效（`ShareProbeClassifier.LooksPasscodeError` 先判 Unknown；
+  139 9188、天翼 AccessCode*、城通 423、迅雷 PASS_CODE_ERROR、PikPak 空 pass_code_token 全部 Unknown）；
+  `ListShareAsync` 返回空列表不再判失效；历史/收藏统一走 `ProbeShareVerdictAsync`；`ValidityVersion=2` 才缓存失效结论，
+  旧误标一律重探，重探有效收起旧红标；修复 139 分享列表 `"0"` 未归一化 `root`（天翼/PikPak 同样归一化；其余各家已核对）。
+- **转存目录统一 `GeZi`**：139/天翼/PikPak 改为根目录 `GeZi` + `t_<12位>` 随机子目录（与阿里一致，清理只删子目录）；
+  迅雷/夸克/UC 本来就是 `GeZi`；城通无转存。启动无待续传/无活任务时清理旧版 `GeZi临时转存_*`（139/天翼/PikPak）。
+- **播放器**：`VLC` 文案替换「用 VLC 打开」并与全屏互换（VLC 在左、全屏图标在右）；全屏改图标按钮，
+  用 Icons.xaml 新增的 Lucide `maximize-2`/`minimize-2`（`IconFullScreen`/`IconExitFullScreen`）随全屏状态切换；
+  加载状态改为 Popup 透明浮层（只转圈 + 「正在加载中…」），去掉白底状态条与布局占位，不再挤压视频区。
+- **验证**：Rebuild 0 警告 0 错误；自检 1209 PASS / `SELFTEST_OK`（r23，新增/调整 2 条探活断言）；
+  部署 md5 `8d6435dd9484c31c7740a40e68355275` 两处一致；启动 2.5.0.0 日志正常（迅雷 8 路、登录成功）；测试进程已关闭。
+- **未验证**：真机打开解析历史/收藏夹看 139 红标是否消失；139/天翼/PikPak 新转存目录是否显示 `GeZi` 及旧目录清理；
+  播放器加载浮层位置/无白条、全屏图标切换与 VLC 按钮顺序的视觉效果（需真机点开视频）；八家探活需真实账号复核。
+

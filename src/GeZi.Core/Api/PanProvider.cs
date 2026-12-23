@@ -157,6 +157,12 @@ namespace GeZi.Core.Api
             PanShareRef shareRef, IList<PanFileEntry> files, CancellationToken cancel = default);
     }
 
+    /// <summary>清理旧版本留在根目录的临时转存文件夹（只处理本程序生成的旧命名，不碰用户目录）。</summary>
+    public interface IPanLegacyTempCleaner
+    {
+        Task<int> PurgeLegacyTempFoldersAsync(CancellationToken cancel = default);
+    }
+
     /// <summary>网盘能力的统一契约。 设计原则：**只抽"取直链"这一条链路**，不碰下载引擎。</summary>
     public interface IPanProvider : IDisposable
     {

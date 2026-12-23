@@ -30,6 +30,27 @@ namespace GeZi
         }
 
 
+        /// <summary>八家统一的分享探活判据：只认服务端明确的失效；提取码错/空目录/网络问题不下结论。</summary>
+        private async Task<int> ProbeShareVerdictAsync(IPanProvider p, PanShareRef shareRef)
+        {
+            ShareProbeResult probe;
+            try { probe = await p.ProbeShareAsync(shareRef).ConfigureAwait(false); }
+            catch (QuarkApiException ex) { return DeadShareVerdict(ex); }
+            catch { return 0; }
+            if (probe == null) return 0;
+            if (probe.IsInvalid) return 2;
+            if (!probe.IsAlive) return 0;
+
+            try
+            {
+                var files = await p.ListShareAsync(shareRef, shareRef.StartFid).ConfigureAwait(false);
+                // 空目录也是有效分享（文件可能刚删或在子目录里）；不能因列表为空就标失效。
+                return files == null ? 0 : 1;
+            }
+            catch (QuarkApiException ex) { return DeadShareVerdict(ex); }
+            catch { return 0; }
+        }
+
         /// <summary>收藏夹面板是不是开着（Esc 关闭与打开逻辑都看它）。</summary>
         private bool FavoriteOpen
         {
@@ -162,9 +183,9 @@ namespace GeZi
             foreach (var key in order)
             {
                 var g = groups[key];
-                // 1 小时内探过就不重复打网盘（结论已落盘在 Validity / ValidityAt）。
+                // 新判据（版本 2）的结论缓存 1 小时；旧版本结论（含误标的失效）一律重探。
                 var first = g[0];
-                if (first.Validity != 0 && FreshEnough(first.ValidityAt)) continue;
+                if (first.Validity != 0 && first.ValidityVersion >= 2 && FreshEnough(first.ValidityAt)) continue;
                 todo.Add(first);
             }
             if (todo.Count == 0) return;
@@ -206,39 +227,9 @@ namespace GeZi
                                     StartFid = string.IsNullOrEmpty(entry.StartFid) ? "0" : entry.StartFid,
                                 };
 
-                                // 阶段一：只换凭证，不列目录。
-                                var probe = await p.ProbeShareAsync(shareRef).ConfigureAwait(false);
-                                if (probe == null) return;
-                                if (probe.IsInvalid)
-                                {
-                                    verdict = 2;   // 服务端明确拒绝 = 确定失效
-                                }
-                                else if (probe.IsAlive)
-                                {
-                                    // 阶段二：只有「还活着」的才列一次目录，看是不是空分享。
-                                    try
-                                    {
-                                        var files = await p.ListShareAsync(shareRef, shareRef.StartFid)
-                                            .ConfigureAwait(false);
-                                        verdict = (files != null && files.Count > 0) ? 1 : 2;
-                                    }
-                                    catch (QuarkApiException ex)
-                                    {
-                                        // 服务端明确拒绝（分享被删 / 子目录没了）= 失效；
-                                        // 但 429/5xx/超时/登录态不是「明确拒绝」，一律不下结论（0）。
-                                        verdict = DeadShareVerdict(ex);
-                                    }
-                                    catch
-                                    {
-                                        // 网络问题 ≠ 失效，别把好好的链接标红。
-                                        verdict = 0;
-                                    }
-                                }
-                                else
-                                {
-                                    // Unknown：连不上或者需要提取码才能判断 —— 不下结论。
-                                    verdict = 0;
-                                }
+                                // 八家统一判据：只有服务端明确说分享被删/取消才判失效；
+                                // 提取码错/缺、空目录、网络/限流/登录态一律不算失效。
+                                verdict = await ProbeShareVerdictAsync(p, shareRef).ConfigureAwait(false);
                             }
                             catch (QuarkApiException ex)
                             {
@@ -259,9 +250,8 @@ namespace GeZi
                             if (verdict == 0) return;
                             string vkey = FavoriteStore.ValidityKey(entry.PanKind, entry.ShareId);
                             lock (verdicts) verdicts[vkey] = verdict;
-                            if (verdict == 1) return;
 
-                            // 回到 UI 线程改标签；代次变了说明面板已经重建，这一行作废。
+                            // 回到 UI 线程改标签：有效=收起旧红标，失效=点亮；代次变了说明面板已经重建，这一行作废。
                             try
                             {
                                 // 用 `_ =` 丢掉 DispatcherOperation：它在 .NET 4.5+ 是可 await 的，
@@ -274,7 +264,8 @@ namespace GeZi
                                     if (badges == null) return;
                                     foreach (var b in badges)
                                     {
-                                        if (b != null) b.Visibility = Visibility.Visible;
+                                        if (b != null)
+                                            b.Visibility = verdict == 2 ? Visibility.Visible : Visibility.Collapsed;
                                     }
                                 }));
                             }
@@ -387,7 +378,7 @@ namespace GeZi
             badge.SetResourceReference(Border.BackgroundProperty, "DangerLightBrush");
             // 结论已经落盘（FavoriteEntry.Validity），所以**造行时就先摆上**，
             // 不用再等后台探测 —— 否则每次重开面板都要重跑一遍网络才看得到红标。
-            if (it.Validity == 2) badge.Visibility = Visibility.Visible;
+            if (it.Validity == 2 && it.ValidityVersion >= 2) badge.Visibility = Visibility.Visible;
             string vkey = FavoriteStore.ValidityKey(it.PanKind, it.ShareId);
             List<Border> badges;
             if (!_favoriteBadges.TryGetValue(vkey, out badges))

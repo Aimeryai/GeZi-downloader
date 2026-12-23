@@ -573,8 +573,8 @@ namespace GeZi.Providers.Ctfile
                 if (code == "423")
                     return new ShareProbeResult
                     {
-                        Status = ShareProbeStatus.Invalid,
-                        Reason = "分享访问密码错误",
+                        Status = ShareProbeStatus.Unknown,
+                        Reason = "需要访问密码或密码不正确，暂时判断不了",
                     };
                 return ShareProbeClassifier.FromApiException(ex, DisplayName);
             }

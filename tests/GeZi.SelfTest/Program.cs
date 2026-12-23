@@ -307,6 +307,13 @@ namespace GeZi.SelfTest
             // ---- 139 判据 ----
             Check("c139.success_codes", GeZi.Providers.C139.C139Rules.IsSuccess("0")
                   && GeZi.Providers.C139.C139Rules.IsSuccess("0000") && !GeZi.Providers.C139.C139Rules.IsSuccess("9530"));
+            Check("c139.share_root_normalize",
+                GeZi.Providers.C139.C139Rules.NormalizeShareParentId("0") == "root"
+                  && GeZi.Providers.C139.C139Rules.NormalizeShareParentId("") == "root"
+                  && GeZi.Providers.C139.C139Rules.NormalizeShareParentId("d1") == "d1",
+                "上层传夸克口径 0 时 139 分享列表要用 root");
+            Check("c139.temp_root_name", GeZi.Providers.C139.C139Rules.TempRootFolderName == "GeZi",
+                "139 转存根目录必须叫 GeZi");
             Check("c139.expired_set", GeZi.Providers.C139.C139Rules.IsLoginExpiredCode("1809111401")
                   && !GeZi.Providers.C139.C139Rules.IsLoginExpiredCode("04000005"));
             Check("c139.passcode_code", GeZi.Providers.C139.C139Rules.IsPasscodeError("9188"));
@@ -5385,10 +5392,10 @@ namespace GeZi.SelfTest
                 "服务端明确说取消/不存在时才算失效");
 
             var badPass = new QuarkApiException("提取码错误", null, null, 403);
-            Check("probe.passcode_is_invalid",
+            Check("probe.passcode_is_unknown",
                 GeZi.Core.Support.ShareProbeClassifier.FromApiException(badPass, "夸克").Status
-                    == ShareProbeStatus.Invalid,
-                "提取码错是确定失效（且不能被 403 的「临时错误」规则吃掉）");
+                    == ShareProbeStatus.Unknown,
+                "提取码错只说明密码不对，不等于分享失效");
 
             var needPass = new QuarkApiException("需要提取码才能访问", null, null, 403);
             Check("probe.passcode_required_is_unknown",
@@ -5397,10 +5404,10 @@ namespace GeZi.SelfTest
                 "「需要提取码」是还没给码，不是链接失效");
 
             var xunleiPass = new QuarkApiException("pass_code invalid", null, null, 400);
-            Check("probe.xunlei_passcode_wrong_is_invalid",
+            Check("probe.xunlei_passcode_wrong_is_unknown",
                 GeZi.Core.Support.ShareProbeClassifier.FromApiException(xunleiPass, "迅雷").Status
-                    == ShareProbeStatus.Invalid,
-                "迅雷的 pass_code 错也要判失效（四家共用一份判据）");
+                    == ShareProbeStatus.Unknown,
+                "迅雷的 pass_code 错也只是提取码问题，不能判分享失效");
 
             var vague = new QuarkApiException("未知错误 xyz", null, null, 400);
             Check("probe.vague_is_unknown",

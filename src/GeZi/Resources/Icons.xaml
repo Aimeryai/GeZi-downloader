@@ -208,6 +208,10 @@
     <!-- 还原 -->
     <Geometry x:Key="IconRestore">M8,8 H18 V18 H8 Z M6,4 H16 V6 M4,6 V16 H6</Geometry>
 
+    <!-- 视频全屏 / 退出全屏（Lucide maximize-2 / minimize-2，ISC 许可，24×24 描边） -->
+    <Geometry x:Key="IconFullScreen">M15,3 H21 V9 M9,21 H3 V15 M21,3 L14,10 M3,21 L10,14</Geometry>
+    <Geometry x:Key="IconExitFullScreen">M4,14 H10 V20 M20,10 H14 V4 M14,10 L21,3 M3,21 L10,14</Geometry>
+
     <!-- 暂停（描边款：两条竖线，Stroke 有效、Fill 无效） -->
     <Geometry x:Key="IconPause">M9,5 V19 M15,5 V19</Geometry>
 

@@ -123,6 +123,10 @@ namespace GeZi
             SetPlayingIcon(true);
             UpdateVolumeText();
             UpdateDownloadProgress();
+            UpdateFullScreenIcon();
+
+            VideoArea.SizeChanged += (s, e) => RepositionStatusPopup();
+            LocationChanged += (s, e) => RepositionStatusPopup();
         }
 
         // ------------------------------------------------------------ 生命周期
@@ -168,7 +172,7 @@ namespace GeZi
                 return;
             _started = true;
 
-            SetStatus("正在打开…", true);
+            SetStatus("正在加载中…", true);
 
             IntPtr hwnd = VideoPanel.Handle;
             if (hwnd == IntPtr.Zero)
@@ -235,6 +239,8 @@ namespace GeZi
             {
                 try { _onVolume((int)VolumeBar.Value); } catch { }
             }
+
+            CloseStatusPopup();
 
             if (_overlay != null)
             {
@@ -515,15 +521,15 @@ namespace GeZi
                 if (state == 7)
                     SetStatus("无法播放：文件解不开或直链失效", false);
                 else if (state == 1)
-                    SetStatus("正在打开…", true);
+                    SetStatus("正在加载中…", true);
                 else if (state == 2)
                     SetStatus("缓冲中…", true);
                 else
                 {
                     double waited = (DateTime.UtcNow - _openedAtUtc).TotalSeconds;
                     SetStatus(waited > 25
-                        ? "打开较慢，可试「用 VLC 打开」"
-                        : "正在打开…", true);
+                        ? "打开较慢，可试「VLC」打开"
+                        : "正在加载中…", true);
                 }
             }
         }
@@ -555,12 +561,54 @@ namespace GeZi
             return (int)bps + " B/s";
         }
 
-        // ------------------------------------------------------------ 状态带
+        // ------------------------------------------------------------ 状态浮层
+
+        /// <summary>把转圈+文字浮在画面底部居中：Popup 独立 HWND 才能盖住 WinForms 画面，且不占布局高度。</summary>
+        private void RepositionStatusPopup()
+        {
+            if (StatusPopup == null || StatusBar == null)
+                return;
+            if (StatusBar.Visibility != Visibility.Visible)
+                return;
+            try
+            {
+                StatusBar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                double w = StatusBar.DesiredSize.Width;
+                double h = StatusBar.DesiredSize.Height;
+                double vw = VideoArea.ActualWidth;
+                double vh = VideoArea.ActualHeight;
+                StatusPopup.PlacementTarget = VideoArea;
+                StatusPopup.Placement = PlacementMode.Relative;
+                StatusPopup.HorizontalOffset = Math.Max(0, (vw - w) / 2);
+                StatusPopup.VerticalOffset = Math.Max(0, vh - h - 24);
+            }
+            catch
+            {
+                // 布局尚未完成时取不到尺寸：留给 SizeChanged 再定位。
+            }
+        }
+
+        private void ShowStatusPopup()
+        {
+            StatusBar.Visibility = Visibility.Visible;
+            if (StatusPopup == null)
+                return;
+            RepositionStatusPopup();
+            StatusPopup.IsOpen = true;
+        }
+
+        private void CloseStatusPopup()
+        {
+            if (StatusBar != null)
+                StatusBar.Visibility = Visibility.Collapsed;
+            if (StatusPopup != null)
+                StatusPopup.IsOpen = false;
+        }
 
         private void SetStatus(string text, bool busy)
         {
             StatusText.Text = text ?? string.Empty;
-            StatusBar.Visibility = Visibility.Visible;
+            ShowStatusPopup();
             SpinnerIcon.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
 
             if (busy)
@@ -585,7 +633,7 @@ namespace GeZi
         {
             _spinnerRunning = false;
             SpinnerRotate.BeginAnimation(RotateTransform.AngleProperty, null);
-            StatusBar.Visibility = Visibility.Collapsed;
+            CloseStatusPopup();
         }
 
         private void WriteLog(string message)
@@ -600,6 +648,19 @@ namespace GeZi
         private void SetPlayingIcon(bool playing)
         {
             PlayPauseIcon.Data = (Geometry)FindResource(playing ? "IconPauseFilled" : "IconPlay");
+        }
+
+        private void UpdateFullScreenIcon()
+        {
+            if (FullScreenIcon == null)
+                return;
+            FullScreenIcon.Data = (Geometry)FindResource(_fullScreen ? "IconExitFullScreen" : "IconFullScreen");
+            string tip = _fullScreen ? "退出全屏" : "全屏";
+            if (FullScreenBtn != null)
+            {
+                FullScreenBtn.ToolTip = tip;
+                System.Windows.Automation.AutomationProperties.SetName(FullScreenBtn, tip);
+            }
         }
 
         private void TogglePlayPause()
@@ -887,11 +948,12 @@ namespace GeZi
 
                 _fullScreen = true;
                 _fullScreenBar = false;
+                UpdateFullScreenIcon();
 
                 CaptionRow.Height = new GridLength(0);
                 CaptionBar.Visibility = Visibility.Collapsed;
                 ControlBar.Visibility = Visibility.Collapsed;
-                StatusBar.Visibility = Visibility.Collapsed;
+                CloseStatusPopup();
                 RootBorder.BorderThickness = new Thickness(0);
                 Chrome.CaptionHeight = 0;
                 Chrome.ResizeBorderThickness = new Thickness(0);
@@ -923,6 +985,7 @@ namespace GeZi
                 _fullScreen = false;
                 _fullScreenBar = false;
                 Topmost = false;
+                UpdateFullScreenIcon();
 
                 if (_fsHintPopup != null)
                     _fsHintPopup.IsOpen = false;
@@ -974,7 +1037,7 @@ namespace GeZi
                 if (_stateBeforeFullScreen == WindowState.Maximized)
                     WindowState = WindowState.Maximized;
 
-                StatusBar.Visibility = Visibility.Collapsed;
+                CloseStatusPopup();
 
                 // 「填充」是按画面区的宽高比算的，窗口尺寸变了要重算一次。
                 ApplyAspect();

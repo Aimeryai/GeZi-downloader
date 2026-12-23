@@ -308,6 +308,24 @@ UC 单 IP 总带宽 7~8 MB/s、阿里单 IP 2.5 MB/s 硬限，换链换不掉 IP
 新增图标时先看有没有 `F1` 前缀，有就说明它是填充几何。
 位置：`src/GeZi/Resources/Icons.xaml`、`MainWindow.xaml` 的 `TaskRetryItem` / `PanStateBusySpin`。
 
+**55. 分享探活只认服务端明确说分享被删/取消；提取码/访问码错、空目录、网络/限流/登录态一律不下「已失效」结论。**
+八家统一走 `ShareProbeClassifier.FromApiException` + `ProbeShareVerdictAsync`：
+`LooksInvalidByWording` 不得把 `LooksPasscodeError` 当失效（提取码错只是这次没给对码）；
+`ListShareAsync` 返回空列表也只是「有效但空」，不能判失效；根 `fid` 传 `"0"` 时每家自己归一化
+（夸克/UC 0、阿里 root、迅雷空串、139 root、城通根入口、天翼根文件 id、PikPak 空）。
+`HistoryStore` / `FavoriteStore` 的失效结论带 `ValidityVersion = 2` 才缓存，旧版本结论一律重探；
+重探为有效时必须收起旧红标。位置：`ShareProbeClassifier.cs`、`MainWindow.Favorites.cs`、`MainWindow.History.cs`、八家 provider。
+
+**56. 转存根目录统一叫 `GeZi`；禁止再在根目录建 `GeZi临时转存_*`。**
+迅雷/夸克/UC 直接用根目录 `GeZi`；阿里/139/天翼/PikPak 用 `GeZi` 根 + `t_<12位十六进制>` 随机子目录
+（并发不冲突、清理只删子目录）；城通没有转存接口，只能免转存。旧版 `GeZi临时转存_<guid>` 由启动清扫
+（无未完成任务/无活任务时）删除。位置：`C139Client.cs`、`TianyiClient.cs`、`PikPakClient.cs`、`MainWindow.Browse.cs`。
+
+**57. 播放器加载状态只允许转圈+文字浮在画面底部，禁止白底状态条/占布局行；全屏用图标库两个图标切换。**
+加载浮层用 Popup（独立 HWND）叠在 VideoArea 底部，不挤压视频区；全屏按钮用 Icons.xaml 的
+Lucide `maximize-2` / `minimize-2`（`IconFullScreen` / `IconExitFullScreen`）切换，按钮顺序为
+`VLC` 在左、全屏图标在右；不要自己画裸 path。位置：`PlayerWindow.xaml` / `PlayerWindow.xaml.cs` / `Icons.xaml`。
+
 
 ---
 

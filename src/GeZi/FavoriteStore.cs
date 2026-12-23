@@ -51,6 +51,9 @@ namespace GeZi
 
         /// <summary>上面那次结论的时刻（"yyyy-MM-dd HH:mm:ss"），用来做缓存有效期。</summary>
         [DataMember(Order = 13)] public string ValidityAt { get; set; }
+
+        /// <summary>失效判据版本：2 起才把「失效」结论当可信缓存（旧版本误标过）。</summary>
+        [DataMember(Order = 14)] public int ValidityVersion { get; set; }
     }
 
     /// <summary>「收藏」的本地存储（GeZi.favorites.json）。</summary>
@@ -344,9 +347,10 @@ namespace GeZi
                         if (it == null) continue;
                         int v;
                         if (!results.TryGetValue(ValidityKey(it.PanKind, it.ShareId), out v)) continue;
-                        if (it.Validity == v && !string.IsNullOrEmpty(it.ValidityAt)) continue;
+                        if (it.Validity == v && it.ValidityVersion >= 2 && !string.IsNullOrEmpty(it.ValidityAt)) continue;
                         it.Validity = v;
                         it.ValidityAt = now;
+                        it.ValidityVersion = 2;
                         changed = true;
                     }
                     if (changed) Save(st);

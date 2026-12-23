@@ -167,7 +167,7 @@ namespace GeZi
             badge.SetResourceReference(Border.BackgroundProperty, "DangerLightBrush");
             // 🚨 2026-10-26 用户反馈「只显示一次，后面再打开就不显示了」：
             // 不用再等后台探测 —— 否则每次重开面板都要重跑一遍网络才看得到红标。
-            if (it.Validity == 2) badge.Visibility = Visibility.Visible;
+            if (it.Validity == 2 && it.ValidityVersion >= 2) badge.Visibility = Visibility.Visible;
             if (!string.IsNullOrEmpty(it.PwdId))
                 _historyBadges[it.PwdId] = badge;
 

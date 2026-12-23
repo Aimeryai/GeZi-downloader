@@ -21,6 +21,15 @@ namespace GeZi.Providers.C139
             return code == "0" || code == "0000" || code == "200";
         }
 
+        /// <summary>转存根目录固定叫 GeZi（用户要求，与迅雷/阿里根目录一致）。</summary>
+        public const string TempRootFolderName = "GeZi";
+
+        /// <summary>分享列表根目录口径：界面传 "0" 时 139 要的是 "root"。</summary>
+        public static string NormalizeShareParentId(string parentFid)
+        {
+            return string.IsNullOrEmpty(parentFid) || parentFid == "0" ? "root" : parentFid;
+        }
+
         public static bool IsLoginExpiredCode(string code)
         {
             return code != null && ExpiredCodes.Contains(code);

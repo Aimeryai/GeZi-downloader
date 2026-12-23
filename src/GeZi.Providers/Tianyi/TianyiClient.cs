@@ -15,7 +15,7 @@ using GeZi.Providers.Shared;
 namespace GeZi.Providers.Tianyi
 {
     /// <summary>天翼云盘客户端（首期 Cookie 导入登录，主站 cloud.189.cn/api 通道）。</summary>
-    public sealed class TianyiClient : IPanProvider, IPanLoginStateSource, IPanShareSaver
+    public sealed class TianyiClient : IPanProvider, IPanLoginStateSource, IPanShareSaver, IPanLegacyTempCleaner
     {
         private const string ApiBase = "https://cloud.189.cn/api/";
         private const string Ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -171,10 +171,11 @@ namespace GeZi.Providers.Tianyi
             if (!string.IsNullOrEmpty(shareId) && !string.IsNullOrEmpty(accessCode))
                 _shareCookies["share_" + shareId] = accessCode;
 
-            string fileId = string.IsNullOrEmpty(parentFid)
+            bool rootLike = string.IsNullOrEmpty(parentFid) || parentFid == "0";
+            string fileId = rootLike
                 ? PanJson.AsString(PanJson.Get(info, "fileId")) ?? ""
                 : parentFid;
-            bool isFolder = string.IsNullOrEmpty(parentFid)
+            bool isFolder = rootLike
                 ? PanJson.AsBool(PanJson.Get(info, "isFolder"))
                 : true;
             string shareMode = PanJson.AsString(PanJson.Get(info, "shareMode")) ?? "1";
@@ -216,21 +217,55 @@ namespace GeZi.Providers.Tianyi
             return GetShareDownloadLinksAsync(shareRef, files, cancel);
         }
 
+        private async Task<(string id, string name)> CreateTempFolderAsync(CancellationToken cancel)
+        {
+            string rootId = "";
+            try
+            {
+                IReadOnlyList<QuarkFileEntry> root = await ListOwnDirAsync(RootFolder, cancel).ConfigureAwait(false);
+                foreach (QuarkFileEntry e in root)
+                {
+                    if (e.IsDir && string.Equals(e.Name, "GeZi", StringComparison.Ordinal))
+                    {
+                        rootId = e.Fid;
+                        break;
+                    }
+                }
+            }
+            catch (QuarkApiException)
+            {
+                // 列根目录失败不阻断转存：下面仍会尝试建 GeZi。
+            }
+            if (string.IsNullOrEmpty(rootId))
+                rootId = await CreateFolderAsync(RootFolder, "GeZi", cancel).ConfigureAwait(false);
+
+            string name = "t_" + Guid.NewGuid().ToString("N").Substring(0, 12);
+            string id = await CreateFolderAsync(rootId, name, cancel).ConfigureAwait(false);
+            return (id, name);
+        }
+
+        private async Task<string> CreateFolderAsync(string parentId, string name, CancellationToken cancel)
+        {
+            object mk = await RequestAsync("open/file/createFolder", null,
+                "parentFolderId=" + Uri.EscapeDataString(parentId)
+                + "&folderName=" + Uri.EscapeDataString(name), cancel);
+            string id = PanJson.AsString(PanJson.Get(mk, "id"))
+                        ?? PanJson.AsString(PanJson.GetPath(mk, "data", "id")) ?? "";
+            if (string.IsNullOrEmpty(id))
+                throw new QuarkApiException("天翼临时目录创建失败", "empty");
+            return id;
+        }
+
         public async Task<IReadOnlyList<DownloadLink>> GetShareDownloadLinksAsync(
             PanShareRef shareRef, IList<PanFileEntry> files, CancellationToken cancel = default)
         {
             PanLoginGuard.RequireLogin(Kind, IsLoggedIn, "分享取直链（需转存）");
-            // ① 临时目录；② SHARE_SAVE 批量任务；③ 轮询；④ 找副本；⑤ 个人直链；StoredId=临时目录。
-            string tempName = "GeZi临时转存_" + Guid.NewGuid().ToString("N");
+            // ① 根目录 GeZi 下的随机子目录；② SHARE_SAVE 批量任务；③ 轮询；④ 找副本；⑤ 个人直链；StoredId=临时子目录。
             string tempId = "";
             try
             {
-                object mk = await RequestAsync("open/file/createFolder", null,
-                    "parentFolderId=" + RootFolder + "&folderName=" + Uri.EscapeDataString(tempName), cancel);
-                tempId = PanJson.AsString(PanJson.Get(mk, "id"))
-                         ?? PanJson.AsString(PanJson.GetPath(mk, "data", "id")) ?? "";
-                if (string.IsNullOrEmpty(tempId))
-                    throw new QuarkApiException("天翼临时目录创建失败", "empty");
+                var temp = await CreateTempFolderAsync(cancel).ConfigureAwait(false);
+                tempId = temp.id;
 
                 var infos = new List<object>();
                 foreach (var f in files)
@@ -500,8 +535,8 @@ namespace GeZi.Providers.Tianyi
                     || code == "ShareAccessCodeNotMatch")
                     return new ShareProbeResult
                     {
-                        Status = ShareProbeStatus.Invalid,
-                        Reason = "访问码错误",
+                        Status = ShareProbeStatus.Unknown,
+                        Reason = "需要访问码或访问码不正确，暂时判断不了",
                     };
                 if (code == "ShareAuditWaiting")
                     return new ShareProbeResult
@@ -519,6 +554,24 @@ namespace GeZi.Providers.Tianyi
                     Reason = "网络没通：" + ex.Message,
                 };
             }
+        }
+
+        public async Task<int> PurgeLegacyTempFoldersAsync(CancellationToken cancel = default)
+        {
+            if (!IsLoggedIn) return 0;
+            IReadOnlyList<QuarkFileEntry> root;
+            try { root = await ListOwnDirAsync(RootFolder, cancel).ConfigureAwait(false); }
+            catch (QuarkApiException) { return 0; }
+            var ids = new List<string>();
+            foreach (QuarkFileEntry e in root)
+            {
+                if (e.IsDir && !string.IsNullOrEmpty(e.Name)
+                    && e.Name.StartsWith("GeZi临时转存_", StringComparison.Ordinal))
+                    ids.Add(e.Fid);
+            }
+            if (ids.Count == 0) return 0;
+            await CleanupStoredAsync(ids, cancel).ConfigureAwait(false);
+            return ids.Count;
         }
 
         public void Dispose()
