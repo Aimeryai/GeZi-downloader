@@ -14,7 +14,7 @@ using GeZi.Providers.Shared;
 namespace GeZi.Providers.Xunlei
 {
     /// <summary>迅雷云盘客户端（免转存取直链）。</summary>
-    public sealed partial class XunleiClient : IPanProvider, IPanLoginStateSource
+    public sealed partial class XunleiClient : IPanProvider, IPanLoginStateSource, IPanShareSaver
     {
         private readonly HttpClient _http;
         private readonly HttpClientHandler _handler;
@@ -376,6 +376,13 @@ namespace GeZi.Providers.Xunlei
         // ---- 免转存取直链 ----
 
         /// <summary>取分享文件的直链。 🚨 迅雷没有真正的「免转存」：GET /drive/v1/files/{id} 只认自己 网盘里的 file_id，拿分享里的 file_id 直接问会 not_found。</summary>
+        /// <summary>默认转存路线：迅雷分享先转存到 GeZi 临时文件夹再取链。</summary>
+        public Task<IReadOnlyList<DownloadLink>> SaveShareAsync(
+            PanShareRef shareRef, IList<PanFileEntry> files, CancellationToken cancel = default)
+        {
+            return GetShareDownloadLinksAsync(shareRef, files, cancel);
+        }
+
         public async Task<IReadOnlyList<DownloadLink>> GetShareDownloadLinksAsync(
             PanShareRef shareRef, IList<PanFileEntry> files, CancellationToken cancel = default)
         {
@@ -520,6 +527,7 @@ namespace GeZi.Providers.Xunlei
                             Sha256 = f.Sha256,
                             // 复用的副本不归本任务清理（可能还有别的任务在用）；ReusedStoredId 供上层写回 SavedFid。
                             StoredId = reused ? null : storedId,
+                            StoredFileId = storedId,
                             ReusedStoredId = reused ? storedId : null,
                         });
                         if (!reused)
@@ -810,15 +818,11 @@ namespace GeZi.Providers.Xunlei
             return links;
         }
 
-        /// <summary>从文件详情里挖出直链。迅雷把地址放在两个可能的位置： ① web_content_link（网页直链，最常见）； ② medias[].link.url（多码率视频，取第一条）。</summary>
-        private static string ExtractDownloadUrl(object res)
+        /// <summary>从文件详情里挖出直链。优先 links["application/octet-stream"].url（原始文件/VIP 链），再回退 web_content_link（普通用户限速链）、medias[].link.url、download_url。</summary>
+        internal static string ExtractDownloadUrl(object res)
         {
-            string direct = PanJson.AsString(PanJson.Get(res, "web_content_link"));
-            if (!string.IsNullOrEmpty(direct))
-                return direct;
-
-            // 带 _magic/usage/with 取详情：links["application/octet-stream"].url 为原始文件。
-            // （同 wenxi xunlei.dart:697-701）。
+            // 2026-12-23：先取原始文件链（同 wenxi xunlei.dart:697-701），
+            // web_content_link 是普通用户限速地址，16 路并发下更容易 503。
             var links = PanJson.Get(res, "links");
             if (links != null)
             {
@@ -827,6 +831,10 @@ namespace GeZi.Providers.Xunlei
                 if (!string.IsNullOrEmpty(octet))
                     return octet;
             }
+
+            string direct = PanJson.AsString(PanJson.Get(res, "web_content_link"));
+            if (!string.IsNullOrEmpty(direct))
+                return direct;
 
             var medias = PanJson.AsArray(PanJson.Get(res, "medias"));
             if (medias != null)

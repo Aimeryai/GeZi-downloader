@@ -15,7 +15,7 @@ using GeZi.Providers.Shared;
 
 namespace GeZi.Providers.Xunlei
 {
-    public sealed partial class XunleiClient : IPanProvider, IPanLoginStateSource
+    public sealed partial class XunleiClient : IPanProvider, IPanLoginStateSource, IPanShareSaver
 {
         private static void Diag(string msg)
         {
@@ -612,9 +612,9 @@ namespace GeZi.Providers.Xunlei
                 Token = PanJson.AsString(PanJson.Get(d, "id")) ?? "",
                 Md5 = NormalizeMd5OrNull(PanJson.AsString(PanJson.Get(d, "hash"))),
                 // 2026-12-04：分享条目或自带直链。
-                // 只认明确文件地址，媒体转码链不认。
-                DirectUrl = PanJson.AsString(PanJson.Get(d, "web_content_link"))
-                            ?? PanJson.AsString(PanJson.GetPath(d, "link", "url")),
+                // 2026-12-23：先取 link.url（原始文件链），再回退 web_content_link（限速链）。
+                DirectUrl = PanJson.AsString(PanJson.GetPath(d, "link", "url"))
+                            ?? PanJson.AsString(PanJson.Get(d, "web_content_link")),
             };
         }
 

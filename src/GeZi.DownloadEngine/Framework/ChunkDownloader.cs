@@ -103,6 +103,13 @@ internal class ChunkDownloader
             _logger?.LogInfo(
                 $"分片 {Chunk.Id} 直链已更新（{refreshed.StatusCode}），原地继续，进度 "
                 + Chunk.Position + "/" + Chunk.Length);
+            // 2026-12-23：502/503/504 是限流不是签名过期，换链后必须退避，不能零退避原地撞。
+            if (refreshed.StatusCode == 502 || refreshed.StatusCode == 503 || refreshed.StatusCode == 504)
+            {
+                int delay = _configuration.TransientRefreshDelayMs;
+                if (delay > 0)
+                    await Task.Delay(delay, cancelToken).ConfigureAwait(false);
+            }
             return await Download(downloadRequest, pause, cancelToken).ConfigureAwait(false);
         }
         catch (SlowReconnectException slow)
@@ -245,16 +252,33 @@ internal class ChunkDownloader
                 }
 
                 // 2026-11-22：502/503/504 也换链。
-                // 与 401/403 差异：此处记一轮无进展。
+                // 2026-12-23：换链前先记无进展并检查熔断；每片换链有上限，超过走普通失败退避。
                 if (response.StatusCode == 502 || response.StatusCode == 503 || response.StatusCode == 504)
                 {
-                    string fresh = await _configuration.TryRefreshLinkAsync(cancelToken)
-                        .ConfigureAwait(false);
-                    if (!string.IsNullOrEmpty(fresh) && downloadRequest.Redirect(fresh))
+                    int rounds = Chunk.MarkNoProgress();
+                    int stallRounds = _configuration.StalledChunkRounds;
+                    if (stallRounds > 0 && rounds >= stallRounds)
                     {
-                        Chunk.MarkNoProgress();
-                        throw new LinkRefreshedException(
-                            $"分片 {Chunk.Id} 收到 {response.StatusCode}，已换新直链重试", response.StatusCode);
+                        int cooldown = _configuration.StalledChunkCooldownSeconds;
+                        Chunk.MarkCooldown(cooldown);
+                        Chunk.TouchProgress();
+                        _logger?.LogWarning(
+                            $"分片 {Chunk.Id} 连续 {rounds} 轮没有任何进展"
+                            + $"（已下 {Chunk.Position}/{Chunk.Length}），"
+                            + $"让出连接 {cooldown} 秒，其它分片继续；"
+                            + "到点自动重试，续传点已保留，不会重下。");
+                        return;
+                    }
+                    if (Chunk.TransientRefreshCount < _configuration.MaxTransientLinkRefreshes)
+                    {
+                        Chunk.TransientRefreshCount++;
+                        string fresh = await _configuration.TryRefreshLinkAsync(cancelToken)
+                            .ConfigureAwait(false);
+                        if (!string.IsNullOrEmpty(fresh) && downloadRequest.Redirect(fresh))
+                        {
+                            throw new LinkRefreshedException(
+                                $"分片 {Chunk.Id} 收到 {response.StatusCode}，已换新直链重试", response.StatusCode);
+                        }
                     }
                 }
 

@@ -15,7 +15,7 @@ using GeZi.Providers.Shared;
 namespace GeZi.Providers.PikPak
 {
     /// <summary>PikPak 客户端（Bearer + 设备指纹 + captcha_sign）。</summary>
-    public sealed class PikPakClient : IPanProvider, IPanLoginStateSource
+    public sealed class PikPakClient : IPanProvider, IPanLoginStateSource, IPanShareSaver
     {
         private const string ApiBase = "https://api-drive.mypikpak.com";
         private const string UserBase = "https://user.mypikpak.com";
@@ -312,6 +312,13 @@ namespace GeZi.Providers.PikPak
             return list;
         }
 
+        /// <summary>默认转存路线：PikPak 分享先 restore 到临时目录再取链。</summary>
+        public Task<IReadOnlyList<DownloadLink>> SaveShareAsync(
+            PanShareRef shareRef, IList<PanFileEntry> files, CancellationToken cancel = default)
+        {
+            return GetShareDownloadLinksAsync(shareRef, files, cancel);
+        }
+
         public async Task<IReadOnlyList<DownloadLink>> GetShareDownloadLinksAsync(
             PanShareRef shareRef, IList<PanFileEntry> files, CancellationToken cancel = default)
         {
@@ -320,87 +327,113 @@ namespace GeZi.Providers.PikPak
             if (!_shareTokens.TryGetValue(shareRef.ShareId, out token))
                 throw new QuarkApiException("请先解析分享再取链", "share");
 
-            object mk = await RequestAsync(HttpMethod.Post, ApiBase + "/drive/v1/files",
-                new Dictionary<string, object>
-                {
-                    { "kind", "drive#folder" },
-                    { "name", "GeZi临时转存_" + Guid.NewGuid().ToString("N") },
-                    { "parent_id", "" },
-                }, "POST:/drive/v1/files", cancel);
-            string tempId = PanJson.AsString(PanJson.GetPath(mk, "file", "id"))
-                            ?? PanJson.AsString(PanJson.Get(mk, "id")) ?? "";
-            if (string.IsNullOrEmpty(tempId))
-                throw new QuarkApiException("PikPak 临时目录创建失败", "empty");
+            string tempId = "";
+            try
+            {
+                object mk = await RequestAsync(HttpMethod.Post, ApiBase + "/drive/v1/files",
+                    new Dictionary<string, object>
+                    {
+                        { "kind", "drive#folder" },
+                        { "name", "GeZi临时转存_" + Guid.NewGuid().ToString("N") },
+                        { "parent_id", "" },
+                    }, "POST:/drive/v1/files", cancel);
+                tempId = PanJson.AsString(PanJson.GetPath(mk, "file", "id"))
+                         ?? PanJson.AsString(PanJson.Get(mk, "id")) ?? "";
+                if (string.IsNullOrEmpty(tempId))
+                    throw new QuarkApiException("PikPak 临时目录创建失败", "empty");
 
-            var ids = new List<string>();
-            var ancestors = new List<string>();
-            var seenAnc = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var f in files)
-            {
-                string[] segs = (f.Fid ?? "").Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
-                if (segs.Length == 0)
-                    continue;
-                ids.Add(segs[segs.Length - 1]);
-                // ancestor_ids 要的是每一级祖先 id，不是拼起来的整条路径。
-                for (int i = 0; i < segs.Length - 1; i++)
-                    if (seenAnc.Add(segs[i]))
-                        ancestors.Add(segs[i]);
-            }
-            if (ids.Count == 0)
-                throw new QuarkApiException("PikPak 未选中可转存的文件", "empty");
-            object restore = await RequestAsync(HttpMethod.Post, ApiBase + "/drive/v1/share/restore",
-                new Dictionary<string, object>
-                {
-                    { "share_id", shareRef.ShareId },
-                    { "pass_code_token", token },
-                    { "file_ids", ids },
-                    { "ancestor_ids", ancestors },
-                    { "parent_id", tempId },
-                    { "specify_parent_id", true },
-                }, "POST:/drive/v1/share/restore", cancel);
-            string taskId = PanJson.AsString(PanJson.Get(restore, "restore_task_id")) ?? "";
-            bool done = false;
-            for (int i = 0; i < 60; i++)
-            {
-                object t = await RequestAsync(HttpMethod.Get,
-                    ApiBase + "/drive/v1/tasks/" + Uri.EscapeDataString(taskId), null,
-                    "GET:/drive/v1/tasks", cancel);
-                string phase = PanJson.AsString(PanJson.Get(t, "phase"));
-                if (phase == "PHASE_TYPE_COMPLETE")
-                {
-                    done = true;
-                    break;
-                }
-                if (phase == "PHASE_TYPE_ERROR" || phase == "PHASE_TYPE_CANCELED")
-                    throw new QuarkApiException("PikPak 转存失败（" + phase + "）", "restore");
-                await Task.Delay(1000, cancel);
-            }
-            if (!done)
-                throw new QuarkApiException("PikPak 转存任务超时", "timeout");
-
-            var copies = new List<PanFileEntry>();
-            for (int i = 0; i < 8; i++)
-            {
-                IReadOnlyList<QuarkFileEntry> dir = await ListOwnDirAsync(tempId, cancel);
-                copies.Clear();
+                var ids = new List<string>();
+                var ancestors = new List<string>();
+                var seenAnc = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var f in files)
-                    foreach (var d in dir)
-                        if (!d.IsDir && d.Name == f.Name && (f.Size <= 0 || d.Size == f.Size))
-                            copies.Add(new PanFileEntry
-                            {
-                                Fid = d.Fid, Name = d.Name, Size = d.Size, IsDir = false, Token = d.Fid,
-                            });
-                if (copies.Count >= files.Count)
-                    break;
-                await Task.Delay(750, cancel);
-            }
-            if (copies.Count == 0)
-                throw new QuarkApiException("PikPak 转存副本未就绪", "notready");
+                {
+                    string[] segs = (f.Fid ?? "").Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (segs.Length == 0)
+                        continue;
+                    ids.Add(segs[segs.Length - 1]);
+                    // ancestor_ids 要的是每一级祖先 id，不是拼起来的整条路径。
+                    for (int i = 0; i < segs.Length - 1; i++)
+                        if (seenAnc.Add(segs[i]))
+                            ancestors.Add(segs[i]);
+                }
+                if (ids.Count == 0)
+                    throw new QuarkApiException("PikPak 未选中可转存的文件", "empty");
+                object restore = await RequestAsync(HttpMethod.Post, ApiBase + "/drive/v1/share/restore",
+                    new Dictionary<string, object>
+                    {
+                        { "share_id", shareRef.ShareId },
+                        { "pass_code_token", token },
+                        { "file_ids", ids },
+                        { "ancestor_ids", ancestors },
+                        { "parent_id", tempId },
+                        { "specify_parent_id", true },
+                    }, "POST:/drive/v1/share/restore", cancel);
+                string taskId = PanJson.AsString(PanJson.Get(restore, "restore_task_id")) ?? "";
+                bool done = false;
+                for (int i = 0; i < 60; i++)
+                {
+                    object t = await RequestAsync(HttpMethod.Get,
+                        ApiBase + "/drive/v1/tasks/" + Uri.EscapeDataString(taskId), null,
+                        "GET:/drive/v1/tasks", cancel);
+                    string phase = PanJson.AsString(PanJson.Get(t, "phase"));
+                    if (phase == "PHASE_TYPE_COMPLETE")
+                    {
+                        done = true;
+                        break;
+                    }
+                    if (phase == "PHASE_TYPE_ERROR" || phase == "PHASE_TYPE_CANCELED")
+                        throw new QuarkApiException("PikPak 转存失败（" + phase + "）", "restore");
+                    await Task.Delay(1000, cancel);
+                }
+                if (!done)
+                    throw new QuarkApiException("PikPak 转存任务超时", "timeout");
 
-            IReadOnlyList<DownloadLink> links = await GetOwnDownloadLinksAsync(copies, cancel);
-            foreach (var l in links)
-                l.StoredId = tempId;
-            return links;
+                var copies = new List<PanFileEntry>();
+                var copyToSrc = new Dictionary<string, string>(StringComparer.Ordinal);
+                for (int i = 0; i < 8; i++)
+                {
+                    IReadOnlyList<QuarkFileEntry> dir = await ListOwnDirAsync(tempId, cancel);
+                    copies.Clear();
+                    copyToSrc.Clear();
+                    foreach (var f in files)
+                        foreach (var d in dir)
+                            if (!d.IsDir && d.Name == f.Name && (f.Size <= 0 || d.Size == f.Size))
+                            {
+                                copies.Add(new PanFileEntry
+                                {
+                                    Fid = d.Fid, Name = d.Name, Size = d.Size, IsDir = false, Token = d.Fid,
+                                });
+                                if (!copyToSrc.ContainsKey(d.Fid)) copyToSrc[d.Fid] = f.Fid;
+                            }
+                    if (copies.Count >= files.Count)
+                        break;
+                    await Task.Delay(750, cancel);
+                }
+                if (copies.Count < files.Count)
+                    throw new QuarkApiException("PikPak 转存副本未就绪（" + copies.Count + "/" + files.Count + "）", "notready");
+
+                IReadOnlyList<DownloadLink> links = await GetOwnDownloadLinksAsync(copies, cancel);
+                foreach (var l in links)
+                {
+                    string src;
+                    if (!string.IsNullOrEmpty(l.Fid) && copyToSrc.TryGetValue(l.Fid, out src))
+                    {
+                        l.StoredFileId = l.Fid;
+                        l.Fid = src;
+                    }
+                    l.StoredId = tempId;
+                }
+                return links;
+            }
+            catch
+            {
+                if (!string.IsNullOrEmpty(tempId))
+                {
+                    try { await CleanupStoredAsync(new List<string> { tempId }, CancellationToken.None).ConfigureAwait(false); }
+                    catch { /* 转存失败时清理临时目录；清理失败不盖住原始错误。 */ }
+                }
+                throw;
+            }
         }
 
         public async Task<IReadOnlyList<DownloadLink>> GetOwnDownloadLinksAsync(

@@ -2488,3 +2488,13 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 - 发布包：`artifacts/GeZi-v2.5.0-win-x64.zip`（2,849,336 字节，顶层 `GeZi/`，25 项，含 `RELEASE-2.5.0.md`/`SHA256SUMS.txt`/`sbom.json`），zip SHA-256 `61279b02f7c2198aa53156e9cc8d53609dc70a9fa4b877eb78bd2bab45457a38`，主程序 SHA-256 `ef41d273c96b3e0463e72af280c8152c1254fe151135ccc86e3f5ec63c778c45`。
 
 **什么没验证**：2.5.0 包解压覆盖旧目录后的真机启动（保留配置/账号）；关于页版本胶囊显示 v2.5.0。
+
+### 2026-12-23（一）第八轮：新四家下载崩溃 / 迅雷 503 换链 / 139 默认转存 / 新四家审计
+
+- **新四家下载即崩**（DownloadScheduler.cs）：`PanConnLease` 只有 4 个信号量，`PanKind` 有 8 个，`LeaseOf(4..7)` 越界 → 139/城通/天翼/PikPak 一入队就「下载异常: 索引超出了数组界限。」。扩到 8 个 + 自检 `PanLeaseCount == PanCount`。
+- **迅雷 503 换链死循环**（ChunkDownloader.cs / DownloadConfiguration.cs / Request.cs / DownloadService.cs / Chunk.cs / DownloadPolicy.cs）：`Request.Redirect` 同 URL 返回 false（`HotSwitchLink` 同 URL 视为已切换，不触发整轮重建）；`TryRefreshLinkAsync` 改 single-flight；502/503/504 换链后退避 500ms、每片上限 3 次、先 `MarkNoProgress` 达阈值 `MarkCooldown` 让路；`ExtractDownloadUrl` 改为先 `links["application/octet-stream"].url` 再 `web_content_link`（同 wenxi），分享条目先 `link.url`；迅雷默认并发 16→8（旧配置首次迁移，仍可手动选 16）；日志文案改「换链：复用已转存副本重新取直链（未重复转存）」。
+- **139 默认转存**（C139Client.cs / PanProvider.cs / MainWindow.Download.Fetch.cs / MainWindow.Settings.PerPan.cs）：新增 `IPanShareSaver` 与 139 `SaveShareAsync`（创建临时目录 → `createOuterLinkBatchOprTask` → `queryBatchOprTaskDetail` → 个人云 `getDownloadUrl` → 清理）；provider 分享入口统一「默认转存 → 容量不足且支持免转存才降级 → 用户主动选择才免转存」；城通无转存接口，明确提示「不支持转存，只能免转存」。
+- **新四家审计修复**（TianyiClient.cs / PikPakClient.cs / CtfileClient.cs / DownloadLink.cs）：天翼补 `checkAccessCode`、`WaitBatchAsync` 只认 `taskStatus==4` + `failedCount`/`successedCount`；天翼/PikPak 部分转存校验 + try/finally 清理临时目录；天翼/PikPak 返回 `Fid=原分享 fid`、`StoredFileId=转存文件 id`（原来返回副本 fid 导致按原 fid 匹配不到；换链复用副本失败）；139/迅雷补 `StoredFileId`；城通自有盘 `file_id` 去前缀并保留回退；城通 `wait_seconds` 日志提示。
+- 验证：Rebuild 0 警告 0 错误、自检 1207 PASS / `SELFTEST_OK`（r20，新增 9 条）、部署 md5 `967dd6fc4fb7af8057c51c784d130c4e` 两处一致；真机启动日志确认「策略 v1…迅雷 8」、迅雷自动续期/登录成功、配置写回 `ConfigVersion=1`/`ThreadsXunlei=8`。
+
+**什么没验证**：真机 139/城通/天翼/PikPak 实际下载（需要分享链接/点击；仅验证到不再越界的自检断言与启动）；139 `redrUrl` 免转存直链下载；139 转存任务接口字段/容量不足降级真机；迅雷改 `links["application/octet-stream"].url` 后 503 是否减少、8 路效果；迅雷下载头 A/B；天翼访问码分享、`taskStatus` 语义；城通自有盘 `file_id` 前缀；PikPak/天翼部分转存；城通 `wait_seconds` 倒计时 UI。

@@ -391,6 +391,10 @@ public partial class DownloadService : AbstractDownloadService
     {
         Request first = _requestInstances != null ? _requestInstances.FirstOrDefault() : null;
         if (first == null) return false;
+        // 同一条链：地址没变，视为已切换，不触发「没拿到新直链→整轮重建」。
+        if (first.Address != null
+            && string.Equals(first.Address.AbsoluteUri, address, StringComparison.Ordinal))
+            return true;
         return first.Redirect(address);
     }
 

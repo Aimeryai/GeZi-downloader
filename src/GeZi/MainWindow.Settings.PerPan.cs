@@ -153,7 +153,7 @@ namespace GeZi
                         // 🚨 2026-11-03：把原始分享链接与转存 fid 也带上，
                         //   续传记录靠它们实现「百分百可恢复」。
                         ShareUrl = _share.ShareUrl,
-                        SavedFid = link.StoredId,
+                        SavedFid = link.StoredFileId ?? link.StoredId,
                         // f.RelDir 是「相对当前浏览目录」的，拼上 shareDir 才是「相对分享进入点」的完整路径
                         Passcode = passcode, StartFid = startFid,
                         ShareRelDir = Path.Combine(shareDir, f.RelDir ?? ""),
@@ -172,6 +172,67 @@ namespace GeZi
                     LogDetail("跳过（无直链）: " + f.Name);
             }
             return items;
+        }
+
+        /// <summary>provider 分享默认转存路线：调用 provider 的 SaveShareAsync，把结果转成 DownloadItem。</summary>
+        private async Task<List<DownloadItem>> SaveProviderShareAsync(IPanShareSaver saver,
+            List<ShareFileItem> files, CancellationToken ct = default(CancellationToken))
+        {
+            ct.ThrowIfCancellationRequested();
+            string shareDir = CurrentShareRelDir();
+            string passcode = _share.Passcode;
+            string startFid = _share.StartFid;
+            var targets = files.Select(f => new PanFileEntry
+            {
+                Fid = f.Fid, Token = f.Token ?? "", Name = f.Name, Size = f.Size, IsDir = f.IsDir,
+            }).ToList();
+            var links = await saver.SaveShareAsync(_share.ShareRef, targets, ct).ConfigureAwait(true);
+            var byFid = new Dictionary<string, DownloadLink>(StringComparer.Ordinal);
+            if (links != null)
+            {
+                foreach (var l in links)
+                {
+                    if (l == null || string.IsNullOrEmpty(l.Fid)) continue;
+                    if (!byFid.ContainsKey(l.Fid)) byFid[l.Fid] = l;
+                }
+            }
+            var items = new List<DownloadItem>();
+            foreach (var f in files)
+            {
+                DownloadLink link;
+                if (!byFid.TryGetValue(f.Fid, out link))
+                {
+                    LogDetail("跳过（无直链）: " + f.Name);
+                    continue;
+                }
+                var item = new DownloadItem
+                {
+                    Name = f.Name, Size = f.Size, Url = link.DownloadUrl, RelDir = f.RelDir,
+                    Md5 = link.Md5, Sha1 = link.Sha1, Sha256 = link.Sha256,
+                    Fid = f.Fid, Token = f.Token, FromShare = true,
+                    ShareUrl = _share.ShareUrl,
+                    SavedFid = link.StoredFileId ?? link.StoredId,
+                    Passcode = passcode, StartFid = startFid,
+                    ShareRelDir = Path.Combine(shareDir, f.RelDir ?? ""),
+                    StoredKind = _share.Kind,
+                    PwdId = _share.PwdId, Stoken = _share.Stoken,
+                    PanKind = _share.Kind,
+                    AccountKey = ComputeAccountTag((int)_share.Kind),
+                };
+                NoteStored(item, _share.Kind, link.StoredId);
+                items.Add(item);
+            }
+            return items;
+        }
+
+        private static bool IsCapacityMessageText(string message)
+        {
+            if (string.IsNullOrEmpty(message)) return false;
+            string m = message.ToLowerInvariant();
+            return m.Contains("空间不足") || m.Contains("容量不足") || m.Contains("空间已满")
+                || m.Contains("容量已满") || m.Contains("no space") || m.Contains("not enough space")
+                || m.Contains("insufficient") || m.Contains("quota") || m.Contains("storage full")
+                || m.Contains("disk full") || m.Contains("超出容量") || m.Contains("超出空间");
         }
 
         private async Task<List<DownloadItem>> SaveAndGetItemsAsync(List<ShareFileItem> files,

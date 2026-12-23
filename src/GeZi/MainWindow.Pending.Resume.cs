@@ -1310,7 +1310,7 @@ namespace GeZi
                     var hitOwn = LinkPick.FirstUsable(own == null ? null : own.ToList());
                     if (hitOwn != null && !string.IsNullOrEmpty(hitOwn.DownloadUrl))
                     {
-                        LogDetail("[续传] 换链复用已转存副本（未重复转存）：" + pname);
+                        LogDetail("[续传] 换链：复用已转存副本重新取直链（未重复转存）：" + pname);
                         return hitOwn.DownloadUrl;
                     }
                 }
@@ -1350,7 +1350,7 @@ namespace GeZi
                     var hitOwn = LinkPick.FirstUsable(own == null ? null : own.ToList());
                     if (hitOwn != null && !string.IsNullOrEmpty(hitOwn.DownloadUrl))
                     {
-                        LogDetail("[续传] 换链复用已转存副本（未重复转存）：" + p.Name);
+                        LogDetail("[续传] 换链：复用已转存副本重新取直链（未重复转存）：" + p.Name);
                         return hitOwn.DownloadUrl;
                     }
                 }

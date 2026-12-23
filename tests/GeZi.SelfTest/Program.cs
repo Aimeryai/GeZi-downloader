@@ -137,6 +137,7 @@ namespace GeZi.SelfTest
         Run("h2_connections", TestH2Connections);
         Run("resume_safety_margin", TestResumeSafetyMargin);
         Run("hot_link_switch", TestHotLinkSwitch);
+        Run("xunlei_link_priority", TestXunleiLinkPriority);
         Run("chunk_external_reconnect", TestChunkExternalReconnect);
         Run("chunk_stall_cooldown", TestChunkStallCooldown);
         Run("progress_percent_guard", TestProgressPercentGuard);
@@ -3714,6 +3715,10 @@ namespace GeZi.SelfTest
             Check("pan.budget_xunlei",
                 GeZi.Core.Support.PanConnBudget.BudgetFor(3) == GeZi.Core.Support.PanConnBudget.Xunlei,
                 "迅雷 = " + GeZi.Core.Support.PanConnBudget.Xunlei);
+            Check("pan.lease_count_matches_pan_count",
+                GeZi.DownloadEngine.DownloadScheduler.PanLeaseCount == GeZi.Core.Support.PanConnBudget.PanCount,
+                "PanConnLease 长度必须等于 PanCount（否则新四家 LeaseOf 越界），实际 "
+                + GeZi.DownloadEngine.DownloadScheduler.PanLeaseCount);
             // 测试期四家放开：预算勿超单文件并发天花板，
             // 否则预算与引擎连接数不符、租约虚分配。
             Check("pan.budget_never_exceeds_ceiling",
@@ -4897,6 +4902,60 @@ namespace GeZi.SelfTest
             catch { threw = true; }
             Check("hot_link.refresher_failure_safe", !threw && none == null,
                 "取链回调抛异常时不该把分片带崩");
+
+            // 2026-12-23：同一条链不算换链
+            Check("hot_link.redirect_same_rejected",
+                !req.Redirect("https://cdn.example.com/a?sig=new"),
+                "同一条链 Redirect 必须返回 false，避免 503 换链原地打转");
+
+            // 2026-12-23：并发 16 路只取一次链（single-flight）
+            var cfg3 = new GeZi.DownloadEngine.Framework.DownloadConfiguration();
+            int calls3 = 0;
+            cfg3.LinkRefresher = async _ =>
+            {
+                System.Threading.Interlocked.Increment(ref calls3);
+                await Task.Delay(120).ConfigureAwait(false);
+                return "https://cdn.example.com/a?sig=flight";
+            };
+            var tasks3 = new Task<string>[16];
+            for (int i = 0; i < tasks3.Length; i++)
+                tasks3[i] = cfg3.TryRefreshLinkAsync(CancellationToken.None);
+            Task.WhenAll(tasks3).GetAwaiter().GetResult();
+            Check("hot_link.single_flight", calls3 == 1,
+                "16 路并发换链应只调用 1 次 refresher，实际 " + calls3 + " 次");
+
+            Check("hot_link.transient_defaults",
+                cfg3.MaxTransientLinkRefreshes == 3 && cfg3.TransientRefreshDelayMs == 500,
+                "502/503/504 换链默认上限 3 次、退避 500ms");
+
+            var ch = new GeZi.DownloadEngine.Framework.Chunk(0, 100);
+            ch.TransientRefreshCount = 2;
+            ch.TouchProgress();
+            Check("hot_link.chunk_transient_reset_on_progress", ch.TransientRefreshCount == 0,
+                "分片有进展后 503 换链计数必须清零");
+            ch.TransientRefreshCount = 2;
+            ch.Clear();
+            Check("hot_link.chunk_transient_reset_on_clear", ch.TransientRefreshCount == 0,
+                "分片 Clear 后 503 换链计数必须清零");
+        }
+
+        private static void TestXunleiLinkPriority()
+        {
+            object both = GeZi.Core.Api.PanJson.Deserialize(
+                "{\"web_content_link\":\"https://limited.example/a\",\"links\":{\"application/octet-stream\":{\"url\":\"https://vip.example/a\"}}}");
+            string u1 = GeZi.Providers.Xunlei.XunleiClient.ExtractDownloadUrl(both);
+            Check("xunlei.prefer_octet_stream", u1 == "https://vip.example/a",
+                "迅雷应优先 links[application/octet-stream].url，实际 " + u1);
+            object onlyWeb = GeZi.Core.Api.PanJson.Deserialize(
+                "{\"web_content_link\":\"https://limited.example/a\"}");
+            string u2 = GeZi.Providers.Xunlei.XunleiClient.ExtractDownloadUrl(onlyWeb);
+            Check("xunlei.fallback_web_content_link", u2 == "https://limited.example/a",
+                "没有 links 时应回退 web_content_link，实际 " + u2);
+            var policy = new GeZi.DownloadEngine.Planning.DownloadPolicy(
+                0, 3, 0, 0, 0, 0, 0, 0, 0, 0, false, true, "", "", null);
+            Check("xunlei.default_threads_8", policy.DefaultThreadsFor(GeZi.Core.Api.PanKind.Xunlei) == 8,
+                "迅雷默认并发应为 8（16 路实测部分分片 503），实际 "
+                + policy.DefaultThreadsFor(GeZi.Core.Api.PanKind.Xunlei));
         }
 
 
@@ -5475,8 +5534,8 @@ namespace GeZi.SelfTest
                 "UC 默认 256（单 IP 7~8 MB/s，超 256 掉速）");
             Check("policy.default.aliyun", standard.ThreadsFor(PanKind.Aliyun) == 64,
                 "阿里默认 64（单 IP 约 2.5~2.7 MB/s）");
-            Check("policy.default.xunlei", standard.ThreadsFor(PanKind.Xunlei) == 16,
-                "迅雷默认 16（单 IP 封 16 条，再多 503）");
+            Check("policy.default.xunlei", standard.ThreadsFor(PanKind.Xunlei) == 8,
+                "迅雷默认 8（2026-12-23：16 路实测部分分片 503，仍可手动选 16）");
 
             Check("policy.override.wins", make(0, 300, 0, 0).ThreadsFor(PanKind.Quark) == 300,
                 "per-pan 覆盖值优先");

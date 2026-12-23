@@ -175,8 +175,10 @@ ETag 探测不到、文件总长当时还没测出来，都是**常态**（CDN �
 
 **39. 换链要在分片级做，不许为了换一条链把整个服务实例重建。**
 重建 = 速度统计归零 + 连接车道全灭 + 重扫续传表（几百毫秒空窗），用户看得见「又重来了」。
-正路：`ChunkDownloader` 撞到 401/403/412 → `DownloadConfiguration.TryRefreshLinkAsync`（3 秒复用，512 路只取一次）→
-`Request.Redirect` → 抛 `LinkRefreshedException` → `Download()` 零退避原地重试。
+正路：`ChunkDownloader` 撞到 401/403/412 → `DownloadConfiguration.TryRefreshLinkAsync`（single-flight，3 秒复用，并发只取一次）→
+`Request.Redirect`（同一条链返回 false，不算换链）→ 抛 `LinkRefreshedException` → `Download()` 原地重试（401/403/412 零退避）。
+**502/503/504 是限流不是签名过期**：换链后退避 `TransientRefreshDelayMs`（默认 500ms），每片最多 `MaxTransientLinkRefreshes`（默认 3）次，
+并先记 `Chunk.MarkNoProgress()`，达 `StalledChunkRounds` 就 `MarkCooldown` 让路（2026-12-23：迅雷 16 路 503 零退避死循环）。
 外层 `FusionDownloader` 的重建换链**只作兜底**（连续失败/取不到链时）。
 位置：`Request.Redirect`、`LinkRefreshedException`、`DownloadConfiguration.TryRefreshLinkAsync`、`ChunkDownloader`。
 
@@ -193,7 +195,8 @@ ETag 探测不到、文件总长当时还没测出来，都是**常态**（CDN �
 用户一天内被这样打断九次（12:31~12:45），每次都得从 41% 重来。
 规则：达阈值只调 `Chunk.MarkCooldown(StalledChunkCooldownSeconds)` 并**正常返回**，
 worker 在 `finally` 里看到冷却就延迟放回队列，连接立刻让给别的分片；冷却结束自动重试，续传点不动。
-`NoProgressRounds` 必须在设冷却时清零（否则带着 30 回来立刻再熔断）。502/503/504 走换链，但**要记一轮无进展**（有界）。
+`NoProgressRounds` 必须在设冷却时清零（否则带着 30 回来立刻再熔断）。502/503/504 走换链，但**先 MarkNoProgress 并有界**：
+换链后退避 500ms、每片上限 3 次，达阈值就 MarkCooldown 让路（2026-12-23）。
 位置：`Chunk.MarkCooldown` / `IsCoolingDown`、`ChunkDownloader` 熔断分支、`DownloadService` worker `finally`。
 
 **42. 总长未知的进度帧不许覆盖界面百分比。**
@@ -224,7 +227,7 @@ worker 在 `finally` 里看到冷却就延迟放回队列，连接立刻让给�
 迅雷多了 6 / 8 两档（`XunleiThreadPresets`），其余三家仍用 `ThreadPresets`。
 弹窗里「初值定位 / 恢复默认 / 选中写盘」三处都要按 `PanKind` 取对应数组 ——
 漏一处就会出现「下拉显示 8、实际写进去 16」这种静默错位（索引对不上，用户看不出）。
-默认值不许跟着改：迅雷仍是 16，新档位只是放开可选范围。
+默认值：迅雷默认 8（2026-12-23：16 路实测部分分片 503；旧配置 `ThreadsXunlei=16` 首次加载迁移为 8，用户仍可在设置里手动选 16），新档位只是放开可选范围。
 位置：`MainWindow.xaml.cs` 的两个数组、`MainWindow.Settings.cs` 的 `presetsOf`。
 
 **46. 去重摘要行不许上屏。**

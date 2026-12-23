@@ -15,7 +15,7 @@ using GeZi.Providers.Shared;
 namespace GeZi.Providers.C139
 {
     /// <summary>中国移动云盘客户端。个人云明文+渠道头+mcloud-sign；分享走 AES 加密通道。</summary>
-    public sealed class C139Client : IPanProvider, IPanLoginStateSource
+    public sealed class C139Client : IPanProvider, IPanLoginStateSource, IPanShareSaver
     {
         private readonly HttpClient _http;
         private readonly HttpClientHandler _handler;
@@ -126,10 +126,16 @@ namespace GeZi.Providers.C139
 
         // ---------------- 分享（AES 通道） ----------------
 
-        private async Task<object> PostShareAsync(string path, string reqKey,
+        private Task<object> PostShareAsync(string path, string reqKey,
             Dictionary<string, object> inner, bool authenticated, CancellationToken cancel)
         {
             var envelope = new Dictionary<string, object> { { reqKey, inner } };
+            return PostShareEnvelopeAsync(path, envelope, authenticated, cancel);
+        }
+
+        private async Task<object> PostShareEnvelopeAsync(string path,
+            Dictionary<string, object> envelope, bool authenticated, CancellationToken cancel)
+        {
             string plain = PanJson.Serialize(envelope);
             string body = C139Crypto.EncryptShare(plain);
             var req = new HttpRequestMessage(HttpMethod.Post, C139Constants.ShareBase + path);
@@ -236,6 +242,169 @@ namespace GeZi.Providers.C139
                 bNum += 200;
             }
             return list;
+        }
+
+        /// <summary>默认转存路线：139 分享先转存到个人云临时目录，再走个人云 /file/getDownloadUrl 取链。</summary>
+        public async Task<IReadOnlyList<DownloadLink>> SaveShareAsync(
+            PanShareRef shareRef, IList<PanFileEntry> files, CancellationToken cancel = default)
+        {
+            PanLoginGuard.RequireLogin(Kind, IsLoggedIn, "分享转存");
+            if (files == null || files.Count == 0)
+                return new List<DownloadLink>();
+            string tempId = await CreateTempFolderAsync(cancel).ConfigureAwait(false);
+            try
+            {
+                var contentInfoList = new List<string>();
+                var catalogInfoList = new List<string>();
+                foreach (var f in files)
+                {
+                    if (f.IsDir) catalogInfoList.Add(f.Fid);
+                    else contentInfoList.Add("/" + f.Fid);
+                }
+                var common = new Dictionary<string, object>
+                {
+                    { "account", _account }, { "accountType", 1 },
+                };
+                var req = new Dictionary<string, object>
+                {
+                    { "createOuterLinkBatchOprTaskReq", new Dictionary<string, object>
+                        {
+                            { "msisdn", _account },
+                            { "ownerAccount", "" },
+                            { "taskType", 1 },
+                            { "taskInfo", new Dictionary<string, object>
+                                {
+                                    { "contentInfoList", contentInfoList },
+                                    { "catalogInfoList", catalogInfoList },
+                                    { "newCatalogID", tempId },
+                                    { "linkID", shareRef.ShareId },
+                                    { "newCatalogName", "GeZi临时转存" },
+                                    { "needPassword", true },
+                                }
+                            },
+                            { "linkID", shareRef.ShareId },
+                            { "needPassword", true },
+                        }
+                    },
+                    { "commonAccountInfo", common },
+                };
+                object data = await PostShareEnvelopeAsync(
+                    "/IBatchOprTask/createOuterLinkBatchOprTask", req, true, cancel).ConfigureAwait(false);
+                string taskId = PanJson.AsString(PanJson.Get(data, "taskID"))
+                                ?? PanJson.AsString(PanJson.GetPath(data, "data", "taskID")) ?? "";
+                if (string.IsNullOrEmpty(taskId))
+                    throw new QuarkApiException("139 转存未返回任务 ID", "empty");
+
+                var rstIds = new Dictionary<string, string>(StringComparer.Ordinal);
+                bool done = false;
+                for (int i = 0; i < C139Constants.TaskPollMax; i++)
+                {
+                    var q = new Dictionary<string, object>
+                    {
+                        { "queryBatchOprTaskDetailReq", new Dictionary<string, object>
+                            {
+                                { "taskID", taskId },
+                                { "msisdn", _account },
+                                { "commonAccountInfo", common },
+                            }
+                        },
+                        { "commonAccountInfo", common },
+                    };
+                    object qd = await PostShareEnvelopeAsync(
+                        "/IBatchOprTask/queryBatchOprTaskDetail", q, true, cancel).ConfigureAwait(false);
+                    object task = PanJson.Get(qd, "batchOprTask")
+                                  ?? PanJson.GetPath(qd, "data", "batchOprTask");
+                    string status = PanJson.AsString(PanJson.Get(task, "taskStatus")) ?? "";
+                    int statusNum = PanJson.AsInt(PanJson.Get(task, "taskStatus"));
+                    long progress = PanJson.AsLong(PanJson.Get(task, "progress"));
+                    if (status == "3" || status == "4" || status == "5" || statusNum == 3
+                        || statusNum == 4 || statusNum == 5
+                        || status == "failed" || status == "error")
+                        throw new QuarkApiException("139 转存任务失败（" + (status == "" ? statusNum.ToString() : status) + "）", "taskfail");
+                    if ((statusNum == 2 && progress >= 100) || status == "succeed" || status == "success")
+                    {
+                        object[] entries = PanJson.AsArray(PanJson.GetPath(qd, "contentList", "idRspInfo"))
+                                           ?? PanJson.AsArray(PanJson.GetPath(qd, "data", "contentList", "idRspInfo"))
+                                           ?? new object[0];
+                        foreach (object e in entries)
+                        {
+                            string reason = PanJson.AsString(PanJson.Get(e, "reason")) ?? "";
+                            if (reason != "0" && reason != "0000")
+                                throw new QuarkApiException("139 部分文件转存失败（reason=" + reason + "）", "partial");
+                            string src = PanJson.AsString(PanJson.Get(e, "srcId")) ?? "";
+                            string rst = PanJson.AsString(PanJson.Get(e, "rstId")) ?? "";
+                            if (!string.IsNullOrEmpty(src) && !string.IsNullOrEmpty(rst))
+                                rstIds[src] = rst;
+                        }
+                        done = true;
+                        break;
+                    }
+                    await Task.Delay(C139Constants.TaskPollMs, cancel).ConfigureAwait(false);
+                }
+                if (!done || rstIds.Count == 0)
+                    throw new QuarkApiException("139 转存任务超时或未返回文件 ID", "timeout");
+
+                var links = new List<DownloadLink>();
+                foreach (var f in files)
+                {
+                    if (f.IsDir) continue;
+                    string rst;
+                    if (!rstIds.TryGetValue(f.Fid, out rst) || string.IsNullOrEmpty(rst))
+                        throw new QuarkApiException("139 转存未确认文件「" + f.Name + "」", "partial");
+                    object res = await PostPersonalAsync("/file/getDownloadUrl",
+                        new Dictionary<string, object> { { "fileId", rst } }, false, cancel).ConfigureAwait(false);
+                    object d = PanJson.Get(res, "data");
+                    string url = PanJson.AsString(PanJson.Get(d, "url"))
+                                 ?? PanJson.AsString(PanJson.Get(d, "downloadUrl"));
+                    if (string.IsNullOrEmpty(url))
+                        throw new QuarkApiException("139 转存后未返回下载地址", "empty");
+                    links.Add(new DownloadLink
+                    {
+                        Fid = f.Fid,
+                        DownloadUrl = url,
+                        Name = f.Name,
+                        Size = f.Size > 0 ? f.Size : PanJson.AsLong(PanJson.Get(d, "size")),
+                        StoredId = tempId,
+                        StoredFileId = rst,
+                    });
+                }
+                return links;
+            }
+            catch
+            {
+                try { await DeleteFilesAsync(new List<string> { tempId }, CancellationToken.None).ConfigureAwait(false); }
+                catch { /* 转存失败时清理临时目录；清理失败不盖住原始错误。 */ }
+                throw;
+            }
+        }
+
+        private async Task<string> CreateTempFolderAsync(CancellationToken cancel)
+        {
+            string name = "GeZi临时转存_" + Guid.NewGuid().ToString("N");
+            foreach (string parent in new[] { "/", "root" })
+            {
+                try
+                {
+                    object res = await PostPersonalAsync("/file/create", new Dictionary<string, object>
+                    {
+                        { "parentFileId", parent },
+                        { "name", name },
+                        { "description", "" },
+                        { "type", "folder" },
+                        { "fileRenameMode", "force_rename" },
+                    }, false, cancel).ConfigureAwait(false);
+                    object d = PanJson.Get(res, "data");
+                    string id = PanJson.AsString(PanJson.Get(d, "fileId"))
+                                ?? PanJson.AsString(PanJson.Get(res, "fileId")) ?? "";
+                    if (!string.IsNullOrEmpty(id))
+                        return id;
+                }
+                catch (QuarkApiException) when (parent == "/")
+                {
+                    // 根目录 id 两种口径（"/" 与 "root"）都试。
+                }
+            }
+            throw new QuarkApiException("139 临时目录创建失败", "empty");
         }
 
         public async Task<IReadOnlyList<DownloadLink>> GetShareDownloadLinksAsync(

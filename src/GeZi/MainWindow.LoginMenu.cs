@@ -57,6 +57,7 @@ namespace GeZi
                 xunlei.CaptchaRefresher = XunleiCaptchaFetcher.FetchAsync;
                 // 2026-12-07：验证码换盾加 Detail 日志（client_id/device_id/拒发，掩码）。
                 XunleiClient.Log = msg => FileLog.Write(LogLevel.Detail, msg);
+                GeZi.Providers.Ctfile.CtfileClient.Log = msg => FileLog.Write(LogLevel.Detail, msg);
                 // 2026-12-20：请求层 401 自动续期成功后立刻落盘 ——
                 // refresh_token 单次有效，不存就会作废，下次启动反而要重新登录。
                 xunlei.TokenRenewed = (access, refresh, fromWeb) =>

@@ -55,7 +55,17 @@ namespace GeZi.DownloadEngine
             new SemaphoreSlim(GeZi.Core.Support.PanConnBudget.Uc, GeZi.Core.Support.PanConnBudget.Uc),
             new SemaphoreSlim(GeZi.Core.Support.PanConnBudget.Aliyun, GeZi.Core.Support.PanConnBudget.Aliyun),
             new SemaphoreSlim(GeZi.Core.Support.PanConnBudget.Xunlei, GeZi.Core.Support.PanConnBudget.Xunlei),
+            new SemaphoreSlim(GeZi.Core.Support.PanConnBudget.C139, GeZi.Core.Support.PanConnBudget.C139),
+            new SemaphoreSlim(GeZi.Core.Support.PanConnBudget.Ctfile, GeZi.Core.Support.PanConnBudget.Ctfile),
+            new SemaphoreSlim(GeZi.Core.Support.PanConnBudget.Tianyi, GeZi.Core.Support.PanConnBudget.Tianyi),
+            new SemaphoreSlim(GeZi.Core.Support.PanConnBudget.PikPak, GeZi.Core.Support.PanConnBudget.PikPak),
         };
+
+        /// <summary>网盘连接租约数组长度（自检钉死必须等于 PanConnBudget.PanCount）。</summary>
+        public static int PanLeaseCount
+        {
+            get { return PanConnLease.Length; }
+        }
 
         /// <summary>每个网盘当前**正在跑**的任务数（用于算单任务平均份额与阻塞下限）。</summary>
         private static readonly int[] PanRunning = new int[GeZi.Core.Support.PanConnBudget.PanCount];

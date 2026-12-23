@@ -105,7 +105,7 @@ namespace GeZi.DownloadEngine.Planning
             }
         }
 
-        /// <summary>某网盘的**默认**并发（不看 per-pan 覆盖）：夸克 512 / UC 256 / 阿里 64 / 迅雷 16。</summary>
+        /// <summary>某网盘的**默认**并发（不看 per-pan 覆盖）：夸克 512 / UC 256 / 阿里 64 / 迅雷 8。</summary>
         public int DefaultThreadsFor(PanKind kind)
         {
             int want;
@@ -113,7 +113,7 @@ namespace GeZi.DownloadEngine.Planning
             {
                 case PanKind.Uc: want = 256; break;
                 case PanKind.Aliyun: want = 64; break;
-                case PanKind.Xunlei: want = 16; break;
+                case PanKind.Xunlei: want = 8; break;   // 2026-12-23：16 路实测部分分片 503，默认降 8（仍可手动选 16）
                 case PanKind.C139: want = 64; break;
                 case PanKind.Ctfile: want = 16; break;   // 免费档服务端限速，多连接无益
                 case PanKind.Tianyi: want = 32; break;

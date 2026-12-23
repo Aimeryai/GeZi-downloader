@@ -18,6 +18,22 @@ namespace GeZi.Providers.Ctfile
     /// <summary>城通网盘客户端。自有盘走 v4（Cookie ctfile_session 换短期 Bearer）； 分享走游客 webapi（免转存，可能有 wait_seconds 倒计时）。</summary>
     public sealed class CtfileClient : IPanProvider, IPanLoginStateSource
     {
+        /// <summary>诊断日志钩子，由主程序挂到落盘日志（Detail 级）。</summary>
+        public static Action<string> Log;
+
+        private static void Diag(string msg)
+        {
+            try
+            {
+                var h = Log;
+                if (h != null) h(msg);
+            }
+            catch
+            {
+                // 日志失败勿影响取链
+            }
+        }
+
         private const string V4Base = "https://api.ctfile.com/v4";
         private const string WebApiBase = "https://webapi.ctfile.com";
         private const string Ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -344,7 +360,10 @@ namespace GeZi.Providers.Ctfile
                 if (wait < 0 || wait > 300)
                     throw new QuarkApiException("城通等待倒计时异常（" + wait + "s）", "wait");
                 if (wait > 0)
+                {
+                    Diag("城通分享需等待 " + wait + " 秒（服务端倒计时）…");
                     await Task.Delay(TimeSpan.FromSeconds(wait), cancel);
+                }
                 string url = WebApiBase + "/get_down_url.php"
                     + "?uid=" + Uri.EscapeDataString(PanJson.AsString(PanJson.Get(file, "userid")) ?? "")
                     + "&fid=" + Uri.EscapeDataString(numeric)
@@ -375,11 +394,25 @@ namespace GeZi.Providers.Ctfile
             var links = new List<DownloadLink>();
             foreach (var f in files)
             {
-                object res = await PostV4Async("/file/browse/fetch-url",
-                    new Dictionary<string, object>
-                    {
-                        { "file_id", f.Fid }, { "workspace_id", ws },
-                    }, cancel);
+                string numeric = f.Fid.TrimStart('f', 'd');
+                object res;
+                try
+                {
+                    res = await PostV4Async("/file/browse/fetch-url",
+                        new Dictionary<string, object>
+                        {
+                            { "file_id", numeric }, { "workspace_id", ws },
+                        }, cancel);
+                }
+                catch (QuarkApiException)
+                {
+                    // v4 接口若要求带 f/d 前缀，回退原值再试一次。
+                    res = await PostV4Async("/file/browse/fetch-url",
+                        new Dictionary<string, object>
+                        {
+                            { "file_id", f.Fid }, { "workspace_id", ws },
+                        }, cancel);
+                }
                 string dl = PanJson.AsString(PanJson.Get(res, "download_url"));
                 if (string.IsNullOrEmpty(dl))
                     throw new QuarkApiException("城通未返回直链", "empty");

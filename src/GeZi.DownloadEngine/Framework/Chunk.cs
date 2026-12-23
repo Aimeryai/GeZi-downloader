@@ -39,6 +39,9 @@ public class Chunk
     /// <summary>该分片因为「连接太慢」而主动断开重连过几次。</summary>
     public int SpeedReconnectCount { get; set; }
 
+    /// <summary>该分片因 502/503/504 换链的次数（有进展清零，防 503 零退避死循环）。</summary>
+    public int TransientRefreshCount;
+
     /// <summary>2026-11-05 新增：**外部请求换连接**的标志（由 PreemptRound 置位）。</summary>
     private int _externalReconnectRequested;
 
@@ -110,6 +113,7 @@ public class Chunk
         Position = 0;
         FailoverCount = 0;
         NoProgressRounds = 0;
+        TransientRefreshCount = 0;
         ClearCooldown();
     }
 
@@ -126,6 +130,7 @@ public class Chunk
     public void TouchProgress()
     {
         NoProgressRounds = 0;
+        TransientRefreshCount = 0;
     }
 
     /// <summary>以当前 为基线记一次「本轮无进展」。</summary>

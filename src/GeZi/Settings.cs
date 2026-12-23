@@ -18,6 +18,9 @@ namespace GeZi
 {
     public class AppSettings
     {
+        /// <summary>配置迁移版本（0=旧配置；1=2026-12-23 迅雷旧默认 16→8 迁移后）。</summary>
+        public int ConfigVersion { get; set; } = 0;
+
         /// <summary>单任务下载线程数（= 单文件最大并发连接）。</summary>
         /// <summary>单文件并发连接数。 依据 `docs/CDN并发阈值-实测.md` 的实测拐点： ``` 并发 总速中位 单连接速 64 4.00 MB/s 64.0 KB/s 128 7.98 MB/s 63.8 KB/s 256 …</summary>
         public int Threads { get; set; } = 256;
@@ -399,6 +402,13 @@ namespace GeZi
             if (s.ConcurrentTasks <= 0) s.ConcurrentTasks = 3;
             // 老配置无 ClipboardAutoParseSet→默认「开」，免 false 静默关功能（见属性注释）。
             if (!s.ClipboardAutoParseSet) s.ClipboardAutoParse = true;
+            // 2026-12-23：迅雷旧默认 16 迁移到 8（16 路实测部分分片 503）。
+            // 只在首次迁移时改：用户之后在设置里手动选 16 会写 ConfigVersion=1，不再被改回。
+            if (s.ConfigVersion < 1)
+            {
+                if (s.ThreadsXunlei == 16) s.ThreadsXunlei = 8;
+                s.ConfigVersion = 1;
+            }
             return s;
         }
 

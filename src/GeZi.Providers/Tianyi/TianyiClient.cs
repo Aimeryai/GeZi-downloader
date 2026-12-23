@@ -15,7 +15,7 @@ using GeZi.Providers.Shared;
 namespace GeZi.Providers.Tianyi
 {
     /// <summary>天翼云盘客户端（首期 Cookie 导入登录，主站 cloud.189.cn/api 通道）。</summary>
-    public sealed class TianyiClient : IPanProvider, IPanLoginStateSource
+    public sealed class TianyiClient : IPanProvider, IPanLoginStateSource, IPanShareSaver
     {
         private const string ApiBase = "https://cloud.189.cn/api/";
         private const string Ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -209,63 +209,111 @@ namespace GeZi.Providers.Tianyi
             return list;
         }
 
+        /// <summary>默认转存路线：天翼分享先转存到临时目录再取链。</summary>
+        public Task<IReadOnlyList<DownloadLink>> SaveShareAsync(
+            PanShareRef shareRef, IList<PanFileEntry> files, CancellationToken cancel = default)
+        {
+            return GetShareDownloadLinksAsync(shareRef, files, cancel);
+        }
+
         public async Task<IReadOnlyList<DownloadLink>> GetShareDownloadLinksAsync(
             PanShareRef shareRef, IList<PanFileEntry> files, CancellationToken cancel = default)
         {
             PanLoginGuard.RequireLogin(Kind, IsLoggedIn, "分享取直链（需转存）");
             // ① 临时目录；② SHARE_SAVE 批量任务；③ 轮询；④ 找副本；⑤ 个人直链；StoredId=临时目录。
             string tempName = "GeZi临时转存_" + Guid.NewGuid().ToString("N");
-            object mk = await RequestAsync("open/file/createFolder", null,
-                "parentFolderId=" + RootFolder + "&folderName=" + Uri.EscapeDataString(tempName), cancel);
-            string tempId = PanJson.AsString(PanJson.Get(mk, "id"))
-                            ?? PanJson.AsString(PanJson.GetPath(mk, "data", "id")) ?? "";
-            if (string.IsNullOrEmpty(tempId))
-                throw new QuarkApiException("天翼临时目录创建失败", "empty");
-
-            var infos = new List<object>();
-            foreach (var f in files)
-                infos.Add(new Dictionary<string, object>
-                {
-                    { "fileId", f.Fid }, { "fileName", f.Name }, { "isFolder", f.IsDir ? 1 : 0 },
-                });
-            string shareId = "";
-            object info = await RequestAsync("open/share/getShareInfoByCodeV2",
-                "shareCode=" + Uri.EscapeDataString(shareRef.ShareId), null, cancel);
-            shareId = PanJson.AsString(PanJson.Get(info, "shareId")) ?? "";
-            object task = await RequestAsync("open/batch/createBatchTask", null,
-                "type=SHARE_SAVE&taskInfos=" + Uri.EscapeDataString(PanJson.Serialize(infos))
-                + "&targetFolderId=" + Uri.EscapeDataString(tempId)
-                + "&shareId=" + Uri.EscapeDataString(shareId) + "&copyType=1", cancel);
-            string taskId = PanJson.AsString(PanJson.Get(task, "taskId")) ?? "";
-            await WaitBatchAsync(taskId, "SHARE_SAVE", cancel);
-
-            // 副本可见性轮询：按 name+size 匹配。
-            var copies = new List<PanFileEntry>();
-            for (int i = 0; i < 8; i++)
+            string tempId = "";
+            try
             {
-                IReadOnlyList<QuarkFileEntry> dir = await ListOwnDirAsync(tempId, cancel);
-                copies.Clear();
-                foreach (var f in files)
-                    foreach (var d in dir)
-                        if (!d.IsDir && d.Name == f.Name && (f.Size <= 0 || d.Size == f.Size))
-                            copies.Add(new PanFileEntry
-                            {
-                                Fid = d.Fid, Name = d.Name, Size = d.Size, IsDir = false, Token = d.Fid,
-                            });
-                if (copies.Count >= files.Count)
-                    break;
-                await Task.Delay(800, cancel);
-            }
-            if (copies.Count == 0)
-                throw new QuarkApiException("天翼转存副本未就绪", "notready");
+                object mk = await RequestAsync("open/file/createFolder", null,
+                    "parentFolderId=" + RootFolder + "&folderName=" + Uri.EscapeDataString(tempName), cancel);
+                tempId = PanJson.AsString(PanJson.Get(mk, "id"))
+                         ?? PanJson.AsString(PanJson.GetPath(mk, "data", "id")) ?? "";
+                if (string.IsNullOrEmpty(tempId))
+                    throw new QuarkApiException("天翼临时目录创建失败", "empty");
 
-            IReadOnlyList<DownloadLink> links = await GetOwnDownloadLinksAsync(copies, cancel);
-            foreach (var l in links)
-                l.StoredId = tempId;
-            return links;
+                var infos = new List<object>();
+                foreach (var f in files)
+                    infos.Add(new Dictionary<string, object>
+                    {
+                        { "fileId", f.Fid }, { "fileName", f.Name }, { "isFolder", f.IsDir ? 1 : 0 },
+                    });
+                string shareId = "";
+                object info = await RequestAsync("open/share/getShareInfoByCodeV2",
+                    "shareCode=" + Uri.EscapeDataString(shareRef.ShareId), null, cancel);
+                shareId = PanJson.AsString(PanJson.Get(info, "shareId")) ?? "";
+                bool needCode = PanJson.AsBool(PanJson.Get(info, "needAccessCode"))
+                                || PanJson.AsInt(PanJson.Get(info, "shareType")) == 3;
+                string accessCode = shareRef.Passcode ?? "";
+                if (needCode || string.IsNullOrEmpty(shareId))
+                {
+                    object chk = await RequestAsync("open/share/checkAccessCode",
+                        "shareCode=" + Uri.EscapeDataString(shareRef.ShareId)
+                        + "&accessCode=" + Uri.EscapeDataString(accessCode), null, cancel);
+                    shareId = PanJson.AsString(chk) ?? PanJson.AsString(PanJson.Get(chk, "shareId")) ?? shareId;
+                }
+                if (!string.IsNullOrEmpty(shareId) && !string.IsNullOrEmpty(accessCode))
+                    _shareCookies["share_" + shareId] = accessCode;
+                if (string.IsNullOrEmpty(shareId))
+                    throw new QuarkApiException("天翼分享未返回 shareId（可能缺少访问码）", "share");
+
+                object task = await RequestAsync("open/batch/createBatchTask", null,
+                    "type=SHARE_SAVE&taskInfos=" + Uri.EscapeDataString(PanJson.Serialize(infos))
+                    + "&targetFolderId=" + Uri.EscapeDataString(tempId)
+                    + "&shareId=" + Uri.EscapeDataString(shareId) + "&copyType=1", cancel);
+                string taskId = PanJson.AsString(PanJson.Get(task, "taskId")) ?? "";
+                await WaitBatchAsync(taskId, "SHARE_SAVE", files.Count, cancel);
+
+                // 副本可见性轮询：按 name+size 匹配。
+                var copies = new List<PanFileEntry>();
+                var copyToSrc = new Dictionary<string, string>(StringComparer.Ordinal);
+                for (int i = 0; i < 8; i++)
+                {
+                    IReadOnlyList<QuarkFileEntry> dir = await ListOwnDirAsync(tempId, cancel);
+                    copies.Clear();
+                    copyToSrc.Clear();
+                    foreach (var f in files)
+                        foreach (var d in dir)
+                            if (!d.IsDir && d.Name == f.Name && (f.Size <= 0 || d.Size == f.Size))
+                            {
+                                copies.Add(new PanFileEntry
+                                {
+                                    Fid = d.Fid, Name = d.Name, Size = d.Size, IsDir = false, Token = d.Fid,
+                                });
+                                if (!copyToSrc.ContainsKey(d.Fid)) copyToSrc[d.Fid] = f.Fid;
+                            }
+                    if (copies.Count >= files.Count)
+                        break;
+                    await Task.Delay(800, cancel);
+                }
+                if (copies.Count < files.Count)
+                    throw new QuarkApiException("天翼转存副本未就绪（" + copies.Count + "/" + files.Count + "）", "notready");
+
+                IReadOnlyList<DownloadLink> links = await GetOwnDownloadLinksAsync(copies, cancel);
+                foreach (var l in links)
+                {
+                    string src;
+                    if (!string.IsNullOrEmpty(l.Fid) && copyToSrc.TryGetValue(l.Fid, out src))
+                    {
+                        l.StoredFileId = l.Fid;
+                        l.Fid = src;
+                    }
+                    l.StoredId = tempId;
+                }
+                return links;
+            }
+            catch
+            {
+                if (!string.IsNullOrEmpty(tempId))
+                {
+                    try { await CleanupStoredAsync(new List<string> { tempId }, CancellationToken.None).ConfigureAwait(false); }
+                    catch { /* 转存失败时清理临时目录；清理失败不盖住原始错误。 */ }
+                }
+                throw;
+            }
         }
 
-        private async Task WaitBatchAsync(string taskId, string type, CancellationToken cancel)
+        private async Task WaitBatchAsync(string taskId, string type, int expectedCount, CancellationToken cancel)
         {
             if (string.IsNullOrEmpty(taskId))
                 throw new QuarkApiException("天翼未返回 taskId", "empty");
@@ -274,8 +322,18 @@ namespace GeZi.Providers.Tianyi
                 object res = await RequestAsync("open/batch/checkBatchTask", null,
                     "taskId=" + Uri.EscapeDataString(taskId) + "&type=" + type, cancel);
                 long status = PanJson.AsLong(PanJson.Get(res, "taskStatus"));
-                if (status == 4 || status == 3)
+                if (status == 4)
+                {
+                    long failed = PanJson.AsLong(PanJson.Get(res, "failedCount"));
+                    if (failed > 0)
+                        throw new QuarkApiException("天翼批量任务部分失败（failedCount=" + failed + "）", "taskfail");
+                    long succeeded = PanJson.AsLong(PanJson.Get(res, "successedCount"));
+                    if (expectedCount > 0 && succeeded > 0 && succeeded < expectedCount)
+                        throw new QuarkApiException("天翼批量任务未全部成功（" + succeeded + "/" + expectedCount + "）", "taskfail");
                     return;
+                }
+                if (status == 2)
+                    throw new QuarkApiException("天翼目标目录有同名文件", "conflict");
                 if (status == -1 || status == 5)
                     throw new QuarkApiException("天翼批量任务失败（status=" + status + "）", "taskfail");
                 await Task.Delay(800, cancel);
@@ -319,7 +377,7 @@ namespace GeZi.Providers.Tianyi
                 });
             object task = await RequestAsync("open/batch/createBatchTask", null,
                 "type=DELETE&taskInfos=" + Uri.EscapeDataString(PanJson.Serialize(infos)), cancel);
-            await WaitBatchAsync(PanJson.AsString(PanJson.Get(task, "taskId")) ?? "", "DELETE", cancel);
+            await WaitBatchAsync(PanJson.AsString(PanJson.Get(task, "taskId")) ?? "", "DELETE", 0, cancel);
         }
 
         public async Task DeleteFilesAsync(IList<string> fileIds, CancellationToken cancel = default)
@@ -334,7 +392,7 @@ namespace GeZi.Providers.Tianyi
                 });
             object task = await RequestAsync("open/batch/createBatchTask", null,
                 "type=DELETE&taskInfos=" + Uri.EscapeDataString(PanJson.Serialize(infos)), cancel);
-            await WaitBatchAsync(PanJson.AsString(PanJson.Get(task, "taskId")) ?? "", "DELETE", cancel);
+            await WaitBatchAsync(PanJson.AsString(PanJson.Get(task, "taskId")) ?? "", "DELETE", 0, cancel);
         }
 
         public async Task<IReadOnlyList<QuarkFileEntry>> ListOwnDirAsync(

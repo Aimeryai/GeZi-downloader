@@ -455,23 +455,53 @@ public class DownloadConfiguration : ICloneable, INotifyPropertyChanged
     /// <summary>换链回调（由宿主注入，通常是「重新取一条直链」）。</summary>
     public Func<CancellationToken, Task<string>> LinkRefresher { get; set; }
 
+    /// <summary>单分片因 502/503/504 换链的最大次数（超过改走普通失败退避）。</summary>
+    public int MaxTransientLinkRefreshes { get; set; } = 3;
+
+    /// <summary>502/503/504 换链后的退避毫秒数（默认 500）。</summary>
+    public int TransientRefreshDelayMs { get; set; } = 500;
+
     private readonly object _linkRefreshGate = new object();
     private string _cachedFreshLink;
     private DateTime _cachedFreshAt = DateTime.MinValue;
+    private Task<string> _linkRefreshInFlight;
 
-    /// <summary>取一条新直链；3 秒内复用同一条（512 路同时撞 403 时只取一次），取不到返回 null。</summary>
+    /// <summary>取一条新直链；3 秒内复用同一条，并发调用共享同一个 in-flight 任务（512 路同时撞 403 只取一次），取不到返回 null。</summary>
     public async Task<string> TryRefreshLinkAsync(CancellationToken cancel)
     {
         Func<CancellationToken, Task<string>> refresher = LinkRefresher;
         if (refresher == null) return null;
 
+        Task<string> task;
         lock (_linkRefreshGate)
         {
             if (!string.IsNullOrEmpty(_cachedFreshLink)
                 && (DateTime.UtcNow - _cachedFreshAt).TotalSeconds < 3.0)
                 return _cachedFreshLink;
+            if (_linkRefreshInFlight != null && !_linkRefreshInFlight.IsCompleted)
+            {
+                task = _linkRefreshInFlight;
+            }
+            else
+            {
+                task = RefreshLinkCoreAsync(refresher, cancel);
+                _linkRefreshInFlight = task;
+            }
         }
 
+        try
+        {
+            return await task.ConfigureAwait(false);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<string> RefreshLinkCoreAsync(Func<CancellationToken, Task<string>> refresher,
+        CancellationToken cancel)
+    {
         string fresh = null;
         try
         {
@@ -481,13 +511,16 @@ public class DownloadConfiguration : ICloneable, INotifyPropertyChanged
         {
             fresh = null;
         }
-
-        if (!string.IsNullOrEmpty(fresh))
+        finally
         {
             lock (_linkRefreshGate)
             {
-                _cachedFreshLink = fresh;
-                _cachedFreshAt = DateTime.UtcNow;
+                if (!string.IsNullOrEmpty(fresh))
+                {
+                    _cachedFreshLink = fresh;
+                    _cachedFreshAt = DateTime.UtcNow;
+                }
+                _linkRefreshInFlight = null;
             }
         }
         return fresh;

@@ -149,6 +149,14 @@ namespace GeZi.Core.Api
         }
     }
 
+    /// <summary>分享文件转存到自己网盘（默认转存路线）。 不实现它的 provider（如城通）只能免转存直链。</summary>
+    public interface IPanShareSaver
+    {
+        /// <summary>把分享文件转存到自己网盘并取直链；返回的 StoredId 供任务结束清理。</summary>
+        Task<IReadOnlyList<DownloadLink>> SaveShareAsync(
+            PanShareRef shareRef, IList<PanFileEntry> files, CancellationToken cancel = default);
+    }
+
     /// <summary>网盘能力的统一契约。 设计原则：**只抽"取直链"这一条链路**，不碰下载引擎。</summary>
     public interface IPanProvider : IDisposable
     {

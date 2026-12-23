@@ -15,7 +15,7 @@ using GeZi.Providers.Shared;
 namespace GeZi.Providers.Aliyun
 {
     /// <summary>阿里云盘客户端（含免转存取直链）。</summary>
-    public sealed partial class AliyunClient : IPanProvider, IPanLoginStateSource
+    public sealed partial class AliyunClient : IPanProvider, IPanLoginStateSource, IPanShareSaver
     {
         private readonly HttpClient _http;
         private readonly HttpClientHandler _handler;
@@ -356,6 +356,13 @@ namespace GeZi.Providers.Aliyun
         }
 
         // ---------------- 免转存取直链 ----------------
+
+        /// <summary>默认转存路线：阿里内部先转存再取链（容量不足时内部会走免转存兜底）。</summary>
+        public Task<IReadOnlyList<DownloadLink>> SaveShareAsync(
+            PanShareRef shareRef, IList<PanFileEntry> files, CancellationToken cancel = default)
+        {
+            return GetShareDownloadLinksAsync(shareRef, files, cancel);
+        }
 
         /// <summary>免转存取直链：get_share_link_download_url，不保存到自己网盘。</summary>
         public async Task<IReadOnlyList<DownloadLink>> GetShareDownloadLinksAsync(

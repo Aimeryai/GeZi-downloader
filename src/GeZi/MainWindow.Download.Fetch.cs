@@ -264,6 +264,34 @@ namespace GeZi
                 if (LinkRoutePolicy.IsProviderKind(_share.Kind))
                 {
                     LogDetail("按「" + PanUrlParser.DisplayNameOf(_share.Kind) + "」的取链方式入队。");
+                    if (forceNoSave)
+                    {
+                        LogDetail("按你的选择走「免转存」路径：不写入网盘，直接从分享取链。");
+                        return await NoSaveGetItemsAsync(files, ct);
+                    }
+                    var saver = _share.Provider as IPanShareSaver;
+                    if (saver != null)
+                    {
+                        try
+                        {
+                            LogDetail("已登录，走「转存→取直链」路径（更稳定）");
+                            return await SaveProviderShareAsync(saver, files, ct);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            throw;
+                        }
+                        catch (Exception ex) when (IsCapacityMessageText(ex.Message))
+                        {
+                            if (LinkRoutePolicy.SupportsNoSaveDirectLink(_share.Kind))
+                            {
+                                Log("网盘容量不足，已自动改用「免转存」路径取直链（不写入网盘）。");
+                                return await NoSaveGetItemsAsync(files, ct);
+                            }
+                            throw;
+                        }
+                    }
+                    Log("「" + PanUrlParser.DisplayNameOf(_share.Kind) + "」不支持转存，只能免转存直链下载。");
                     return await NoSaveGetItemsAsync(files, ct);
                 }
 
@@ -513,6 +541,26 @@ namespace GeZi
             if (item == null || string.IsNullOrEmpty(item.Fid))
                 return null;
 
+            // 2026-12-23：同一文件的换链串行化，避免多分片同时失败并发取链。
+            string gateKey = (item.Fid ?? "") + "|" + (item.Name ?? "");
+            SemaphoreSlim gate = AltLinkGateFor(gateKey);
+            if (gate != null)
+                await gate.WaitAsync(ct).ConfigureAwait(true);
+            try
+            {
+                return await RefreshLinkCoreAsync(item, ct).ConfigureAwait(true);
+            }
+            finally
+            {
+                if (gate != null) gate.Release();
+            }
+        }
+
+        private async Task<string> RefreshLinkCoreAsync(DownloadItem item, CancellationToken ct)
+        {
+            if (item == null || string.IsNullOrEmpty(item.Fid))
+                return null;
+
             // 🚨2026-11-22：换链用item上下文；重则取到别账号同名文件。
             PanKind kind = item.PanKind;
 
@@ -555,7 +603,7 @@ namespace GeZi
                             if (hitOwn != null && !string.IsNullOrEmpty(hitOwn.DownloadUrl))
                             {
                                 LinkCacheForAccount.Put(item.Fid, hitOwn.DownloadUrl);
-                                LogDetail("换链复用已转存副本（未重复转存）：" + item.Name);
+                                LogDetail("换链：复用已转存副本重新取直链（未重复转存）：" + item.Name);
                                 return hitOwn.DownloadUrl;
                             }
                         }

@@ -22,12 +22,16 @@ public class Request
     private readonly Regex _contentRangePattern;
     public Uri Address { get; private set; }
 
-    /// <summary>把这条请求的地址换成新签发的直链（换链）。</summary>
+    /// <summary>把这条请求的地址换成新签发的直链（换链）。同一条链返回 false，避免「换链」原地打转。</summary>
     public bool Redirect(string address)
     {
         if (string.IsNullOrEmpty(address)) return false;
         Uri uri;
         if (!Uri.TryCreate(address, UriKind.Absolute, out uri)) return false;
+        if (Address != null
+            && Uri.Compare(Address, uri, UriComponents.AbsoluteUri, UriFormat.SafeUnescaped,
+                StringComparison.Ordinal) == 0)
+            return false;
         Address = uri;
         return true;
     }
