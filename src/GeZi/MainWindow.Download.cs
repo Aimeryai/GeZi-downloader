@@ -186,82 +186,29 @@ namespace GeZi
             public string Name;
         }
 
-        /// <summary>任务分组的单调自增序号，**只用于生成唯一 ID**，不再参与显示名。</summary>
+        /// <summary>任务分组的单调自增序号：同时用于唯一 ID 与显示名「下载任务N」。</summary>
         private int _taskGroupSeq;
 
-        /// <summary>已经用过的任务显示名。第二级分组键用的是**显示名**， 而 WPF 按「键相等」归组 —— 两次都叫「新建文件夹」的任务会被并成一组， 用户会看到"一个任务里混了两批文件"。</summary>
-        private readonly HashSet<string> _taskGroupNamesUsed = new HashSet<string>();
-
-        /// <summary>为这一次「点下载」造一个任务分组。</summary>
-        /// <summary>为「下载这些文件」（）造任务分组。</summary>
+        /// <summary>为「下载这些文件」造任务分组（按先后顺序显示为 下载任务1、下载任务2…）。</summary>
         private TaskGroupRef MakeTaskGroupFromItems(IList<DownloadItem> items)
         {
-            string name = null;
-            if (items != null && items.Count > 0)
-            {
-                string top = null;
-                bool same = true;
-                for (int i = 0; i < items.Count; i++)
-                {
-                    string rel = items[i] != null ? (items[i].RelDir ?? "") : "";
-                    int cut = rel.IndexOfAny(new[] { '/', '\\' });
-                    string seg = cut > 0 ? rel.Substring(0, cut) : "";
-                    if (i == 0) top = seg;
-                    else if (!string.Equals(top, seg, StringComparison.Ordinal)) { same = false; break; }
-                }
-                if (same && !string.IsNullOrWhiteSpace(top))
-                    name = top.Trim();
-                else if (items.Count == 1 && !string.IsNullOrWhiteSpace(items[0]?.Name))
-                    name = items[0].Name.Trim();   // 单文件散选：用文件名兜底
-            }
-            return NewTaskGroupRef(name, DownloadPanKind);
+            return NewTaskGroupRef();
         }
 
         /// <summary>造一个任务分组（两条下载入口共用）。</summary>
-        private TaskGroupRef NewTaskGroupRef(string name, PanKind kind)
+        private TaskGroupRef NewTaskGroupRef()
         {
-            int seq = ++_taskGroupSeq;   // 仅用于生成唯一 ID，不参与显示
-
-            // 命名（2026-11-08）：
-            if (string.IsNullOrWhiteSpace(name))
-                name = "下载任务";
-
-            if (!_taskGroupNamesUsed.Add(name))
-            {
-                int dup = 2;
-                string candidate;
-                do { candidate = name + " (" + dup + ")"; dup++; }
-                while (!_taskGroupNamesUsed.Add(candidate));
-                name = candidate;
-            }
-
+            int seq = ++_taskGroupSeq;
             return new TaskGroupRef
             {
                 Id = "tg:" + DateTime.Now.Ticks.ToString() + ":" + seq,
-                Name = name,
+                Name = "下载任务" + seq,
             };
         }
 
         private TaskGroupRef MakeTaskGroup(IList<ShareFileItem> selected)
         {
-            // 仅选目录⇒用目录名。
-            string name = null;
-            if (selected != null && selected.Count > 0)
-            {
-                ShareFileItem dir = null;
-                for (int i = 0; i < selected.Count; i++)
-                {
-                    var it = selected[i];
-                    if (it == null || !it.IsDir) { dir = null; break; }
-                    if (dir == null) dir = it;
-                }
-                if (dir != null && selected.Count == 1 && !string.IsNullOrWhiteSpace(dir.Name))
-                    name = dir.Name.Trim();
-                else if (selected.Count == 1 && selected[0] != null && !selected[0].IsDir
-                         && !string.IsNullOrWhiteSpace(selected[0].Name))
-                    name = selected[0].Name.Trim();   // 单文件散选：用文件名兜底
-            }
-            return NewTaskGroupRef(name, DownloadPanKind);
+            return NewTaskGroupRef();
         }
 
         /// <summary>刷新合并按钮的文案与图标：有任务在跑 → 「⏸ 暂停全部」；否则有暂停的 → 「▶ 恢复全部」； 都没有 → 置灰（点了也没意义）。</summary>

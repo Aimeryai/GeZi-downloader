@@ -1649,7 +1649,18 @@
                                                                                    VerticalAlignment="Center"
                                                                                    FontSize="13" FontWeight="SemiBold"
                                                                                    Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                                        <TextBlock Text="{Binding ItemCount, StringFormat='{}{0} 个任务'}"
+                                                                        <Border Margin="8,0,0,0"
+                                                                                VerticalAlignment="Center"
+                                                                                CornerRadius="8"
+                                                                                Background="{DynamicResource SurfaceSunkenBrush}"
+                                                                                BorderBrush="{DynamicResource BorderBrushSoft}"
+                                                                                BorderThickness="1"
+                                                                                Padding="7,1">
+                                                                            <TextBlock Text="{Binding Items.Count, StringFormat='{}{0} 个任务'}"
+                                                                                       FontSize="10.5"
+                                                                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                                        </Border>
+                                                                        <TextBlock Text="{Binding ItemCount, StringFormat='共 {0} 个文件'}"
                                                                                    Margin="8,0,0,0"
                                                                                    VerticalAlignment="Center"
                                                                                    FontSize="11"
@@ -1688,7 +1699,7 @@
                                                                                    TextTrimming="CharacterEllipsis"
                                                                                    FontSize="11.5" FontWeight="Medium"
                                                                                    Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                                                        <TextBlock Text="{Binding ItemCount, StringFormat='{}{0} 个文件'}"
+                                                                        <TextBlock Text="{Binding ItemCount, StringFormat='共 {0} 个文件'}"
                                                                                    Margin="8,0,0,0"
                                                                                    VerticalAlignment="Center"
                                                                                    FontSize="11"
@@ -1727,7 +1738,7 @@
                         </Grid>
 
                         <!-- 底部仪表扁条（第十一轮）：总速度 + 总进度波浪条 | 60 秒速度折线 | 日志窗口入口。
-                             🚨 Row3 保持 Auto + 固定 64 高度，不写 Height="*"、不绑父级 ActualWidth（会引发测量死循环）。 -->
+                             🚨 Row3 保持 Auto + 固定 48 高度，不写 Height="*"、不绑父级 ActualWidth（会引发测量死循环）。 -->
                         <Grid Grid.Row="3" Margin="0,14,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="2*" MinWidth="300"/>
@@ -1736,77 +1747,77 @@
                             </Grid.ColumnDefinitions>
 
                             <!-- ① 总速度 + 总进度 -->
-                            <Border Grid.Column="0" Height="64" CornerRadius="12"
+                            <Border Grid.Column="0" Height="48" CornerRadius="10"
                                     Background="{DynamicResource SurfaceBrush}"
                                     BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
                                     SnapsToDevicePixels="True">
-                                <Grid Margin="16,0">
+                                <Grid Margin="14,0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="1"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
 
-                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                                        <TextBlock Text="总速度" FontSize="10.5"
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
+                                        <TextBlock Text="总速度" FontSize="10"
                                                    Foreground="{DynamicResource TextTertiaryBrush}"/>
                                         <TextBlock x:Name="BottomTotalSpeedText" Text="0 B/s"
-                                                   FontSize="19" FontWeight="SemiBold" Margin="0,2,0,0"
+                                                   FontSize="17" FontWeight="SemiBold" Margin="0,1,0,0"
                                                    Style="{StaticResource NumericText}"
                                                    Foreground="{DynamicResource TextPrimaryBrush}"/>
                                     </StackPanel>
 
-                                    <Border Grid.Column="1" Width="1" Margin="0,14"
+                                    <Border Grid.Column="1" Width="1" Margin="0,10"
                                             Background="{DynamicResource BorderBrushSoft}"/>
 
-                                    <Grid Grid.Column="2" Margin="16,0,0,0" VerticalAlignment="Center">
+                                    <Grid Grid.Column="2" Margin="14,0,0,0" VerticalAlignment="Center">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
 
-                                        <TextBlock Grid.Row="0" Text="总进度" FontSize="10.5"
+                                        <TextBlock Grid.Row="0" Text="总进度" FontSize="10"
                                                    Foreground="{DynamicResource TextTertiaryBrush}"/>
                                         <TextBlock Grid.Row="0" x:Name="BottomTotalPercentText" Text="0.0%"
-                                                   HorizontalAlignment="Right" FontSize="12"
+                                                   HorizontalAlignment="Right" FontSize="11"
                                                    FontWeight="SemiBold"
                                                    Style="{StaticResource NumericText}"
                                                    Foreground="{DynamicResource TextPrimaryBrush}"/>
 
                                         <local:WavyProgressBar x:Name="BottomTotalProgress" Grid.Row="1"
-                                                               Height="16" Margin="0,4,0,3"
+                                                               Height="14" Margin="0,1,0,1"
                                                                Minimum="0" Maximum="100" Value="0"
                                                                ActiveBrush="{DynamicResource PrimaryBrush}"
                                                                TrackBrush="{DynamicResource BorderBrushSoft}"/>
 
                                         <TextBlock Grid.Row="2" x:Name="BottomTotalBytesText" Text="—"
-                                                   FontSize="10.5"
+                                                   FontSize="10"
                                                    Style="{StaticResource NumericText}"
                                                    Foreground="{DynamicResource TextTertiaryBrush}"/>
                                         <TextBlock Grid.Row="2" x:Name="BottomTotalTasksText" Text="空闲"
-                                                   HorizontalAlignment="Right" FontSize="10.5"
+                                                   HorizontalAlignment="Right" FontSize="10"
                                                    Foreground="{DynamicResource TextTertiaryBrush}"/>
                                     </Grid>
                                 </Grid>
                             </Border>
 
                             <!-- ② 最近 60 秒速度折线 -->
-                            <Border Grid.Column="1" Height="64" Margin="8,0,0,0"
-                                    CornerRadius="12"
+                            <Border Grid.Column="1" Height="48" Margin="8,0,0,0"
+                                    CornerRadius="10"
                                     Background="{DynamicResource SurfaceBrush}"
                                     BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
                                     SnapsToDevicePixels="True"
-                                    Padding="12,8">
+                                    Padding="10,4">
                                 <Grid>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="*"/>
                                     </Grid.RowDefinitions>
-                                    <TextBlock Grid.Row="0" Text="下载速度 · 最近 60 秒" FontSize="10"
+                                    <TextBlock Grid.Row="0" Text="下载速度 · 最近 60 秒" FontSize="9.5"
                                                Foreground="{DynamicResource TextTertiaryBrush}"/>
                                     <local:SpeedSparkline x:Name="BottomSpeedChart" Grid.Row="1"
-                                                          Margin="0,4,0,0"
+                                                          Margin="0,2,0,0"
                                                           LineBrush="{DynamicResource PrimaryBrush}"
                                                           AreaBrush="{DynamicResource PrimaryBrush}"
                                                           GridBrush="{DynamicResource BorderBrushSoft}"
@@ -1814,8 +1825,8 @@
                                 </Grid>
                             </Border>
 
-                            <!-- ③ 日志窗口入口：圆角正方形按钮 -->
-                            <Button x:Name="OpenLogWindowBtn" Grid.Column="2" Width="64" Height="64"
+                            <!-- ③ 日志窗口入口：圆角正方形按钮（仅图标） -->
+                            <Button x:Name="OpenLogWindowBtn" Grid.Column="2" Width="48" Height="48"
                                     Margin="8,0,0,0"
                                     Click="OnOpenLogWindow"
                                     Cursor="Hand"
@@ -1823,7 +1834,7 @@
                                     AutomationProperties.Name="打开运行日志窗口">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
-                                        <Border x:Name="Bg" CornerRadius="12"
+                                        <Border x:Name="Bg" CornerRadius="10"
                                                 Background="{DynamicResource SurfaceBrush}"
                                                 BorderBrush="{DynamicResource BorderBrushSoft}"
                                                 BorderThickness="1">
@@ -1847,17 +1858,13 @@
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
                                 </Button.Template>
-                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Path Data="{StaticResource IconFileText}" Stretch="Uniform"
-                                          Width="20" Height="20"
-                                          Stroke="{DynamicResource TextSecondaryBrush}"
-                                          StrokeThickness="1.6"
-                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                          StrokeLineJoin="Round"/>
-                                    <TextBlock Text="日志" FontSize="10" Margin="0,4,0,0"
-                                               HorizontalAlignment="Center"
-                                               Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                </StackPanel>
+                                <Path Data="{StaticResource IconFileText}" Stretch="Uniform"
+                                      Width="18" Height="18"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      Stroke="{DynamicResource TextSecondaryBrush}"
+                                      StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"/>
                             </Button>
                         </Grid>
                     </Grid>

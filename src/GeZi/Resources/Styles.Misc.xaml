@@ -217,7 +217,7 @@
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bg" Property="Background"
-                                    Value="{DynamicResource SurfaceAltBrush}"/>
+                                    Value="Transparent"/>
                             <Setter TargetName="Arrow" Property="Stroke"
                                     Value="{DynamicResource TextSecondaryBrush}"/>
                         </Trigger>

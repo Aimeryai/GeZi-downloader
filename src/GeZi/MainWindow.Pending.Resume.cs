@@ -1123,7 +1123,8 @@ namespace GeZi
                         continue;
                     }
                     accepted.Add(job);
-                    resumedRows.Add(new TaskItem(job, job.Name));
+                    var taskGroup = NewTaskGroupRef();
+                    resumedRows.Add(new TaskItem(job, job.Name, taskGroup.Id, taskGroup.Name));
                 }
                 if (accepted.Count == 0) return;
 

@@ -19,56 +19,61 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- 工具栏：档位切换 + 导出诊断包 -->
+        <!-- 工具栏：左侧提示，右侧简要/详细切换 -->
         <Grid Grid.Row="0" Margin="0,0,0,10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                <Border CornerRadius="6"
-                        Background="{DynamicResource SurfaceSunkenBrush}"
-                        Padding="2" VerticalAlignment="Center">
-                    <Grid local:SegmentedSlider.IsEnabled="True"
-                          local:SegmentedSlider.Thumb="{x:Reference LogThumb}">
-                        <Border x:Name="LogThumb" CornerRadius="5" HorizontalAlignment="Left"
-                                VerticalAlignment="Stretch" IsHitTestVisible="False"
-                                Background="{DynamicResource SurfaceBrush}"/>
-                        <StackPanel Orientation="Horizontal">
-                            <RadioButton x:Name="LogBriefRadio" Content="简要"
-                                         Style="{StaticResource SegmentedRadio}"
-                                         FontSize="11" Padding="10,3" Margin="0"
-                                         IsChecked="True"
-                                         Checked="OnVerboseChanged"/>
-                            <RadioButton x:Name="LogVerboseRadio" Content="详细"
-                                         Style="{StaticResource SegmentedRadio}"
-                                         FontSize="11" Padding="10,3" Margin="2,0,0,0"
-                                         Checked="OnVerboseChanged"/>
-                        </StackPanel>
-                    </Grid>
-                </Border>
-                <TextBlock Text="下载 / 解析 / 报错都会记录在这里"
-                           Margin="12,0,0,0" VerticalAlignment="Center"
-                           FontSize="11"
-                           Foreground="{DynamicResource TextTertiaryBrush}"
-                           TextTrimming="CharacterEllipsis"/>
-            </StackPanel>
+            <TextBlock Grid.Column="0"
+                       Text="下载 / 解析 / 报错都会记录在这里"
+                       VerticalAlignment="Center"
+                       FontSize="11"
+                       Foreground="{DynamicResource TextTertiaryBrush}"
+                       TextTrimming="CharacterEllipsis"/>
 
-            <Button x:Name="DiagnosticsPackBtn" Grid.Column="1"
+            <Border Grid.Column="1" CornerRadius="6"
+                    Background="{DynamicResource SurfaceSunkenBrush}"
+                    Padding="2" VerticalAlignment="Center">
+                <Grid local:SegmentedSlider.IsEnabled="True"
+                      local:SegmentedSlider.Thumb="{x:Reference LogThumb}">
+                    <Border x:Name="LogThumb" CornerRadius="5" HorizontalAlignment="Left"
+                            VerticalAlignment="Stretch" IsHitTestVisible="False"
+                            Background="{DynamicResource SurfaceBrush}"/>
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="LogBriefRadio" Content="简要"
+                                     Style="{StaticResource SegmentedRadio}"
+                                     FontSize="11" Padding="10,3" Margin="0"
+                                     IsChecked="True"
+                                     Checked="OnVerboseChanged"/>
+                        <RadioButton x:Name="LogVerboseRadio" Content="详细"
+                                     Style="{StaticResource SegmentedRadio}"
+                                     FontSize="11" Padding="10,3" Margin="2,0,0,0"
+                                     Checked="OnVerboseChanged"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- 日志正文 + 右下角浮动的导出诊断包（与旧主窗日志区一致） -->
+        <Grid Grid.Row="1">
+            <TextBox x:Name="LogBox"
+                     Style="{StaticResource LogTextBox}"
+                     TextWrapping="Wrap"
+                     HorizontalScrollBarVisibility="Disabled"
+                     VerticalScrollBarVisibility="Auto"
+                     Padding="12,10,12,28"/>
+            <Button x:Name="DiagnosticsPackBtn"
                     Content="导出诊断包"
                     Click="OnExportClick"
                     Style="{StaticResource GhostButton}"
                     FontSize="11"
-                    Padding="10,5"
+                    Padding="8,3"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Bottom"
+                    Margin="0,0,14,10"
                     ToolTip="把运行日志、环境信息与设置摘要打包成 zip，便于反馈问题。&#10;不包含账号 Cookie 与登录票据。"/>
         </Grid>
-
-        <TextBox x:Name="LogBox" Grid.Row="1"
-                 Style="{StaticResource LogTextBox}"
-                 TextWrapping="Wrap"
-                 HorizontalScrollBarVisibility="Disabled"
-                 VerticalScrollBarVisibility="Auto"
-                 Padding="12,10"/>
     </Grid>
 </Window>

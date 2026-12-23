@@ -26,7 +26,7 @@ namespace GeZi
         /// <summary>第二级分组：这条任务属于**哪一次「点下载」**（同一次选中的文件共用一个 ID）。</summary>
         public string TaskGroupId { get; }
 
-        /// <summary>第二级分组的**显示名**（任务名：优先用选中的目录名，其次"任务 N"）。</summary>
+        /// <summary>第二级分组的**显示名**（按先后顺序：下载任务1、下载任务2…）。</summary>
         public string TaskGroupName { get; }
 
         /// <summary>是否已写入下载历史。终态只记一次，防止重复上报把历史刷屏。</summary>

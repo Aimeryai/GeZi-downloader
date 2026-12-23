@@ -218,45 +218,52 @@ namespace GeZi
             double radius = thickness / 2.0;
             double midY = h / 2.0;
             double lineLength = Math.Max(0, w - thickness);
+            double startX = radius;
+            double trackEndX = w - radius;
 
-            // 轨道：扁平圆角直线。
             Brush track = TrackBrush ?? FallbackTrackBrush;
-            dc.DrawRoundedRectangle(track, null,
-                new Rect(0, midY - radius, w, thickness), radius, radius);
+            Brush active = ActiveBrush ?? FallbackActiveBrush;
 
             double frac = Math.Max(0, Math.Min(1, _shown));
-            if (frac <= 0.0001) return;
+            if (frac <= 0.0001)
+            {
+                DrawTrackSegment(dc, track, thickness, startX, trackEndX, midY);
+                return;
+            }
 
-            Brush active = ActiveBrush ?? FallbackActiveBrush;
             double fillWidth = lineLength * frac;
+            double endX = startX + fillWidth;
+
+            // 未完成部分才画灰色直线；活动段下方不再保留直线，避免波浪“盖住”轨道。
+            if (frac < 0.9999 && trackEndX > endX + 0.5)
+                DrawTrackSegment(dc, track, thickness, endX, trackEndX, midY);
 
             // 进度很小时画一个圆点，避免波浪退化成看不见的细线。
-            if (fillWidth <= 1.0 || w - thickness <= 1.0)
+            if (fillWidth <= 1.0 || lineLength <= 1.0)
             {
-                dc.DrawEllipse(active, null, new Point(radius, midY), radius, radius);
+                dc.DrawEllipse(active, null, new Point(startX, midY), radius, radius);
                 return;
             }
 
             double maxAmp = Math.Max(0, (h - thickness) / 2.0 - 0.5);
             double amplitude = Math.Min(Math.Max(0, WaveAmplitude), maxAmp);
             double wavelength = Math.Max(8.0, WaveLength);
-            double startX = radius;
-            double endX = radius + fillWidth;
-
-            // 给足够分辨率采样正弦中心线；用流式几何画圆头描边。
-            double step = 2.0;
             double span = endX - startX;
+            double taper = Math.Min(wavelength * 0.55, span * 0.35);
+
+            // 给足够分辨率采样正弦中心线；首尾振幅渐收至中心线，与剩余直线轨道连续衔接。
+            double step = 2.0;
             int segments = Math.Max(2, (int)Math.Ceiling(span / step));
 
             var geometry = new StreamGeometry();
             using (var gc = geometry.Open())
             {
-                gc.BeginFigure(WavePoint(startX, midY, amplitude, wavelength), false, false);
+                gc.BeginFigure(new Point(startX, midY), false, false);
                 var points = new Point[segments];
                 for (int i = 1; i <= segments; i++)
                 {
                     double x = startX + span * i / segments;
-                    points[i - 1] = WavePoint(x, midY, amplitude, wavelength);
+                    points[i - 1] = WavePoint(x, startX, endX, midY, amplitude, wavelength, taper);
                 }
                 gc.PolyLineTo(points, true, true);
             }
@@ -269,9 +276,31 @@ namespace GeZi
             dc.DrawGeometry(null, pen, geometry);
         }
 
-        private Point WavePoint(double x, double midY, double amplitude, double wavelength)
+        private static void DrawTrackSegment(DrawingContext dc, Brush brush, double thickness,
+            double fromX, double toX, double midY)
         {
-            double y = midY + amplitude * Math.Sin((x / wavelength) * 2.0 * Math.PI - _phase);
+            if (toX <= fromX + 0.1) return;
+            var pen = new Pen(brush, thickness)
+            {
+                StartLineCap = PenLineCap.Round,
+                EndLineCap = PenLineCap.Round,
+            };
+            dc.DrawLine(pen, new Point(fromX, midY), new Point(toX, midY));
+        }
+
+        private Point WavePoint(double x, double startX, double endX, double midY,
+            double amplitude, double wavelength, double taper)
+        {
+            double env = 1.0;
+            if (taper > 0.01)
+            {
+                double ts = Math.Max(0, Math.Min(1, (x - startX) / taper));
+                double te = Math.Max(0, Math.Min(1, (endX - x) / taper));
+                ts = ts * ts * (3.0 - 2.0 * ts);
+                te = te * te * (3.0 - 2.0 * te);
+                env = ts * te;
+            }
+            double y = midY + amplitude * env * Math.Sin((x / wavelength) * 2.0 * Math.PI - _phase);
             return new Point(x, y);
         }
     }
