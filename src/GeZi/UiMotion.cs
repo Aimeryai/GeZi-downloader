@@ -34,6 +34,38 @@ namespace GeZi
         }
 
         /// <summary>
+        /// 列表项交错浮现（等元素真正可见时才播）。
+        /// 2026-12-25：直接调 StaggerIn 时，浮层/弹窗还没显示动画就播完了（用户：「根本就没有做」）。
+        /// 这里在元素 IsVisible 变 true 时才启动动画；已经可见就立刻播。
+        /// </summary>
+        public static void StaggerInWhenVisible(FrameworkElement el, int index, int stepMs = 24, int maxDelayMs = 240, double offsetY = 8)
+        {
+            if (el == null) return;
+            if (!Enabled) return;
+            try
+            {
+                if (el.IsVisible)
+                {
+                    StaggerIn(el, index, stepMs, maxDelayMs, offsetY);
+                    return;
+                }
+                el.Opacity = 0;
+                DependencyPropertyChangedEventHandler handler = null;
+                handler = (s, e) =>
+                {
+                    if (!el.IsVisible) return;
+                    el.IsVisibleChanged -= handler;
+                    StaggerIn(el, index, stepMs, maxDelayMs, offsetY);
+                };
+                el.IsVisibleChanged += handler;
+            }
+            catch
+            {
+                // 动效失败只影响观感，列表照常显示
+            }
+        }
+
+        /// <summary>
         /// 列表项交错浮现：淡入 + 从下方 8px 滑上来。
         /// index 决定延迟（每项 stepMs，封顶 maxDelayMs）。
         /// </summary>

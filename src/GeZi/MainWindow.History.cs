@@ -165,12 +165,12 @@ namespace GeZi
                         Text = g,
                         Style = (Style)FindResource("HistoryGroupLabel"),
                     };
-                    UiMotion.StaggerIn(label, stagger++);
+                    UiMotion.StaggerInWhenVisible(label, stagger++);
                     HistoryListPanel.Children.Add(label);
                     _historyLastGroup = g;
                 }
                 var row = MakeHistoryRow(it);
-                UiMotion.StaggerIn(row, stagger++);
+                UiMotion.StaggerInWhenVisible(row as FrameworkElement, stagger++);
                 HistoryListPanel.Children.Add(row);
             }
             _historyCursor = to;
@@ -446,7 +446,7 @@ namespace GeZi
                 for (int i = revealed; i < to; i++)
                 {
                     var row = BuildHistoryRow(records[i]);
-                    UiMotion.StaggerIn(row, i - revealed);
+                    UiMotion.StaggerInWhenVisible(row as FrameworkElement, i - revealed);
                     list.Items.Add(row);
                 }
                 revealed = to;

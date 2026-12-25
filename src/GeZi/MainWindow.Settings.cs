@@ -299,6 +299,9 @@ namespace GeZi
         /// <summary>全场总速上限变更（0 = 不限，其余是 KB/s 档位）。</summary>
         private void OnMaxTotalSpeedChanged(object sender, SelectionChangedEventArgs e)
         {
+            // Fluence ComboBox 在 XAML 解析填充 Items 时会自动选中 index 0 并触发本事件，
+            // 那时 _settings 还没加载（构造期）——直接返回，等 SyncMaxTotalSpeedBox 回填。
+            if (_settings == null) return;
             if (_applyingSettings) return;
             int idx = MaxTotalSpeedBox.SelectedIndex;
             if (idx < 0 || idx >= MaxTotalSpeedPresets.Length) idx = 0;
@@ -398,6 +401,7 @@ namespace GeZi
         /// <summary>设置改为**即时生效**，不再有「保存设置」按钮。</summary>
         private void OnSettingChanged(object sender, RoutedEventArgs e)
         {
+            if (_settings == null) return;
             if (_applyingSettings) return;
             ApplySettings();
         }

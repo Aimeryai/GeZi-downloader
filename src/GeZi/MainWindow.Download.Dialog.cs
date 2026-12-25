@@ -289,8 +289,8 @@ namespace GeZi
                 {
                     try
                     {
-                        var container = FileList.ItemContainerGenerator.ContainerFromItem(added) as UIElement;
-                        if (container != null) UiMotion.StaggerIn(container, idx);
+                        var container = FileList.ItemContainerGenerator.ContainerFromItem(added) as FrameworkElement;
+                        if (container != null) UiMotion.StaggerInWhenVisible(container, idx);
                     }
                     catch
                     {

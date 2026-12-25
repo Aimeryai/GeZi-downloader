@@ -89,6 +89,7 @@ namespace GeZi
         /// <summary>「同时下载任务数」「机械盘连接上限」两个下拉。</summary>
         private void OnGuardedSettingChanged(object sender, RoutedEventArgs e)
         {
+            if (_settings == null) return;
             if (_applyingSettings) return;
             if (BlockSettingsWhenBusy(sender)) return;
 

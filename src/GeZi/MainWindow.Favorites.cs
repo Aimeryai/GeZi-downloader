@@ -146,7 +146,7 @@ namespace GeZi
             for (int i = items.Count - 1; i >= 0; i--)
             {
                 var row = MakeFavoriteRow(items[i]);
-                UiMotion.StaggerIn(row, stagger++);
+                UiMotion.StaggerInWhenVisible(row as FrameworkElement, stagger++);
                 FavoriteListPanel.Children.Add(row);
             }
 

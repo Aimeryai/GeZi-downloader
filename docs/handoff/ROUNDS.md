@@ -2645,3 +2645,26 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 71f09b54 与 bin 一致；截图核对：设置页档位浅金/浅红柔和、播放器卡片版本徽章+说明行高度不变、导航选中态无黑框、下拉框选中项勾选标记、下载历史弹窗正常、账号弹窗改名深色/删除红色/导出清单已删、UC 登录窗口底部压缩）。
 
 **什么没验证**：灵动岛文字清晰度/胶囊圆角（需真实下载任务触发，未实测）；窗口淡入动画、交错动画、小贴士切换、重命名输入框、下拉框展开动画的流畅度（静态截图无法验证，未录屏）；深色主题未截图；文件列表交错动画（需打开分享目录，未实测）；Fluence.Wpf 控件未实际使用；Image #1 四周线段经像素分析确认是截图工具的窗口捕获边框（软件 BitBlt 截图无此线），未改代码。
+
+---
+
+## 2026-12-25 UI 第六轮：交错动画改挂可见时机 + ButtonRow 去灰底 + 下拉框改回 + 八网盘文档 + Fluence ComboBox 替换 + 去窗口边框
+
+**现象**：用户反馈：① 交错动画「根本没做」；② 登录窗口下方两个按钮连在一起；③ 下拉框动画不好看改回以前；④ Fluence.Wpf 有什么用；⑤ 一直说四网盘（实际八家）；⑥ 窗口四周线段所有用户截图都出现。
+
+**根因**
+- 交错动画：动画在元素可见前就播完（浮层/弹窗 Show 前调用 Rebuild/revealMore）。
+- 按钮连在一起：ButtonRow 灰底圆角条包着两个透明底 GhostButton。
+- 四网盘：AGENTS.md 与记忆停留在 4 家，实际 PanKind 已 8 家。
+
+**改法**
+- 交错动画：`UiMotion.StaggerInWhenVisible`（IsVisibleChanged 触发），解析历史/收藏夹/文件列表/下载历史全部改用。
+- ButtonRow：去掉 SurfaceAlt 灰底容器与内边距，按钮独立、8px 间距。
+- 下拉框：PopupAnimation 改回 Fade，去掉 ComboBoxItem 的 Loaded 淡入与勾选标记。
+- 八网盘：AGENTS.md 第 0 节与第 9 条改为八家（夸克/UC/阿里/迅雷/移动 139/城通/天翼/PikPak）；REDLINES.md 追加第 48 条。
+- Fluence.Wpf：ThemeManager.Apply 同步 ApplicationThemeManager.Apply（浅/深）；设置页 4 个下拉框换成 `fluence:ComboBox`（WinUI 3 风格，CornerRadius 8 / DropdownCornerRadius 8）；修构造期 SelectionChanged 空引用（`_settings == null` 保护）。
+- 窗口边框：ApplyRoundedCorners 加 `DWMWA_BORDER_COLOR = DWMWA_COLOR_NONE`。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 089f4574 与 bin 一致；截图核对：设置页 4 个 Fluence 下拉框正常、展开面板 WinUI 3 风格、账号弹窗底部按钮分开、UC 登录窗口底部两个按钮分开、播放器卡片 VLC 3.0.24）。
+
+**什么没验证**：交错动画的可见效果（静态截图无法验证，未录屏）；窗口边框 DWMWA_BORDER_COLOR=NONE 对截图虚线框的效果（需真人截图验证）；深色主题未截图；Fluence ComboBox 键盘导航/滚动未测。

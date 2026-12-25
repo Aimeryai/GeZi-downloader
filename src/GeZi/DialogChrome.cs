@@ -29,6 +29,10 @@ namespace GeZi
         /// <summary>DWMWA_WINDOW_CORNER_PREFERENCE</summary>
         private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
 
+        /// <summary>DWMWA_BORDER_COLOR —— Windows 11 窗口 1px 边框颜色；DWMWA_COLOR_NONE 去掉边框。</summary>
+        private const int DWMWA_BORDER_COLOR = 34;
+        private const int DWMWA_COLOR_NONE = unchecked((int)0xFFFFFFFE);
+
         /// <summary>DWMWA_USE_IMMERSIVE_DARK_MODE —— 让 **Windows 自己画的原生标题栏** 变深色。</summary>
         private const int DWMWA_USE_IMMERSIVE_DARK_MODE_OLD = 19;
         private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
@@ -78,6 +82,12 @@ namespace GeZi
                 // 原来用 DWMWCP_ROUNDSMALL = 3（约 4px），圆角太小看着不够圆。
                 int pref = 2;
                 DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));
+
+                // 2026-12-25（用户：「窗口四周有线段，截图后出现」）：
+                // 去掉 Windows 11 给每个窗口画的 1px 边框（DWMWA_BORDER_COLOR = NONE），
+                // 截图时窗口边缘不再多出一条线。
+                int none = DWMWA_COLOR_NONE;
+                DwmSetWindowAttribute(h, DWMWA_BORDER_COLOR, ref none, sizeof(int));
             }
             catch
             {
@@ -550,15 +560,15 @@ namespace GeZi
                 if (double.IsNaN(fe.Height)) fe.Height = 34;
                 sp.Children.Add(fe);
             }
+            // 2026-12-25（用户：「下方的两个按钮连在一起还以为只有一个功能」）：
+            // 原来整行包在 SurfaceAlt 灰底圆角条里，两个透明底按钮看起来像连在一起。
+            // 去掉灰底容器，按钮各自独立、中间留 8px 间距。
             var bar = new Border
             {
                 Child = sp,
-                CornerRadius = new CornerRadius(12),
-                Padding = new Thickness(12, 10, 12, 10),
+                Padding = new Thickness(0),
                 Margin = new Thickness(0, 16, 0, 0),
             };
-            var bg = Res<Brush>("SurfaceAltBrush", null);
-            if (bg != null) bar.Background = bg;
             return bar;
         }
 
