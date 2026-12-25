@@ -50,11 +50,14 @@ namespace GeZi
                     : "—";
                 SetBottomText(BottomTotalBytesText, bytesText);
 
-                string tasksText = active.Count > 0 ? active.Count + " 个任务" : "空闲";
+                string tasksText = active.Count > 0 ? "正在下载 " + active.Count + " 个任务" : "空闲";
                 SetBottomText(BottomTotalTasksText, tasksText);
 
-                if (BottomSpeedChart != null)
-                    BottomSpeedChart.PushSample(speed);
+                if (BottomStatusDot != null)
+                {
+                    var dotBrush = TryFindResource(active.Count > 0 ? "SuccessBrush" : "TextTertiaryBrush") as System.Windows.Media.Brush;
+                    if (dotBrush != null) BottomStatusDot.Fill = dotBrush;
+                }
             }
             catch
             {

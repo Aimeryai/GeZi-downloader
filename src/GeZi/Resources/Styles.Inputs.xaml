@@ -1,4 +1,4 @@
-<!--
+﻿<!--
     输入框 / 下拉 / 复选
     ============================================================
     本文件是原 Styles.xaml（1930 行）按职责拆出的资源字典之一（2026-10-24 代码规范化）。
@@ -78,7 +78,7 @@
                         <!-- 聚焦：边框变主色 + 外发光 -->
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Bd" Property="BorderBrush"
-                                    Value="{DynamicResource PrimaryBrush}"/>
+                                    Value="{DynamicResource TextPrimaryBrush}"/>
                             <Setter TargetName="Bd" Property="Effect">
                                 <Setter.Value>
                                     <DropShadowEffect Color="{DynamicResource PrimaryColor}" BlurRadius="10"
@@ -164,7 +164,7 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Bd" Property="BorderBrush"
-                                    Value="{DynamicResource PrimaryBrush}"/>
+                                    Value="{DynamicResource TextPrimaryBrush}"/>
                             <Setter TargetName="Bd" Property="Effect">
                                 <Setter.Value>
                                     <DropShadowEffect Color="{DynamicResource PrimaryColor}" BlurRadius="8"

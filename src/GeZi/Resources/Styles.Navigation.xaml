@@ -1,4 +1,4 @@
-<!--
+﻿<!--
     侧栏导航 / 头像 / 容量条
     ============================================================
     本文件是原 Styles.xaml（1930 行）按职责拆出的资源字典之一（2026-10-24 代码规范化）。
@@ -154,7 +154,7 @@
                                      两层底色平时 Opacity=0，由触发器做透明度过渡 ——
                                      硬切底色是"生硬感"的根源，150ms 淡入淡出即可消掉。 -->
                                 <Border x:Name="SelBg" CornerRadius="8" Opacity="0"
-                                        Background="{DynamicResource PrimaryLightBrush}"
+                                        Background="{DynamicResource SurfaceSunkenBrush}"
                                         IsHitTestVisible="False"/>
                                 <Border x:Name="HoverBg" CornerRadius="8" Opacity="0"
                                         Background="{DynamicResource SurfaceAltBrush}"
@@ -167,7 +167,7 @@
                                 <Border x:Name="SelBar" Width="3" CornerRadius="2"
                                         HorizontalAlignment="Left" Margin="2,7"
                                         Opacity="0"
-                                        Background="{DynamicResource PrimaryBrush}"
+                                        Background="{DynamicResource TextPrimaryBrush}"
                                         Visibility="Collapsed"/>
                                 <ContentPresenter Margin="14,10" VerticalAlignment="Center"/>
                             </Grid>
@@ -257,7 +257,7 @@
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.ExitActions>
-                            <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
                             <Setter Property="FontWeight" Value="SemiBold"/>
                         </Trigger>
                         <!--

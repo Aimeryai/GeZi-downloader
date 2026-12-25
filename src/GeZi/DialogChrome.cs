@@ -269,7 +269,7 @@ namespace GeZi
             var titleText = new TextBlock
             {
                 Text = w.Title ?? "",
-                FontSize = 14,
+                FontSize = 16,
                 FontWeight = FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(20, 0, 0, 0),
@@ -424,9 +424,8 @@ namespace GeZi
         public static Button PrimaryButton(string text, RoutedEventHandler onClick = null)
         {
             var b = new Button { Content = text };
-            // 2026-12-05：这里一直用的是 GhostButton 样式（透明底）——
             var s = Res<Style>("PrimaryButton", null);
-            if (s != null) { b.Style = s; b.Padding = new Thickness(14, 6, 14, 6); }
+            if (s != null) { b.Style = s; b.Padding = new Thickness(16, 8, 16, 8); }
             if (onClick != null) b.Click += onClick;
             return b;
         }
@@ -489,8 +488,8 @@ namespace GeZi
 
 
 
-        /// <summary>横向等宽间距的按钮条（右对齐）。</summary>
-        public static StackPanel ButtonRow(params UIElement[] buttons)
+        /// <summary>底部按钮条：浅灰底圆角条 + 右对齐按钮（大厂弹窗的底部操作区）。</summary>
+        public static Border ButtonRow(params UIElement[] buttons)
         {
             var sp = new StackPanel
             {
@@ -501,12 +500,20 @@ namespace GeZi
             {
                 var fe = (FrameworkElement)buttons[i];
                 if (i > 0) fe.Margin = new Thickness(8, 0, 0, 0);
-                // 统一按钮尺寸：原来宽度完全跟着字数走（「关闭」36px、「丢弃这些任务」90px），
                 if (double.IsNaN(fe.Width) && fe.MinWidth == 0) fe.MinWidth = 92;
                 if (double.IsNaN(fe.Height)) fe.Height = 34;
                 sp.Children.Add(fe);
             }
-            return sp;
+            var bar = new Border
+            {
+                Child = sp,
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(12, 10, 12, 10),
+                Margin = new Thickness(0, 16, 0, 0),
+            };
+            var bg = Res<Brush>("SurfaceAltBrush", null);
+            if (bg != null) bar.Background = bg;
+            return bar;
         }
 
     }

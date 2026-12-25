@@ -1,4 +1,4 @@
-// GeZi —— 多网盘下载器 (Multi-cloud downloader)
+﻿// GeZi —— 多网盘下载器 (Multi-cloud downloader)
 
 // MainWindow partial（拆分自 MainWindow.History.cs）：历史列表行、菜单与分组辅助
 
@@ -338,15 +338,16 @@ namespace GeZi
         {
             var style = new Style(typeof(ListBoxItem));
             style.Setters.Add(new Setter(ListBoxItem.PaddingProperty, new Thickness(0)));
-            style.Setters.Add(new Setter(ListBoxItem.MarginProperty, new Thickness(0, 0, 0, 2)));
-            style.Setters.Add(new Setter(ListBoxItem.BackgroundProperty, Brushes.Transparent));
+            style.Setters.Add(new Setter(ListBoxItem.MarginProperty, new Thickness(0, 0, 0, 6)));
+            style.Setters.Add(new Setter(ListBoxItem.BackgroundProperty, TryFindResource("SurfaceBrush") as Brush ?? Brushes.Transparent));
             style.Setters.Add(new Setter(ListBoxItem.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
             style.Setters.Add(new Setter(ListBoxItem.FocusVisualStyleProperty, null));
             style.Setters.Add(new Setter(ListBoxItem.CursorProperty, System.Windows.Input.Cursors.Hand));
 
             var template = new ControlTemplate(typeof(ListBoxItem));
             var box = new FrameworkElementFactory(typeof(Border));
-            box.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
+            box.SetValue(Border.CornerRadiusProperty, new CornerRadius(12));
+            box.SetValue(Border.PaddingProperty, new Thickness(12, 9, 12, 9));
             box.SetValue(Border.BackgroundProperty,
                 new Binding("Background") { RelativeSource = RelativeSource.TemplatedParent });
             var content = new FrameworkElementFactory(typeof(ContentPresenter));
@@ -358,7 +359,7 @@ namespace GeZi
 
             // 悬停用 Surface（浅色 = 白，深色 = 提亮一档）：弹窗底色已经是 AppBg，
             // 行悬停时浮起来一层才是现代列表的层级感；用 SurfaceAlt 与 AppBg 太近，看不出变化。
-            var hoverBrush = TryFindResource("SurfaceBrush") as Brush ?? Brushes.Transparent;
+            var hoverBrush = TryFindResource("SurfaceAltBrush") as Brush ?? Brushes.Transparent;
             var selectedBrush = TryFindResource("PrimaryLightBrush") as Brush ?? hoverBrush;
 
             var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
@@ -406,7 +407,7 @@ namespace GeZi
             var nameText = new TextBlock
             {
                 Text = string.IsNullOrEmpty(r.Name) ? "(未命名)" : r.Name,
-                FontSize = 12.5,
+                FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis,
             };
@@ -419,7 +420,7 @@ namespace GeZi
             var subText = new TextBlock
             {
                 Text = string.Join("  ·  ", subParts),
-                FontSize = 11,
+                FontSize = 12,
                 Margin = new Thickness(0, 2, 0, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis,
             };
@@ -460,7 +461,7 @@ namespace GeZi
             var badgeText = new TextBlock
             {
                 Text = status,
-                FontSize = 11,
+                FontSize = 12,
                 FontWeight = FontWeights.SemiBold,
                 Margin = new Thickness(5, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,

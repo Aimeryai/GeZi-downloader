@@ -1,4 +1,4 @@
-// GeZi —— 多网盘下载器 (Multi-cloud downloader)
+﻿// GeZi —— 多网盘下载器 (Multi-cloud downloader)
 
 // MainWindow partial（拆分自 MainWindow.Account.cs）：账号列表对话框与账号行构建
 
@@ -752,18 +752,19 @@ namespace GeZi
             grid.Children.Add(actions);
 
             // 2026-12-06：原白底圆角1px卡片套灰Card⇒行无底/角/边，直铺底色。
+            var cardBg = (Brush)(TryFindResource("SurfaceBrush") ?? Brushes.White);
             var rowBorder = new Border
             {
                 Child = grid,
-                Padding = new Thickness(4, 9, 4, 9),
-                Background = Brushes.Transparent,
-                BorderBrush = (Brush)(TryFindResource("BorderBrushSoft")
-                                     ?? new SolidColorBrush(Color.FromRgb(0xEE, 0xEE, 0xF0))),
-                BorderThickness = new Thickness(0, 0, 0, isLast ? 0 : 1),
+                Padding = new Thickness(12, 10, 12, 10),
+                Margin = new Thickness(0, 0, 0, 6),
+                CornerRadius = new CornerRadius(12),
+                Background = cardBg,
+                BorderThickness = new Thickness(0),
                 Cursor = System.Windows.Input.Cursors.Arrow,
             };
 
-            Brush hoverBg = WithAlpha((Brush)(TryFindResource("TextPrimaryBrush") ?? Brushes.Black), 0x0C);
+            Brush hoverBg = (Brush)(TryFindResource("SurfaceAltBrush") ?? Brushes.WhiteSmoke);
             rowBorder.MouseEnter += (s2, e2) =>
             {
                 rowBorder.Background = hoverBg;
@@ -771,7 +772,7 @@ namespace GeZi
             };
             rowBorder.MouseLeave += (s2, e2) =>
             {
-                rowBorder.Background = Brushes.Transparent;
+                rowBorder.Background = cardBg;
                 actions.Opacity = 0.55;
             };
             return rowBorder;

@@ -1737,136 +1737,83 @@
                             </StackPanel>
                         </Grid>
 
-                        <!-- 底部仪表扁条（第十一轮）：总速度 + 总进度波浪条 | 60 秒速度折线 | 日志窗口入口。
-                             🚨 Row3 保持 Auto + 固定 48 高度，不写 Height="*"、不绑父级 ActualWidth（会引发测量死循环）。 -->
-                        <Grid Grid.Row="3" Margin="0,14,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="2*" MinWidth="300"/>
-                                <ColumnDefinition Width="*" MinWidth="220"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
+                        <!-- 底部状态栏（2026-12-25 重做）：状态点 + 状态文字 + 已下载/总大小 | 总进度条 + 百分比 | 总速度 + 日志入口。
+                             一条通栏圆角卡片，像大厂下载器的底部状态栏；Row3 保持 Auto + 固定 46 高度。 -->
+                        <Border Grid.Row="3" Height="46" Margin="0,14,0,0" CornerRadius="12"
+                                Background="{DynamicResource SurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
+                                SnapsToDevicePixels="True">
+                            <Grid Margin="16,0,10,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
 
-                            <!-- ① 总速度 + 总进度 -->
-                            <Border Grid.Column="0" Height="48" CornerRadius="12"
-                                    Background="{DynamicResource SurfaceBrush}"
-                                    BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
-                                    SnapsToDevicePixels="True">
-                                <Grid Margin="14,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="1"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
+                                <Ellipse x:Name="BottomStatusDot" Grid.Column="0" Width="8" Height="8"
+                                         VerticalAlignment="Center" Margin="0,0,8,0"
+                                         Fill="{DynamicResource TextTertiaryBrush}"/>
+                                <TextBlock x:Name="BottomTotalTasksText" Grid.Column="1" Text="空闲"
+                                           VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock x:Name="BottomTotalBytesText" Grid.Column="2" Text="—"
+                                           VerticalAlignment="Center" FontSize="11" Margin="10,0,0,0"
+                                           Style="{StaticResource NumericText}"
+                                           Foreground="{DynamicResource TextTertiaryBrush}"/>
 
-                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
-                                        <TextBlock Text="总速度" FontSize="11"
-                                                   Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                        <TextBlock x:Name="BottomTotalSpeedText" Text="0 B/s"
-                                                   FontSize="17" FontWeight="SemiBold" Margin="0,1,0,0"
-                                                   Style="{StaticResource NumericText}"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                    </StackPanel>
+                                <local:WavyProgressBar x:Name="BottomTotalProgress" Grid.Column="3"
+                                                       Height="12" Margin="18,0,10,0"
+                                                       VerticalAlignment="Center"
+                                                       Minimum="0" Maximum="100" Value="0"
+                                                       ActiveBrush="{DynamicResource PrimaryBrush}"
+                                                       TrackBrush="{DynamicResource BorderBrushSoft}"/>
+                                <TextBlock x:Name="BottomTotalPercentText" Grid.Column="4" Text="0.0%"
+                                           VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold"
+                                           MinWidth="44" TextAlignment="Right"
+                                           Style="{StaticResource NumericText}"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
 
-                                    <Border Grid.Column="1" Width="1" Margin="0,10"
-                                            Background="{DynamicResource BorderBrushSoft}"/>
+                                <TextBlock x:Name="BottomTotalSpeedText" Grid.Column="5" Text="0 B/s"
+                                           VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold"
+                                           Margin="18,0,0,0" MinWidth="86" TextAlignment="Right"
+                                           Style="{StaticResource NumericText}"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
 
-                                    <Grid Grid.Column="2" Margin="14,0,0,0" VerticalAlignment="Center">
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto"/>
-                                            <RowDefinition Height="Auto"/>
-                                            <RowDefinition Height="Auto"/>
-                                        </Grid.RowDefinitions>
-
-                                        <TextBlock Grid.Row="0" Text="总进度" FontSize="11"
-                                                   Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                        <TextBlock Grid.Row="0" x:Name="BottomTotalPercentText" Text="0.0%"
-                                                   HorizontalAlignment="Right" FontSize="11"
-                                                   FontWeight="SemiBold"
-                                                   Style="{StaticResource NumericText}"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
-
-                                        <local:WavyProgressBar x:Name="BottomTotalProgress" Grid.Row="1"
-                                                               Height="14" Margin="0,1,0,1"
-                                                               Minimum="0" Maximum="100" Value="0"
-                                                               ActiveBrush="{DynamicResource PrimaryBrush}"
-                                                               TrackBrush="{DynamicResource BorderBrushSoft}"/>
-
-                                        <TextBlock Grid.Row="2" x:Name="BottomTotalBytesText" Text="—"
-                                                   FontSize="11"
-                                                   Style="{StaticResource NumericText}"
-                                                   Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                        <TextBlock Grid.Row="2" x:Name="BottomTotalTasksText" Text="空闲"
-                                                   HorizontalAlignment="Right" FontSize="11"
-                                                   Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                    </Grid>
-                                </Grid>
-                            </Border>
-
-                            <!-- ② 最近 60 秒速度折线 -->
-                            <Border Grid.Column="1" Height="48" Margin="8,0,0,0"
-                                    CornerRadius="12"
-                                    Background="{DynamicResource SurfaceBrush}"
-                                    BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
-                                    SnapsToDevicePixels="True"
-                                    Padding="10,4">
-                                <Grid>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="*"/>
-                                    </Grid.RowDefinitions>
-                                    <TextBlock Grid.Row="0" Text="下载速度 · 最近 60 秒" FontSize="11"
-                                               Foreground="{DynamicResource TextTertiaryBrush}"/>
-                                    <local:SpeedSparkline x:Name="BottomSpeedChart" Grid.Row="1"
-                                                          Margin="0,2,0,0"
-                                                          LineBrush="{DynamicResource PrimaryBrush}"
-                                                          AreaBrush="{DynamicResource PrimaryBrush}"
-                                                          GridBrush="{DynamicResource BorderBrushSoft}"
-                                                          ToolTip="最近 60 秒总下载速度"/>
-                                </Grid>
-                            </Border>
-
-                            <!-- ③ 日志窗口入口：圆角正方形按钮（仅图标） -->
-                            <Button x:Name="OpenLogWindowBtn" Grid.Column="2" Width="48" Height="48"
-                                    Margin="8,0,0,0"
-                                    Click="OnOpenLogWindow"
-                                    Cursor="Hand"
-                                    ToolTip="打开运行日志窗口"
-                                    AutomationProperties.Name="打开运行日志窗口">
-                                <Button.Template>
-                                    <ControlTemplate TargetType="Button">
-                                        <Border x:Name="Bg" CornerRadius="12"
-                                                Background="{DynamicResource SurfaceBrush}"
-                                                BorderBrush="{DynamicResource BorderBrushSoft}"
-                                                BorderThickness="1">
-                                            <ContentPresenter HorizontalAlignment="Center"
-                                                              VerticalAlignment="Center"/>
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Bg" Property="Background"
-                                                        Value="{DynamicResource SurfaceAltBrush}"/>
-                                                <Setter TargetName="Bg" Property="BorderBrush"
-                                                        Value="{DynamicResource BorderBrushStrong}"/>
-                                            </Trigger>
-                                            <Trigger Property="IsPressed" Value="True">
-                                                <Setter TargetName="Bg" Property="Opacity" Value="0.82"/>
-                                            </Trigger>
-                                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                                <Setter TargetName="Bg" Property="BorderBrush"
-                                                        Value="{DynamicResource PrimaryBrush}"/>
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </Button.Template>
-                                <Path Data="{StaticResource IconFileText}" Stretch="Uniform"
-                                      Width="18" Height="18"
-                                      HorizontalAlignment="Center" VerticalAlignment="Center"
-                                      Stroke="{DynamicResource TextSecondaryBrush}"
-                                      StrokeThickness="1.6"
-                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                      StrokeLineJoin="Round"/>
-                            </Button>
-                        </Grid>
+                                <Button x:Name="OpenLogWindowBtn" Grid.Column="6" Width="32" Height="32"
+                                        Margin="10,0,0,0"
+                                        Click="OnOpenLogWindow"
+                                        Cursor="Hand"
+                                        ToolTip="打开运行日志窗口"
+                                        AutomationProperties.Name="打开运行日志窗口">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="Bg" CornerRadius="8" Background="Transparent">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+                                                </Trigger>
+                                                <Trigger Property="IsPressed" Value="True">
+                                                    <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SurfaceSunkenBrush}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                    <Path Data="{StaticResource IconFileText}" Stretch="Uniform"
+                                          Width="16" Height="16"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Stroke="{DynamicResource TextSecondaryBrush}"
+                                          StrokeThickness="1.7"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          StrokeLineJoin="Round"/>
+                                </Button>
+                            </Grid>
+                        </Border>
                     </Grid>
                 </TabItem>
 

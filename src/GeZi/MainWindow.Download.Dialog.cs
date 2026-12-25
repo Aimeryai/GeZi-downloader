@@ -630,7 +630,7 @@ namespace GeZi
             // ItemsControl非ListBox：不抢焦点/不高亮。
             var list = new ItemsControl
             {
-                FontSize = 12.5,
+                FontSize = 13,
                 Padding = new Thickness(4, 4, 4, 4),
                 Background = Brushes.Transparent,
             };
@@ -644,7 +644,7 @@ namespace GeZi
                 var row = new TextBlock
                 {
                     TextTrimming = TextTrimming.CharacterEllipsis,
-                    Margin = new Thickness(4, 6, 4, 6),
+                    Margin = new Thickness(0),
                 };
                 // 2026-12-06：加序号，便于对照导出文本。
                 var seqRun = new Run(seq.ToString() + ". ");
@@ -657,7 +657,16 @@ namespace GeZi
                 var nm = new Run(it.Name);
                 if (nameBrush != null) nm.Foreground = nameBrush;
                 row.Inlines.Add(nm);
-                list.Items.Add(row);
+                var rowCard = new Border
+                {
+                    Child = row,
+                    CornerRadius = new CornerRadius(10),
+                    Padding = new Thickness(12, 8, 12, 8),
+                    Margin = new Thickness(0, 0, 0, 4),
+                };
+                var cardBg = TryFindResource("SurfaceBrush") as Brush;
+                if (cardBg != null) rowCard.Background = cardBg;
+                list.Items.Add(rowCard);
             }
             // 上为种类控件，下为文件卡。
             var contentArea = new Grid();

@@ -1,4 +1,4 @@
-<!--
+﻿<!--
     主按钮与操作按钮
     ============================================================
     本文件是原 Styles.xaml（1930 行）按职责拆出的资源字典之一（2026-10-24 代码规范化）。
@@ -42,7 +42,7 @@
                     <Grid>
                         <!-- 焦点环：默认隐藏，键盘聚焦时才出现（不改变按钮本体几何） -->
                         <Border x:Name="FocusRing" Margin="-3" CornerRadius="11"
-                                BorderBrush="{DynamicResource PrimarySoftBrush}"
+                                BorderBrush="{DynamicResource BorderBrushStrong}"
                                 BorderThickness="2" Visibility="Collapsed"/>
                         <Border x:Name="Bd"
                                 Background="{TemplateBinding Background}"
@@ -56,11 +56,13 @@
                         <!-- 悬停/按下：主色的明度变化（不引入第二种颜色） -->
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background"
-                                    Value="{DynamicResource PrimaryHoverBrush}"/>
+                                    Value="{DynamicResource SolidBtnBgBrush}"/>
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.85"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="Bd" Property="Background"
-                                    Value="{DynamicResource PrimaryActiveBrush}"/>
+                                    Value="{DynamicResource SolidBtnBgBrush}"/>
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.72"/>
                         </Trigger>
                         <!--
                             Focus 态：此前完全缺失 —— 用键盘 Tab 走一遍，界面上
@@ -104,7 +106,7 @@
                 <ControlTemplate TargetType="Button">
                     <Grid>
                         <Border x:Name="FocusRing" Margin="-3" CornerRadius="11"
-                                BorderBrush="{DynamicResource PrimarySoftBrush}"
+                                BorderBrush="{DynamicResource BorderBrushStrong}"
                                 BorderThickness="2" Visibility="Collapsed"/>
                         <Border x:Name="Bd"
                                 Background="{TemplateBinding Background}"
