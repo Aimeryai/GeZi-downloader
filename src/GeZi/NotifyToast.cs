@@ -4,6 +4,7 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using GeZi.Providers;
@@ -28,6 +29,8 @@ namespace GeZi
         private readonly TextBlock _title;
         private readonly TextBlock _body;
         private readonly Image _icon;
+        private readonly Border _card;
+        private bool _closing;
 
         private NotifyToast()
         {
@@ -101,21 +104,46 @@ namespace GeZi
             grid.Children.Add(texts);
 
             card.Child = grid;
+            _card = card;
             Content = card;
 
             _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(AutoCloseMs),
-                DispatcherPriority.Background, (s, e) => Close(), Dispatcher);
+                DispatcherPriority.Background, (s, e) => FadeOutAndClose(), Dispatcher);
 
             MouseEnter += (s, e) => _timer.Stop();
             MouseLeave += (s, e) => { _timer.Stop(); _timer.Start(); };
-            MouseLeftButtonUp += (s, e) => Close();
+            MouseLeftButtonUp += (s, e) => FadeOutAndClose();
             // Esc 关掉：toast 抢了焦点时，键盘用户总得有办法把它弄走，
             // 否则只能等它自己超时（或去够鼠标）。
             PreviewKeyDown += (s, e) =>
             {
-                if (e.Key == System.Windows.Input.Key.Escape) { Close(); e.Handled = true; }
+                if (e.Key == System.Windows.Input.Key.Escape) { FadeOutAndClose(); e.Handled = true; }
             };
-            Loaded += (s, e) => DialogChrome.ApplyRoundedCorners(this);
+            Loaded += (s, e) =>
+            {
+                DialogChrome.ApplyRoundedCorners(this);
+                // 气泡出现：淡入 + 从下方 8px 滑上来（大厂通知的轻量入场，不触发布局）
+                try
+                {
+                    var shift = new TranslateTransform(0, 8);
+                    _card.RenderTransform = shift;
+                    _card.Opacity = 0;
+                    var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160))
+                    {
+                        EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                    };
+                    var move = new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(180))
+                    {
+                        EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                    };
+                    _card.BeginAnimation(UIElement.OpacityProperty, fade);
+                    shift.BeginAnimation(TranslateTransform.YProperty, move);
+                }
+                catch
+                {
+                    // 入场动画失败只影响观感，气泡照常显示
+                }
+            };
             Closed += (s, e) =>
             {
                 // 气泡关闭时停不掉动画计时器最多多跑一帧，窗口已 Close，不影响下一次提示
@@ -156,6 +184,26 @@ namespace GeZi
         }
 
         /// <summary>摆到工作区右下角（`WorkArea` 已经扣掉任务栏）。</summary>
+        /// <summary>淡出后关闭（120ms）；重复调用只生效一次。</summary>
+        private void FadeOutAndClose()
+        {
+            if (_closing) return;
+            _closing = true;
+            try
+            {
+                var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(120))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn },
+                };
+                fade.Completed += (_, __) => { try { Close(); } catch { } };
+                _card.BeginAnimation(UIElement.OpacityProperty, fade);
+            }
+            catch
+            {
+                try { Close(); } catch { }
+            }
+        }
+
         private void Place()
         {
             UpdateLayout();

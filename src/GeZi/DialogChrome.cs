@@ -165,6 +165,29 @@ namespace GeZi
             {
                 ApplyRoundedCorners(w);
                 InstallCaption(w);
+                // 弹窗打开淡入（150ms）：只动内容层 Opacity，不动 Window.Opacity
+                // （非透明窗口动 Opacity 会启用分层窗口，文字会发灰）。
+                try
+                {
+                    var root = w.Content as UIElement;
+                    if (root != null)
+                    {
+                        root.Opacity = 0;
+                        var fade = new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150))
+                        {
+                            EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut },
+                        };
+                        fade.Completed += (_, __) =>
+                        {
+                            try { root.BeginAnimation(UIElement.OpacityProperty, null); root.Opacity = 1; } catch { }
+                        };
+                        root.BeginAnimation(UIElement.OpacityProperty, fade);
+                    }
+                }
+                catch
+                {
+                    // 入场动画失败只影响观感，弹窗照常可用
+                }
             };
         }
 
@@ -327,7 +350,12 @@ namespace GeZi
                 StrokeStartLineCap = PenLineCap.Round,
                 StrokeEndLineCap = PenLineCap.Round,
             };
-            path.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextSecondaryBrush");
+            path.SetBinding(System.Windows.Shapes.Shape.StrokeProperty,
+                new System.Windows.Data.Binding(nameof(Control.Foreground))
+                {
+                    RelativeSource = new System.Windows.Data.RelativeSource(
+                        System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(Button), 1)
+                });
 
             var b = new Button
             {

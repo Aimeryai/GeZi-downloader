@@ -660,7 +660,7 @@ namespace GeZi
                 var rowCard = new Border
                 {
                     Child = row,
-                    CornerRadius = new CornerRadius(10),
+                    CornerRadius = new CornerRadius(8),
                     Padding = new Thickness(12, 8, 12, 8),
                     Margin = new Thickness(0, 0, 0, 4),
                 };

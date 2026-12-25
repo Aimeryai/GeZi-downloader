@@ -2604,3 +2604,20 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；`SELFTEST_OK`；部署 `GeZiRelease` md5 `7705058c` 与 bin 一致；屏幕截图核对：主窗口/下载历史弹窗圆角 8px（放大 4 倍约 10px 物理）、小贴士进度点黑色、设置页下拉选中项黑色、定位按钮悬停浅灰底可见、滚动条悬停放大到 8px）。
 
 **什么没验证**：灵动岛展开/收起动画与胶囊样式（需真实下载任务触发，未实测）；下载完成 bug 修复（需真实 91.4% 场景复现，未实测）；深色主题未截图；其余弹窗（账号列表/获取直链/扫码登录/AppDialog 等）未逐个截图；滚动条悬停动画的平滑度未录屏。
+
+---
+
+## 2026-12-25 UI 第四轮：灵动岛缩小去灰边 + 关闭按钮 hover 改大厂浅灰 + 圆角统一 + 切页/弹窗/气泡动画 + 视觉库优先红线
+
+**现象**：用户反馈 ① 灵动岛太大、有灰边、展开过程不好看；② 所有窗口的选择态（右上角关闭按钮 hover 红色方块）太丑，问大厂怎么做；③ 审计全软件圆角搭配是否合理；④ 找可加丝滑动画的地方（适配、不生硬、简约大厂）；⑤ 以后视觉上的东西优先找现成视觉库，没有再自己做（记为最重要的记忆之一）。
+
+**改法**
+- 灵动岛（`MainWindow.xaml` + `MainWindow.Island.cs`）：Padding 16,10→12,7、圆角 22→16、去掉 1px 描边（灰边来源）、阴影 BlurRadius 24→16 / ShadowDepth 4→2 / Opacity 0.14→0.10、绿点 8→7px、字号 13→12；展开动画从 Width 动画改为 `ScaleTransform.ScaleX` 0→1（220ms CubicEase EaseOut，RenderTransformOrigin 0.5,0.5，GPU 合成不触发布局）+ Opacity 0→1（160ms）+ 内容延迟 60ms 淡入；收起 ScaleX 1→0（150ms EaseIn）+ 淡出（140ms）。
+- 关闭按钮 hover（`Styles.SmallControls.xaml` + 7 个窗口 XAML + `DialogChrome.CaptionIconButton`）：`CaptionCloseButton` hover 从红色 `TitleBarCloseHoverBrush` 改为浅灰 `TitleBarHoverBrush` + 图标变深色（`TextPrimaryBrush`），仅按下 `IsPressed` 才红色底 + 白叉；所有标题栏按钮的 Path Stroke 从 `DynamicResource TextSecondaryBrush` 改为绑定 `Foreground`（hover 时图标跟着变深）。
+- 圆角统一：状态徽章 7→6、网盘选择器外框 9→8、GroupExpanderToggle 7→8、收藏/历史图标容器 9→8、直链列表行 10→8、PlayerHddVeil 10→12。
+- 动画：`Styles.Navigation.xaml` HeadlessTabItem 切页淡入（Opacity 0→1 160ms）+ 轻微上移（TranslateY 6→0 180ms CubicEase EaseOut）；`DialogChrome.StyleWindow` 弹窗打开内容层淡入（150ms，只动内容 Opacity 不动 Window.Opacity 避免分层窗口文字发灰）；`NotifyToast` 气泡淡入 + 上移 8px（160/180ms）+ 关闭淡出（120ms）。
+- 记忆：`docs/handoff/REDLINES.md` 追加第 40 条「视觉/动效优先找现成视觉库或成熟开源实现，没有再自己做」。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；`SELFTEST_OK`；部署 `GeZiRelease` md5 `15a462ae` 与 bin 一致；屏幕截图核对：主窗口正常、关闭按钮 hover 浅灰圆角底 + 深色叉（主窗口与下载历史弹窗均核对）、任务页切页后正常显示、下载历史弹窗正常）。
+
+**什么没验证**：灵动岛缩小/去灰边/ScaleX 展开动画（需真实下载任务触发，未实测）；切页动画/弹窗淡入/气泡动画的流畅度（静态截图无法验证，未录屏）；深色主题未截图；其余弹窗（账号列表/获取直链/扫码登录/AppDialog 等）未逐个截图；是否引入 WPF UI 等 NuGet 视觉库未决定（项目离线构建约束，本轮按参考大厂参数处理）。

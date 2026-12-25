@@ -96,7 +96,7 @@ namespace GeZi
             var icon = new Border
             {
                 Width = 34, Height = 34,
-                CornerRadius = new CornerRadius(9),
+                CornerRadius = new CornerRadius(8),
                 BorderThickness = new Thickness(1),
                 VerticalAlignment = VerticalAlignment.Center,
             };

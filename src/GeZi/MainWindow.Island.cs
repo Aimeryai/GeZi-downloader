@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 
 namespace GeZi
@@ -75,45 +76,30 @@ namespace GeZi
             _islandOpen = true;
             Island.Visibility = Visibility.Visible;
 
-            // 从中间向两边展开：先量出内容宽度，Width 从 0 动画到目标宽度（HorizontalAlignment=Center
-            // 保证左右对称展开），同时淡入；展开完恢复自适应宽度。
-            double target = 0;
-            try
+            // 从中间向两边展开：ScaleX 0→1（RenderTransformOrigin=0.5,0.5，GPU 合成不触发布局，
+            // 比 Width 动画流畅），同时淡入；内容延迟淡入，避免文字被压扁的观感。
+            if (IslandScale != null)
             {
-                Island.Width = double.NaN;
-                Island.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                target = Island.DesiredSize.Width;
-            }
-            catch
-            {
-                target = 0;
-            }
-            if (target <= 0) target = 240;
-
-            Island.Width = 0;
-            var grow = new DoubleAnimation(0, target, TimeSpan.FromMilliseconds(260))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            };
-            grow.Completed += (s, e) =>
-            {
-                try
+                IslandScale.ScaleX = 0;
+                var grow = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220))
                 {
-                    if (_islandOpen)
-                    {
-                        Island.BeginAnimation(FrameworkElement.WidthProperty, null);
-                        Island.Width = double.NaN;
-                    }
-                }
-                catch
-                {
-                    // 宽度恢复失败只影响后续文字变化的自适应，岛本身仍可见
-                }
-            };
-            Island.BeginAnimation(FrameworkElement.WidthProperty, grow);
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                IslandScale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+            }
 
-            var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180));
+            var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160));
             Island.BeginAnimation(UIElement.OpacityProperty, fade);
+
+            if (IslandContent != null)
+            {
+                IslandContent.Opacity = 0;
+                var contentFade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160))
+                {
+                    BeginTime = TimeSpan.FromMilliseconds(60)
+                };
+                IslandContent.BeginAnimation(UIElement.OpacityProperty, contentFade);
+            }
 
             // 🚨 只能挂一次：以前这两行写在「首次显示」分支里，但分支条件失效时会
             if (!_islandHooked)
@@ -418,32 +404,32 @@ namespace GeZi
                 StopIslandPump();
                 StopIslandTimer();
 
-                // 向中间收起：Width 从当前宽度动画到 0，同时淡出。
-                double current = Island.ActualWidth;
-                if (current <= 0) current = 1;
-                var shrink = new DoubleAnimation(current, 0, TimeSpan.FromMilliseconds(180))
+                // 向中间收起：ScaleX 1→0 + 淡出。
+                if (IslandScale != null)
                 {
-                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
-                };
-                shrink.Completed += (s, e2) =>
-                {
-                    try
+                    var shrink = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(150))
                     {
-                        if (!_islandOpen)
+                        EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+                    };
+                    shrink.Completed += (s, e2) =>
+                    {
+                        try
                         {
-                            Island.BeginAnimation(FrameworkElement.WidthProperty, null);
-                            Island.Width = double.NaN;
-                            Island.Visibility = Visibility.Collapsed;
+                            if (!_islandOpen)
+                            {
+                                Island.Visibility = Visibility.Collapsed;
+                                IslandScale.ScaleX = 1;
+                            }
                         }
-                    }
-                    catch
-                    {
-                        // 淡出动画已把 Opacity 降到 0，即使 Collapsed/宽度没设上岛也不可见；状态字段已在上方清空，下一次 ShowIsland 会重新设 Visible。
-                    }
-                };
-                Island.BeginAnimation(FrameworkElement.WidthProperty, shrink);
+                        catch
+                        {
+                            // 淡出动画已把 Opacity 降到 0，即使 Collapsed/缩放没设上岛也不可见；状态字段已在上方清空，下一次 ShowIsland 会重新设 Visible。
+                        }
+                    };
+                    IslandScale.BeginAnimation(ScaleTransform.ScaleXProperty, shrink);
+                }
 
-                var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(150));
+                var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(140));
                 Island.BeginAnimation(UIElement.OpacityProperty, fade);
             }
             catch

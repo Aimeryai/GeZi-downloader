@@ -48,7 +48,7 @@
                         Style="{StaticResource CaptionCloseButton}"
                         ToolTip="收起小窗（程序继续在托盘运行）">
                     <Path Data="{StaticResource IconClose}" Stretch="Uniform" Width="10" Height="10"
-                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.8"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8"
                           StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                 </Button>
                 <TextBlock x:Name="TitleText" Text="鸽子下载 · 小窗"

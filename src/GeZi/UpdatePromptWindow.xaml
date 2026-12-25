@@ -44,7 +44,7 @@
                         Margin="0,0,12,0" Width="30" Height="30"
                         Style="{StaticResource CaptionCloseButton}">
                     <Path Data="{StaticResource IconClose}" Stretch="Uniform" Width="11" Height="11"
-                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.8"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8"
                           StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                 </Button>
             </Grid>

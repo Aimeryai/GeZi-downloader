@@ -100,11 +100,33 @@
             <Setter.Value>
                 <ControlTemplate TargetType="TabItem">
                     <Border x:Name="Bd" Background="Transparent">
+                        <Border.RenderTransform>
+                            <TranslateTransform x:Name="TabShift" Y="0"/>
+                        </Border.RenderTransform>
                         <ContentPresenter ContentSource="Content"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsSelected" Value="False">
                             <Setter TargetName="Bd" Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
+                        <!-- 切页淡入 + 轻微上移（大厂页面切换的轻量动效，不触发布局） -->
+                        <Trigger Property="IsSelected" Value="True">
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Bd"
+                                                         Storyboard.TargetProperty="Opacity"
+                                                         From="0" To="1" Duration="0:0:0.16"/>
+                                        <DoubleAnimation Storyboard.TargetName="TabShift"
+                                                         Storyboard.TargetProperty="Y"
+                                                         From="6" To="0" Duration="0:0:0.18">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut"/>
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
