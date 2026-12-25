@@ -159,14 +159,11 @@ namespace GeZi
             rebuild();
 
             var loginBtn = DialogChrome.PrimaryButton("登录新账号");
-            var exportBtn = DialogChrome.SecondaryButton("导出清单");
             var closeBtn = DialogChrome.SecondaryButton("关闭");
-            var btns = DialogChrome.ButtonRow(loginBtn, exportBtn, closeBtn);
+            var btns = DialogChrome.ButtonRow(loginBtn, closeBtn);
             btns.Margin = new Thickness(0, 16, 0, 0);
             Grid.SetRow(btns, 2);
             root.Children.Add(btns);
-
-            exportBtn.Click += (s, ev) => ExportAccountList();
 
             loginBtn.Click += (s, ev) =>
             {
@@ -280,42 +277,6 @@ namespace GeZi
         /// <summary>账号列表里的一行：网盘色块 + 昵称/副标题 + 「切换」「删除」。</summary>
         /// <param name="curKey">当前登录账号的 Key（来自 ）。</param>
         /// <param name="showPan">是否在副标题里带上网盘名（「全部账号」视图才需要）。</param>
-        /// <summary>导出账号清单（**不含 Cookie / 令牌**，可以安全地贴给别人排查）。</summary>
-        private void ExportAccountList()
-        {
-            try
-            {
-                var all = AccountStore.LoadAll();
-                var sb = new StringBuilder();
-                sb.AppendLine("鸽子下载 账号清单（不含密码/凭证，可安全分享）");
-                sb.AppendLine("导出时间：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
-                sb.AppendLine();
-                foreach (var a in all)
-                {
-                    if (a == null)
-                        continue;
-                    string id = string.IsNullOrEmpty(a.AccountId) ? a.Key : a.AccountId;
-                    sb.AppendLine("[" + PanUrlParser.DisplayNameOf((PanKind)a.PanKind) + "] "
-                        + a.Caption
-                        + "  ID=" + (id ?? "")
-                        + (a.IsPrimary ? "  (主账号)" : "")
-                        + "  上次登录=" + (a.LastUsedUtc > DateTime.MinValue
-                            ? a.LastUsedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
-                            : "从未"));
-                }
-                string dir = Path.GetDirectoryName(SettingsStore.FilePath);
-                if (string.IsNullOrEmpty(dir))
-                    dir = AppDomain.CurrentDomain.BaseDirectory;
-                string path = Path.Combine(dir, "accounts-export.txt");
-                File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
-                Log("账号清单已导出（不含凭证）：" + path);
-            }
-            catch (Exception ex)
-            {
-                Log("导出账号清单失败：" + ex.Message);
-            }
-        }
-
         /// <summary>从本地缓存文件解码头像；失败保持色块（由 catch / ImageFailed 兜住）。</summary>
         private static void SetAccountAvatarSource(Image img, TextBlock shortName, string path)
         {
@@ -549,12 +510,13 @@ namespace GeZi
             Grid.SetColumn(texts, 2);
             grid.Children.Add(texts);
 
-            // 三动作一行，常态0.55、悬停提亮；旧版常亮显重。
+            // 三动作一行。2026-12-25（用户：「灰色别人根本不知道这个功能能用」）：
+            // 原来整行 Opacity=0.55，深色文字被压成灰色、像禁用态。改成常态不透明，
+            // 改名/切换用主文字色、删除用危险红，悬停有浅灰底反馈。
             var actions = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
                 VerticalAlignment = VerticalAlignment.Center,
-                Opacity = 0.55,
             };
 
             // 改名：同家同名靠此区分；备注仅显示。
@@ -567,6 +529,10 @@ namespace GeZi
                 VerticalAlignment = VerticalAlignment.Center,
             };
             if (ghostStyle != null) renameBtn.Style = ghostStyle;
+            // 2026-12-25（用户：「灰色别人根本不知道这个功能能用」）：
+            // 改名/切换从灰色改成主文字色（明显可点），删除保持危险红。
+            var primaryFg = TryFindResource("TextPrimaryBrush") as Brush;
+            if (primaryFg != null) renameBtn.Foreground = primaryFg;
             renameBtn.Click += (s, ev) =>
             {
                 string input = PromptText(owner, "给账号起个名字",
@@ -598,6 +564,7 @@ namespace GeZi
             };
             // 原SecondaryButton白底描边，旁为幽灵按钮⇒统一幽灵。
             if (ghostStyle != null) switchBtn.Style = ghostStyle;
+            if (primaryFg != null) switchBtn.Foreground = primaryFg;
             switchBtn.Click += async (s, ev) =>
             {
                 // 换机/换用户后凭据解不开（DPAPI绑机器+用户）⇒须明说。

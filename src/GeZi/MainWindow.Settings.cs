@@ -130,8 +130,13 @@ namespace GeZi
 
         // 🚨 语义是「**天花板**」不是「预设值」：
         // 🚨 颜色绝不能直接拿主题画刷：主题画刷是共享实例，可能已被 Freeze，
-        private static readonly Color SpeedBoostColor = Color.FromRgb(0xD4, 0xA0, 0x17);      // 金
-        private static readonly Color SpeedOverloadColor = Color.FromRgb(0xD9, 0x3F, 0x3F);   // 红
+        // 2026-12-25（用户：「用颜色变化区分档位但是感觉这样太突兀了」）：
+        // 原来滑块整块饱和金/红，太抢眼。改成柔和 tint 底 + 深色文字（大厂分段控件做法）：
+        // 输出 = 浅金底 + 深金字，超载 = 浅红底 + 深红字，标准 = 白/深灰滑块 + 主文字色。
+        private static readonly Color SpeedBoostColor = Color.FromRgb(0xF5, 0xE6, 0xB8);      // 浅金
+        private static readonly Color SpeedOverloadColor = Color.FromRgb(0xF7, 0xD6, 0xD6);   // 浅红
+        private static readonly Color SpeedBoostTextColor = Color.FromRgb(0x8A, 0x6A, 0x0F);   // 深金
+        private static readonly Color SpeedOverloadTextColor = Color.FromRgb(0xA3, 0x2A, 0x2A); // 深红
 
         /// <summary>档位单选被切换。写盘 → 夹掉四家超额值 → 重建调度器 → 动画换色。</summary>
         private void OnSpeedTierChanged(object sender, RoutedEventArgs e)
@@ -186,6 +191,22 @@ namespace GeZi
             if (SpeedThumb == null) return;
 
             int tier = SpeedTier.Normalize(_settings.SpeedTier);
+
+            // 选中项文字跟着档位走深金/深红（本地值覆盖 SegmentedRadio 的选中 Trigger）。
+            try
+            {
+                SpeedStandardRadio.ClearValue(Control.ForegroundProperty);
+                SpeedBoostRadio.ClearValue(Control.ForegroundProperty);
+                SpeedOverloadRadio.ClearValue(Control.ForegroundProperty);
+                if (tier == SpeedTier.Boost)
+                    SpeedBoostRadio.Foreground = new SolidColorBrush(SpeedBoostTextColor);
+                else if (tier == SpeedTier.Overload)
+                    SpeedOverloadRadio.Foreground = new SolidColorBrush(SpeedOverloadTextColor);
+            }
+            catch
+            {
+                // 文字色只是档位提示，失败不影响滑块换色
+            }
 
             if (tier != SpeedTier.Boost && tier != SpeedTier.Overload)
             {

@@ -160,35 +160,58 @@ namespace GeZi
                 UseAeroCaptionButtons = false,
             });
 
+            // 2026-12-25（用户：「很多功能窗口出现根本没有动画直接闪现」）：
+            // 窗口整体淡入（150ms）。Opacity=0 必须在 Show 之前设好（这里），
+            // Loaded 里再动画到 1，否则第一帧会先闪一下全不透明。
+            w.Opacity = 0;
+
             // ⚠️ 圆角要在 Loaded 之后（那时窗口句柄才存在）。
             w.Loaded += (s, e) =>
             {
                 ApplyRoundedCorners(w);
                 InstallCaption(w);
-                // 弹窗打开淡入（150ms）：只动内容层 Opacity，不动 Window.Opacity
-                // （非透明窗口动 Opacity 会启用分层窗口，文字会发灰）。
-                try
-                {
-                    var root = w.Content as UIElement;
-                    if (root != null)
-                    {
-                        root.Opacity = 0;
-                        var fade = new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150))
-                        {
-                            EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut },
-                        };
-                        fade.Completed += (_, __) =>
-                        {
-                            try { root.BeginAnimation(UIElement.OpacityProperty, null); root.Opacity = 1; } catch { }
-                        };
-                        root.BeginAnimation(UIElement.OpacityProperty, fade);
-                    }
-                }
-                catch
-                {
-                    // 入场动画失败只影响观感，弹窗照常可用
-                }
+                AnimateWindowIn(w);
             };
+        }
+
+        /// <summary>
+        /// 窗口打开动画：整体淡入（150ms，WinUI FastOutSlowIn）。
+        /// 调用方要在 Show 之前把窗口 Opacity 设为 0（StyleWindow / 各窗口构造里已设），
+        /// 这里在 Loaded 时动画到 1。只动 Window.Opacity，不动布局。
+        /// </summary>
+        public static void AnimateWindowIn(Window w)
+        {
+            if (w == null) return;
+            try
+            {
+                if (!UiMotion.Enabled)
+                {
+                    w.BeginAnimation(UIElement.OpacityProperty, null);
+                    w.Opacity = 1;
+                    return;
+                }
+                var fade = new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150))
+                {
+                    EasingFunction = UiMotion.EaseOut,
+                };
+                fade.Completed += (s, e) =>
+                {
+                    try
+                    {
+                        w.BeginAnimation(UIElement.OpacityProperty, null);
+                        w.Opacity = 1;
+                    }
+                    catch
+                    {
+                        // 窗口已关闭：无需恢复
+                    }
+                };
+                w.BeginAnimation(UIElement.OpacityProperty, fade);
+            }
+            catch
+            {
+                try { w.Opacity = 1; } catch { }
+            }
         }
 
         /// <summary>把整个弹窗换成「一整张纸」：窗口底色 + Loaded 时套上的外壳边框同色。</summary>

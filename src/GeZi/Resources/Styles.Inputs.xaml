@@ -233,9 +233,12 @@
                                 </ControlTemplate>
                             </ToggleButton.Template>
                         </ToggleButton>
+                        <!-- 2026-12-25（用户：「一下子出现这么多选项直接展开真的好吗」）：
+                             展开动画从 Fade 改成 Slide（WPF 内置，从上方滑下），
+                             配合下面列表项的淡入 + 选中项勾选标记，展开不再「啪」地一下全出来。 -->
                         <Popup x:Name="PART_Popup" AllowsTransparency="True"
                                Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}"
-                               PopupAnimation="Fade" Focusable="False">
+                               PopupAnimation="Slide" Focusable="False">
                             <!-- 面板：圆角 12 + 1px 边框 + 6px 内边距。
                                  🚨 2026-12-05 去掉阴影：WPF 的 DropShadowEffect 按矩形绘制、
                                  不认 CornerRadius，圆角外侧会露出四个直角阴影（用户截图指出）。
@@ -282,9 +285,32 @@
                 <ControlTemplate TargetType="ComboBoxItem">
                     <Border x:Name="Bd" Background="Transparent" CornerRadius="8"
                             Padding="{TemplateBinding Padding}">
-                        <ContentPresenter/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ContentPresenter Grid.Column="0" VerticalAlignment="Center"/>
+                            <!-- 选中项右侧勾选标记（大厂下拉框的选中指示，比只换底色更明确） -->
+                            <Path x:Name="Tick" Grid.Column="1" Data="{StaticResource IconCheck}"
+                                  Width="14" Height="14" Stretch="Uniform" Margin="10,0,0,0"
+                                  VerticalAlignment="Center"
+                                  Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Visibility="Collapsed"/>
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
+                        <!-- 展开时逐项淡入（150ms），避免整列选项「啪」地同时出现 -->
+                        <EventTrigger RoutedEvent="Loaded">
+                            <BeginStoryboard>
+                                <Storyboard>
+                                    <DoubleAnimation Storyboard.TargetName="Bd"
+                                                     Storyboard.TargetProperty="Opacity"
+                                                     From="0" To="1" Duration="0:0:0.15"/>
+                                </Storyboard>
+                            </BeginStoryboard>
+                        </EventTrigger>
                         <Trigger Property="IsHighlighted" Value="True">
                             <Setter TargetName="Bd" Property="Background"
                                     Value="{DynamicResource SurfaceSunkenBrush}"/>
@@ -294,6 +320,7 @@
                                     Value="{DynamicResource SurfaceSunkenBrush}"/>
                             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
                             <Setter Property="FontWeight" Value="SemiBold"/>
+                            <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

@@ -2621,3 +2621,27 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；`SELFTEST_OK`；部署 `GeZiRelease` md5 `15a462ae` 与 bin 一致；屏幕截图核对：主窗口正常、关闭按钮 hover 浅灰圆角底 + 深色叉（主窗口与下载历史弹窗均核对）、任务页切页后正常显示、下载历史弹窗正常）。
 
 **什么没验证**：灵动岛缩小/去灰边/ScaleX 展开动画（需真实下载任务触发，未实测）；切页动画/弹窗淡入/气泡动画的流畅度（静态截图无法验证，未录屏）；深色主题未截图；其余弹窗（账号列表/获取直链/扫码登录/AppDialog 等）未逐个截图；是否引入 WPF UI 等 NuGet 视觉库未决定（项目离线构建约束，本轮按参考大厂参数处理）。
+
+---
+
+## 2026-12-25 UI 第五轮：17 条反馈逐条修（灵动岛模糊/档位配色/焦点框/登录窗口留白/账号弹窗/播放器卡片/下拉框/交错动画/窗口淡入）+ 引入 Fluence.Wpf
+
+**现象**：用户 17 张截图反馈：① 窗口四周线段；② 档位整块饱和金/红太突兀；③ 重命名输入框突兀 + 列表无交错动画；④ 灵动岛文字模糊/锐角；⑤ 小贴士切换无动画；⑥ 导航选中后鼠标移开出现黑色焦点框；⑦ 登录窗口下方空间太大；⑧ 账号弹窗导出清单不需要、改名/切换/删除灰色像禁用；⑨ 播放器卡片太空；⑩ 下拉框直接展开 9 项无动画；⑪ 收藏夹/解析历史/文件列表/下载历史无交错动画；⑫ 很多功能窗口出现无动画直接闪现；⑬ Fluence.Wpf 可以引用。
+
+**改法**
+- 灵动岛（`MainWindow.xaml`）：阴影层与文字层分离（DropShadowEffect 加在含文字的 Border 上会让整个子树走软件位图渲染、ClearType 失效 → 文字发虚），圆角 15 胶囊。
+- 档位（`MainWindow.Settings.cs`）：滑块改柔和 tint（输出浅金 #F5E6B8 + 深金字 #8A6A0F，超载浅红 #F7D6D6 + 深红字 #A32A2A）。
+- 导航（`Styles.Navigation.xaml`）：去掉 NavListItem 焦点框（选中态已有浅灰底 + 竖条 + 粗体）。
+- 登录窗口（`WebLoginWindow.cs`）：顶部 16→10、底部 12/14→8/8、按钮行 34→30 高，省 ~70px 给 WebView2。
+- 账号弹窗（`MainWindow.AccountsDialog.cs`）：删「导出清单」按钮与方法；去掉操作行 Opacity=0.55（灰色根因），改名/切换主文字色、删除危险红。
+- 播放器卡片（`MainWindow.xaml` + `MainWindow.Diagnostics.cs`）：加 VLC 版本徽章（读 FileVersion，修 ProductVersion 逗号格式）+ 一行说明，Padding 16→10、行距压缩，总高度不变。
+- 下拉框（`Styles.Inputs.xaml`）：PopupAnimation Fade→Slide、列表项 Loaded 淡入、选中项右侧勾选标记。
+- 交错动画：新建 `UiMotion.StaggerIn`（淡入 + 上移 8px，24ms/项封顶 240ms，尊重系统「显示动画」开关），用于解析历史/收藏夹/文件列表/下载历史。
+- 小贴士（`MainWindow.Tips.cs`）：旧文字淡出上移 → 新文字淡入下滑；进度点宽度 140ms 过渡。
+- 重命名输入框（`InlineNameEditor.cs`）：淡入 + 上移 4px。
+- 窗口打开：`DialogChrome.AnimateWindowIn`（Window.Opacity 0→1 150ms），StyleWindow + About/UpdatePrompt/Mini/Player 窗口接入。
+- Fluence.Wpf 0.9.9（BSD-3-Clause）：引入 `lib/net48/Fluence.Wpf.dll`，升级 System.Memory 4.0.5.0 / Unsafe 6.0.3.0 / Buffers 4.0.5.0 / Numerics.Vectors 4.1.6.0 并更新 app.config 与 SelfTest app.config 绑定重定向；package_release.py 白名单 + THIRD-PARTY-NOTICES.md。本轮未替换现有控件（其控件需 Fluence 主题，会覆盖现有配色），下一轮试点。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 71f09b54 与 bin 一致；截图核对：设置页档位浅金/浅红柔和、播放器卡片版本徽章+说明行高度不变、导航选中态无黑框、下拉框选中项勾选标记、下载历史弹窗正常、账号弹窗改名深色/删除红色/导出清单已删、UC 登录窗口底部压缩）。
+
+**什么没验证**：灵动岛文字清晰度/胶囊圆角（需真实下载任务触发，未实测）；窗口淡入动画、交错动画、小贴士切换、重命名输入框、下拉框展开动画的流畅度（静态截图无法验证，未录屏）；深色主题未截图；文件列表交错动画（需打开分享目录，未实测）；Fluence.Wpf 控件未实际使用；Image #1 四周线段经像素分析确认是截图工具的窗口捕获边框（软件 BitBlt 截图无此线），未改代码。

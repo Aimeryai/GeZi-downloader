@@ -2367,7 +2367,7 @@
                                     <Grid Margin="0,12,0,0">
                                     <!-- 2026-12-20（用户画线实测）：右卡比左卡长，这里上下 padding 各加 5px 把左卡补高。 -->
                                     <Border Style="{StaticResource SettingsCard}"
-                                            Padding="16,16" HorizontalAlignment="Stretch"
+                                            Padding="16,10" HorizontalAlignment="Stretch"
                                             x:Name="PlayerCardBorder">
                                         <!-- 🚨 2026-11-14：去掉 VerticalAlignment=Stretch 和 MinHeight=132。
                                              本卡在左列 Row 1（Height=*）里，Stretch 会把它撑到吃满剩余空间，
@@ -2379,6 +2379,7 @@
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto"/>
                                                     <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
                                                 </Grid.ColumnDefinitions>
                                                 <StackPanel Orientation="Horizontal">
                                                     <Path Data="{StaticResource IconFileVideo}" Stretch="Uniform"
@@ -2390,6 +2391,14 @@
                                                                VerticalAlignment="Center"
                                                                Foreground="{DynamicResource TextTertiaryBrush}"/>
                                                 </StackPanel>
+                                                <!-- VLC 版本徽章（检测到才显示，由 ApplyPlayerStatus 填） -->
+                                                <Border x:Name="PlayerVersionBadge" Grid.Column="2"
+                                                        CornerRadius="6" Padding="7,2"
+                                                        Background="{DynamicResource SurfaceSunkenBrush}"
+                                                        VerticalAlignment="Center" Visibility="Collapsed">
+                                                    <TextBlock x:Name="PlayerVersionText" FontSize="11"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                </Border>
                                             </Grid>
 
                                             <!-- 🚨 2026-11-04 重做（用户：这张卡「没有一点儿美感」）。
@@ -2397,7 +2406,7 @@
                                                  读起来是一坨、没有视觉重心。
                                                  新版：左侧状态徽章（圆点 + 结论）+ 下方一行灰字路径，
                                                  右侧竖排按钮 —— 一眼就知道「能用 / 不能用」，动作在右边。 -->
-                                            <Grid Margin="0,10,0,0">
+                                            <Grid Margin="0,8,0,0">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*"/>
                                                     <ColumnDefinition Width="Auto"/>
@@ -2419,10 +2428,19 @@
 
                                                     <!-- 路径 / 提示：一行灰字，超长省略号，全文看 ToolTip -->
                                                     <TextBlock x:Name="PlayerPathText"
-                                                               FontSize="11.5" Margin="16,10,0,0"
+                                                               FontSize="11.5" Margin="16,6,0,0"
                                                                TextWrapping="Wrap"
                                                                ToolTipService.ShowDuration="20000"
                                                                Foreground="{DynamicResource TextTertiaryBrush}"/>
+
+                                                    <!-- 2026-12-25（用户：「卡片内容太空了，增加内容但完全不修改卡片大小」）：
+                                                         补一行功能说明；同时把 Padding 16→10、行距 10→8/6 压紧，
+                                                         总高度与改前持平（约 108px），卡片不占更多位置。 -->
+                                                    <TextBlock x:Name="PlayerHintText"
+                                                               FontSize="11" Margin="16,4,0,0"
+                                                               TextWrapping="Wrap"
+                                                               Foreground="{DynamicResource TextTertiaryBrush}"
+                                                               Text="下载中的视频可直接播放已下载部分，无需等下载完成"/>
                                                 </StackPanel>
 
                                                 <!-- 两个按钮由竖排改成横排，卡片整体高度降下来， 右列也不会再被拉出下半段空白。 -->
@@ -3430,24 +3448,30 @@
             </Grid>
 
             <!-- 灵动岛（下载进度浮层，2026-12-25 重做：紧凑胶囊 + 从中间向两边展开）
-                 C# 见 MainWindow.Island.cs：ShowIsland 控制显示，ScaleX 动画做展开/收起。 -->
-            <Border x:Name="Island" Grid.Row="1" Grid.Column="1"
-                    HorizontalAlignment="Center" VerticalAlignment="Top"
-                    Margin="0,10,0,0" Padding="12,7"
-                    CornerRadius="16" Visibility="Collapsed"
-                    RenderTransformOrigin="0.5,0.5"
-                    Background="{DynamicResource SurfaceBrush}"
-                    Panel.ZIndex="100">
-                <Border.Effect>
-                    <DropShadowEffect Color="{DynamicResource ShadowStrongColor}" BlurRadius="16"
-                                      ShadowDepth="2" Direction="270" Opacity="0.10"/>
-                </Border.Effect>
-                <Border.RenderTransform>
+                 C# 见 MainWindow.Island.cs：ShowIsland 控制显示，ScaleX 动画做展开/收起。
+                 ⚠️ 阴影必须放在独立的底层 Border 上：DropShadowEffect 加在含文字的层上
+                 会让整个子树走软件位图渲染、ClearType 失效 → 文字发虚（用户 2026-12-25 反馈）。
+                 圆角 15 = 胶囊高度（Padding 7×2 + 12px 字行高 ≈ 30）的一半，两端是正半圆。 -->
+            <Grid x:Name="Island" Grid.Row="1" Grid.Column="1"
+                  HorizontalAlignment="Center" VerticalAlignment="Top"
+                  Margin="0,10,0,0" Visibility="Collapsed"
+                  RenderTransformOrigin="0.5,0.5"
+                  Panel.ZIndex="100">
+                <Grid.RenderTransform>
                     <TransformGroup>
                         <ScaleTransform x:Name="IslandScale" ScaleX="1" ScaleY="1"/>
                         <TranslateTransform x:Name="IslandShift" Y="0"/>
                     </TransformGroup>
-                </Border.RenderTransform>
+                </Grid.RenderTransform>
+                <!-- 阴影层：只画背景 + 阴影，不含文字 -->
+                <Border CornerRadius="15" Background="{DynamicResource SurfaceBrush}">
+                    <Border.Effect>
+                        <DropShadowEffect Color="{DynamicResource ShadowStrongColor}" BlurRadius="16"
+                                          ShadowDepth="2" Direction="270" Opacity="0.10"/>
+                    </Border.Effect>
+                </Border>
+                <!-- 内容层：不带 Effect，文字 ClearType 清晰 -->
+                <Border CornerRadius="15" Background="{DynamicResource SurfaceBrush}" Padding="12,7">
                 <StackPanel x:Name="IslandContent" Orientation="Horizontal" HorizontalAlignment="Center">
                     <!-- 2026-12-06（用户：「没看出变化，没有光晕」）：
                          上一版用「双层同心圆」做光晕 —— 外圈是硬边圆环、透明度只有 0.18，
@@ -3467,7 +3491,8 @@
                                VerticalAlignment="Center"
                                Foreground="{DynamicResource TextPrimaryBrush}"/>
                 </StackPanel>
-            </Border>
+                </Border>
+            </Grid>
 
             <!-- ================= 解析历史 =================
                  盖住整窗（含标题栏），观感与「关于」这类浮层一致：**居中**一块卡片，

@@ -550,6 +550,7 @@ namespace GeZi
                             System.Windows.Shapes.Shape.FillProperty, "WarningBrush");
                     }
                     GetVlcBtn.Visibility = System.Windows.Visibility.Visible;
+                    if (PlayerVersionBadge != null) PlayerVersionBadge.Visibility = System.Windows.Visibility.Collapsed;
                 }
                 else
                 {
@@ -565,11 +566,39 @@ namespace GeZi
                             System.Windows.Shapes.Shape.FillProperty, "SuccessBrush");
                     }
                     GetVlcBtn.Visibility = System.Windows.Visibility.Collapsed;
+                    // 2026-12-25：标题行右侧显示 VLC 版本徽章（读 exe 文件版本，取前三段）。
+                    if (PlayerVersionBadge != null && PlayerVersionText != null)
+                    {
+                        try
+                        {
+                            var vi = System.Diagnostics.FileVersionInfo.GetVersionInfo(p.ExePath);
+                            // ⚠️ VLC 的 ProductVersion 是逗号分隔的「3,0,24,0」，优先用 FileVersion（3.0.24）。
+                            string ver = (vi.FileVersion ?? vi.ProductVersion ?? "").Trim().Replace(',', '.');
+                            int cut = ver.IndexOfAny(new[] { ' ', '-', '+' });
+                            if (cut > 0) ver = ver.Substring(0, cut);
+                            var parts = ver.Split('.');
+                            if (parts.Length > 3) ver = parts[0] + "." + parts[1] + "." + parts[2];
+                            if (string.IsNullOrEmpty(ver))
+                            {
+                                PlayerVersionBadge.Visibility = System.Windows.Visibility.Collapsed;
+                            }
+                            else
+                            {
+                                PlayerVersionText.Text = "VLC " + ver;
+                                PlayerVersionBadge.Visibility = System.Windows.Visibility.Visible;
+                            }
+                        }
+                        catch
+                        {
+                            PlayerVersionBadge.Visibility = System.Windows.Visibility.Collapsed;
+                        }
+                    }
                 }
             }
             catch (Exception ex)
             {
                 if (PlayerStatusText != null) PlayerStatusText.Text = "检测播放器失败";
+                if (PlayerVersionBadge != null) PlayerVersionBadge.Visibility = System.Windows.Visibility.Collapsed;
                 if (PlayerPathText != null)
                 {
                     PlayerPathText.Text = ex.Message;

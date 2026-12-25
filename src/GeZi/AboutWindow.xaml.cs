@@ -68,9 +68,12 @@ namespace GeZi
             BuildFeatureList();
             RefreshUpdateDot();
 
+            // 2026-12-25：窗口打开淡入（Show 前先透明，Loaded 动画到 1）。
+            Opacity = 0;
             Loaded += (s, e) =>
             {
                 DialogChrome.ApplyRoundedCorners(this);
+                DialogChrome.AnimateWindowIn(this);
                 // 再刷一次：启动检查是异步的，可能刚好在构造之后才完成。
                 RefreshUpdateDot();
             };

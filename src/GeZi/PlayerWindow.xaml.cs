@@ -109,6 +109,7 @@ namespace GeZi
             // 那时 _vlc 还是 null，只是把数字刷一下，不会去碰播放器。
             VolumeBar.Value = volume < 0 ? 0 : (volume > 100 ? 100 : volume);
 
+            Opacity = 0;
             Loaded += OnLoaded;
             Closed += OnClosed;
             StateChanged += OnStateChanged;
@@ -143,6 +144,7 @@ namespace GeZi
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
             TryApplyRoundedCorners();
+            DialogChrome.AnimateWindowIn(this);
             EnsureOverlay();
 
             // WindowsFormsHost 的原生窗口要等布局跑完才存在，推迟一轮再交给 VLC。

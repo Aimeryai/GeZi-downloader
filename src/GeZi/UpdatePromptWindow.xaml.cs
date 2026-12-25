@@ -68,9 +68,11 @@ namespace GeZi
             if (DownloadBtn != null)
                 DownloadBtn.Visibility = hasAsset ? Visibility.Visible : Visibility.Collapsed;
 
+            Opacity = 0;
             Loaded += (s, e) =>
             {
                 DialogChrome.ApplyRoundedCorners(this);
+                DialogChrome.AnimateWindowIn(this);
             };
         }
 

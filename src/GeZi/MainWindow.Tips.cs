@@ -3,6 +3,7 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
@@ -88,17 +89,89 @@ namespace GeZi
             _tipTimer.Start();
         }
 
-        /// <summary>换下一条，带 220ms 淡入（避免文字硬切造成的跳动感）。</summary>
+        /// <summary>换下一条：旧文字淡出上移 → 新文字淡入下滑（大厂轮播的轻量切换，不触发布局）。</summary>
         private void ShowNextTip()
         {
             if (TipText == null || Tips.Length == 0) return;
 
             _tipIndex = (_tipIndex + 1) % Tips.Length;
-            TipText.Text = Tips[_tipIndex];
+            string next = Tips[_tipIndex];
+
+            if (UiMotion.Enabled)
+            {
+                try
+                {
+                    var shift = TipText.RenderTransform as TranslateTransform;
+                    if (shift == null)
+                    {
+                        shift = new TranslateTransform(0, 0);
+                        TipText.RenderTransform = shift;
+                    }
+                    var outFade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(90));
+                    outFade.Completed += (s, e) =>
+                    {
+                        try
+                        {
+                            TipText.Text = next;
+                            TipText.Opacity = 0;
+                            shift.Y = 4;
+                            var inFade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180))
+                            {
+                                EasingFunction = UiMotion.EaseOut,
+                            };
+                            var inMove = new DoubleAnimation(4, 0, TimeSpan.FromMilliseconds(200))
+                            {
+                                EasingFunction = UiMotion.EaseOut,
+                            };
+                            TipText.BeginAnimation(OpacityProperty, inFade);
+                            shift.BeginAnimation(TranslateTransform.YProperty, inMove);
+                        }
+                        catch
+                        {
+                            // 切换动画失败时文字已换成下一条，不影响阅读
+                        }
+                    };
+                    TipText.BeginAnimation(OpacityProperty, outFade);
+                    UpdateTipDots();
+                    return;
+                }
+                catch
+                {
+                    // 走下面的无动画兜底
+                }
+            }
+
+            TipText.Text = next;
             TipText.BeginAnimation(OpacityProperty, null);
             TipText.BeginAnimation(OpacityProperty,
                 new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)));
             UpdateTipDots();
+        }
+
+        /// <summary>进度点宽度过渡（4 ↔ 14，140ms）。</summary>
+        private static void AnimateDotWidth(Border dot, double to)
+        {
+            if (dot == null) return;
+            try
+            {
+                if (UiMotion.Enabled && Math.Abs(dot.Width - to) > 0.01)
+                {
+                    var anim = new DoubleAnimation(to, TimeSpan.FromMilliseconds(140))
+                    {
+                        EasingFunction = UiMotion.EaseOut,
+                    };
+                    dot.BeginAnimation(FrameworkElement.WidthProperty, anim);
+                }
+                else
+                {
+                    dot.BeginAnimation(FrameworkElement.WidthProperty, null);
+                    dot.Width = to;
+                }
+            }
+            catch
+            {
+                dot.Width = to;
+            }
         }
 
         /// <summary>刷新进度点：当前条拉成一段主色胶囊，其余是半透明小圆点。</summary>
@@ -113,14 +186,14 @@ namespace GeZi
                 if (i == _tipIndex)
                 {
                     // 一段 14×4 的胶囊，比「一串同样大小的圆点里有一个变蓝」克制得多，
-                    // 也让人一眼看出进度在一格格走。
-                    dot.Width = 14;
+                    // 也让人一眼看出进度在一格格走。宽度用 140ms 过渡，不硬切。
+                    AnimateDotWidth(dot, 14);
                     dot.Opacity = 1.0;
                     dot.SetResourceReference(Border.BackgroundProperty, "TextPrimaryBrush");
                 }
                 else
                 {
-                    dot.Width = 4;
+                    AnimateDotWidth(dot, 4);
                     dot.Opacity = 0.45;
                     dot.SetResourceReference(Border.BackgroundProperty, "TextTertiaryBrush");
                 }

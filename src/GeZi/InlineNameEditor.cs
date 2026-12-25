@@ -7,6 +7,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace GeZi
@@ -127,6 +129,34 @@ namespace GeZi
 
             _label.Visibility = Visibility.Collapsed;
             _box.Visibility = Visibility.Visible;
+            // 2026-12-25（用户：「重命名这个窗口太突兀了」）：
+            // 输入框淡入 + 从下方 4px 滑上来，不再硬切。
+            if (UiMotion.Enabled)
+            {
+                try
+                {
+                    var shift = _box.RenderTransform as TranslateTransform;
+                    if (shift == null)
+                    {
+                        shift = new TranslateTransform(0, 0);
+                        _box.RenderTransform = shift;
+                    }
+                    _box.Opacity = 0;
+                    shift.Y = 4;
+                    _box.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140))
+                    {
+                        EasingFunction = UiMotion.EaseOut,
+                    });
+                    shift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(4, 0, TimeSpan.FromMilliseconds(160))
+                    {
+                        EasingFunction = UiMotion.EaseOut,
+                    });
+                }
+                catch
+                {
+                    // 入场动画失败只影响观感，输入框照常可用
+                }
+            }
 
             // 编辑期间把外层那个「整行可点」的按钮的点击摘掉（见 AttachHostButton 的说明）。
             if (_host != null && _hostClick != null && !_hostDetached)

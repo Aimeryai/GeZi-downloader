@@ -152,6 +152,7 @@ namespace GeZi
 
             int from = _historyCursor;
             int to = Math.Min(from + HistoryRevealSize, _historyItems.Count);
+            int stagger = 0;
             for (int i = from; i < to; i++)
             {
                 var it = _historyItems[i];
@@ -159,14 +160,18 @@ namespace GeZi
                 string g = it.Pinned ? "置顶" : HistoryGroupOf(it.Time);
                 if (!string.Equals(g, _historyLastGroup, StringComparison.Ordinal))
                 {
-                    HistoryListPanel.Children.Add(new TextBlock
+                    var label = new TextBlock
                     {
                         Text = g,
                         Style = (Style)FindResource("HistoryGroupLabel"),
-                    });
+                    };
+                    UiMotion.StaggerIn(label, stagger++);
+                    HistoryListPanel.Children.Add(label);
                     _historyLastGroup = g;
                 }
-                HistoryListPanel.Children.Add(MakeHistoryRow(it));
+                var row = MakeHistoryRow(it);
+                UiMotion.StaggerIn(row, stagger++);
+                HistoryListPanel.Children.Add(row);
             }
             _historyCursor = to;
         }
@@ -439,7 +444,11 @@ namespace GeZi
             {
                 int to = Math.Min(revealed + HistoryBatch, records.Count);
                 for (int i = revealed; i < to; i++)
-                    list.Items.Add(BuildHistoryRow(records[i]));
+                {
+                    var row = BuildHistoryRow(records[i]);
+                    UiMotion.StaggerIn(row, i - revealed);
+                    list.Items.Add(row);
+                }
                 revealed = to;
             };
 

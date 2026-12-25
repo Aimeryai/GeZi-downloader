@@ -283,16 +283,11 @@
                             <Setter Property="FontWeight" Value="SemiBold"/>
                         </Trigger>
                         <!--
-                            键盘焦点环：多加一个 IsMouseOver=False 条件。
-                            单靠 IsKeyboardFocused 会在鼠标点击后也亮起（就是那个 bug）。
+                            2026-12-25（用户截图）：鼠标点「关于」后移开，焦点还在项上 →
+                            黑色 1.5px 焦点框一直挂着，像被选中了两次（大厂 NavigationView 的
+                            选中项也不画焦点框）。这里不再显示 FocusRing：选中态已有
+                            SelBg 浅灰底 + SelBar 竖条 + 深色粗体字，足够明确。
                         -->
-                        <MultiTrigger>
-                            <MultiTrigger.Conditions>
-                                <Condition Property="IsKeyboardFocused" Value="True"/>
-                                <Condition Property="IsMouseOver" Value="False"/>
-                            </MultiTrigger.Conditions>
-                            <Setter TargetName="FocusRing" Property="Visibility" Value="Visible"/>
-                        </MultiTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>

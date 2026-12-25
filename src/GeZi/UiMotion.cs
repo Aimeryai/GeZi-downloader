@@ -1,0 +1,95 @@
+// GeZi —— 多网盘下载器 (Multi-cloud downloader)
+
+using System;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+
+namespace GeZi
+{
+    /// <summary>
+    /// 统一的入场/交错动效辅助。
+    /// 曲线用 WinUI FastOutSlowIn 的近似 CubicEase（EaseOut）；开关读系统「显示动画」辅助功能设置。
+    /// 只动 Opacity / TranslateTransform，不触发布局（列表滚动、虚拟化都不受影响）。
+    /// </summary>
+    internal static class UiMotion
+    {
+        /// <summary>WinUI FastOutSlowIn 近似曲线（缓存一份）。</summary>
+        private static readonly IEasingFunction FastOutSlowIn = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+        /// <summary>系统是否允许播放动画（Windows 设置 → 辅助功能 → 显示动画）。</summary>
+        public static bool Enabled
+        {
+            get
+            {
+                try { return SystemParameters.ClientAreaAnimation; }
+                catch { return true; }
+            }
+        }
+
+        /// <summary>WinUI 标准减速曲线（FastOutSlowIn）。</summary>
+        public static IEasingFunction EaseOut
+        {
+            get { return FastOutSlowIn; }
+        }
+
+        /// <summary>
+        /// 列表项交错浮现：淡入 + 从下方 8px 滑上来。
+        /// index 决定延迟（每项 stepMs，封顶 maxDelayMs）。
+        /// </summary>
+        public static void StaggerIn(UIElement el, int index, int stepMs = 24, int maxDelayMs = 240, double offsetY = 8)
+        {
+            if (el == null) return;
+            if (!Enabled) return;
+            try
+            {
+                var fe = el as FrameworkElement;
+                if (fe == null) return;
+
+                int delay = Math.Min(Math.Max(index, 0) * stepMs, maxDelayMs);
+                var shift = fe.RenderTransform as TranslateTransform;
+                bool ownShift = false;
+                if (shift == null && (fe.RenderTransform == null || fe.RenderTransform == Transform.Identity))
+                {
+                    shift = new TranslateTransform(0, offsetY);
+                    fe.RenderTransform = shift;
+                    ownShift = true;
+                }
+
+                fe.Opacity = 0;
+                var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180))
+                {
+                    BeginTime = TimeSpan.FromMilliseconds(delay),
+                    EasingFunction = EaseOut,
+                };
+                fade.Completed += (s, e) =>
+                {
+                    try
+                    {
+                        fe.BeginAnimation(UIElement.OpacityProperty, null);
+                        fe.Opacity = 1;
+                    }
+                    catch
+                    {
+                        // 元素已卸载/已重建：保持最终态即可
+                    }
+                };
+                fe.BeginAnimation(UIElement.OpacityProperty, fade);
+
+                if (ownShift && shift != null)
+                {
+                    var move = new DoubleAnimation(offsetY, 0, TimeSpan.FromMilliseconds(200))
+                    {
+                        BeginTime = TimeSpan.FromMilliseconds(delay),
+                        EasingFunction = EaseOut,
+                    };
+                    shift.BeginAnimation(TranslateTransform.YProperty, move);
+                }
+            }
+            catch
+            {
+                // 动效失败只影响观感，列表照常显示
+            }
+        }
+    }
+}

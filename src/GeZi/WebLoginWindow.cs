@@ -108,9 +108,12 @@ namespace GeZi
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             // ---------- 顶部说明 ----------
+            // 2026-12-25（用户：「下方空间太大，应该让更多空间留给网页」）：
+            // 上下两条都压紧（顶部 16→10、底部 12/14→8/8、按钮行 34→30 高），
+            // 省出来的 ~70px 全给 WebView2。
             var top = new Border
             {
-                Padding = new Thickness(24, 16, 24, 16),
+                Padding = new Thickness(24, 10, 24, 10),
                 BorderThickness = new Thickness(0, 0, 0, 1),
             };
             top.SetResourceReference(Border.BackgroundProperty, "AppBgBrush");
@@ -122,7 +125,7 @@ namespace GeZi
             var titleText = new TextBlock
             {
                 Text = PanUrlParser.DisplayNameOf(_kind) + " 登录",
-                FontSize = 16,
+                FontSize = 15,
                 FontWeight = FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center,
             };
@@ -134,7 +137,7 @@ namespace GeZi
             var statusRow = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
-                Margin = new Thickness(0, 8, 0, 0),
+                Margin = new Thickness(0, 4, 0, 0),
             };
             _statusDot = new System.Windows.Shapes.Ellipse
             {
@@ -168,7 +171,7 @@ namespace GeZi
             // ---------- 底部按钮 ----------
             var bottom = new Border
             {
-                Padding = new Thickness(20, 12, 20, 14),
+                Padding = new Thickness(20, 8, 20, 8),
                 BorderThickness = new Thickness(0, 1, 0, 0),
             };
             bottom.SetResourceReference(Border.BackgroundProperty, "AppBgBrush");
@@ -187,6 +190,11 @@ namespace GeZi
 
             var btnRow = DialogChrome.ButtonRow(_manualBtn, closeBtn);
             btnRow.HorizontalAlignment = HorizontalAlignment.Right;
+            // 压紧按钮条：去掉上方 16px 外边距、内边距 10→6、按钮 34→30 高（省 ~54px 给网页）。
+            btnRow.Margin = new Thickness(0);
+            btnRow.Padding = new Thickness(10, 6, 10, 6);
+            _manualBtn.Height = 30;
+            closeBtn.Height = 30;
             bottom.Child = btnRow;
             Grid.SetRow(bottom, 2);
             root.Children.Add(bottom);

@@ -57,7 +57,12 @@ namespace GeZi
 
             // 无边框窗口的圆角交给 DWM（**不能**用 AllowsTransparency，那会关掉 ClearType
             // ⚠️ 必须在这里（句柄已存在）而不是构造函数里。
-            Loaded += (s, e) => DialogChrome.ApplyRoundedCorners(this);
+            Opacity = 0;
+            Loaded += (s, e) =>
+            {
+                DialogChrome.ApplyRoundedCorners(this);
+                DialogChrome.AnimateWindowIn(this);
+            };
         }
 
         /// <summary>重算三个总量：总速度 / 总进度 / 剩余**文件数**。</summary>

@@ -142,8 +142,13 @@ namespace GeZi
             }
 
             // 新的在前（GetAll 已按时间正序，这里倒着铺，最新的在顶上）。
+            int stagger = 0;
             for (int i = items.Count - 1; i >= 0; i--)
-                FavoriteListPanel.Children.Add(MakeFavoriteRow(items[i]));
+            {
+                var row = MakeFavoriteRow(items[i]);
+                UiMotion.StaggerIn(row, stagger++);
+                FavoriteListPanel.Children.Add(row);
+            }
 
             // 行造完再后台校验失效（不 await：面板先出来，标签随后自己冒出来）。
             _ = ProbeFavoriteValidityAsync(gen);

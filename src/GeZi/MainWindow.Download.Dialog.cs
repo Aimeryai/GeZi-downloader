@@ -276,11 +276,27 @@ namespace GeZi
             if (to <= from) return;
 
             var freshDirs = new List<ShareFileItem>();
+            int stagger = 0;
             for (int i = from; i < to; i++)
             {
                 var it = _curDir.Items[i];
                 _files.Add(it);
                 if (it.IsDir) freshDirs.Add(it);
+                // 新露出的行交错浮现（容器生成后触发；虚拟化下不在视口的项拿不到容器就跳过）。
+                var added = it;
+                int idx = stagger++;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try
+                    {
+                        var container = FileList.ItemContainerGenerator.ContainerFromItem(added) as UIElement;
+                        if (container != null) UiMotion.StaggerIn(container, idx);
+                    }
+                    catch
+                    {
+                        // 容器已回收/列表已重建：跳过动画即可
+                    }
+                }), System.Windows.Threading.DispatcherPriority.Loaded);
             }
             _curDir.RevealCount = to;
 
