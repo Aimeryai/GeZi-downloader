@@ -116,7 +116,7 @@ namespace GeZi
                     // 也让人一眼看出进度在一格格走。
                     dot.Width = 14;
                     dot.Opacity = 1.0;
-                    dot.SetResourceReference(Border.BackgroundProperty, "PrimaryBrush");
+                    dot.SetResourceReference(Border.BackgroundProperty, "TextPrimaryBrush");
                 }
                 else
                 {

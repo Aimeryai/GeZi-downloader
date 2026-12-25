@@ -482,7 +482,10 @@ internal class ChunkDownloader
                 readSize = (int)Math.Min(Chunk.EmptyLength, readSize);
                 if (readSize > 0)
                 {
-                    await _storage.WriteAsync(Chunk.Start + Chunk.Position - _configuration.RangeLow, buffer, readSize).ConfigureAwait(false);
+                    // 2026-12-25：救援通道可能已把这一片记满（Position=Length），再写就落到片外。
+                    long posNow = Interlocked.Read(ref Chunk.PositionRaw);
+                    if (posNow >= Chunk.Length) break;
+                    await _storage.WriteAsync(Chunk.Start + posNow - _configuration.RangeLow, buffer, readSize).ConfigureAwait(false);
                     Chunk.Position += readSize;
                     // 分链统计：字节记所属直链（null＝未开）。
                     _configuration.LinkCounter?.Add(_linkIndex, readSize);

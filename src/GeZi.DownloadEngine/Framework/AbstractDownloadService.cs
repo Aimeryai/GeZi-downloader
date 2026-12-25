@@ -327,6 +327,31 @@ public abstract class AbstractDownloadService : IDownloadService, IDisposable
         }
     }
 
+    /// <summary>补发一帧当前进度（不碰带宽统计）——救援补齐分片账后让界面立刻看到进度上涨。</summary>
+    protected void RaiseProgressSnapshot()
+    {
+        var arg = new DownloadProgressChangedEventArgs(nameof(DownloadService))
+        {
+            TotalBytesToReceive = Package.TotalFileSize,
+            ReceivedBytesSize = Package.EffectiveReceivedBytes,
+            BytesPerSecondSpeed = _bandwidth.Speed,
+            AverageBytesPerSecondSpeed = _bandwidth.AverageSpeed,
+            DisplaySpeed = _bandwidth.SmoothedSpeed,
+            ProgressedByteSize = 0,
+            ReceivedBytes = null,
+            ActiveChunks = LiveActiveChunks(),
+            Phase = Package.Phase,
+        };
+        try
+        {
+            DownloadProgressChanged?.Invoke(this, arg);
+        }
+        catch
+        {
+            // 观察者异常不能影响下载主流程。
+        }
+    }
+
     /// <summary>广播一帧「已完成」的最终进度：ReceivedBytesSize 直接取文件总长。</summary>
     /// <remarks>
     /// 🚨 为什么需要它（2026-10-25 实测反馈「有些没到 100% 就显示已完成」）：

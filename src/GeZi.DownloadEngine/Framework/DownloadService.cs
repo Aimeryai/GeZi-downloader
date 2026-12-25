@@ -912,6 +912,9 @@ public partial class DownloadService : AbstractDownloadService
                                         {
                                             Package.Storage.WriteBypass(pStart, buf, buf.Length);
                                             shared.Ledger.Record(pStart, buf.Length);
+                                            // 2026-12-25：救援写入后把被账本完整覆盖的分片记满 ——
+                                            // 原来「不动分片账」导致磁盘上文件已完整、进度却停在 91.4% 永不完成。
+                                            SyncChunkPositionsFromLedger(shared);
                                         }
                                     }
                                 }
@@ -925,6 +928,7 @@ public partial class DownloadService : AbstractDownloadService
                         await Task.WhenAll(tasks).ConfigureAwait(false);
                         try { await Package.Storage.FlushAsync(force: true).ConfigureAwait(false); }
                         catch { /* 刷盘失败由代理的等待刷盘兜底 */ }
+                        SyncChunkPositionsFromLedger(shared);
                         _logger?.LogInfo("边下边看救援：已并行补齐 [" + f + ", " + t + "]（" + pieces + " 块）");
                     }
                 }
@@ -938,6 +942,66 @@ public partial class DownloadService : AbstractDownloadService
                     Interlocked.Decrement(ref _rescueRunning);
                 }
             });
+        }
+
+        /// <summary>救援写入后把被账本完整覆盖的分片记满（分片账跟上磁盘事实）。</summary>
+        /// <remarks>
+        /// 2026-12-25：RescueRange 原来「不占队列、不动分片账」——数据写进了目标文件、
+        /// 账本也记了，但 Chunk.Position 没动 ⇒ 进度停在 91.4%、AllChunksDone 恒 false、
+        /// 任务永远显示「下载中」。这里按账本把整片被覆盖的分片 Position 记满，
+        /// 并补发一帧进度让界面立刻看到。
+        /// </remarks>
+        private void SyncChunkPositionsFromLedger(SharedFileStorage shared)
+        {
+            if (shared == null || Package == null) return;
+            ChunkWriteLedger ledger = shared.Ledger;
+            bool changed = false;
+
+            Chunk[] chunks = Package.Chunks;
+            if (chunks != null)
+            {
+                for (int i = 0; i < chunks.Length; i++)
+                {
+                    Chunk c = chunks[i];
+                    if (c == null) continue;
+                    if (Interlocked.Read(ref c.PositionRaw) >= c.Length) continue;
+                    // 账本记的是文件内偏移（0 起），Chunk.Start/End 是绝对偏移（含 RangeLow）。
+                    if (ledger.Covers(c.Start - Options.RangeLow, c.End - Options.RangeLow))
+                    {
+                        Interlocked.Exchange(ref c.PositionRaw, c.Length);
+                        changed = true;
+                    }
+                }
+            }
+
+            foreach (var kv in _splitChunks)
+            {
+                Chunk c = kv.Value;
+                if (c == null) continue;
+                if (Interlocked.Read(ref c.PositionRaw) >= c.Length) continue;
+                if (ledger.Covers(c.Start - Options.RangeLow, c.End - Options.RangeLow))
+                {
+                    Interlocked.Exchange(ref c.PositionRaw, c.Length);
+                    changed = true;
+                }
+            }
+
+            if (!changed) return;
+            RefreshExtraReceivedBytes(force: true);
+            NotifyProgressAfterRescue();
+        }
+
+        /// <summary>救援补齐分片账后补发一帧进度，让界面立刻看到进度上涨。</summary>
+        private void NotifyProgressAfterRescue()
+        {
+            try
+            {
+                RaiseProgressSnapshot();
+            }
+            catch
+            {
+                // 进度补发失败不影响下载
+            }
         }
 
     /// <summary>与 相同，但**不占** _parallelSemaphore —— 队列模式下并发数由 worker 数量天然限制，再套信号量会死锁 （worker 都在等信号量，队列里却没人在消费）。</summary>

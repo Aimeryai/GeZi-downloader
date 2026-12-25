@@ -157,7 +157,7 @@
                                         Background="{DynamicResource SurfaceSunkenBrush}"
                                         IsHitTestVisible="False"/>
                                 <Border x:Name="HoverBg" CornerRadius="8" Opacity="0"
-                                        Background="{DynamicResource SurfaceAltBrush}"
+                                        Background="{DynamicResource SurfaceSunkenBrush}"
                                         IsHitTestVisible="False"/>
                                 <Canvas x:Name="RippleHost" ClipToBounds="True"
                                         IsHitTestVisible="False"/>

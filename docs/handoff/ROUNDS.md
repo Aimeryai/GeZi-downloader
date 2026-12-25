@@ -2584,3 +2584,23 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；`SELFTEST_OK`；部署 `GeZiRelease` md5 `5e75092e` 与 bin 一致；DPI-aware 截图 5 页核对：配色与改前一致、「使用中」恢复浅蓝底蓝字、底部状态栏正常）。
 
 **什么没验证**：弹窗（下载历史/账号列表/获取直链/扫码登录/AppDialog 等）没有逐个打开截图核对；深色主题未截图；真机悬停/聚焦/动画未测。
+
+---
+
+## 2026-12-25 UI 第三轮 + 下载完成显示 bug：圆角 8px、蓝色改黑、灵动岛展开动画、悬停态、救援分片账
+
+**现象**：用户反馈 ① 窗口/弹窗圆角不够圆（对比大厂）；② 小贴士进度点与设置页下拉选中项是蓝色，要改黑；③ 灵动岛太简陋、要「从中间向两边展开」动画；④ 定位按钮悬停态与白色重叠看不清、滚动条太细且悬停不放大；⑤ 文件已下载完却显示「下载中 91.4%」。
+
+**根因（⑤）**：`RescueRange`（边下边看救援，2026-12-20）把数据写进目标文件并记入 `ChunkWriteLedger`，但「不动分片账」（`Chunk.Position` 不变）。日志 21:28:21「边下边看救援：已并行补齐 [0, 666919]（2 块）」后，磁盘文件已完整，但 `ReceivedBytesSize` 仍按 `Chunks.Sum(Position)` 算 = 595.29 KB / 651.29 KB = 91.4%，`AllChunksDone()` 恒 false，任务永远停在「下载中」。
+
+**改法**
+- 圆角（`DialogChrome.ApplyRoundedCorners`）：`DWMWCP_ROUNDSMALL`(3, 约 4px) → `DWMWCP_ROUND`(2, 8px，Windows 11 顶级窗口/对话框标准半径)；主窗口/弹窗/小窗/通知/播放器统一 8px，保留 ClearType。
+- 蓝色改黑：小贴士进度点 `PrimaryBrush` → `TextPrimaryBrush`（`MainWindow.Tips.cs`）；设置页下拉框选中项文字 + 聚焦/展开边框 `PrimaryBrush` → `TextPrimaryBrush`（`Styles.Inputs.xaml`）。
+- 灵动岛（`MainWindow.xaml` + `MainWindow.Island.cs`）：胶囊圆角 22、Padding 16,10、阴影、8px 绿点 + 13px SemiBold 文字；显示时 `Width` 0→内容宽度（260ms CubicEase EaseOut，HorizontalAlignment=Center 左右对称展开）+ 淡入，隐藏时 `Width`→0 向中间收起 + 淡出。
+- 悬停态：`GhostButton` / `ToolButton` hover 底色 `SurfaceAltBrush`（近白）→ `SurfaceSunkenBrush`（浅灰，白底可见），按下 `BorderBrushSoft`；同类近白悬停一并改：侧栏导航 HoverBg、FileListItem、DialogListItem、TaskPauseButton、任务卡片选中态、PendingListItem、BreadcrumbButton、HistoryRowButton、AppComboBoxItem 高亮/选中、PanThreadSegment。
+- 滚动条（`ScrollBar.xaml`）：轨道宽 6→10（透明），Thumb 默认 4→5px、圆角 4；鼠标移到滚动条上 Thumb 动画放大到 8px（120ms），离开回 5px。
+- 下载完成 bug：`RescueRange` 写入后调 `SyncChunkPositionsFromLedger`——按 `ChunkWriteLedger` 把整片被覆盖的分片 `Position` 记满（含 `_splitChunks`），`RefreshExtraReceivedBytes(force:true)` + `RaiseProgressSnapshot()` 补发一帧进度；`ChunkDownloader` 写入前加 `posNow >= Length` 保护防救援后越界写。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；`SELFTEST_OK`；部署 `GeZiRelease` md5 `7705058c` 与 bin 一致；屏幕截图核对：主窗口/下载历史弹窗圆角 8px（放大 4 倍约 10px 物理）、小贴士进度点黑色、设置页下拉选中项黑色、定位按钮悬停浅灰底可见、滚动条悬停放大到 8px）。
+
+**什么没验证**：灵动岛展开/收起动画与胶囊样式（需真实下载任务触发，未实测）；下载完成 bug 修复（需真实 91.4% 场景复现，未实测）；深色主题未截图；其余弹窗（账号列表/获取直链/扫码登录/AppDialog 等）未逐个截图；滚动条悬停动画的平滑度未录屏。

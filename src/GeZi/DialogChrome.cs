@@ -74,15 +74,10 @@ namespace GeZi
                 var h = new WindowInteropHelper(w).Handle;
                 if (h == IntPtr.Zero) return;
 
-                // DWMWCP_ROUNDSMALL = 3（"微微圆角"，Win11 22H2+ 才有）
-                // DWMWCP_ROUND      = 2（标准圆角，更早的 Win11 也支持）
-                int pref = 3;
-                int hr = DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));
-                if (hr != 0)
-                {
-                    pref = 2;
-                    DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));
-                }
+                // DWMWCP_ROUND = 2（标准圆角 8px，Windows 11 顶级窗口/对话框的标准半径）
+                // 原来用 DWMWCP_ROUNDSMALL = 3（约 4px），圆角太小看着不够圆。
+                int pref = 2;
+                DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));
             }
             catch
             {
