@@ -46,7 +46,7 @@ namespace GeZi
             Title = "迅雷云盘 账号登录";
             ResizeMode = ResizeMode.NoResize;
             // 2026-12-22：改用 DialogChrome 统一外壳（自绘标题栏 + 主题底色 + 按内容取高度）。
-            DialogChrome.StyleWindow(this, 460, 320);
+            DialogChrome.StyleWindow(this, 480, 320);
             var surface = TryFindResource("SurfaceBrush") as Brush;
             if (surface != null) Background = surface;
 

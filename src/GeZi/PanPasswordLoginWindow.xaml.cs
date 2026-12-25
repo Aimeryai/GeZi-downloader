@@ -54,11 +54,11 @@ namespace GeZi
             AccountLabel.Text = kind == PanKind.PikPak ? "账号（邮箱 / 手机号）" : "邮箱";
 
             // 与其它弹窗统一外壳：自绘标题栏 + 主题底色 + 按内容取高度（窗口贴合内容，不留大片空白）。
-            DialogChrome.StyleWindow(this, 420, 300);
+            DialogChrome.StyleWindow(this, 440, 300);
             var surface = TryFindResource("SurfaceBrush") as Brush;
             if (surface != null) Background = surface;
             _rootPanel = Content as FrameworkElement;
-            DialogChrome.FitToContent(this, _rootPanel, 420);
+            DialogChrome.FitToContent(this, _rootPanel, 440);
 
             Loaded += (s, e) => { AccountBox.Focus(); };
             Closed += OnClosedCleanup;

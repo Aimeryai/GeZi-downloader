@@ -79,7 +79,7 @@ namespace GeZi
         private void BuildUi()
         {
             // 2026-12-06（用户：「还是太丑了」「窗口太大了」「我要的是重构」）：
-            var root = new Grid { Margin = new Thickness(20, 14, 20, 16) };
+            var root = new Grid { Margin = new Thickness(24, 18, 24, 20) };
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // 预览 / 投放区
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });   // 尺寸/状态
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });   // 按钮
@@ -112,7 +112,7 @@ namespace GeZi
             var emptySub = new TextBlock
             {
                 Text = "也支持 PNG / JPG / BMP / GIF / WebP",
-                FontSize = 11,
+                FontSize = 12,
                 Margin = new Thickness(0, 6, 0, 0),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 TextAlignment = TextAlignment.Center,

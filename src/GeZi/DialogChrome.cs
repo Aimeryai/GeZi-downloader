@@ -1,4 +1,4 @@
-// GeZi —— 多网盘下载器 (Multi-cloud downloader)
+﻿// GeZi —— 多网盘下载器 (Multi-cloud downloader)
 
 using System;
 using System.Runtime.InteropServices;
@@ -269,10 +269,10 @@ namespace GeZi
             var titleText = new TextBlock
             {
                 Text = w.Title ?? "",
-                FontSize = 13.5,
+                FontSize = 14,
                 FontWeight = FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(16, 0, 0, 0),
+                Margin = new Thickness(20, 0, 0, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis,
             };
             titleText.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
@@ -368,7 +368,7 @@ namespace GeZi
         /// <summary>弹窗根容器：四周统一 20 的内边距。</summary>
         public static Grid DialogRoot()
         {
-            return new Grid { Margin = new Thickness(20) };
+            return new Grid { Margin = new Thickness(24) };
         }
 
         /// <summary>次级说明文字（12px，行高 19，二级灰）。</summary>
@@ -398,8 +398,8 @@ namespace GeZi
                 Background = Res<Brush>("SurfaceAltBrush", Brushes.WhiteSmoke),
                 BorderBrush = Res<Brush>("BorderBrushSoft", Brushes.LightGray),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(12, 10, 12, 10),
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(14, 12, 14, 12),
                 Margin = new Thickness(0, top, 0, bottom),
             };
         }
@@ -502,8 +502,8 @@ namespace GeZi
                 var fe = (FrameworkElement)buttons[i];
                 if (i > 0) fe.Margin = new Thickness(8, 0, 0, 0);
                 // 统一按钮尺寸：原来宽度完全跟着字数走（「关闭」36px、「丢弃这些任务」90px），
-                if (double.IsNaN(fe.Width) && fe.MinWidth == 0) fe.MinWidth = 88;
-                if (double.IsNaN(fe.Height)) fe.Height = 32;
+                if (double.IsNaN(fe.Width) && fe.MinWidth == 0) fe.MinWidth = 92;
+                if (double.IsNaN(fe.Height)) fe.Height = 34;
                 sp.Children.Add(fe);
             }
             return sp;

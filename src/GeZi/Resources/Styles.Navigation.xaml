@@ -154,20 +154,20 @@
                                      两层底色平时 Opacity=0，由触发器做透明度过渡 ——
                                      硬切底色是"生硬感"的根源，150ms 淡入淡出即可消掉。 -->
                                 <Border x:Name="SelBg" CornerRadius="8" Opacity="0"
-                                        Background="{DynamicResource SurfaceSunkenBrush}"
+                                        Background="{DynamicResource PrimaryLightBrush}"
                                         IsHitTestVisible="False"/>
                                 <Border x:Name="HoverBg" CornerRadius="8" Opacity="0"
                                         Background="{DynamicResource SurfaceAltBrush}"
                                         IsHitTestVisible="False"/>
                                 <Canvas x:Name="RippleHost" ClipToBounds="True"
                                         IsHitTestVisible="False"/>
-                                <!-- 选中：左侧 3px 指示竖条（淡入淡出，不再硬弹）。
-                                     从主色蓝改成 TextPrimary（深灰/黑）——
-                                     蓝色只留给 Logo。指示性靠这条深色竖线 + 底色 + 粗体共同表达。 -->
+                                <!-- 选中：左侧 3px 主色指示竖条（淡入淡出，不再硬弹）。
+                                     2026-12-25：主色回归 —— 选中项 = 浅主色底 + 主色竖条 + 主色文字，
+                                     与主按钮/聚焦/进度条共用同一个主色（苦力怕启动器同款逻辑）。 -->
                                 <Border x:Name="SelBar" Width="3" CornerRadius="2"
                                         HorizontalAlignment="Left" Margin="2,7"
                                         Opacity="0"
-                                        Background="{DynamicResource TextPrimaryBrush}"
+                                        Background="{DynamicResource PrimaryBrush}"
                                         Visibility="Collapsed"/>
                                 <ContentPresenter Margin="14,10" VerticalAlignment="Center"/>
                             </Grid>
@@ -257,7 +257,7 @@
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.ExitActions>
-                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}"/>
                             <Setter Property="FontWeight" Value="SemiBold"/>
                         </Trigger>
                         <!--
@@ -285,7 +285,7 @@
         <Setter Property="VerticalAlignment" Value="Center"/>
         <Setter Property="Stroke" Value="{Binding Foreground,
                     RelativeSource={RelativeSource AncestorType=ListBoxItem}}"/>
-        <Setter Property="StrokeThickness" Value="1.9"/>
+        <Setter Property="StrokeThickness" Value="1.8"/>
         <Setter Property="StrokeStartLineCap" Value="Round"/>
         <Setter Property="StrokeEndLineCap" Value="Round"/>
         <Setter Property="StrokeLineJoin" Value="Round"/>
@@ -293,7 +293,7 @@
 
     <Style x:Key="NavItemText" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}"/>
-        <Setter Property="FontSize" Value="13.5"/>
+        <Setter Property="FontSize" Value="14"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
         <Setter Property="Margin" Value="11,0,0,0"/>
         <Setter Property="Foreground" Value="{Binding Foreground,

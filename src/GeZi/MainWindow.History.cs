@@ -398,7 +398,7 @@ namespace GeZi
             bar.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
             var countText = new TextBlock
             {
-                FontSize = 11,
+                FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Center,
             };
             countText.SetResourceReference(TextBlock.ForegroundProperty, "TextTertiaryBrush");

@@ -41,9 +41,9 @@ namespace GeZi
             Title = "扫码登录 · 夸克网盘";
             ResizeMode = ResizeMode.NoResize;
             // 高度用 UIA 实测反推，不是拍脑袋估的（本机 125% DPI，实测值都是物理像素）：
-            DialogChrome.StyleWindow(this, 404, 460);
+            DialogChrome.StyleWindow(this, 440, 460);
 
-            var root = new StackPanel { Margin = new Thickness(20, 18, 20, 18) };
+            var root = new StackPanel { Margin = new Thickness(24, 20, 24, 20) };
 
             // ---- 说明（标题已画在自绘标题栏里，2026-10-26）----
             root.Children.Add(DialogChrome.Hint("用手机「夸克 App」扫描二维码，并在手机上确认。", 0, 14));
@@ -58,7 +58,7 @@ namespace GeZi
                 Background = Brushes.White,
                 BorderThickness = new Thickness(1),
                 BorderBrush = DialogChrome.Res<Brush>("BorderBrushStrong", Brushes.Gray),
-                CornerRadius = new CornerRadius(10),
+                CornerRadius = new CornerRadius(12),
                 Padding = new Thickness(8),
                 Visibility = Visibility.Collapsed,
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -94,14 +94,14 @@ namespace GeZi
                 Margin = new Thickness(0, 10, 0, 0),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Foreground = DialogChrome.Res<Brush>("TextTertiaryBrush", Brushes.Gray),
-                FontSize = 11,
+                FontSize = 12,
             });
             QrPlaceholderBox = new Border
             {
                 Background = DialogChrome.Res<Brush>("SurfaceSunkenBrush", Brushes.WhiteSmoke),
                 BorderThickness = new Thickness(1),
                 BorderBrush = DialogChrome.Res<Brush>("BorderBrushSoft", Brushes.LightGray),
-                CornerRadius = new CornerRadius(10),
+                CornerRadius = new CornerRadius(12),
                 Child = placeholderInner,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -153,8 +153,8 @@ namespace GeZi
             QrStatusBox = new Border
             {
                 Margin = new Thickness(0, 12, 0, 0),
-                Padding = new Thickness(12, 10, 12, 10),
-                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(14, 12, 14, 12),
+                CornerRadius = new CornerRadius(12),
                 Visibility = Visibility.Collapsed,
                 Background = DialogChrome.Res<Brush>("SurfaceSunkenBrush", Brushes.WhiteSmoke),
                 Child = statusInner,

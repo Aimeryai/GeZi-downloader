@@ -23,29 +23,31 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- ────────── 背景 / 表面（自暗到亮，形成层级） -->
-    <Color x:Key="AppBgColor">#FF1A1D23</Color>
-    <Color x:Key="SurfaceColor">#FF22262E</Color>
-    <Color x:Key="SurfaceAltColor">#FF282D36</Color>
+    <Color x:Key="AppBgColor">#FF1A1C20</Color>
+    <Color x:Key="SurfaceColor">#FF22252A</Color>
+    <Color x:Key="SurfaceAltColor">#FF282C33</Color>
     <!-- Sunken = 比 AppBg 更暗（凹槽感），亮色版它是"比底色略深" → 这里更深 -->
-    <Color x:Key="SurfaceSunkenColor">#FF15181D</Color>
+    <Color x:Key="SurfaceSunkenColor">#FF15171B</Color>
     <!-- 弹窗底（深色）：比 AppBg 亮一档，比 Surface 暗一档，和浅色版同一层级。 -->
-    <Color x:Key="DialogBgColor">#FF1F232B</Color>
+    <Color x:Key="DialogBgColor">#FF1F2228</Color>
 
-    <!-- ────────── 实心主按钮（2026-10-14 去蓝新增）
-         深色主题：**浅灰底 + 深字**（与浅色主题反向，保证对比度）。
+    <!-- ────────── 实心主按钮（2026-12-25 品牌色回归）
+         深色主题：品牌色提亮版实心 + 白字，与浅色主题同一语义。
          ⚠️ 两份色源的键名必须逐一对齐，缺一个深色下就会出现刺眼白块。 -->
-    <Color x:Key="SolidBtnBgColor">#FFE8EAF0</Color>
-    <Color x:Key="SolidBtnFgColor">#FF1A1D23</Color>
+    <Color x:Key="SolidBtnBgColor">#FFE8EAEE</Color>
+    <Color x:Key="SolidBtnFgColor">#FF1A1C20</Color>
 
     <!-- 2026-12-06：标准档滑块底色。比凹槽（SurfaceSunken #15181D）亮一档的深灰蓝，
          与浅色主题的白对应；不能用白 —— 选中文字在深色下是浅色，白底会看不清。 -->
-    <Color x:Key="SpeedStandardThumbColor">#FF333A47</Color>
+    <Color x:Key="SpeedStandardThumbColor">#FF33373F</Color>
 
     <!-- ────────── 主色（靛蓝，全应用唯一强调色；深底上提亮约 6%） -->
-    <Color x:Key="PrimaryColor">#FF5B74F0</Color>
+    <Color x:Key="PrimaryColor">#FFE8EAEE</Color>
+    <Color x:Key="PrimaryHoverColor">#FFF2F4F8</Color>
+    <Color x:Key="PrimaryActiveColor">#FFD0D5E0</Color>
     <!-- ⚠️ 浅色底 → 深色底（语义反转）：亮色版是淡蓝色块，这里必须是深蓝色块 -->
-    <Color x:Key="PrimaryLightColor">#FF232A47</Color>
-    <Color x:Key="PrimarySoftColor">#FF2C3556</Color>
+    <Color x:Key="PrimaryLightColor">#FF2A2E36</Color>
+    <Color x:Key="PrimarySoftColor">#FF343A44</Color>
 
     <!-- ────────── 语义色（主色值沿用；Light 变体反转为深底） -->
     <Color x:Key="SuccessColor">#FF10B981</Color>
@@ -55,14 +57,14 @@
     <Color x:Key="DangerLightColor">#FF3A1D1F</Color>
 
     <!-- ────────── 文字 -->
-    <Color x:Key="TextPrimaryColor">#FFE8EAF0</Color>
-    <Color x:Key="TextSecondaryColor">#FFA8B0C0</Color>
+    <Color x:Key="TextPrimaryColor">#FFE8EAEE</Color>
+    <Color x:Key="TextSecondaryColor">#FFA8AEB8</Color>
     <!--
         深底上的次要说明文字。亮色版是 #7B8496（白底 4.6:1），
         深底上要**反向提亮**才够对比：#8A93A6 对 #1A1D23 ≈ 5.6:1。
         ⚠️ 不要直接沿用亮色版的 #7B8496 —— 它在深底只有 ≈3.7:1，会明显发糊。
     -->
-    <Color x:Key="TextTertiaryColor">#FF8A93A6</Color>
+    <Color x:Key="TextTertiaryColor">#FF8A919E</Color>
     <Color x:Key="TextOnPrimaryColor">#FFFFFFFF</Color>
 
     <!-- ────────── 阴影（深色界面里偏蓝的深灰几乎不可见 → 用纯黑） -->
@@ -70,7 +72,7 @@
     <Color x:Key="ShadowStrongColor">#FF000000</Color>
 
     <!-- ────────── 波纹（与亮色版同键名；浅色波纹配深色底） -->
-    <Color x:Key="RippleColor">#1FE8EAF0</Color>
+    <Color x:Key="RippleColor">#1FE8EAEE</Color>
 
     <!-- ────────── 头像底色（深底上略降饱和，避免过于跳脱） -->
     <Color x:Key="AvatarTint1Color">#FF5B74F0</Color>
@@ -85,16 +87,16 @@
     <Color x:Key="CapacityHighColor">#FFEF4444</Color>
 
     <!-- ────────── 描边 / 分隔（深底上用"提亮"表达边界，而不是白线） -->
-    <Color x:Key="BorderColor">#FF333844</Color>
-    <Color x:Key="BorderStrongColor">#FF454C5C</Color>
+    <Color x:Key="BorderColor">#FF33373F</Color>
+    <Color x:Key="BorderStrongColor">#FF454B56</Color>
 
     <!-- ────────── 滚动条 -->
-    <Color x:Key="ScrollThumbColor">#FF454C5C</Color>
-    <Color x:Key="ScrollThumbHoverColor">#FF5A6274</Color>
+    <Color x:Key="ScrollThumbColor">#FF454B56</Color>
+    <Color x:Key="ScrollThumbHoverColor">#FF5A606C</Color>
 
     <!-- ────────── 标题栏 -->
-    <Color x:Key="TitleBarColor">#FF1E222A</Color>
-    <Color x:Key="TitleBarHoverColor">#FF2C313B</Color>
+    <Color x:Key="TitleBarColor">#FF1E2126</Color>
+    <Color x:Key="TitleBarHoverColor">#FF2C3038</Color>
     <!-- 关闭按钮悬停红：深色下略降亮度，避免刺眼 -->
     <Color x:Key="TitleBarCloseHoverColor">#FFD62E3D</Color>
 

@@ -353,7 +353,7 @@ namespace GeZi
             // 原来这些数字散落在说明文字里，用户勾选时看不出"我到底选了几个"。
             var statText = new TextBlock
             {
-                FontSize = 11.5,
+                FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Center,
             };
             statText.SetResourceReference(TextBlock.ForegroundProperty, "TextTertiaryBrush");
@@ -363,8 +363,8 @@ namespace GeZi
             var selAllTop = new Button
             {
                 Content = "全选",
-                FontSize = 11.5,
-                Padding = new Thickness(8, 2, 8, 2),
+                FontSize = 12,
+                Padding = new Thickness(10, 4, 10, 4),
                 ToolTip = "勾上所有可续传的任务",
             };
             var ghostStyle = TryFindResource("GhostButton") as Style;

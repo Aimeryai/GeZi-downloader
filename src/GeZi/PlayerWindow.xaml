@@ -25,7 +25,7 @@
            点击播放/暂停的淡图标用独立的透明小窗口（PlayerOverlay）浮。
     -->
     <shell:WindowChrome.WindowChrome>
-        <shell:WindowChrome x:Name="Chrome" CaptionHeight="44" ResizeBorderThickness="6"
+        <shell:WindowChrome x:Name="Chrome" CaptionHeight="48" ResizeBorderThickness="6"
                             CornerRadius="0" GlassFrameThickness="0"
                             UseAeroCaptionButtons="False"/>
     </shell:WindowChrome.WindowChrome>
@@ -33,7 +33,7 @@
     <Window.Resources>
         <Style x:Key="PlayerButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
             <Setter Property="Focusable" Value="False"/>
-            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="Height" Value="34"/>
             <Setter Property="MinWidth" Value="42"/>
         </Style>
@@ -42,7 +42,7 @@
              不能沿用 GhostButton 的 SurfaceAltBrush（近白实底，压在画面上像一块白板）。 -->
         <Style x:Key="PlayerOverlayButton" TargetType="Button">
             <Setter Property="Focusable" Value="False"/>
-            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="Height" Value="34"/>
             <Setter Property="MinWidth" Value="42"/>
             <Setter Property="Foreground" Value="White"/>
@@ -139,7 +139,7 @@
             <Grid.RowDefinitions>
                 <!-- 全屏时整行高度要归零：只把 CaptionBar 隐藏掉，44px 的空行还留着，
                      顶在自己画的浅色背景上就是「全屏后上方一片白」。 -->
-                <RowDefinition x:Name="CaptionRow" Height="44"/>
+                <RowDefinition x:Name="CaptionRow" Height="48"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -149,9 +149,9 @@
             <!-- 标题栏与控制条同色（纯白）：原来是透明，透出的是主窗的灰底，
                  用户看到「窗口上方一片灰、下方白」，要求上下都是白的。 -->
             <Grid x:Name="CaptionBar" Grid.Row="0" Background="{DynamicResource SurfaceBrush}">
-                <TextBlock x:Name="TitleText" Margin="18,0,120,0"
+                <TextBlock x:Name="TitleText" Margin="24,0,120,0"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                           FontSize="13" FontWeight="SemiBold"
+                           FontSize="14" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimaryBrush}"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
                             Margin="0,0,8,0">
@@ -223,7 +223,7 @@
             <!-- ============ 控制条 ============ -->
             <Border x:Name="ControlBar" Grid.Row="3" Background="{DynamicResource SurfaceBrush}"
                     BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="0,1,0,0"
-                    Padding="16,10,16,12">
+                    Padding="20,12,20,14">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>

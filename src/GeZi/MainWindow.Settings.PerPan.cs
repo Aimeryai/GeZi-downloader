@@ -509,7 +509,7 @@ namespace GeZi
             var hint = new TextBlock
             {
                 Text = hintText,
-                FontSize = 12.5,
+                FontSize = 13,
                 TextWrapping = TextWrapping.Wrap,
             };
             hint.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");

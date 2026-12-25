@@ -205,7 +205,7 @@ namespace GeZi
             empty.Children.Add(new TextBlock
             {
                 Text = "登录成功后会自动保存一份，下次可直接切换。",
-                FontSize = 11,
+                FontSize = 12,
                 Margin = new Thickness(0, 6, 0, 0),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
@@ -493,7 +493,7 @@ namespace GeZi
                 // 备注优先，无则昵称。
                 Text = acc.Caption,
                 FontWeight = FontWeights.SemiBold,
-                FontSize = 13.5,
+                FontSize = 14,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
             });
@@ -505,14 +505,14 @@ namespace GeZi
                 nameLine.Children.Add(new Border
                 {
                     Background = WithAlpha(primary, 0x1C),
-                    CornerRadius = new CornerRadius(4),
-                    Padding = new Thickness(5, 0, 5, 1),
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(6, 1, 6, 2),
                     Margin = new Thickness(7, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center,
                     Child = new TextBlock
                     {
                         Text = "使用中",
-                        FontSize = 9.5,
+                        FontSize = 11,
                         FontWeight = FontWeights.SemiBold,
                         Foreground = primary,
                     },
@@ -540,7 +540,7 @@ namespace GeZi
             texts.Children.Add(new TextBlock
             {
                 Text = sub,
-                FontSize = 11,
+                FontSize = 12,
                 Margin = new Thickness(0, 2, 0, 0),
                 // 三级灰：竖条+胶囊已表状态，副标题勿再染绿。
                 Foreground = (Brush)(TryFindResource("TextTertiaryBrush")
@@ -787,7 +787,7 @@ namespace GeZi
                 ResizeMode = ResizeMode.NoResize,
             };
             // 高40+26+42+48+44≈200，留10px。
-            DialogChrome.StyleWindow(win, 380, 210);
+            DialogChrome.StyleWindow(win, 420, 210);
 
             var root = DialogChrome.DialogRoot();
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });   // 标题
@@ -803,7 +803,7 @@ namespace GeZi
             var box = new TextBox
             {
                 Text = initial ?? "",
-                Height = 36,
+                Height = 34,
                 MaxLength = 24,
                 Margin = new Thickness(0, 12, 0, 0),
                 VerticalContentAlignment = VerticalAlignment.Center,

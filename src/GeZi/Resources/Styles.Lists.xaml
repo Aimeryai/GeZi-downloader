@@ -188,7 +188,7 @@
         <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushSoft}"/>
         <Setter Property="BorderThickness" Value="1,0,1,1"/>
-        <Setter Property="CornerRadius" Value="0,0,10,10"/>
+        <Setter Property="CornerRadius" Value="0,0,12,12"/>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
     </Style>
 
@@ -205,7 +205,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
                     <Border x:Name="Bd" Background="Transparent"
-                            CornerRadius="6" Margin="4,1" Padding="10,0" MinHeight="30">
+                            CornerRadius="8" Margin="4,1" Padding="10,0" MinHeight="32">
                         <ContentPresenter VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>

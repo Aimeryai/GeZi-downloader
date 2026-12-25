@@ -202,14 +202,14 @@ namespace GeZi
                 stack.Children.Add(new TextBlock
                 {
                     Text = Features[i, 0],
-                    FontSize = 11.5,
+                    FontSize = 12,
                     FontWeight = FontWeights.SemiBold,
                     Foreground = title,
                 });
                 stack.Children.Add(new TextBlock
                 {
                     Text = Features[i, 1],
-                    FontSize = 10.5,
+                    FontSize = 11,
                     LineHeight = 15,
                     Margin = new Thickness(0, 3, 0, 0),
                     TextWrapping = TextWrapping.Wrap,
@@ -222,8 +222,8 @@ namespace GeZi
                     Background = cardBg,
                     BorderBrush = cardBorder,
                     BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(9),
-                    Padding = new Thickness(11, 9, 11, 9),
+                    CornerRadius = new CornerRadius(12),
+                    Padding = new Thickness(12, 10, 12, 10),
                     Margin = new Thickness(leftCol ? 0 : 4, i < 2 ? 0 : 8, leftCol ? 4 : 0, 0),
                     SnapsToDevicePixels = true,
                 };
@@ -319,11 +319,11 @@ namespace GeZi
             };
             close.Click += (s2, e2) => { try { win.Close(); } catch { /* 赞赏窗关闭按钮：窗口已关闭时再 Close 无害 */ } };
 
-            var panel = new StackPanel { Margin = new Thickness(16) };
+            var panel = new StackPanel { Margin = new Thickness(24) };
             panel.Children.Add(new TextBlock
             {
                 Text = "七十鸽 的赞赏码",
-                FontSize = 14,
+                FontSize = 16,
                 FontWeight = FontWeights.SemiBold,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Foreground = (Brush)Application.Current.FindResource("TextPrimaryBrush"),
@@ -331,7 +331,7 @@ namespace GeZi
             panel.Children.Add(new TextBlock
             {
                 Text = "用微信 / 支付宝扫码即可赞赏支持",
-                FontSize = 11,
+                FontSize = 12,
                 Margin = new Thickness(0, 4, 0, 10),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Foreground = (Brush)Application.Current.FindResource("TextTertiaryBrush"),

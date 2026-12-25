@@ -174,7 +174,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" CornerRadius="6" Background="{TemplateBinding Background}"
+                    <Border x:Name="Bd" CornerRadius="8" Background="{TemplateBinding Background}"
                             SnapsToDevicePixels="True">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
@@ -233,7 +233,7 @@
 
     <Style x:Key="CaptionButton" TargetType="Button">
         <Setter Property="Width" Value="46"/>
-        <Setter Property="Height" Value="36"/>
+        <Setter Property="Height" Value="40"/>
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
         <Setter Property="Cursor" Value="Hand"/>
@@ -245,7 +245,7 @@
                          用户反馈「整个软件的关闭键都是这么方」。改成圆角并在
                          控件内留 3px 边距，hover 时是一个圆角色块而不是贴边方块。 -->
                     <Border x:Name="Bd" Background="{TemplateBinding Background}"
-                            CornerRadius="6" Margin="3,3,3,3">
+                            CornerRadius="8" Margin="3,3,3,3">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -294,7 +294,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
                     <Border x:Name="Box" Width="18" Height="18"
-                            CornerRadius="5"
+                            CornerRadius="6"
                             Background="Transparent"
                             BorderBrush="{DynamicResource BorderBrushStrong}"
                             BorderThickness="1.5">

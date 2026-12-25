@@ -110,7 +110,7 @@ namespace GeZi
             // ---------- 顶部说明 ----------
             var top = new Border
             {
-                Padding = new Thickness(20, 14, 20, 14),
+                Padding = new Thickness(24, 16, 24, 16),
                 BorderThickness = new Thickness(0, 0, 0, 1),
             };
             top.SetResourceReference(Border.BackgroundProperty, "AppBgBrush");

@@ -220,8 +220,8 @@ namespace GeZi
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                     // 2026-11-08：改 GhostButton（透明+浅灰圆角）。
                     Style = (Style)TryFindResource("GhostButton"),
-                    Padding = new Thickness(14, 8, 14, 8),
-                    FontSize = 12.5,
+                    Padding = new Thickness(14, 9, 14, 9),
+                    FontSize = 13,
                     Cursor = System.Windows.Input.Cursors.Hand,
                 };
                 btn.SetResourceReference(ForegroundProperty, "TextPrimaryBrush");

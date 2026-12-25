@@ -26,20 +26,21 @@
         加深后侧栏(白) / 内容底(灰) / 卡片(白) 形成**三种可辨的材质**，
         不靠加装饰就有了层次。
         ⚠️ 不要再往回调浅：低于 #EFF1F7 就又会糊回去。 -->
-    <Color x:Key="AppBgColor">#FFEBEEF5</Color>
+    <Color x:Key="AppBgColor">#FFECEEF2</Color>
     <Color x:Key="SurfaceColor">#FFFFFFFF</Color>
-    <Color x:Key="SurfaceAltColor">#FFF9FAFC</Color>
-    <Color x:Key="SurfaceSunkenColor">#FFF1F3F8</Color>
+    <Color x:Key="SurfaceAltColor">#FFF4F5F8</Color>
+    <Color x:Key="SurfaceSunkenColor">#FFEFF0F4</Color>
     <!-- 弹窗底（浅色）：比 AppBg(#EBEEF5) 亮一档、比 Surface(白) 暗一档。
          弹窗直接用 AppBg 会和内容底完全同色（看不出边界），
          用纯白又比整个软件都亮（像另一个窗口）。这个值是两者中间的“纸张”。 -->
-    <Color x:Key="DialogBgColor">#FFF6F8FC</Color>
+    <Color x:Key="DialogBgColor">#FFF7F8FA</Color>
 
-    <!-- ────────── 实心主按钮（2026-10-14 去蓝新增）
-         浅色主题：深灰底 + 白字。刻意用中性深灰而非品牌蓝（参考 Motrix：全站零彩色）。
+    <!-- ────────── 实心主按钮（2026-12-25 品牌色回归）
+         主按钮 = 品牌色实心 + 白字，与选中态/聚焦态/进度条共用同一个主色，
+         全应用「哪里能点、哪里是当前」只认这一个颜色（参考苦力怕启动器 / 大厂做法）。
          ⚠️ 不能用 TextPrimaryColor 当按钮底 —— 深色主题下它是浅色，配白字会"看不见"。
             所以这里单独开一对**主题安全**的令牌：两套主题各自给出合适的底/字。 -->
-    <Color x:Key="SolidBtnBgColor">#FF1F2430</Color>
+    <Color x:Key="SolidBtnBgColor">#FF1F2329</Color>
     <Color x:Key="SolidBtnFgColor">#FFFFFFFF</Color>
 
     <!-- 2026-12-06：速度档位「标准」的滑块底色。
@@ -48,9 +49,11 @@
     <Color x:Key="SpeedStandardThumbColor">#FFFFFFFF</Color>
 
     <!-- ────────── 主色（靛蓝，全应用唯一强调色） -->
-    <Color x:Key="PrimaryColor">#FF4F6BED</Color>
-    <Color x:Key="PrimaryLightColor">#FFEEF1FE</Color>
-    <Color x:Key="PrimarySoftColor">#FFDDE3FB</Color>
+    <Color x:Key="PrimaryColor">#FF1F2329</Color>
+    <Color x:Key="PrimaryHoverColor">#FF333A44</Color>
+    <Color x:Key="PrimaryActiveColor">#FF14181E</Color>
+    <Color x:Key="PrimaryLightColor">#FFEEF0F4</Color>
+    <Color x:Key="PrimarySoftColor">#FFDDE0E8</Color>
 
     <!-- ────────── 语义色 -->
     <Color x:Key="SuccessColor">#FF10B981</Color>
@@ -60,7 +63,7 @@
     <Color x:Key="DangerLightColor">#FFFDECEC</Color>
 
     <!-- ────────── 文字 -->
-    <Color x:Key="TextPrimaryColor">#FF1F2430</Color>
+    <Color x:Key="TextPrimaryColor">#FF1F2329</Color>
     <Color x:Key="TextSecondaryColor">#FF6B7280</Color>
     <!--
         TextTertiary 从 #9CA3AF 调深到 #7B8496。
@@ -68,19 +71,19 @@
         连 3:1 都不到 —— "还没有内容""暂无下载任务"这类灰字在浅底上明显发虚。
         #7B8496 在白底约 4.6:1，达标，同时仍明显弱于 TextSecondary。
     -->
-    <Color x:Key="TextTertiaryColor">#FF7B8496</Color>
+    <Color x:Key="TextTertiaryColor">#FF7C8492</Color>
     <Color x:Key="TextOnPrimaryColor">#FFFFFFFF</Color>
 
     <!-- ────────── 阴影（氛围感的来源：模糊大、偏移小、透明度极低） -->
-    <Color x:Key="ShadowColor">#FF1F2430</Color>
+    <Color x:Key="ShadowColor">#FF1F2329</Color>
     <!-- 悬浮层（下拉/菜单）用稍重的阴影，表达"浮在内容之上" -->
-    <Color x:Key="ShadowStrongColor">#FF1F2430</Color>
+    <Color x:Key="ShadowStrongColor">#FF1F2329</Color>
 
     <!-- ────────── 波纹（选项栏点击反馈，2026-10-17 新增）
          Material 手感：按下点扩散一圈渐隐圆。颜色 = TextPrimary 的 12% 淡版
          （深色波纹配浅色底）——刻意不用品牌蓝：界面里蓝色只留给 Logo，
          波纹是中性交互反馈，抢戏就显得模板化了。深浅两版必须同键名。 -->
-    <Color x:Key="RippleColor">#1F1F2430</Color>
+    <Color x:Key="RippleColor">#1F1F2329</Color>
 
     <!-- ────────── 头像底色（无头像时用昵称首字生成，按名字散列取一个） -->
     <Color x:Key="AvatarTint1Color">#FF4F6BED</Color>
@@ -103,20 +106,20 @@
         ⚠️ 不要加深到超过 #D0D5E0 —— 会变成"线框感"，那是另一种生硬。
         注意：这里**刻意不采纳**"卡片不要边框、只用极淡阴影"的方案 ——
         浅色界面下 1px 阴影几乎不可见，去掉描边会让卡片重新糊进背景。 -->
-    <Color x:Key="BorderColor">#FFDDE1EA</Color>
-    <Color x:Key="BorderStrongColor">#FFC8CEDC</Color>
+    <Color x:Key="BorderColor">#FFDDE0E6</Color>
+    <Color x:Key="BorderStrongColor">#FFC9CED8</Color>
 
     <!-- ────────── 滚动条（建议规范：6px 圆角 3px，滑块 #C7CDD6 / 悬停 #9CA3AF） -->
-    <Color x:Key="ScrollThumbColor">#FFC7CDD6</Color>
+    <Color x:Key="ScrollThumbColor">#FFC7CCD4</Color>
     <Color x:Key="ScrollThumbHoverColor">#FF9CA3AF</Color>
 
     <!-- ────────── 标题栏 -->
-    <Color x:Key="TitleBarColor">#FFFAFBFD</Color>
-    <Color x:Key="TitleBarHoverColor">#FFEDEFF5</Color>
+    <Color x:Key="TitleBarColor">#FFFAFBFC</Color>
+    <Color x:Key="TitleBarHoverColor">#FFEEF0F4</Color>
     <Color x:Key="TitleBarCloseHoverColor">#FFE81123</Color>
 
     <!-- ────────── 模态遮罩（居中浮层背后的压暗层，如解析历史面板）
          浅色界面下不能用纯黑 65%（会显得脏），改用偏蓝的深色 + 更低不透明度。 -->
-    <Color x:Key="OverlayColor">#5C0F141E</Color>
+    <Color x:Key="OverlayColor">#5C101418</Color>
 
 </ResourceDictionary>

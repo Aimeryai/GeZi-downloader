@@ -9,11 +9,11 @@
         ResizeMode="CanResize"
         ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource DialogBgBrush}"
+        Background="{DynamicResource SurfaceBrush}"
         FontFamily="{StaticResource AppFontFamily}"
         TextOptions.TextFormattingMode="Display"
         UseLayoutRounding="True">
-    <Grid Margin="16,12,16,16">
+    <Grid Margin="20,16,20,20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -29,27 +29,27 @@
             <TextBlock Grid.Column="0"
                        Text="下载 / 解析 / 报错都会记录在这里"
                        VerticalAlignment="Center"
-                       FontSize="11"
+                       FontSize="12"
                        Foreground="{DynamicResource TextTertiaryBrush}"
                        TextTrimming="CharacterEllipsis"/>
 
-            <Border Grid.Column="1" CornerRadius="6"
+            <Border Grid.Column="1" CornerRadius="8"
                     Background="{DynamicResource SurfaceSunkenBrush}"
-                    Padding="2" VerticalAlignment="Center">
+                    Padding="3" VerticalAlignment="Center">
                 <Grid local:SegmentedSlider.IsEnabled="True"
                       local:SegmentedSlider.Thumb="{x:Reference LogThumb}">
-                    <Border x:Name="LogThumb" CornerRadius="5" HorizontalAlignment="Left"
+                    <Border x:Name="LogThumb" CornerRadius="6" HorizontalAlignment="Left"
                             VerticalAlignment="Stretch" IsHitTestVisible="False"
                             Background="{DynamicResource SurfaceBrush}"/>
                     <StackPanel Orientation="Horizontal">
                         <RadioButton x:Name="LogBriefRadio" Content="简要"
                                      Style="{StaticResource SegmentedRadio}"
-                                     FontSize="11" Padding="10,3" Margin="0"
+                                     FontSize="12" Padding="12,4" Margin="0"
                                      IsChecked="True"
                                      Checked="OnVerboseChanged"/>
                         <RadioButton x:Name="LogVerboseRadio" Content="详细"
                                      Style="{StaticResource SegmentedRadio}"
-                                     FontSize="11" Padding="10,3" Margin="2,0,0,0"
+                                     FontSize="12" Padding="12,4" Margin="2,0,0,0"
                                      Checked="OnVerboseChanged"/>
                     </StackPanel>
                 </Grid>
@@ -68,8 +68,8 @@
                     Content="导出诊断包"
                     Click="OnExportClick"
                     Style="{StaticResource GhostButton}"
-                    FontSize="11"
-                    Padding="8,3"
+                    FontSize="12"
+                    Padding="10,5"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Bottom"
                     Margin="0,0,14,10"

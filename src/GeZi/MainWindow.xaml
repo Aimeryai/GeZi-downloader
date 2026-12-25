@@ -16,7 +16,7 @@
 
     <!-- 自绘标题栏：去掉系统边框，改用 WindowChrome 保留拖拽/贴边/双击最大化/系统菜单 -->
     <shell:WindowChrome.WindowChrome>
-        <shell:WindowChrome CaptionHeight="36" ResizeBorderThickness="6"
+        <shell:WindowChrome CaptionHeight="40" ResizeBorderThickness="6"
                             CornerRadius="0" GlassFrameThickness="0"
                             UseAeroCaptionButtons="False"/>
     </shell:WindowChrome.WindowChrome>
@@ -29,7 +29,7 @@
         <Border x:Name="RootBorder" BorderBrush="{DynamicResource BorderBrushStrong}" BorderThickness="1">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="36"/>
+                <RowDefinition Height="40"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
@@ -47,8 +47,8 @@
                         <!-- 按用户要求标题栏**只留文字、不要图标**：
                              「这里我决定不要图标了只要文字」。
                              （窗口/任务栏图标仍是应用图标，那是 Window.Icon，与这里无关。） -->
-                        <TextBlock Text="鸽子下载" FontSize="12" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                        <TextBlock Text="鸽子下载" FontSize="13" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
                                    VerticalAlignment="Center"/>
                     </StackPanel>
 
@@ -110,7 +110,7 @@
                         </Grid.RowDefinitions>
 
                         <!-- 品牌区（右边带一个「?」关于按钮 —— 用户要求「在右边增加一个圆圈里边有个？的关于按钮」） -->
-                        <StackPanel Grid.Row="0" Margin="20,18,20,14">
+                        <StackPanel Grid.Row="0" Margin="20,20,20,16">
                             <StackPanel Orientation="Horizontal">
                         <!-- 品牌 Logo：用真实应用图标（衔橄榄枝的鸽子）。
                              图标本身是"浅底圆角方块 + 深色鸽子"，自带透明圆角，
@@ -137,14 +137,14 @@
                                          → 图标比文字**高 1.5px**；水平方向文字右缘 151、图标左缘 163
                                          → 间隙 11px（偏大）。据此把图标下移 1.5px、左移 5px。 -->
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="鸽子下载" FontSize="14" FontWeight="SemiBold"
+                                        <TextBlock Text="鸽子下载" FontSize="15" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource TextPrimaryBrush}"/>
                                         <!-- 2026-11-02（用户要求）：这里原来有个「?」按钮弹旧关于窗口，
                                              现已删除 —— 关于改成侧栏最后一个导航项，
                                              点开在右侧内容区显示（与设置/登录一致）。
                                              ⚠️ 别再加回来，否则会出现两个「关于」入口。 -->
                                     </StackPanel>
-                                    <TextBlock Text="多网盘下载器" FontSize="11"
+                                    <TextBlock Text="多网盘下载器" FontSize="12"
                                                Foreground="{DynamicResource TextTertiaryBrush}"/>
                                 </StackPanel>
                             </StackPanel>
@@ -161,7 +161,7 @@
                                  SelectionChanged="OnNavSelectionChanged"
                                  IsTextSearchEnabled="False"
                                  local:RippleEffect.IsEnabled="True"
-                                 Margin="12,4,12,0"
+                                 Margin="12,8,12,0"
                                  VerticalAlignment="Top">
                             <ListBoxItem>
                                 <StackPanel Orientation="Horizontal">
@@ -223,7 +223,7 @@
                                内容长短不一也不会让卡片忽高忽低
                              · 12 秒轮换一条，切换淡入；鼠标悬停时暂停轮换 -->
                         <Border x:Name="TipHost" Grid.Row="2" Margin="15,0,12,12"
-                                CornerRadius="10" Padding="12,10,10,12"
+                                CornerRadius="12" Padding="12,10,10,12"
                                 Background="{DynamicResource SurfaceAltBrush}"
                                 BorderBrush="{DynamicResource BorderBrushSoft}"
                                 BorderThickness="1">
@@ -1238,7 +1238,7 @@
                                                     VerticalAlignment="Center"
                                                     IsHitTestVisible="False">
                                                 <TextBlock x:Name="PendingBadgeText" Text="0"
-                                                           FontSize="10" FontWeight="SemiBold"
+                                                           FontSize="11" FontWeight="SemiBold"
                                                            Foreground="{DynamicResource SolidBtnFgBrush}"
                                                            HorizontalAlignment="Center"
                                                            VerticalAlignment="Center"/>
@@ -1657,7 +1657,7 @@
                                                                                 BorderThickness="1"
                                                                                 Padding="7,1">
                                                                             <TextBlock Text="{Binding Items.Count, StringFormat='{}{0} 个任务'}"
-                                                                                       FontSize="10.5"
+                                                                                       FontSize="11"
                                                                                        Foreground="{DynamicResource TextSecondaryBrush}"/>
                                                                         </Border>
                                                                         <TextBlock Text="{Binding ItemCount, StringFormat='共 {0} 个文件'}"
@@ -1747,7 +1747,7 @@
                             </Grid.ColumnDefinitions>
 
                             <!-- ① 总速度 + 总进度 -->
-                            <Border Grid.Column="0" Height="48" CornerRadius="10"
+                            <Border Grid.Column="0" Height="48" CornerRadius="12"
                                     Background="{DynamicResource SurfaceBrush}"
                                     BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
                                     SnapsToDevicePixels="True">
@@ -1759,7 +1759,7 @@
                                     </Grid.ColumnDefinitions>
 
                                     <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
-                                        <TextBlock Text="总速度" FontSize="10"
+                                        <TextBlock Text="总速度" FontSize="11"
                                                    Foreground="{DynamicResource TextTertiaryBrush}"/>
                                         <TextBlock x:Name="BottomTotalSpeedText" Text="0 B/s"
                                                    FontSize="17" FontWeight="SemiBold" Margin="0,1,0,0"
@@ -1777,7 +1777,7 @@
                                             <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
 
-                                        <TextBlock Grid.Row="0" Text="总进度" FontSize="10"
+                                        <TextBlock Grid.Row="0" Text="总进度" FontSize="11"
                                                    Foreground="{DynamicResource TextTertiaryBrush}"/>
                                         <TextBlock Grid.Row="0" x:Name="BottomTotalPercentText" Text="0.0%"
                                                    HorizontalAlignment="Right" FontSize="11"
@@ -1792,11 +1792,11 @@
                                                                TrackBrush="{DynamicResource BorderBrushSoft}"/>
 
                                         <TextBlock Grid.Row="2" x:Name="BottomTotalBytesText" Text="—"
-                                                   FontSize="10"
+                                                   FontSize="11"
                                                    Style="{StaticResource NumericText}"
                                                    Foreground="{DynamicResource TextTertiaryBrush}"/>
                                         <TextBlock Grid.Row="2" x:Name="BottomTotalTasksText" Text="空闲"
-                                                   HorizontalAlignment="Right" FontSize="10"
+                                                   HorizontalAlignment="Right" FontSize="11"
                                                    Foreground="{DynamicResource TextTertiaryBrush}"/>
                                     </Grid>
                                 </Grid>
@@ -1804,7 +1804,7 @@
 
                             <!-- ② 最近 60 秒速度折线 -->
                             <Border Grid.Column="1" Height="48" Margin="8,0,0,0"
-                                    CornerRadius="10"
+                                    CornerRadius="12"
                                     Background="{DynamicResource SurfaceBrush}"
                                     BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
                                     SnapsToDevicePixels="True"
@@ -1814,7 +1814,7 @@
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="*"/>
                                     </Grid.RowDefinitions>
-                                    <TextBlock Grid.Row="0" Text="下载速度 · 最近 60 秒" FontSize="9.5"
+                                    <TextBlock Grid.Row="0" Text="下载速度 · 最近 60 秒" FontSize="11"
                                                Foreground="{DynamicResource TextTertiaryBrush}"/>
                                     <local:SpeedSparkline x:Name="BottomSpeedChart" Grid.Row="1"
                                                           Margin="0,2,0,0"
@@ -1834,7 +1834,7 @@
                                     AutomationProperties.Name="打开运行日志窗口">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
-                                        <Border x:Name="Bg" CornerRadius="10"
+                                        <Border x:Name="Bg" CornerRadius="12"
                                                 Background="{DynamicResource SurfaceBrush}"
                                                 BorderBrush="{DynamicResource BorderBrushSoft}"
                                                 BorderThickness="1">
@@ -1878,11 +1878,11 @@
                                   HorizontalContentAlignment="Stretch">
                         <!-- 2026-11-04：外边距 24 → 16,14，副标题间距 18 → 12，
                              配合用户要求「一整页直接包含所有设置，不要滚动条」。 -->
-                        <StackPanel Margin="16,14,16,12" HorizontalAlignment="Stretch">
+                        <StackPanel Margin="20,18,20,14" HorizontalAlignment="Stretch">
 
                             <TextBlock Text="设置" Style="{StaticResource PageTitleText}" Margin="0,0,0,4"/>
                             <TextBlock Text="所有改动即时生效，无需保存"
-                                       Style="{StaticResource TertiaryText}" Margin="0,0,0,18"/>
+                                       Style="{StaticResource TertiaryText}" Margin="0,0,0,16"/>
 
                             <!-- ============ 多网盘账号（UC / 阿里 / 迅雷） ============
                                  ⚠️ 位置：**必须放在最前面**。
@@ -2829,11 +2829,11 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,10,0"
                                   HorizontalContentAlignment="Stretch">
                         <!-- 2026-11-04：外边距 24 → 16,14，配合「登录页不要滚动条」。 -->
-                        <StackPanel Margin="16,14,16,12" HorizontalAlignment="Stretch">
+                        <StackPanel Margin="20,18,20,14" HorizontalAlignment="Stretch">
 
                             <TextBlock Text="登录" Style="{StaticResource PageTitleText}" Margin="0,0,0,4"/>
                             <TextBlock Text="登录后可浏览「我的网盘」、转存分享文件；不登录也能用直链下载"
-                                       Style="{StaticResource TertiaryText}" Margin="0,0,0,18"/>
+                                       Style="{StaticResource TertiaryText}" Margin="0,0,0,16"/>
 
                             <Border Style="{StaticResource SettingsCard}" HorizontalAlignment="Stretch" Margin="0,0,0,10">
                                 <StackPanel>
@@ -3487,7 +3487,7 @@
             <Border x:Name="Island" Grid.Row="1" Grid.Column="1"
                     HorizontalAlignment="Center" VerticalAlignment="Top"
                     Margin="0,12,0,0" Padding="14,8"
-                    CornerRadius="14" Visibility="Collapsed"
+                    CornerRadius="16" Visibility="Collapsed"
                     Background="{DynamicResource SurfaceBrush}"
                     BorderBrush="{DynamicResource BorderBrushStrong}" BorderThickness="1"
                     Panel.ZIndex="100">
@@ -3533,7 +3533,7 @@
                         HorizontalAlignment="Center" VerticalAlignment="Center"
                         Background="{DynamicResource SurfaceBrush}"
                         BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
-                        CornerRadius="12">
+                        CornerRadius="16">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -3633,7 +3633,7 @@
                         HorizontalAlignment="Center" VerticalAlignment="Center"
                         Background="{DynamicResource SurfaceBrush}"
                         BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
-                        CornerRadius="12">
+                        CornerRadius="16">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>

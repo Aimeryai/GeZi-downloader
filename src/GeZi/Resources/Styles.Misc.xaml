@@ -100,8 +100,8 @@
 
     <Style x:Key="InfoBanner" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource SurfaceSunkenBrush}"/>
-        <Setter Property="CornerRadius" Value="10"/>
-        <Setter Property="Padding" Value="12,10"/>
+        <Setter Property="CornerRadius" Value="12"/>
+        <Setter Property="Padding" Value="14,12"/>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
     </Style>
 
@@ -152,7 +152,7 @@
     <!-- 设置页分组小标题（卡片内的一级小节，弱于 CardTitleText） -->
     <Style x:Key="SectionLabel" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}"/>
-        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="FontSize" Value="12"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}"/>
         <Setter Property="Margin" Value="0,0,0,10"/>
@@ -324,9 +324,8 @@
         <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushSoft}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="10"/>
-        <!-- 2026-11-04：18,16 → 16,14，配合「设置页一屏显示」。 -->
-        <Setter Property="Padding" Value="16,14"/>
+        <Setter Property="CornerRadius" Value="12"/>
+        <Setter Property="Padding" Value="18,16"/>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
     </Style>
 
@@ -384,7 +383,7 @@
     <!-- 说明文字：跟在控件右侧同一行，不再用 Margin 硬缩进 -->
     <Style x:Key="SettingsRowHint" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}"/>
-        <Setter Property="FontSize" Value="11.5"/>
+        <Setter Property="FontSize" Value="12"/>
         <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
         <Setter Property="TextWrapping" Value="Wrap"/>

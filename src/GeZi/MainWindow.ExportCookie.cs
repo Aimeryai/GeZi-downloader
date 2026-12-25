@@ -159,7 +159,7 @@ namespace GeZi
             var nameText = new TextBlock
             {
                 Text = g.DisplayName,
-                FontSize = 13.5,
+                FontSize = 14,
                 FontWeight = FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center,
             };
@@ -169,7 +169,7 @@ namespace GeZi
             // 账号数做成小胶囊：比裸文字更容易扫读，也不会和网盘名抢层级。
             var countPill = new Border
             {
-                CornerRadius = new CornerRadius(6),
+                CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(7, 2, 7, 2),
                 Margin = new Thickness(8, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
@@ -178,7 +178,7 @@ namespace GeZi
             var countText = new TextBlock
             {
                 Text = g.Accounts.Count + " 个账号",
-                FontSize = 10.5,
+                FontSize = 11,
                 VerticalAlignment = VerticalAlignment.Center,
             };
             countText.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
@@ -194,13 +194,13 @@ namespace GeZi
             var expandBtn = new Button
             {
                 Style = TryFindResource("GhostButton") as Style,
-                FontSize = 11,
-                Padding = new Thickness(8, 3, 8, 3),
+                FontSize = 12,
+                Padding = new Thickness(10, 4, 10, 4),
                 VerticalAlignment = VerticalAlignment.Center,
                 IsEnabled = g.Accounts.Count > 0,
             };
             var expandContent = new StackPanel { Orientation = Orientation.Horizontal };
-            var expandLabel = new TextBlock { Text = "展开", FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+            var expandLabel = new TextBlock { Text = "展开", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
             expandLabel.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
             var chevron = new System.Windows.Shapes.Path
             {
@@ -239,7 +239,7 @@ namespace GeZi
                 {
                     Content = string.IsNullOrEmpty(a.Nick) ? a.Key : a.Nick,
                     IsChecked = true,
-                    FontSize = 12.5,
+                    FontSize = 13,
                     Margin = new Thickness(0, 4, 0, 4),
                 };
                 if (cbStyle != null) ab.Style = cbStyle;
