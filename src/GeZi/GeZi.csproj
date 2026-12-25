@@ -153,15 +153,6 @@
       <HintPath>..\..\lib\net48\LiteDB.dll</HintPath>
       <Private>true</Private>
     </Reference>
-    <!--
-      视觉/动效库（BSD-3-Clause，见 THIRD-PARTY-NOTICES.md）。
-      二进制固化在 lib/net48/（离线构建）；它要求 System.Memory 4.0.5.0 /
-      System.Runtime.CompilerServices.Unsafe 6.0.3.0，lib/net48 里已同步升级。
-    -->
-    <Reference Include="Fluence.Wpf">
-      <HintPath>..\..\lib\net48\Fluence.Wpf.dll</HintPath>
-      <Private>true</Private>
-    </Reference>
   </ItemGroup>
 
 </Project>

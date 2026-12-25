@@ -2668,3 +2668,19 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 089f4574 与 bin 一致；截图核对：设置页 4 个 Fluence 下拉框正常、展开面板 WinUI 3 风格、账号弹窗底部按钮分开、UC 登录窗口底部两个按钮分开、播放器卡片 VLC 3.0.24）。
 
 **什么没验证**：交错动画的可见效果（静态截图无法验证，未录屏）；窗口边框 DWMWA_BORDER_COLOR=NONE 对截图虚线框的效果（需真人截图验证）；深色主题未截图；Fluence ComboBox 键盘导航/滚动未测。
+
+---
+
+## 2026-12-25 UI 第七轮：移除 Fluence.Wpf + 修复动画开关（系统「显示动画」关闭导致所有动画被跳过）
+
+**现象**：用户反馈：① 把 Fluence.Wpf 相关全部移除（「根本不好用」）；② 交错动画看不到、窗口一闪直接出来。
+
+**根因（②）**：`UiMotion.Enabled` 读 `SystemParameters.ClientAreaAnimation`——用户本机该开关是 **False**（注册表 `MinAnimate=0`、`VisualFXSetting=3`），所有 UiMotion 动画（交错、窗口淡入、小贴士切换、重命名输入框、气泡通知）被静默跳过 → 列表闪一下全出现、窗口一闪出现。
+
+**改法**
+- 移除 Fluence.Wpf 全部：`GeZi.csproj` 引用、`lib/net48/Fluence.Wpf.dll`、`ThemeManager` 主题同步、`MainWindow.xaml` 的 `xmlns:fluence` 与 4 个 `fluence:ComboBox`（改回 `ComboBox` + `AppComboBox`/`AppComboBoxItem` 样式）、`package_release.py` 白名单、`THIRD-PARTY-NOTICES.md` 条目、`tests/GeZi.SelfTest/app.config`；`lib/net48` 的 System.Memory/Unsafe/Buffers/Numerics.Vectors 与 `App.config` 恢复原版本（4.0.1.2 / 6.0.0.0 / 4.0.3.0 / 4.1.4.0）。
+- `UiMotion.Enabled` 恒为 true（用户明确要求动画，不再受系统「显示动画」开关影响）。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 ef3d404f 与 bin 一致；GeZiRelease 已无 Fluence.Wpf.dll；截取弹窗打开瞬间：弹窗半透明淡入中 + 列表行逐行浮现（第 1 行清晰、第 2-3 行渐淡、第 4 行以下未出现）→ 窗口淡入与交错动画均生效）。
+
+**什么没验证**：深色主题未截图；解析历史/收藏夹/文件列表的交错动画未逐个截中间态（下载历史已验证）；窗口淡入在 WindowChrome 窗口上的圆角/文字清晰度未放大核对。

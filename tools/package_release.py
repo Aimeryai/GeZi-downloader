@@ -80,8 +80,6 @@ H2_DEPENDENCIES = [
     "System.Runtime.CompilerServices.Unsafe.dll",
     # 账号仓库（账号元数据 + 密钥引用）。二进制固化在 lib/net48，依赖只有 System.Buffers（已在上面）。
     "LiteDB.dll",
-    # 视觉/动效库（BSD-3-Clause，见 THIRD-PARTY-NOTICES.md）。主程序直接引用，缺了启动失败。
-    "Fluence.Wpf.dll",
 ]
 
 OPTIONAL_BINARIES = [

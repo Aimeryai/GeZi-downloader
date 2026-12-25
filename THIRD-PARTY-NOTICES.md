@@ -20,7 +20,6 @@
 | Microsoft VC++ 运行时 | — | 不需分发 | BoringSSL 已静态链接 CRT | — |
 | [Microsoft.Web.WebView2](#5-microsoftwebwebview2) | 1.0.3351.48 | MIT | 多网盘内嵌登录（UC 等） | `Microsoft.Web.WebView2.Core.dll`、`Microsoft.Web.WebView2.Wpf.dll`、`WebView2Loader.dll`（**不含 Runtime**） |
 | [LiteDB](#7-litedb) | 5.0.21 | MIT | 账号仓库（单文件文档库） | `lib/net48/LiteDB.dll`（随程序集分发） |
-| [Fluence.Wpf](#8-fluencewpf) | 0.9.9 | BSD-3-Clause | 视觉/动效库（WinUI 风格控件与动效曲线） | `lib/net48/Fluence.Wpf.dll`（随程序集分发） |
 
 > ⚠️ **本项目不再是「零 NuGet 依赖」**：2026-10 引入 `Microsoft.Web.WebView2`（唯一的 NuGet 包），
 > 用于多网盘内嵌登录。构建需要能还原该包。
@@ -373,21 +372,3 @@ SOFTWARE.
 ```
 
 
----
-
-## 8. Fluence.Wpf
-
-- **许可证**：BSD-3-Clause
-- **版本**：0.9.9
-- **项目地址**：<https://github.com/sintaxasn/Fluence.Wpf>
-- **NuGet**：<https://www.nuget.org/packages/Fluence.Wpf>
-- **版权**：Copyright (c) 2026 Dan Cunningham
-- **用途**：视觉/动效库（WinUI 3 风格的 WPF 控件、动效曲线与主题辅助）
-- **分发形式**：`lib/net48/Fluence.Wpf.dll`（取自包的 `lib/net472` 资产，**二进制固化，不走 PackageReference**）
-
-**依赖**：`System.Memory` 4.0.5.0、`System.Runtime.CompilerServices.Unsafe` 6.0.3.0（`lib/net48/` 已同步升级并配好 `app.config` 绑定重定向）。
-
-> 本项目**未修改** Fluence.Wpf 的源代码，仅以二进制程序集形式引用。
-> 该 DLL 随发布包分发，用户无需联网下载。
-
-**BSD-3-Clause 许可证要点**：允许商业使用、修改、分发，需保留版权声明、许可声明与免责声明；不得使用版权方名义为衍生产品背书。

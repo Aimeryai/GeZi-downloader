@@ -93,17 +93,6 @@ namespace GeZi
             SwapColorsDictionary(wantDark);
             IsDarkEffective = wantDark;
 
-            // 2026-12-25：同步 Fluence.Wpf 主题（设置页下拉框等 Fluence 控件用它的资源）。
-            // 只注册 Fluence 自己的资源字典（控件是独立类型，不影响 GeZi 原生控件样式）。
-            try
-            {
-                Fluence.Wpf.ApplicationThemeManager.Apply(
-                    wantDark ? Fluence.Wpf.ApplicationTheme.Dark : Fluence.Wpf.ApplicationTheme.Light);
-            }
-            catch
-            {
-                // Fluence 主题失败不影响 GeZi 自身主题
-            }
 
             // 系统监听：只在 System 模式下需要（其它模式下系统变了也不该影响我们）
             UpdateSystemHook(theme == AppTheme.System);

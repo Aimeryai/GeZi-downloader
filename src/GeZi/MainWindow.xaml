@@ -2,7 +2,6 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:GeZi"
-        xmlns:fluence="http://schemas.fluencewpf.com"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="鸽子下载"
         Icon="/Resources/app.ico"
@@ -2189,16 +2188,16 @@
                                                 <TextBlock Grid.Column="0" Text="同时下载任务数"
                                                            Style="{StaticResource SettingsRowLabel}"/>
                                                 <StackPanel Grid.Column="1">
-                                                    <fluence:ComboBox x:Name="ConcurrentBox" Width="260" Height="34"
+                                                    <ComboBox x:Name="ConcurrentBox" Width="260" Height="34"
                                                               HorizontalAlignment="Left"
-                                                              FontFamily="{StaticResource AppFontFamily}" FontSize="13"
-                                                              CornerRadius="8" DropdownCornerRadius="8"
+                                                              Style="{StaticResource AppComboBox}"
+                                                              ItemContainerStyle="{StaticResource AppComboBoxItem}"
                                                               SelectionChanged="OnGuardedSettingChanged"
                                                               ToolTip="同时跑几个任务。机械盘固定 1 个（磁头来回寻道反而更慢），固态盘最多 3 个。">
                                                         <ComboBoxItem Content="1  — 机械盘推荐，只跑一个最稳"/>
                                                         <ComboBoxItem Content="2  — 两个并行"/>
                                                         <ComboBoxItem Content="3  — 固态盘推荐，均衡"/>
-                                                    </fluence:ComboBox>
+                                                    </ComboBox>
                                                 </StackPanel>
                                             </Grid>
 
@@ -2223,10 +2222,10 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Grid.Column="0" Text="机械盘连接上限"
                                                            Style="{StaticResource SettingsRowLabel}"/>
-                                                <fluence:ComboBox x:Name="HddThreadsBox" Grid.Column="1" Width="260" Height="34"
+                                                <ComboBox x:Name="HddThreadsBox" Grid.Column="1" Width="260" Height="34"
                                                           HorizontalAlignment="Left"
-                                                          FontFamily="{StaticResource AppFontFamily}" FontSize="13"
-                                                              CornerRadius="8" DropdownCornerRadius="8"
+                                                          Style="{StaticResource AppComboBox}"
+                                                          ItemContainerStyle="{StaticResource AppComboBoxItem}"
                                                           SelectionChanged="OnGuardedSettingChanged"
 >
                                                     <ComboBoxItem Content="8   — 极端碎片盘，最慢但最稳"/>
@@ -2239,7 +2238,7 @@
                                                     <ComboBoxItem Content="256 — 最快，寻道压力大"/>
                                                     <ComboBoxItem Content="512 — 极高并发"/>
                                                     <ComboBoxItem Content="1024 — 极限"/>
-                                                </fluence:ComboBox>
+                                                </ComboBox>
                                             </Grid>
 
                                             <!-- 2026-11-22：落盘方式（顺序写/共写）整块下架。
@@ -2270,10 +2269,10 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Grid.Column="0" Text="全局限速"
                                                            Style="{StaticResource SettingsRowLabel}"/>
-                                                <fluence:ComboBox x:Name="MaxTotalSpeedBox" Grid.Column="1"
+                                                <ComboBox x:Name="MaxTotalSpeedBox" Grid.Column="1"
                                                           Width="260" HorizontalAlignment="Left"
-                                                          FontFamily="{StaticResource AppFontFamily}" FontSize="13"
-                                                              CornerRadius="8" DropdownCornerRadius="8"
+                                                          Style="{StaticResource AppComboBox}"
+                                                          ItemContainerStyle="{StaticResource AppComboBoxItem}"
                                                           SelectionChanged="OnMaxTotalSpeedChanged"
                                                           AutomationProperties.Name="全场下载总速上限"
 >
@@ -2284,7 +2283,7 @@
                                                     <ComboBoxItem Content="10 MB/s"/>
                                                     <ComboBoxItem Content="20 MB/s"/>
                                                     <ComboBoxItem Content="50 MB/s"/>
-                                                </fluence:ComboBox>
+                                                </ComboBox>
                                             </Grid>
 
                                             <!-- 2026-12-05 用户要求：「跟随系统代理」离上面一行太近，下移 8px。
@@ -2734,15 +2733,15 @@
                                                 <TextBlock Grid.Column="0" Text="关闭按钮行为"
                                                            Style="{StaticResource SettingsRowLabel}"/>
                                                 <StackPanel Grid.Column="1">
-                                                    <fluence:ComboBox x:Name="CloseActionBox" Width="260" Height="34"
+                                                    <ComboBox x:Name="CloseActionBox" Width="260" Height="34"
                                                               HorizontalAlignment="Left"
-                                                              FontFamily="{StaticResource AppFontFamily}" FontSize="13"
-                                                              CornerRadius="8" DropdownCornerRadius="8"
+                                                              Style="{StaticResource AppComboBox}"
+                                                              ItemContainerStyle="{StaticResource AppComboBoxItem}"
                                                               SelectionChanged="OnSettingChanged">
                                                         <ComboBoxItem Content="每次询问"/>
                                                         <ComboBoxItem Content="最小化到托盘（后台继续下载）"/>
                                                         <ComboBoxItem Content="直接退出程序"/>
-                                                    </fluence:ComboBox>
+                                                    </ComboBox>
                                                     <!-- 2026-11-04：这行小字**保留**（用户确认要留）。
                                                          两列底部对齐不再靠「删内容」，
                                                          改用下面两张末卡上的 MinHeight 精确配平。 -->

@@ -17,14 +17,15 @@ namespace GeZi
         /// <summary>WinUI FastOutSlowIn 近似曲线（缓存一份）。</summary>
         private static readonly IEasingFunction FastOutSlowIn = new CubicEase { EasingMode = EasingMode.EaseOut };
 
-        /// <summary>系统是否允许播放动画（Windows 设置 → 辅助功能 → 显示动画）。</summary>
+        /// <summary>
+        /// 是否播放动画。
+        /// 2026-12-25：原来读 SystemParameters.ClientAreaAnimation（系统「显示动画」开关），
+        /// 用户本机该开关是关的 → 所有动画被静默跳过（用户：「交错动画根本看不到」「窗口一闪直接出来」）。
+        /// 用户明确要求动画，这里恒为 true，不再受系统开关影响。
+        /// </summary>
         public static bool Enabled
         {
-            get
-            {
-                try { return SystemParameters.ClientAreaAnimation; }
-                catch { return true; }
-            }
+            get { return true; }
         }
 
         /// <summary>WinUI 标准减速曲线（FastOutSlowIn）。</summary>
