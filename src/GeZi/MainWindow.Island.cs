@@ -293,16 +293,17 @@ namespace GeZi
         }
 
 
-        /// <summary>续期结果提示：灵动岛 + 独立软弹窗（主窗口隐藏/最小化时也能看到）。</summary>
+        /// <summary>续期结果提示：只有失败/失效才提示；成功静默（2026-12-26 用户要求）。</summary>
         private void ShowRenewResultNotice(bool ok, string panName, string detail)
         {
-            string title = (panName ?? "") + (ok ? "续期成功" : "续期失败");
-            string text = ok
-                ? "登录状态已更新，可以继续使用。"
-                : (string.IsNullOrEmpty(detail) ? "请点「登录账号」重新登录。" : detail);
+            // 2026-12-26：用户要求——所有网盘续期成功都不给任何提示（灵动岛/软弹窗都不弹），只在失败和失效时提示。
+            if (ok)
+                return;
+            string title = (panName ?? "") + "续期失败";
+            string text = string.IsNullOrEmpty(detail) ? "请点「登录账号」重新登录。" : detail;
             RunOnUi(() =>
             {
-                try { ShowIslandNotice(ok ? title : title + "：" + text); } catch { /* 灵动岛提示失败不影响续期结果。 */ }
+                try { ShowIslandNotice(title + "：" + text); } catch { /* 灵动岛提示失败不影响续期结果。 */ }
                 try { NotifyToast.Show(title, text, null); } catch { /* 软弹窗提示失败不影响续期结果。 */ }
             });
         }
