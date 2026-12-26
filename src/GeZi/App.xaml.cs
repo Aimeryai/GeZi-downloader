@@ -207,6 +207,11 @@ namespace GeZi
                 // 代理开关是进程级静态量，必须在任何网络请求之前落定。
                 // setter 会顺带把 WebRequest.DefaultWebProxy 钉死，兜住所有漏网点。
                 NetworkOptions.UseSystemProxy = bootSettings.UseSystemProxy;
+                // 2026-12-26：手动指定的磁盘类型（0=自动，1=SSD，2=HDD）。
+                if (bootSettings.DiskMediaOverride == 1)
+                    GeZi.DownloadEngine.Storage.DiskMedia.Forced = GeZi.DownloadEngine.Storage.DiskMediaKind.Ssd;
+                else if (bootSettings.DiskMediaOverride == 2)
+                    GeZi.DownloadEngine.Storage.DiskMedia.Forced = GeZi.DownloadEngine.Storage.DiskMediaKind.Hdd;
             }
             catch (Exception ex)
             {

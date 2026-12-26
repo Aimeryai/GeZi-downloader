@@ -2042,42 +2042,56 @@
                                                         对冻结画刷做 ColorAnimation 会直接抛异常。
                                                         颜色由 MainWindow.Settings.cs 的 ApplySpeedTierVisual()
                                                         在代码里赋 new SolidColorBrush 并做 200ms 动画。 -->
-                                                <Border Grid.Column="1" HorizontalAlignment="Left"
-                                                        VerticalAlignment="Center"
-                                                        CornerRadius="8"
-                                                        Background="{DynamicResource SurfaceSunkenBrush}"
-                                                        Padding="3">
-                                                    <Grid local:SegmentedSlider.IsEnabled="True"
-                                                          local:SegmentedSlider.Thumb="{x:Reference SpeedThumb}">
-                                                        <Border x:Name="SpeedThumb" CornerRadius="6"
-                                                                HorizontalAlignment="Left"
-                                                                VerticalAlignment="Stretch"
-                                                                IsHitTestVisible="False"/>
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <RadioButton x:Name="SpeedStandardRadio" Content="标准"
-                                                                         GroupName="SpeedTier"
-                                                                         Checked="OnSpeedTierChanged"
-                                                                         Style="{StaticResource SegmentedRadio}"
-                                                                         AutomationProperties.Name="标准速度档位，最高 512 连接"
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Border HorizontalAlignment="Left"
+                                                            VerticalAlignment="Center"
+                                                            CornerRadius="8"
+                                                            Background="{DynamicResource SurfaceSunkenBrush}"
+                                                            Padding="3">
+                                                        <Grid local:SegmentedSlider.IsEnabled="True"
+                                                              local:SegmentedSlider.Thumb="{x:Reference SpeedThumb}">
+                                                            <Border x:Name="SpeedThumb" CornerRadius="6"
+                                                                    HorizontalAlignment="Left"
+                                                                    VerticalAlignment="Stretch"
+                                                                    IsHitTestVisible="False"/>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <RadioButton x:Name="SpeedStandardRadio" Content="标准"
+                                                                             GroupName="SpeedTier"
+                                                                             Checked="OnSpeedTierChanged"
+                                                                             Style="{StaticResource SegmentedRadio}"
+                                                                             AutomationProperties.Name="标准速度档位，最高 512 连接"
 
-                                                                         Margin="0"/>
-                                                            <RadioButton x:Name="SpeedBoostRadio" Content="输出"
-                                                                         GroupName="SpeedTier"
-                                                                         Checked="OnSpeedTierChanged"
-                                                                         Style="{StaticResource SegmentedRadio}"
-                                                                         AutomationProperties.Name="输出速度档位，最高 1024 连接"
+                                                                             Margin="0"/>
+                                                                <RadioButton x:Name="SpeedBoostRadio" Content="输出"
+                                                                             GroupName="SpeedTier"
+                                                                             Checked="OnSpeedTierChanged"
+                                                                             Style="{StaticResource SegmentedRadio}"
+                                                                             AutomationProperties.Name="输出速度档位，最高 1024 连接"
 
-                                                                         Margin="2,0,0,0"/>
-                                                            <RadioButton x:Name="SpeedOverloadRadio" Content="超载"
-                                                                         GroupName="SpeedTier"
-                                                                         Checked="OnSpeedTierChanged"
-                                                                         Style="{StaticResource SegmentedRadio}"
-                                                                         AutomationProperties.Name="超载速度档位，最高 2048 连接"
+                                                                             Margin="2,0,0,0"/>
+                                                                <RadioButton x:Name="SpeedOverloadRadio" Content="超载"
+                                                                             GroupName="SpeedTier"
+                                                                             Checked="OnSpeedTierChanged"
+                                                                             Style="{StaticResource SegmentedRadio}"
+                                                                             AutomationProperties.Name="超载速度档位，最高 2048 连接"
 
-                                                                         Margin="2,0,0,0"/>
-                                                        </StackPanel>
-                                                    </Grid>
-                                                </Border>
+                                                                             Margin="2,0,0,0"/>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Border>
+                                                    <!-- 2026-12-26（用户：「超载的右边增加一个图标，像尺子但不像齿轮，点开手动选择自己是什么盘」） -->
+                                                    <Button x:Name="DiskMediaBtn" Click="OnDiskMediaClick"
+                                                            Style="{StaticResource ToolButton}"
+                                                            Margin="8,0,0,0" Padding="8,6"
+                                                            ToolTip="手动指定磁盘类型（自动检测 / 固态 / 机械）"
+                                                            AutomationProperties.Name="磁盘类型">
+                                                        <Path Data="{StaticResource IconRuler}" Stretch="Uniform"
+                                                              Width="15" Height="15" VerticalAlignment="Center"
+                                                              Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.7"
+                                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                              StrokeLineJoin="Round"/>
+                                                    </Button>
+                                                </StackPanel>
                                             </Grid>
 
                                             <!-- ============ 分区 ①：连接 ============
@@ -2582,18 +2596,15 @@
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="*"/>
                                                             <ColumnDefinition Width="Auto"/>
-                                                            <ColumnDefinition Width="Auto"/>
                                                         </Grid.ColumnDefinitions>
+                                                        <!-- 2026-12-26（用户：「我要的仅仅只是显示不需要改」）：只读显示，去掉「浏览…」按钮。 -->
                                                         <TextBox x:Name="OutDirBox" Grid.Column="0" Height="34"
                                                                  Style="{StaticResource AppTextBox}"
-                                                                 LostFocus="OnGuardedOutDirLostFocus"
-                                                                 KeyDown="OnGuardedSettingKeyDown"/>
-                                                        <Button Grid.Column="1" Content="浏览…"
-                                                                Click="OnGuardedBrowseOutDir"
-                                                                Style="{StaticResource SecondaryButton}"
-                                                                Margin="8,0,0,0"/>
+                                                                 IsReadOnly="True"
+                                                                 IsTabStop="False"
+                                                                 Focusable="False"/>
                                                         <Button Click="OnOpenOutDir"
-                                                                Grid.Column="2"
+                                                                Grid.Column="1"
                                                                 Style="{StaticResource SecondaryButton}"
                                                                 Margin="8,0,0,0"
                                                                 ToolTip="在资源管理器中打开下载目录">
@@ -2612,7 +2623,7 @@
                                                     <TextBlock Style="{StaticResource SettingsRowHint}"
                                                                Margin="0,7,0,0" MaxWidth="300"
                                                                HorizontalAlignment="Left"
-                                                               Text="改目录后新任务才会用新路径。"/>
+                                                               Text="仅显示当前下载目录，不可在此修改。"/>
                                                 </StackPanel>
                                             </Grid>
 

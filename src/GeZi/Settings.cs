@@ -44,6 +44,9 @@ namespace GeZi
         /// <summary>机械盘（HDD）并发上限。</summary>
         public int HddMaxConcurrency { get; set; } = 32;
 
+        /// <summary>2026-12-26：手动指定磁盘类型（0=自动检测，1=固态硬盘 SSD，2=机械硬盘 HDD）。</summary>
+        public int DiskMediaOverride { get; set; } = 0;
+
         /// <summary>每个 host 最多开几条 HTTP/2 连接（默认 48，与引擎侧的既有常量一致）。</summary>
         public int H2MaxConnections { get; set; } = 48;
 

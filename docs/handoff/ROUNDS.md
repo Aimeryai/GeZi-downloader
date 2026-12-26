@@ -2888,3 +2888,27 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 adf2b22d 与 bin 一致；截图核对：连接数弹窗横向滚轮选中项字重正常；任务页底部栏百分比居中 + 标准线性进度条）。
 
 **什么没验证**：搜索框展开后鼠标移开保持浅灰底（未实测鼠标移开）；键盘按住加速（未实测按键）；暂停时车道不归零（未实测暂停）；深色主题未截图。
+
+---
+
+## 2026-12-26 UI 第十七轮：超载右边加尺子图标手动选盘型 + 下载目录只读 + 滚轮白底滑块平滑动画
+
+**现象**：用户 3 条反馈：① 超载右边加一个像尺子不像齿轮的图标，点开手动选磁盘类型（默认自动检测，更改提示风险），并修「明明是固态却检测为机械」；② 下载目录只读显示（不能改）；③ 连接数弹窗横向滚轮的白色滑块改成平滑动画（不要闪现）。
+
+**根因**
+- ① `DiskMedia.ProbeDrive` 只有 seek penalty 两条路（卷 / 物理盘），USB 硬盘盒 / 部分 NVMe 驱动 / RAID 虚拟盘返回 true 或失败 → `Unknown` 被 `TreatsAsHdd` 当机械盘。
+- ② 下载目录是 `TextBox` + 「浏览…」按钮，可编辑。
+- ③ 白底胶囊画在 `_itemBorders[i].Background` 上，按 `d < 0.5` 布尔切换，滚动跨过中点时瞬间从旧项跳到新项。
+
+**改法**
+- `GeZi.DownloadEngine.csproj`：加 `System.Management` 引用。
+- `Storage/DiskMedia.cs`：`ProbeDrive` 加第 ③ 步 WMI 兜底 `MSFT_PhysicalDisk.MediaType`（3=HDD，4/5=SSD）；新增 `DetectAutoForPath`（忽略 `Forced`，弹窗显示自动检测结果用）。
+- `Settings.cs`：加 `DiskMediaOverride`（0=自动，1=SSD，2=HDD）；`App.xaml.cs` 启动时按它设 `DiskMedia.Forced`。
+- `Resources/Icons.xaml`：加 `IconRuler`（Lucide ruler）。
+- `MainWindow.xaml`：速度档位分段控件包进 `StackPanel`，右边加 `DiskMediaBtn`（`IconRuler`）；`OutDirBox` 改 `IsReadOnly` + 去掉「浏览…」按钮，提示改「仅显示当前下载目录，不可在此修改。」。
+- `MainWindow.Settings.cs`：加 `OnDiskMediaClick` 弹窗（自动检测结果 + 三个单选 + 选非自动时显示风险提示并 `FitToContent` 重收高度；确定后写配置 + 设 `Forced` + `RefreshConcurrentBoxForDisk` + 灵动岛提示）。
+- `Controls/HorizontalWheelPicker.cs`：白底胶囊改成独立 `_thumb`（放在 `_scroll` 下层），位置每帧向选中项中心平滑跟随（`CompositionTarget.Rendering`，系数 0.35），去掉 `_itemBorders[i].Background` 白底切换。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 d55ff973 与 bin 一致；截图核对：设置页超载右边尺子图标、下载目录只读无「浏览…」、磁盘类型弹窗自动检测显示「固态硬盘（SSD）」、选机械盘出现风险提示且按钮完整、确定后「同时下载任务数」变 1 且重启后仍为 1、恢复自动检测后回 3；WMI 实测 `MSFT_PhysicalDisk` DeviceId 0 MediaType 4）。
+
+**什么没验证**：横向滚轮白底滑块平滑动画（静态截图看不出，未录屏）；深色主题未截图；其余七家网盘（UC/阿里/迅雷/移动/城通/天翼/PikPak）未涉及本轮改动（盘型判定为全局共用逻辑）。

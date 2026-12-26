@@ -36,6 +36,14 @@ namespace GeZi.Controls
         private readonly List<Border> _itemBorders = new List<Border>();
         private readonly List<TextBlock> _itemTexts = new List<TextBlock>();
 
+        // 2026-12-26（用户：「横向滚轮的白色滑块改成平滑动画，不要闪现」）：
+        // 白底胶囊改成独立滑块，位置每帧平滑跟随选中项（不再在 d<0.5 切换时瞬间跳）。
+        private readonly Border _thumb;
+        private readonly TranslateTransform _thumbShift;
+        private double _thumbX;
+        private double _thumbTarget;
+        private bool _thumbTicking;
+
         private readonly DispatcherTimer _idleTimer;
         private bool _snapTicking;
 
@@ -91,6 +99,22 @@ namespace GeZi.Controls
             _headSpacer = new Border();
             _tailSpacer = new Border();
             _scroll.Content = _panel;
+
+            _thumbShift = new TranslateTransform(0, 0);
+            _thumb = new Border
+            {
+                Width = ItemWidth * 1.45,
+                Height = ItemHeight * 1.45,
+                CornerRadius = new CornerRadius(11.5),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false,
+                RenderTransform = _thumbShift,
+                Visibility = Visibility.Collapsed,
+            };
+            var thumbLayer = new Grid { IsHitTestVisible = false };
+            thumbLayer.Children.Add(_thumb);
+            Children.Add(thumbLayer);
             Children.Add(_scroll);
 
             Children.Add(BuildIndicatorLayer());
@@ -185,6 +209,9 @@ namespace GeZi.Controls
 
             _selected = Math.Max(0, Math.Min(_itemBorders.Count - 1, selectedIndex));
             _lastTickedIndex = _selected;
+            _thumbX = 0;
+            _thumbTarget = 0;
+            _thumbShift.X = 0;
             RefreshBrushes();
             UpdateSpacers();
 
@@ -252,6 +279,7 @@ namespace GeZi.Controls
                 ?? Brushes.LightGray;
             // 2026-12-26：选中项白底胶囊（像 iOS 滚轮选中条）。
             _surfaceBrush = TryFindResource("SurfaceBrush") as Brush ?? Brushes.White;
+            if (_thumb != null) _thumb.Background = _surfaceBrush;
 
             // 指示线不是普通 child（在 slot 里），遍历一次给它上色即可。
             foreach (var overlay in Children)
@@ -333,12 +361,36 @@ namespace GeZi.Controls
                 var brush = d < 0.5 ? _primaryBrush : _secondaryBrush;
                 if (!ReferenceEquals(text.Foreground, brush))
                     text.Foreground = brush;
-
-                // 2026-12-26：选中项白底胶囊（像 iOS 滚轮选中条）。
-                var bg = d < 0.5 ? _surfaceBrush : Brushes.Transparent;
-                if (!ReferenceEquals(border.Background, bg))
-                    border.Background = bg;
             }
+
+            // 2026-12-26（用户：「横向滚轮的白色滑块改成平滑动画，不要闪现」）：
+            // 白底胶囊位置 = 选中项中心相对视口中心的偏移，由 OnThumbFrame 平滑跟随。
+            if (_thumb != null)
+            {
+                if (_thumb.Visibility != Visibility.Visible) _thumb.Visibility = Visibility.Visible;
+                int sel = _selected >= 0 ? _selected : 0;
+                _thumbTarget = spacer + sel * Step + Step / 2 - offset - center;
+                if (!_thumbTicking)
+                {
+                    _thumbTicking = true;
+                    CompositionTarget.Rendering += OnThumbFrame;
+                }
+            }
+        }
+
+        private void OnThumbFrame(object sender, EventArgs e)
+        {
+            double diff = _thumbTarget - _thumbX;
+            if (Math.Abs(diff) < 0.3)
+            {
+                _thumbX = _thumbTarget;
+                _thumbShift.X = _thumbX;
+                _thumbTicking = false;
+                CompositionTarget.Rendering -= OnThumbFrame;
+                return;
+            }
+            _thumbX += diff * 0.35;
+            _thumbShift.X = _thumbX;
         }
 
         private void UpdateAutomationValue()

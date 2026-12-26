@@ -138,6 +138,130 @@ namespace GeZi
         private static readonly Color SpeedBoostTextColor = Color.FromRgb(0x8A, 0x6A, 0x0F);   // 深金
         private static readonly Color SpeedOverloadTextColor = Color.FromRgb(0xA3, 0x2A, 0x2A); // 深红
 
+        /// <summary>2026-12-26（用户：「超载的右边增加一个图标，像尺子但不像齿轮，点开之后可手动选择自己是什么盘，默认选择的是软件自动检测出来的盘，更改时要提示用户有风险」）。</summary>
+        private void OnDiskMediaClick(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                string outDir = _settings != null ? _settings.OutDir : "";
+                var auto = GeZi.DownloadEngine.Storage.DiskMedia.DetectAutoForPath(outDir);
+                string autoText = auto == GeZi.DownloadEngine.Storage.DiskMediaKind.Ssd ? "固态硬盘（SSD）"
+                    : auto == GeZi.DownloadEngine.Storage.DiskMediaKind.Hdd ? "机械硬盘（HDD）"
+                    : "未知";
+
+                var dlg = new Window
+                {
+                    Owner = this,
+                    Title = "磁盘类型",
+                    ResizeMode = ResizeMode.NoResize,
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                };
+                DialogChrome.StyleWindow(dlg, 420, 268);
+                var surface = TryFindResource("SurfaceBrush") as Brush;
+                if (surface != null) dlg.Background = surface;
+
+                var root = DialogChrome.DialogRoot();
+                root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+                var hint = new TextBlock
+                {
+                    Text = "软件自动检测：" + autoText,
+                    FontSize = 12,
+                    TextWrapping = TextWrapping.Wrap,
+                };
+                hint.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+                Grid.SetRow(hint, 0);
+                root.Children.Add(hint);
+
+                var form = new StackPanel { Margin = new Thickness(0, 16, 0, 0) };
+                int cur = _settings != null ? _settings.DiskMediaOverride : 0;
+                if (cur < 0 || cur > 2) cur = 0;
+                string[] labels = { "自动检测（推荐）", "固态硬盘（SSD）", "机械硬盘（HDD）" };
+                var radios = new List<RadioButton>();
+                for (int i = 0; i < labels.Length; i++)
+                {
+                    var rb = new RadioButton
+                    {
+                        Content = labels[i],
+                        GroupName = "DiskMediaOverride",
+                        Margin = new Thickness(0, i == 0 ? 0 : 8, 0, 0),
+                        IsChecked = cur == i,
+                    };
+                    radios.Add(rb);
+                    form.Children.Add(rb);
+                }
+
+                var risk = new TextBlock
+                {
+                    Text = "手动指定可能与实际不符，可能导致并发过高或过低。",
+                    FontSize = 11.5,
+                    Margin = new Thickness(0, 12, 0, 0),
+                    TextWrapping = TextWrapping.Wrap,
+                    Visibility = cur == 0 ? Visibility.Collapsed : Visibility.Visible,
+                };
+                risk.SetResourceReference(TextBlock.ForegroundProperty, "TextTertiaryBrush");
+                form.Children.Add(risk);
+                for (int i = 0; i < radios.Count; i++)
+                {
+                    int idx = i;
+                    radios[i].Checked += (s2, e2) =>
+                    {
+                        risk.Visibility = idx == 0 ? Visibility.Collapsed : Visibility.Visible;
+                        // 风险提示出现后内容变高，重新按内容收高度，否则底部按钮会被顶出窗口。
+                        DialogChrome.FitToContent(dlg, root, 420);
+                    };
+                }
+                Grid.SetRow(form, 1);
+                root.Children.Add(form);
+
+                var footer = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
+                var divider = new Border { Height = 1, Margin = new Thickness(0, 0, 0, 10) };
+                divider.SetResourceReference(Border.BackgroundProperty, "BorderBrushSoft");
+                footer.Children.Add(divider);
+
+                var cancelBtn = DialogChrome.SecondaryButton("取消");
+                cancelBtn.Click += (s2, e2) => dlg.Close();
+                var okBtn = new Button { Content = "确定", MinWidth = 88 };
+                var primaryStyle = TryFindResource("PrimaryButton") as Style;
+                if (primaryStyle != null) okBtn.Style = primaryStyle;
+                okBtn.Click += (s2, e2) =>
+                {
+                    int chosen = 0;
+                    for (int i = 0; i < radios.Count; i++)
+                        if (radios[i].IsChecked == true) { chosen = i; break; }
+                    if (chosen != cur)
+                    {
+                        _settings.DiskMediaOverride = chosen;
+                        GeZi.DownloadEngine.Storage.DiskMedia.Forced = chosen == 1
+                            ? GeZi.DownloadEngine.Storage.DiskMediaKind.Ssd
+                            : chosen == 2 ? GeZi.DownloadEngine.Storage.DiskMediaKind.Hdd
+                            : (GeZi.DownloadEngine.Storage.DiskMediaKind?)null;
+                        SettingsStore.Save(_settings);
+                        RefreshConcurrentBoxForDisk();
+                        Log("磁盘类型：" + labels[chosen]);
+                        ShowIslandNotice(chosen == 0
+                            ? "磁盘类型已恢复自动检测"
+                            : "已手动指定磁盘类型：" + labels[chosen]);
+                    }
+                    dlg.Close();
+                };
+                var btns = DialogChrome.ButtonRow(cancelBtn, okBtn);
+                footer.Children.Add(btns);
+                Grid.SetRow(footer, 2);
+                root.Children.Add(footer);
+
+                dlg.Content = root;
+                DialogChrome.FitToContent(dlg, root, 420);
+                dlg.ShowDialog();
+            }
+            catch
+            {
+                // 弹窗失败不影响设置页
+            }
+        }
+
         /// <summary>档位单选被切换。写盘 → 夹掉四家超额值 → 重建调度器 → 动画换色。</summary>
         private void OnSpeedTierChanged(object sender, RoutedEventArgs e)
         {

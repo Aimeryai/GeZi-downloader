@@ -119,6 +119,12 @@ public static class DiskMedia
     public static DiskMediaKind DetectForPath(string path)
     {
         if (Forced.HasValue) return Forced.Value;
+        return DetectAutoForPath(path);
+    }
+
+    /// <summary>忽略手动覆盖，只按硬件探测（弹窗里「软件自动检测：…」用）。</summary>
+    public static DiskMediaKind DetectAutoForPath(string path)
+    {
         if (string.IsNullOrEmpty(path)) return DiskMediaKind.Unknown;
 
         char drive;
@@ -347,6 +353,7 @@ public static class DiskMedia
         if (kind != DiskMediaKind.Unknown) return kind;
 
         // 🚨 2026-11-21 补：这段原来是空的 —— 注释写着「卷查不到就试物理盘」，
+        int diskNumber = -1;
         SafeFileHandle volume = CreateFileW(
             volumePath, FileReadAttributes, FileShareRead | FileShareWrite,
             IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
@@ -354,7 +361,7 @@ public static class DiskMedia
         {
             try
             {
-                int diskNumber = QueryPhysicalDiskNumber(volume);
+                diskNumber = QueryPhysicalDiskNumber(volume);
                 if (diskNumber >= 0)
                 {
                     DiskMediaKind viaPhysical = QuerySeekPenalty("\\\\.\\PhysicalDrive" + diskNumber);
@@ -367,7 +374,40 @@ public static class DiskMedia
             }
         }
 
-        // ③ 两条路都不通 → 交给调用方按机械盘保守处理（见 TreatsAsHdd）。
+        // ③ 2026-12-26（用户反馈「明明是固态却检测为机械」）：
+        // seek penalty 在 USB 硬盘盒 / 部分 NVMe 驱动 / RAID 虚拟盘上会返回 true 或失败，
+        // 再用 WMI MSFT_PhysicalDisk.MediaType（3=HDD, 4=SSD, 5=SCM）兜底 —— 这是 Windows 自己认的盘型。
+        if (diskNumber >= 0)
+        {
+            DiskMediaKind viaWmi = QueryWmiMediaType(diskNumber);
+            if (viaWmi != DiskMediaKind.Unknown) return viaWmi;
+        }
+
+        // ④ 两条路都不通 → 交给调用方按机械盘保守处理（见 TreatsAsHdd）。
+        return DiskMediaKind.Unknown;
+    }
+
+    /// <summary>WMI MSFT_PhysicalDisk.MediaType：3=HDD，4=SSD，5=SCM（存储级内存）。</summary>
+    private static DiskMediaKind QueryWmiMediaType(int diskNumber)
+    {
+        try
+        {
+            var searcher = new System.Management.ManagementObjectSearcher(
+                "root\\Microsoft\\Windows\\Storage",
+                "SELECT MediaType FROM MSFT_PhysicalDisk WHERE DeviceId = '" + diskNumber + "'");
+            foreach (System.Management.ManagementObject obj in searcher.Get())
+            {
+                object v = obj["MediaType"];
+                if (v == null) continue;
+                int mt = Convert.ToInt32(v);
+                if (mt == 4 || mt == 5) return DiskMediaKind.Ssd;
+                if (mt == 3) return DiskMediaKind.Hdd;
+            }
+        }
+        catch
+        {
+            // WMI 不可用（精简系统/权限不足）→ 交给调用方保守处理
+        }
         return DiskMediaKind.Unknown;
     }
 
