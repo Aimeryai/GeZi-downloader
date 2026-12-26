@@ -2733,3 +2733,23 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 2a259486 与 bin 一致；截图核对：设置页小贴士显示「12 / 13」数字、连接数弹窗 6 段分段控件（标准档位 16~512）白底滑块选中 512、弹窗右上角圆角有完整边框线、WebLoginWindow 底部两个描边按钮、日志窗口打开 0.4s→1s→3s 三张截图内容逐步增加（逐行输出））。
 
 **什么没验证**：切页无动画（静态截图看不出，代码已去掉 Storyboard）；交错动画新参数观感（静态截图无法验证，未录屏）；小贴士数字切换动画（未截中间态）；深色主题未截图；圆角半径仍为 DWM 标准 8px（DWM 不支持更大圆角，未改 AllowsTransparency）；连接数弹窗点击切换/←→ 键/恢复默认未逐个点击验证。
+
+---
+
+## 2026-12-26 UI 第十轮：小贴士恢复点样式 + 文件列表交错动画修卡顿/折叠
+
+**现象**：用户 2 条反馈：① 小贴士数字指示器不喜欢，改回之前的样子、动画改回最开始（第五轮之前）那版；② 文件列表交错动画有时顺畅、有时中间卡一下把一些内容折叠在一起再显示。
+
+**根因**
+- ① 第九轮把 13 个点改成了「12 / 13」数字 + 上滑淡出/下滑淡入，用户明确否决。
+- ② `RevealNextBatch` 每 `_files.Add` 一项就 `BeginInvoke(Loaded)` 一次，容器生成时机不一致；`StaggerInWhenVisible` 在 `IsVisible=false` 时先把 `el.Opacity=0` 再等 `IsVisibleChanged`，事件晚到/不到时该行一直不可见（看起来像被折叠），事件到了再一起冒出来；`maxDelayMs=200` 封顶导致第 7~10 项同时开始。
+
+**改法**
+- `MainWindow.xaml`：`TipDots` 从 TextBlock 数字指示器改回 `<StackPanel Orientation="Horizontal"/>`。
+- `MainWindow.Tips.cs`：整文件恢复到 `0f15d64`（第五轮之前）——`InitTips` 建 13 个 4px 圆点；`ShowNextTip` 直接换文字 + 淡入 220ms（无淡出上移）；`UpdateTipDots` 直接设 `dot.Width = 14 / 4`（无宽度动画）。
+- `UiMotion.cs`：`StaggerInWhenVisible` 去掉等待期间 `el.Opacity = 0`（等待期间保持原样，事件到了才由 `StaggerIn` 接管）；`StaggerIn` / `StaggerInWhenVisible` 的 `maxDelayMs` 默认 200 → 300（10 项 × 30ms 不再封顶一起开始）。
+- `MainWindow.Download.Dialog.cs`：`RevealNextBatch` 整批 `_files.Add` 完收集 `pending`，在 `DispatcherPriority.Loaded` 统一遍历 `ContainerFromItem` 调 `UiMotion.StaggerIn`（不再逐项 BeginInvoke、不再用 `StaggerInWhenVisible`）。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 82ea8ca7 与 bin 一致；截图核对：设置页左下角小贴士恢复 13 个点 + 当前项胶囊（第 7 个位置拉宽））。
+
+**什么没验证**：小贴士切换动画（静态截图看不出，代码已恢复 220ms 淡入）；文件列表交错动画的「卡顿/折叠」是否彻底消失（静态截图无法验证，未录屏）；`StaggerInWhenVisible` 去掉 `Opacity=0` 后收藏夹/解析历史/下载历史弹窗场景未逐个截图；深色主题未截图。

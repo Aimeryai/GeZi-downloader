@@ -268,12 +268,9 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
 
-                                    <!-- 2026-12-26（用户：「这里的动画感觉不好看」）：
-                                         13 条提示用 13 个点太密（Baymard：超过 7-8 个点就是视觉噪音），
-                                         改成「3 / 13」数字指示器；切换时数字上滑淡出、新数字下滑淡入。 -->
-                                    <TextBlock x:Name="TipDots" VerticalAlignment="Center"
-                                               FontSize="11.5"
-                                               Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                    <!-- 2026-12-26（用户：「改回之前的样子」）：恢复 13 个进度点（当前项 14px 胶囊）。 -->
+                                    <StackPanel x:Name="TipDots" Orientation="Horizontal"
+                                                VerticalAlignment="Center"/>
 
                                     <Button x:Name="TipNextBtn" Grid.Column="1"
                                             Width="20" Height="20" Padding="0"

@@ -38,8 +38,12 @@ namespace GeZi
         /// 列表项交错浮现（等元素真正可见时才播）。
         /// 2026-12-25：直接调 StaggerIn 时，浮层/弹窗还没显示动画就播完了（用户：「根本就没有做」）。
         /// 这里在元素 IsVisible 变 true 时才启动动画；已经可见就立刻播。
+        /// 2026-12-26（用户：「有时候中间会卡一下把一些内容折叠在一起然后再显示」）：
+        /// 等待期间**不再把元素 Opacity 设成 0** —— 原来设 0 后如果 IsVisibleChanged 晚触发/不触发，
+        /// 那一行就一直不可见（看起来像被折叠），等事件到了再一起冒出来。
+        /// 现在等待期间元素保持原样，事件到了才由 StaggerIn 接管 Opacity。
         /// </summary>
-        public static void StaggerInWhenVisible(FrameworkElement el, int index, int stepMs = 30, int maxDelayMs = 200, double offsetY = 4)
+        public static void StaggerInWhenVisible(FrameworkElement el, int index, int stepMs = 30, int maxDelayMs = 300, double offsetY = 4)
         {
             if (el == null) return;
             if (!Enabled) return;
@@ -50,7 +54,6 @@ namespace GeZi
                     StaggerIn(el, index, stepMs, maxDelayMs, offsetY);
                     return;
                 }
-                el.Opacity = 0;
                 DependencyPropertyChangedEventHandler handler = null;
                 handler = (s, e) =>
                 {
@@ -67,10 +70,10 @@ namespace GeZi
         }
 
         /// <summary>
-        /// 列表项交错浮现：淡入 + 从下方 8px 滑上来。
+        /// 列表项交错浮现：淡入 + 从下方 4px 滑上来。
         /// index 决定延迟（每项 stepMs，封顶 maxDelayMs）。
         /// </summary>
-        public static void StaggerIn(UIElement el, int index, int stepMs = 30, int maxDelayMs = 200, double offsetY = 4)
+        public static void StaggerIn(UIElement el, int index, int stepMs = 30, int maxDelayMs = 300, double offsetY = 4)
         {
             if (el == null) return;
             if (!Enabled) return;

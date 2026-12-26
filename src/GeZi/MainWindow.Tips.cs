@@ -3,7 +3,6 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
@@ -38,6 +37,24 @@ namespace GeZi
         {
             if (TipHost == null || TipText == null) return;
 
+            if (TipDots != null)
+            {
+                // 进度点：13 条提示在轮换，当前那条用主色，其余淡下去。
+                // 没有它的话，人只看到一句话就关掉了，永远不知道后面还有内容。
+                TipDots.Children.Clear();
+                for (int i = 0; i < Tips.Length; i++)
+                {
+                    TipDots.Children.Add(new Border
+                    {
+                        Width = 4,
+                        Height = 4,
+                        CornerRadius = new CornerRadius(2),
+                        Margin = new Thickness(0, 0, 4, 0),
+                        VerticalAlignment = VerticalAlignment.Center,
+                    });
+                }
+            }
+
             if (Tips.Length > 0)
             {
                 _tipIndex = new Random().Next(Tips.Length);
@@ -71,113 +88,42 @@ namespace GeZi
             _tipTimer.Start();
         }
 
-        /// <summary>换下一条：旧文字淡出上移 → 新文字淡入下滑（大厂轮播的轻量切换，不触发布局）。</summary>
+        /// <summary>换下一条，带 220ms 淡入（避免文字硬切造成的跳动感）。</summary>
         private void ShowNextTip()
         {
             if (TipText == null || Tips.Length == 0) return;
 
             _tipIndex = (_tipIndex + 1) % Tips.Length;
-            string next = Tips[_tipIndex];
-
-            if (UiMotion.Enabled)
-            {
-                try
-                {
-                    var shift = TipText.RenderTransform as TranslateTransform;
-                    if (shift == null)
-                    {
-                        shift = new TranslateTransform(0, 0);
-                        TipText.RenderTransform = shift;
-                    }
-                    var outFade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(90));
-                    outFade.Completed += (s, e) =>
-                    {
-                        try
-                        {
-                            TipText.Text = next;
-                            TipText.Opacity = 0;
-                            shift.Y = 4;
-                            var inFade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180))
-                            {
-                                EasingFunction = UiMotion.EaseOut,
-                            };
-                            var inMove = new DoubleAnimation(4, 0, TimeSpan.FromMilliseconds(200))
-                            {
-                                EasingFunction = UiMotion.EaseOut,
-                            };
-                            TipText.BeginAnimation(OpacityProperty, inFade);
-                            shift.BeginAnimation(TranslateTransform.YProperty, inMove);
-                        }
-                        catch
-                        {
-                            // 切换动画失败时文字已换成下一条，不影响阅读
-                        }
-                    };
-                    TipText.BeginAnimation(OpacityProperty, outFade);
-                    UpdateTipDots();
-                    return;
-                }
-                catch
-                {
-                    // 走下面的无动画兜底
-                }
-            }
-
-            TipText.Text = next;
+            TipText.Text = Tips[_tipIndex];
             TipText.BeginAnimation(OpacityProperty, null);
             TipText.BeginAnimation(OpacityProperty,
                 new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)));
             UpdateTipDots();
         }
 
-        /// <summary>刷新进度指示：「3 / 13」数字，切换时上滑淡出 → 更新 → 下滑淡入。</summary>
+        /// <summary>刷新进度点：当前条拉成一段主色胶囊，其余是半透明小圆点。</summary>
         private void UpdateTipDots()
         {
             if (TipDots == null) return;
-            string next = (_tipIndex + 1) + " / " + Tips.Length;
-            if (TipDots.Text == next) return;
-            if (!UiMotion.Enabled)
+
+            for (int i = 0; i < TipDots.Children.Count; i++)
             {
-                TipDots.Text = next;
-                return;
-            }
-            try
-            {
-                var shift = TipDots.RenderTransform as TranslateTransform;
-                if (shift == null)
+                if (!(TipDots.Children[i] is Border dot)) continue;
+
+                if (i == _tipIndex)
                 {
-                    shift = new TranslateTransform(0, 0);
-                    TipDots.RenderTransform = shift;
+                    // 一段 14×4 的胶囊，比「一串同样大小的圆点里有一个变蓝」克制得多，
+                    // 也让人一眼看出进度在一格格走。
+                    dot.Width = 14;
+                    dot.Opacity = 1.0;
+                    dot.SetResourceReference(Border.BackgroundProperty, "TextPrimaryBrush");
                 }
-                var outFade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(80));
-                outFade.Completed += (s, e) =>
+                else
                 {
-                    try
-                    {
-                        TipDots.Text = next;
-                        TipDots.Opacity = 0;
-                        shift.Y = 4;
-                        var inFade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160))
-                        {
-                            EasingFunction = UiMotion.EaseOut,
-                        };
-                        var inMove = new DoubleAnimation(4, 0, TimeSpan.FromMilliseconds(180))
-                        {
-                            EasingFunction = UiMotion.EaseOut,
-                        };
-                        TipDots.BeginAnimation(OpacityProperty, inFade);
-                        shift.BeginAnimation(TranslateTransform.YProperty, inMove);
-                    }
-                    catch
-                    {
-                        // 动画失败时数字已更新，不影响阅读
-                    }
-                };
-                TipDots.BeginAnimation(OpacityProperty, outFade);
-            }
-            catch
-            {
-                TipDots.Text = next;
+                    dot.Width = 4;
+                    dot.Opacity = 0.45;
+                    dot.SetResourceReference(Border.BackgroundProperty, "TextTertiaryBrush");
+                }
             }
         }
     }
