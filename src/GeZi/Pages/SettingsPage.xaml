@@ -849,7 +849,7 @@
                                                     <TextBlock Style="{StaticResource SettingsRowHint}"
                                                                Margin="0,6,0,0" MaxWidth="300"
                                                                HorizontalAlignment="Left"
-                                                               Text="更改目录后新任务会启用此目录"/>
+                                                               Text="更改目录后新任务会启用新目录"/>
                                                 </StackPanel>
                                             </Grid>
 
