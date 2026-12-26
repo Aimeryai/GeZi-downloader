@@ -3360,3 +3360,19 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：编译 Rebuild 0 警告 0 错误；自检 `SELFTEST_OK`；部署 md5 `57a33474` 与 bin 一致。
 
 **什么没验证**：115 新转存目录 `GeZi/t_xxx` 端到端（用户说不用验证了）；启动清理 115 旧版 `GeZi临时转存_b8f15f9f` 的实际删除（代码已接入，未实测）。
+
+---
+
+## 2026-12-26 第二十一轮补 21：面包屑目录路径无限重叠修复 + 发版打包
+
+**用户反馈**：目录路径出现「根目录 / GeZi / t_4136aadb4ebf / GeZi / t_4136aadb4ebf / GeZi」无限重叠；问是否只有 115；要求修完打包并告知目录。
+
+**根因**：`MainWindow.Browse.Files.cs` `BuildCrumbs`——`_fidStack`（栈）与 `_pathList`（层名）不同步时，越界层的 Fid 被回退成 `_curFid`（当前目录 fid），点面包屑时跳回当前目录而路径层数继续增长 → 面包屑越点越长。全八家网盘共用这段代码，不是 115 独有（115 的 `GeZi/t_xxx` 多层嵌套更容易触发）。另 `OnBreadcrumbClick` 在目标 fid 与当前相同时也重复 `LoadDirAsync`。
+
+**改法**
+- `BuildCrumbs`：以 `_fidStack` 层数为准截断多余的 `_pathList` 层；crumb Fid 只在 `chain[i+1]` 之内取，不再回退 `_curFid`。
+- `OnBreadcrumbClick`：目标 fid 等于当前 fid 时只重建导航文字、不再重复加载目录。
+
+**验收**：编译 Rebuild 0 警告 0 错误；自检 `SELFTEST_OK`；部署 md5 与 bin 一致；`python tools/package_release.py --from-build --out artifacts --allow-health-warnings` 出包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 `fc810aa4d8e4…`，仓库体检空 catch 门禁为历史遗留 52 处、非本轮新增，故带 `--allow-health-warnings`）。
+
+**什么没验证**：真机点面包屑不再重叠（用户要求先打包，未复测）；其他网盘是否也触发过同一问题（代码共用，理论上同源）。

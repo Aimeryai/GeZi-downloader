@@ -986,6 +986,13 @@ namespace GeZi
             var chain = _fidStack.ToList();   // 栈顶在前
             chain.Reverse();                  // → 根在最前
 
+            // 2026-12-26：栈与路径层数必须严格对齐（根 + N 层 = N+1 个 fid）。
+            // 不同步时旧版把越界层统统回退成 _curFid，点面包屑会跳回当前目录而路径继续变长，
+            // 面包屑就越点越重叠（115 嵌套 GeZi/t_xxx 目录实测出现）。这里以栈为准截断多余层。
+            int maxDepth = chain.Count > 0 ? chain.Count - 1 : 0;
+            while (_pathList.Count > maxDepth)
+                _pathList.RemoveAt(_pathList.Count - 1);
+
             var list = new List<Crumb>();
             list.Add(new Crumb
             {
@@ -998,7 +1005,7 @@ namespace GeZi
                 list.Add(new Crumb
                 {
                     Name = _pathList[i],
-                    Fid = (i + 1 < chain.Count) ? chain[i + 1] : _curFid,
+                    Fid = chain[i + 1],
                     IsCurrent = i == _pathList.Count - 1,
                 });
             }
@@ -1083,16 +1090,21 @@ namespace GeZi
             if (crumbs[level].IsCurrent) return;   // 点的就是当前层，不用动
 
             // 导航态重建至目标层。
+            string targetFid = crumbs[level].Fid;
+            bool sameDir = string.Equals(targetFid, _curFid, StringComparison.Ordinal);
             _fidStack.Clear();
             for (int i = 0; i < level; i++)
                 _fidStack.Push(crumbs[i].Fid);
             _pathList.Clear();
             for (int i = 1; i <= level; i++)
                 _pathList.Add(crumbs[i].Name);
-            _curFid = crumbs[level].Fid;
+            _curFid = targetFid;
 
             UpdatePathText();
             LogDetail("已跳到目录：" + string.Join(" / ", _pathList));
+            // 2026-12-26：目标 fid 等于当前 fid＝目录内容没变，只重建导航文字，不再重复加载（防路径越叠越长）。
+            if (sameDir)
+                return;
             await LoadDirAsync(_curFid);
         }
 
