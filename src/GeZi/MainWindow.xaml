@@ -2092,7 +2092,7 @@
                                                             HorizontalAlignment="Right" VerticalAlignment="Center"
                                                             ToolTip="手动指定磁盘类型（自动检测 / 固态 / 机械）"
                                                             AutomationProperties.Name="磁盘类型">
-                                                        <Path Data="{StaticResource IconRuler}" Stretch="Uniform"
+                                                        <Path Data="{StaticResource IconHardDrive}" Stretch="Uniform"
                                                               Width="16" Height="16" VerticalAlignment="Center"
                                                               Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.7"
                                                               StrokeStartLineCap="Round" StrokeEndLineCap="Round"
@@ -2593,8 +2593,12 @@
                                                     <TextBlock Text="存储" Style="{StaticResource SettingsCardTitle}"
                                                                Margin="10,0,0,0"/>
                                                 </StackPanel>
-                                                <!-- 2026-12-26（用户）：内存写缓存移到「存储」标题右边，做成滑块（像超载档位一样）。 -->
-                                                <Border Grid.Column="1" CornerRadius="8"
+                                                <!-- 2026-12-26（用户）：内存写缓存移到「存储」标题右边，做成滑块（像超载档位一样），左边加文字「磁盘缓存」。 -->
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="磁盘缓存" FontSize="12" VerticalAlignment="Center"
+                                                               Margin="0,0,8,0"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                <Border CornerRadius="8"
                                                         Background="{DynamicResource SurfaceSunkenBrush}"
                                                         Padding="3" Height="30"
                                                         HorizontalAlignment="Right"
@@ -2640,6 +2644,7 @@
                                                         </StackPanel>
                                                     </Grid>
                                                 </Border>
+                                                </StackPanel>
                                             </Grid>
 
                                             <Grid Style="{StaticResource SettingsRow3}">
