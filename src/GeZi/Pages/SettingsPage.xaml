@@ -7,11 +7,15 @@
              UseLayoutRounding="True">
                     <!-- 与登录页同一处修正：ScrollViewer 默认 Left 会让内层对齐失效，
                          必须显式 Stretch；内层去掉 MaxWidth 才能真正撑满。 -->
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,10,0"
+                    <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled"
                                   HorizontalContentAlignment="Stretch">
                         <!-- 2026-11-04：外边距 24 → 16,14，副标题间距 18 → 12，
                              配合用户要求「一整页直接包含所有设置，不要滚动条」。 -->
-                        <StackPanel Margin="20,18,20,14" HorizontalAlignment="Stretch">
+                        <!-- 2026-12-26：ScrollViewer 按无限宽度测量时两列 * 会被内容自然宽度撑宽，
+                             右列超出窗口被裁剪；内容宽度显式绑定 ScrollViewer 实际宽度。 -->
+                        <StackPanel Margin="20,18,20,14" HorizontalAlignment="Stretch"
+                                    Width="{Binding ActualWidth, ElementName=SettingsScroll}">
 
                             <TextBlock Text="设置" Style="{StaticResource PageTitleText}" Margin="0,0,0,4"/>
                             <TextBlock Text="所有改动即时生效，无需保存"
@@ -799,51 +803,58 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Grid.Column="0" Text="下载目录"
                                                            Style="{StaticResource SettingsRowLabel}"/>
-                                                <Grid Grid.Column="1">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBox x:Name="OutDirBox" Grid.Column="0" Height="34"
-                                                             Style="{StaticResource AppTextBox}"
-                                                             IsReadOnly="True"
-                                                             IsTabStop="False"
-                                                             Focusable="False"/>
-                                                    <!-- 2026-12-26（用户：「下载目录缺少了个功能按钮，我没有办法更改下载目录了」）：加「更改」按钮。 -->
-                                                    <Button Click="OnGuardedBrowseOutDir"
-                                                            Grid.Column="1"
-                                                            Style="{StaticResource SecondaryButton}"
-                                                            Margin="8,0,0,0"
-                                                            ToolTip="更改下载目录">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource IconFolder}" Stretch="Uniform"
-                                                                  Width="14" Height="14" VerticalAlignment="Center"
-                                                                  Stroke="{DynamicResource TextSecondaryBrush}"
-                                                                  StrokeThickness="1.8"
-                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                                  StrokeLineJoin="Round"/>
-                                                            <TextBlock Text="更改" Margin="7,0,0,0"
-                                                                       VerticalAlignment="Center"/>
-                                                        </StackPanel>
-                                                    </Button>
-                                                    <Button Click="OnOpenOutDir"
-                                                            Grid.Column="2"
-                                                            Style="{StaticResource SecondaryButton}"
-                                                            Margin="8,0,0,0"
-                                                            ToolTip="在资源管理器中打开下载目录">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource IconFolder}" Stretch="Uniform"
-                                                                  Width="14" Height="14" VerticalAlignment="Center"
-                                                                  Stroke="{DynamicResource TextSecondaryBrush}"
-                                                                  StrokeThickness="1.8"
-                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                                  StrokeLineJoin="Round"/>
-                                                            <TextBlock Text="打开" Margin="7,0,0,0"
-                                                                       VerticalAlignment="Center"/>
-                                                        </StackPanel>
-                                                    </Button>
-                                                </Grid>
+                                                <StackPanel Grid.Column="1">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBox x:Name="OutDirBox" Grid.Column="0" Height="34"
+                                                                 MaxWidth="240"
+                                                                 Style="{StaticResource AppTextBox}"
+                                                                 IsReadOnly="True"
+                                                                 IsTabStop="False"
+                                                                 Focusable="False"/>
+                                                        <!-- 2026-12-26（用户：「下载目录缺少了个功能按钮，我没有办法更改下载目录了」）：加「更改」按钮。 -->
+                                                        <Button Click="OnGuardedBrowseOutDir"
+                                                                Grid.Column="1"
+                                                                Style="{StaticResource SecondaryButton}"
+                                                                Margin="8,0,0,0"
+                                                                ToolTip="更改下载目录">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Path Data="{StaticResource IconFolderEdit}" Stretch="Uniform"
+                                                                      Width="14" Height="14" VerticalAlignment="Center"
+                                                                      Stroke="{DynamicResource TextSecondaryBrush}"
+                                                                      StrokeThickness="1.8"
+                                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                                      StrokeLineJoin="Round"/>
+                                                                <TextBlock Text="更改" Margin="7,0,0,0"
+                                                                           VerticalAlignment="Center"/>
+                                                            </StackPanel>
+                                                        </Button>
+                                                        <Button Click="OnOpenOutDir"
+                                                                Grid.Column="2"
+                                                                Style="{StaticResource SecondaryButton}"
+                                                                Margin="8,0,0,0"
+                                                                ToolTip="在资源管理器中打开下载目录">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Path Data="{StaticResource IconFolder}" Stretch="Uniform"
+                                                                      Width="14" Height="14" VerticalAlignment="Center"
+                                                                      Stroke="{DynamicResource TextSecondaryBrush}"
+                                                                      StrokeThickness="1.8"
+                                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                                      StrokeLineJoin="Round"/>
+                                                                <TextBlock Text="打开" Margin="7,0,0,0"
+                                                                           VerticalAlignment="Center"/>
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </Grid>
+                                                    <TextBlock Style="{StaticResource SettingsRowHint}"
+                                                               Margin="0,6,0,0" MaxWidth="300"
+                                                               HorizontalAlignment="Left"
+                                                               Text="更改目录后新任务会启用此目录"/>
+                                                </StackPanel>
                                             </Grid>
 
                                             <Grid Style="{StaticResource SettingsRow3}" Margin="0">
