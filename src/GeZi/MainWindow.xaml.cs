@@ -730,6 +730,13 @@ namespace GeZi
                     {
                         if (_settings == null)
                             return;
+                        // 2026-12-26：已有设备身份时绝不覆盖——否则每次内嵌登录校验都会新建设备，阿里设备上限 10 台很快满。
+                        if (!string.IsNullOrEmpty(_settings.AliyunDeviceId)
+                            && !string.IsNullOrEmpty(_settings.AliyunDevicePrivateKey))
+                        {
+                            LogDetail("阿里设备身份已存在，忽略新生成的设备身份：" + id);
+                            return;
+                        }
                         _settings.AliyunDeviceId = id;
                         _settings.AliyunDevicePrivateKey = key;
                         SettingsStore.Save(_settings);

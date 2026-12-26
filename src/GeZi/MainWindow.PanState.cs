@@ -789,9 +789,11 @@ namespace GeZi
             // 可用/缓存活实例/当前激活=已登录。
             bool live = PanSignedIn(kind);
             bool expired = active && _panAccount.LoginExpired;
-            // 凭证过期可续（令牌型：阿里/迅雷/PikPak）→「需续期」+右侧「续期」按钮（用户要求）。
-            bool needRenew = _panAccount.PanNeedRenew.Contains(kind);
-            // 2026-12-26（A1）：Cookie 型 5 家也显示「续期」按钮（点开内嵌登录窗重新登录）。
+            // 2026-12-26：只有令牌型（阿里/迅雷/PikPak）才有真正的续期；Cookie 型 5 家没有续期机制，
+            // 校验失败只标「登录已过期」并提示重新登录，不再显示「续期」按钮（点了会清会话重登反而登录不上）。
+            bool tokenKind = GeZi.Core.Accounts.CredentialPolicies.IsTokenKind(kind);
+            bool needRenew = _panAccount.PanNeedRenew.Contains(kind) && tokenKind;
+            bool cookieExpired = _panAccount.PanNeedRenew.Contains(kind) && !tokenKind;
             bool canRenew = true;
             // 🚨昵称按网盘各取，勿用 _loginNick。
             string nick = PanLiveNick(kind);
@@ -849,6 +851,11 @@ namespace GeZi
                 pillText = "需续期";
                 pillColorKey = "CapacityMidBrush";
             }
+            else if (cookieExpired)
+            {
+                pillText = "登录已过期";
+                pillColorKey = "DangerBrush";
+            }
             else if (active)
             {
                 // 当前家另标「使用中」。
@@ -899,6 +906,10 @@ namespace GeZi
             else if (needRenew)
             {
                 sub = "登录已过期，点右侧「续期」自动重新登录";
+            }
+            else if (cookieExpired)
+            {
+                sub = "登录已过期，请点上方卡片「登录账号」重新登录";
             }
             else if (live)
             {

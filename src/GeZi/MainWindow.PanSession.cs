@@ -125,8 +125,8 @@ namespace GeZi
             }
             else
             {
-                // 2026-12-26（A1）：Cookie 型 5 家（夸克/UC/移动/城通/天翼）续期 = 打开内嵌登录窗重新登录。
-                OpenWebLoginForNewAccount(kind);
+                // 2026-12-26：Cookie 型 5 家（夸克/UC/移动/城通/天翼）没有续期机制，不再显示续期按钮；
+                // 这里直接返回，避免误触发清会话重登（会触发风控/设备验证，反而登录不上）。
                 return;
             }
 
@@ -629,7 +629,11 @@ namespace GeZi
                             throw;
                         }
                         if (ok)
+                        {
                             PrewarmProvider(kind, p);
+                            // 2026-12-26：校验会换 access_token，阿里 refresh_token 可能已轮换——必须写回，否则下次用旧值失效。
+                            PersistProviderTokenFrom(p, kind);
+                        }
                         else
                             try { p.Dispose(); } catch { /* 校验失败的 provider 不入预热缓存，这里释放；即使 Dispose 抛错，_panAccount.PanLive[kind] 仍会被下面置 false 并记 Detail。 */ }
                     }

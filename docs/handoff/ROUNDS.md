@@ -3110,3 +3110,29 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 841f0231 与 bin 一致；截图：任务页「暂停全部」图标+文案已显示、底部栏正常；设置页「磁盘缓存」浅靛蓝胶囊标签显示正常）。
 
 **什么没验证**：深色主题下标签配色未截图；任务页有任务时「暂停全部 / 恢复全部」切换未实测。
+
+---
+
+## 2026-12-26 第二十一轮补 9：修阿里设备上限 + Cookie 型不再显示「续期」按钮
+
+**用户反馈**
+- 阿里还是提示「登录设备已达上限，需要删除登录设备再登录」。
+- 加了续期功能后，一些不需要续期的网盘（Cookie 型）反而登录不上去了。
+- 要求对比 wenxi（z7786/wenxi）和 YunX（CYQawa/YunX）两个项目，八家网盘都看。
+
+**根因（详见分析）**
+- 阿里：`WebLoginWindow.Scripts.cs:565` 校验令牌时 `new AliyunClient(value)` 没传设备身份 → 生成新设备并覆盖 `_settings.AliyunDeviceId` → 每次内嵌登录/网页续期新增一台设备；`ValidateOnePanAsync` 校验后没写回轮换后的 refresh_token；网页续期窗口在屏幕外用户看不到。
+- Cookie 型 5 家：没有续期机制，校验失败标「需续期」+ 续期按钮 = 清会话重新登录 → 触发风控/设备验证，反而登录不上。
+
+**改法**
+- `WebLoginWindow.cs`：构造函数加 `aliyunDeviceId`/`aliyunDevicePrivateKey` 可选参数；`WebLoginWindow.Scripts.cs` 校验阿里令牌时传入，复用已有设备身份。
+- `MainWindow.xaml.cs`：`DeviceIdentityCreated` 回调已有设备身份时不再覆盖。
+- `MainWindow.Account.cs`：`PersistProviderToken` 拆出 `PersistProviderTokenFrom(provider, kind)`；`MainWindow.PanSession.cs` 校验成功后调用，写回轮换后的 refresh_token。
+- `MainWindow.AliyunRenew.cs`：网页续期窗口改为屏幕内显示（`CenterScreen` + `Topmost` + `ShowInTaskbar`），并传设备身份。
+- `MainWindow.LoginMenu.cs`：阿里「登录账号」复用当前账号已有 profile（`TryGetAccountProfile`），只有「登录新账号」才新建 profile；内嵌登录传设备身份。
+- `MainWindow.PanState.cs`：只有令牌型（阿里/迅雷/PikPak）显示「需续期」+「续期」按钮；Cookie 型校验失败显示「登录已过期」+「请点上方卡片「登录账号」重新登录」，不显示续期按钮。
+- `MainWindow.PanSession.cs`：`OnPanRenewClick` 对 Cookie 型直接返回，不再触发清会话重登。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 3cebac23 与 bin 一致；截图：登录页移动云盘显示「已登录」、无续期按钮，八张卡正常）。
+
+**什么没验证**：阿里内嵌登录后阿里后台设备列表是否不再新增（需真机登录验证）；阿里网页续期窗口屏幕内显示；Cookie 型校验失败时「登录已过期」显示（未构造失败场景）；迅雷内嵌登录是否新 dev 号；深色主题未截图。

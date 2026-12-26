@@ -562,8 +562,8 @@ namespace GeZi
                         ? token.Substring(3)
                         : token;   // 手动粘贴等旧路径没有前缀，按 refresh_token 处理
                     using (var a = shortLived
-                        ? new AliyunClient(null, null, null, value)
-                        : new AliyunClient(value))
+                        ? new AliyunClient(null, null, null, value, _aliyunDeviceId, _aliyunDevicePrivateKey)
+                        : new AliyunClient(value, null, null, null, _aliyunDeviceId, _aliyunDevicePrivateKey))
                     {
                         var (ok, nick) = await a.ValidateAsync().ConfigureAwait(true);
                         return (ok, ok ? nick : "",

@@ -143,7 +143,7 @@ namespace GeZi
             {
                 case PanKind.Quark: OnQuarkWebLogin(this, new RoutedEventArgs()); break;
                 case PanKind.Uc: OnUcWebLogin(this, new RoutedEventArgs()); break;
-                case PanKind.Aliyun: OnAliyunWebLogin(this, new RoutedEventArgs()); break;
+                case PanKind.Aliyun: OpenProviderWebLogin(PanKind.Aliyun, newAccount: true); break;
                 case PanKind.Xunlei: OnXunleiWebLogin(this, new RoutedEventArgs()); break;
                 // 2026-12-22：八家统一走内嵌网页登录（城通/PikPak 也支持了内嵌登录）。
                 case PanKind.C139: OnC139WebLogin(this, new RoutedEventArgs()); break;
@@ -539,7 +539,7 @@ namespace GeZi
         }
 
         /// <summary>provider 通道各家共用的内嵌登录入口（2026-12-22 起 PikPak 也支持内嵌网页登录）。</summary>
-        private void OpenProviderWebLogin(PanKind kind)
+        private void OpenProviderWebLogin(PanKind kind, bool newAccount = false)
         {
             if (!WebView2Runtime.IsInstalled)
             {
@@ -551,7 +551,22 @@ namespace GeZi
             {
                 // 2026-12-22：登录新账号用全新的 WebView2 profile（不再清共享 profile 的旧账号登录态）；
                 // 阿里登录成功后把 profile 登记到账号映射，之后续期只打开该账号自己的 profile，不串号、不重复占设备。
+                // 2026-12-26：阿里「登录账号」复用当前账号已有 profile（同一浏览器设备，不新增阿里后台设备记录）；
+                // 只有「登录新账号」才新建 profile，避免串号。
                 string newProfileKey = "aliyun-new-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+                if (kind == PanKind.Aliyun && !newAccount)
+                {
+                    try
+                    {
+                        string uid = _settings.AliyunUserId ?? "";
+                        string existing;
+                        if (!string.IsNullOrEmpty(uid)
+                            && WebView2Runtime.TryGetAccountProfile("aliyun", uid, out existing)
+                            && !string.IsNullOrEmpty(existing))
+                            newProfileKey = existing;
+                    }
+                    catch { /* 读账号 profile 映射失败就按新 profile 处理 */ }
+                }
                 var win = new WebLoginWindow(kind,
                     token =>
                     {
@@ -592,7 +607,9 @@ namespace GeZi
                     // 🚨阿里/迅雷：不清会跳已登录首页。
                     msg => LogDetail(msg),
                     clearSessionOnStart: kind != PanKind.Aliyun,
-                    profileKey: kind == PanKind.Aliyun ? newProfileKey : null)
+                    profileKey: kind == PanKind.Aliyun ? newProfileKey : null,
+                    aliyunDeviceId: kind == PanKind.Aliyun ? _settings.AliyunDeviceId : null,
+                    aliyunDevicePrivateKey: kind == PanKind.Aliyun ? _settings.AliyunDevicePrivateKey : null)
                 {
                     Owner = this,
                 };

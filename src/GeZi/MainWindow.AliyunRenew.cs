@@ -174,14 +174,16 @@ namespace GeZi
                     msg => LogDetail(msg),
                     // 🚨🚨🚨 这里**必须**是 false，绝对不能传 true！
                     clearSessionOnStart: false,
-                    profileKey: renewProfileKey);
+                    profileKey: renewProfileKey,
+                    aliyunDeviceId: _settings.AliyunDeviceId,
+                    aliyunDevicePrivateKey: _settings.AliyunDevicePrivateKey);
 
                 // ⚠️ 必须放到虚拟屏幕之外，不能 Hide / 最小化 / 设 Opacity：
                 //    WebView2 是 HwndHost，窗口不可见时它不渲染、也不执行脚本。
-                win.WindowStartupLocation = WindowStartupLocation.Manual;
-                win.Left = SystemParameters.VirtualScreenLeft - 4000;
-                win.Top = SystemParameters.VirtualScreenTop - 4000;
-                win.ShowInTaskbar = false;
+                // 2026-12-26：网页续期需要用户扫码时窗口必须在屏幕内，否则用户看不到、50 秒超时后只能重登（又新增设备）。
+                win.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                win.Topmost = true;
+                win.ShowInTaskbar = true;
                 win.Show();
 
                 DateTime deadline = DateTime.UtcNow + AliyunAutoRenewTimeout;

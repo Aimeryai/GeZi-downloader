@@ -59,16 +59,22 @@ namespace GeZi
         /// <summary>把 provider **当前**的令牌写回配置（只在真的变了时才写盘）。</summary>
         private void PersistProviderToken()
         {
-            if (_panAccount.OwnProvider == null)
+            PersistProviderTokenFrom(_panAccount.OwnProvider, _panAccount.ActiveKind);
+        }
+
+        /// <summary>把指定 provider 当前的令牌写回配置（校验用的临时 provider 也走这里，避免轮换后的 refresh_token 丢失）。</summary>
+        private void PersistProviderTokenFrom(IPanProvider provider, PanKind kind)
+        {
+            if (provider == null)
                 return;
             // 令牌型统一判据（阿里/迅雷/PikPak）；Cookie 型各家不走这里。
-            if (!CredentialPolicies.IsTokenKind(_panAccount.ActiveKind))
+            if (!CredentialPolicies.IsTokenKind(kind))
                 return;
             try
             {
-                if (_panAccount.ActiveKind == PanKind.Aliyun)
+                if (kind == PanKind.Aliyun)
                 {
-                    var a = _panAccount.OwnProvider as AliyunClient;
+                    var a = provider as AliyunClient;
                     if (a == null)
                         return;
                     string cur = a.RefreshToken ?? "";
@@ -100,9 +106,9 @@ namespace GeZi
                     if (changed)
                         SettingsStore.Save(_settings);
                 }
-                else if (_panAccount.ActiveKind == PanKind.Xunlei)
+                else if (kind == PanKind.Xunlei)
                 {
-                    var x = _panAccount.OwnProvider as XunleiClient;
+                    var x = provider as XunleiClient;
                     if (x == null)
                         return;
                     string cur = x.PanToken ?? "";
@@ -113,10 +119,10 @@ namespace GeZi
                         LogDetail("迅雷 pan_token 已更新，已保存。");
                     }
                 }
-                else if (_panAccount.ActiveKind == PanKind.PikPak)
+                else if (kind == PanKind.PikPak)
                 {
                     // PikPak 设备指纹须与登录时一致；refresh_token 续期可能轮换，两者变了就落盘。
-                    var p = _panAccount.OwnProvider as PikPakClient;
+                    var p = provider as PikPakClient;
                     if (p == null)
                         return;
                     string dev = p.DeviceId ?? "";

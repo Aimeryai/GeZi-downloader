@@ -56,6 +56,10 @@ namespace GeZi
         /// <summary>2026-12-22：WebView2 用户数据目录键；null = 按网盘共享（profile-aliyun）。</summary>
         private readonly string _profileKey;
 
+        /// <summary>2026-12-26：阿里校验令牌时复用已有设备身份，避免每次内嵌登录都新建设备（设备上限 10 台）。</summary>
+        private readonly string _aliyunDeviceId;
+        private readonly string _aliyunDevicePrivateKey;
+
         private Button _manualBtn;
         // 🚨 2026-11-03：「换账号」按钮已从界面删除（用户要求），
 
@@ -79,7 +83,8 @@ namespace GeZi
         /// <param name="clearSessionOnStart">打开时是否先清掉内嵌浏览器记住的登录状态。</param>
         /// <param name="startUrl">2026-11-04 新增：打开时导航到的自定义地址；null = 用默认登录页。</param>
         public WebLoginWindow(PanKind kind, Action<string> onCaptured, Action<string> log,
-            bool clearSessionOnStart = false, string startUrl = null, string profileKey = null)
+            bool clearSessionOnStart = false, string startUrl = null, string profileKey = null,
+            string aliyunDeviceId = null, string aliyunDevicePrivateKey = null)
         {
             _kind = kind;
             _onCaptured = onCaptured;
@@ -87,6 +92,8 @@ namespace GeZi
             _clearSessionOnStart = clearSessionOnStart;
             _startUrl = startUrl;
             _profileKey = profileKey;
+            _aliyunDeviceId = aliyunDeviceId;
+            _aliyunDevicePrivateKey = aliyunDevicePrivateKey;
 
             Title = PanUrlParser.DisplayNameOf(kind) + " 登录";
             // 与其它弹窗统一：自绘标题栏 + 主题背景 + 主题字体。
