@@ -513,6 +513,8 @@ namespace GeZi
             var b = new Button { Content = text };
             var s = Res<Style>("GhostButton", null);
             if (s != null) b.Style = s;
+            // 2026-12-26：暗色模式下 GhostButton 的 Foreground 没跟随主题（文字看不清），显式绑主题画刷。
+            b.SetResourceReference(Control.ForegroundProperty, "TextSecondaryBrush");
             if (onClick != null) b.Click += onClick;
             return b;
         }

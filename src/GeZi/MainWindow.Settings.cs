@@ -186,6 +186,7 @@ namespace GeZi
                 int cur = _settings != null ? _settings.DiskMediaOverride : 0;
                 if (cur < 0 || cur > 2) cur = 0;
                 string[] labels = { "自动检测（推荐）", "固态硬盘（SSD）", "机械硬盘（HDD）" };
+                var radioStyle = TryFindResource("AppRadioButton") as Style;
                 var radios = new List<RadioButton>();
                 for (int i = 0; i < labels.Length; i++)
                 {
@@ -196,6 +197,7 @@ namespace GeZi
                         Margin = new Thickness(0, i == 0 ? 0 : 8, 0, 0),
                         IsChecked = cur == i,
                     };
+                    if (radioStyle != null) rb.Style = radioStyle;
                     radios.Add(rb);
                     form.Children.Add(rb);
                 }

@@ -418,7 +418,8 @@
                                      Fill="{DynamicResource TextPrimaryBrush}"
                                      Visibility="Collapsed"/>
                         </Grid>
-                        <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"
+                                          TextElement.Foreground="{TemplateBinding Foreground}"/>
                     </StackPanel>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">

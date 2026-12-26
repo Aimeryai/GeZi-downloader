@@ -3578,3 +3578,18 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `1e43d24dab960ea5`）。空 catch 门禁报 52 vs 基线 43（新增 9 处均为之前提交遗留：Pan115Client/DialogChrome/MainWindow.Pending/Settings/xaml.cs/NotifyToast，非本轮引入，未改基线）。
 
 **什么没验证**：天翼 API 强制 IPv4 后 `curIp` 是否变成 `221.198.66.94`（需真机重新登录天翼看日志）；PikPak 诊断日志真机输出（需重新登录 PikPak 后看 `GeZi.log` 的 `[PikPak]` 行）；PikPak 令牌 44 分钟失效是网页令牌短有效期还是外部轮换（待诊断日志确认）。
+
+---
+
+## 2026-12-26 第二十一轮补 34：磁盘类型弹窗单选圆点改用 AppRadioButton + 暗色文字修复
+
+**用户反馈**：磁盘类型弹窗的单选圆圈选中点没对齐（默认 WPF RadioButton 样式）；暗色模式下选项文字和「取消」看不清。
+
+**改法**：
+- `MainWindow.Settings.cs` `OnDiskMediaClick`：三个 `RadioButton` 套用项目现成的 `AppRadioButton` 样式（16×16 外圈 + 8×8 居中内点，跟随主题色）。
+- `Styles.Misc.xaml` `AppRadioButton`：`ContentPresenter` 加 `TextElement.Foreground="{TemplateBinding Foreground}"`，确保文字跟随主题。
+- `DialogChrome.SecondaryButton`：显式 `SetResourceReference(Control.ForegroundProperty, "TextSecondaryBrush")`，暗色下「取消」不再变深色。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `e6588951b3952521798432f433ac9ff6`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `5c8730cf715f3512`）。
+
+**什么没验证**：真机截图确认浅色/暗色下圆点对齐与文字可读（用户要求停止窗口操作，未截图）。
