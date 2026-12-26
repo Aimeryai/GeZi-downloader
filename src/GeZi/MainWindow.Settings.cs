@@ -193,26 +193,6 @@ namespace GeZi
                     form.Children.Add(rb);
                 }
 
-                var risk = new TextBlock
-                {
-                    Text = "手动指定可能与实际不符，可能导致并发过高或过低。",
-                    FontSize = 11.5,
-                    Margin = new Thickness(0, 12, 0, 0),
-                    TextWrapping = TextWrapping.Wrap,
-                    Visibility = cur == 0 ? Visibility.Collapsed : Visibility.Visible,
-                };
-                risk.SetResourceReference(TextBlock.ForegroundProperty, "TextTertiaryBrush");
-                form.Children.Add(risk);
-                for (int i = 0; i < radios.Count; i++)
-                {
-                    int idx = i;
-                    radios[i].Checked += (s2, e2) =>
-                    {
-                        risk.Visibility = idx == 0 ? Visibility.Collapsed : Visibility.Visible;
-                        // 风险提示出现后内容变高，重新按内容收高度，否则底部按钮会被顶出窗口。
-                        DialogChrome.FitToContent(dlg, root, 420);
-                    };
-                }
                 Grid.SetRow(form, 1);
                 root.Children.Add(form);
 
@@ -233,13 +213,27 @@ namespace GeZi
                         if (radios[i].IsChecked == true) { chosen = i; break; }
                     if (chosen != cur)
                     {
+                        // 2026-12-26 第十九轮（用户：「下方这段小字完全没必要」）：去掉弹窗内小字，改为确定时弹风险确认。
+                        if (chosen != 0)
+                        {
+                            var r = AppDialog.Show(dlg,
+                                "手动指定磁盘类型可能与实际不符，\n可能导致并发过高或过低。\n\n确定改为「" + labels[chosen] + "」吗？",
+                                "确认磁盘类型",
+                                MessageBoxButton.OKCancel, MessageBoxImage.Warning);
+                            if (r != MessageBoxResult.OK) return;
+                        }
                         _settings.DiskMediaOverride = chosen;
                         GeZi.DownloadEngine.Storage.DiskMedia.Forced = chosen == 1
                             ? GeZi.DownloadEngine.Storage.DiskMediaKind.Ssd
                             : chosen == 2 ? GeZi.DownloadEngine.Storage.DiskMediaKind.Hdd
                             : (GeZi.DownloadEngine.Storage.DiskMediaKind?)null;
                         SettingsStore.Save(_settings);
+                        // 2026-12-26 第十九轮（用户：「改成机械硬盘后状态没有立刻刷新，播放器还是能用」）：
+                        // 盘型变了要立刻重建策略/调度器并刷新播放器遮罩，不能等重启。
+                        RebuildPolicy();
+                        RecreateScheduler();
                         RefreshConcurrentBoxForDisk();
+                        RefreshPlayerHddMask();
                         Log("磁盘类型：" + labels[chosen]);
                         ShowIslandNotice(chosen == 0
                             ? "磁盘类型已恢复自动检测"

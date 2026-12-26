@@ -2934,3 +2934,20 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 b9a6a2d9 与 bin 一致；截图核对：尺子按钮正方形且在右方空白居中、超载弹窗出现且取消后档位仍为标准、链接池弹窗出现且取消后仍为关、连接数弹窗白底在 32 上）。
 
 **什么没验证**：滑块跟手的动态观感（静态截图看不出，未录屏）；深色主题未截图；其余七家网盘连接数弹窗未逐个打开（共用组件）。
+
+---
+
+## 2026-12-26 UI 第十九轮：磁盘类型切换立刻刷新播放器遮罩 + 去掉弹窗风险小字改确认框
+
+**现象**：用户 2 条反馈：① 改成机械硬盘后状态没有立刻刷新（播放器还是能用）；② 磁盘类型弹窗下方「手动指定可能与实际不符…」小字完全没必要。
+
+**根因**
+- ① `OnDiskMediaClick` 确定后只调 `RefreshConcurrentBoxForDisk()`，没调 `RefreshPlayerHddMask()` / `RebuildPolicy()` / `RecreateScheduler()`，播放器遮罩要等重启才出现。
+- ② 弹窗内常驻风险小字占空间。
+
+**改法**
+- `MainWindow.Settings.cs`：`OnDiskMediaClick` 删掉 `risk` 小字与 `Checked` 事件；确定时若选非自动先弹 `AppDialog.Show` 风险确认（取消留在弹窗）；应用后加 `RebuildPolicy(); RecreateScheduler(); RefreshConcurrentBoxForDisk(); RefreshPlayerHddMask();`。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 3a1e4769 与 bin 一致；截图核对：选机械盘确定后播放器卡片立刻出现「机械硬盘无法支持边下边看」遮罩、同时下载任务数变 1；恢复自动检测后遮罩消失、回 3；枚举窗口确认「确认磁盘类型」弹窗出现）。
+
+**什么没验证**：确认框点「取消」后留在磁盘类型弹窗的交互（未点取消实测）；深色主题未截图。
