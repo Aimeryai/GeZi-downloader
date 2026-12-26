@@ -1021,8 +1021,27 @@ namespace GeZi
             {
                 bool any = false;
                 bool wasPrimary = false;
+                bool inRepo = false;
                 try
                 {
+                    // 2026-12-26：账号库优先（LoadAll 从库读），XML 文件可能已不存在；库里存在也要能删。
+                    var repo = AccountMirror.Repository;
+                    if (repo != null)
+                    {
+                        try
+                        {
+                            foreach (var r in repo.List((PanKind)panKind))
+                            {
+                                if (r != null && string.Equals(r.Key, key, StringComparison.Ordinal))
+                                {
+                                    inRepo = true;
+                                    wasPrimary = r.IsPrimary;
+                                    break;
+                                }
+                            }
+                        }
+                        catch { /* 库读失败按旧 XML 路径处理 */ }
+                    }
                     var p = ProfilePath(panKind, key);
                     if (File.Exists(p))
                     {
@@ -1052,10 +1071,11 @@ namespace GeZi
                     error = DescribeRemoveError(ex);
                     LogRemoveFailure(panKind, key, ex);
                 }
-                if (any)
+                if (any || inRepo)
                 {
                     // 删档案同时删库记录与密钥，否则档案删凭证还在。
                     AccountMirror.MirrorRemove((PanKind)panKind, key);
+                    any = true;
                 }
                 if (any && wasPrimary)
                 {
