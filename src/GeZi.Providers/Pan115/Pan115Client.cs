@@ -15,7 +15,7 @@ using GeZi.Providers.Shared;
 namespace GeZi.Providers.Pan115
 {
     /// <summary>115 网盘客户端：网页 Cookie 登录；分享走 share/snap + app/share/downurl 免转存直链；自有盘走电脑端加密 downurl。</summary>
-    public sealed class Pan115Client : IPanProvider, IPanLoginStateSource, IPanShareSaver
+    public sealed class Pan115Client : IPanProvider, IPanLoginStateSource, IPanShareSaver, IPanLegacyTempCleaner
     {
         /// <summary>诊断日志钩子，由主程序挂到落盘日志（Detail 级）。</summary>
         public static Action<string> Log;
@@ -476,6 +476,44 @@ namespace GeZi.Providers.Pan115
             return cid;
         }
 
+        /// <summary>根目录 GeZi 中转文件夹：已有就复用，没有就建（与阿里/139/天翼/PikPak 一致）。</summary>
+        private async Task<string> EnsureRootFolderAsync(CancellationToken cancel)
+        {
+            try
+            {
+                var root = await ListOwnDirAsync("0", cancel).ConfigureAwait(false);
+                foreach (var e in root)
+                {
+                    if (e.IsDir && string.Equals(e.Name, "GeZi", StringComparison.Ordinal))
+                        return e.Fid;
+                }
+            }
+            catch
+            {
+                // 列根目录失败不阻断转存：下面仍会尝试建 GeZi。
+            }
+            return await CreateFolderAsync("0", "GeZi", cancel).ConfigureAwait(false);
+        }
+
+        /// <summary>清理旧版留在根目录的 GeZi临时转存_* 文件夹（只处理本程序生成的旧命名，不碰用户目录）。</summary>
+        public async Task<int> PurgeLegacyTempFoldersAsync(CancellationToken cancel = default)
+        {
+            if (!IsLoggedIn) return 0;
+            IReadOnlyList<QuarkFileEntry> root;
+            try { root = await ListOwnDirAsync("0", cancel).ConfigureAwait(false); }
+            catch (QuarkApiException) { return 0; }
+            var ids = new List<string>();
+            foreach (QuarkFileEntry e in root)
+            {
+                if (e.IsDir && !string.IsNullOrEmpty(e.Name)
+                    && e.Name.StartsWith("GeZi临时转存_", StringComparison.Ordinal))
+                    ids.Add(e.Fid);
+            }
+            if (ids.Count == 0) return 0;
+            await DeleteFilesAsync(ids, cancel).ConfigureAwait(false);
+            return ids.Count;
+        }
+
         /// <summary>转存分享到自己的临时文件夹再取链（默认路线；容量不足由上层降级免转存直链）。</summary>
         public async Task<IReadOnlyList<DownloadLink>> SaveShareAsync(
             PanShareRef shareRef, IList<PanFileEntry> files, CancellationToken cancel = default)
@@ -489,8 +527,12 @@ namespace GeZi.Providers.Pan115
                 if (f != null && !f.IsDir && !string.IsNullOrEmpty(f.Fid)) ids.Add(f.Fid);
             if (ids.Count == 0) return result;
 
-            string tempName = "GeZi临时转存_" + Guid.NewGuid().ToString("N").Substring(0, 8);
-            string tempId = await CreateFolderAsync("0", tempName, cancel).ConfigureAwait(false);
+            // 2026-12-26：转存目录统一 GeZi（用户要求）——根目录 GeZi 下建 t_<12位> 随机子目录（与阿里/139/天翼/PikPak 一致）。
+            string rootId = await EnsureRootFolderAsync(cancel).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(rootId))
+                throw new QuarkApiException("115 无法创建 GeZi 中转文件夹", "empty");
+            string tempName = "t_" + Guid.NewGuid().ToString("N").Substring(0, 12);
+            string tempId = await CreateFolderAsync(rootId, tempName, cancel).ConfigureAwait(false);
             try
             {
                 string form = "share_code=" + Uri.EscapeDataString(shareCode)
@@ -566,7 +608,16 @@ namespace GeZi.Providers.Pan115
             sb.Append("pid=0&ignore_warn=1");
             for (int i = 0; i < fileIds.Count; i++)
                 sb.Append("&fid[").Append(i).Append("]=").Append(Uri.EscapeDataString(fileIds[i] ?? ""));
-            await PostFormAsync(ApiBase + "/rb/delete", sb.ToString(), cancel).ConfigureAwait(false);
+            string form = sb.ToString();
+            try
+            {
+                await PostFormAsync(ApiBase + "/rb/delete", form, cancel).ConfigureAwait(false);
+            }
+            catch (QuarkApiException ex) when (string.Equals(ex.Code as string, "800007", StringComparison.Ordinal))
+            {
+                // 115 删除文件夹可能返回 800007（需确认），按参考项目再确认一次。
+                await PostFormAsync(ApiBase + "/rb/delete", form, cancel).ConfigureAwait(false);
+            }
         }
 
         public async Task<IReadOnlyList<QuarkFileEntry>> ListOwnDirAsync(

@@ -105,7 +105,7 @@ namespace GeZi
                     await SweepStaleStoredAsync();
                     // 迅雷中转文件夹：旧版重复转存留下的 (1)(2)(3) 在这里一次清掉（无活任务才清）。
                     await SweepXunleiTempFolderAsync();
-                    // 139/天翼/PikPak 旧版根目录 GeZi临时转存_<guid>：统一迁到 GeZi 后清掉遗留。
+                    // 139/天翼/PikPak/115 旧版根目录 GeZi临时转存_<guid>：统一迁到 GeZi 后清掉遗留。
                     await SweepLegacyTempFoldersAsync();
                 }));
             _loginNick = nick ?? "";

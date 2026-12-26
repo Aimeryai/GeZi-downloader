@@ -3339,3 +3339,24 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 - 点「丢弃这些任务」→ 日志「16:25:32 已丢弃 1 个未完成任务，本地残留已清理（释放 16.99 MB），网盘文件保留。」；任务页截图 `discard3_tasks_after.png`：「未完成」入口消失、空状态正常。
 
 **什么没验证**：丢弃时任务正在下载中（`_tasks` 有活任务）的场景——本次实测是启动后未恢复任务（`_tasks` 为空、只有 pending 记录）的丢弃；代码层已加取消+移除+重试，未用真实下载中的任务复测。
+
+---
+
+## 2026-12-26 第二十一轮补 20：115 转存目录统一 GeZi（用户要求）+ 旧版 GeZi临时转存_* 清理
+
+**用户反馈**：115 根目录出现 `GeZi临时转存_b8f15f9f`，之前要求过转存文件夹统一命名；让检查 115、天翼、PikPak。
+
+**检查结果**
+- 天翼：已是根目录 `GeZi` + `t_<12位>` 子目录（2026-12-23 第九轮已统一）✓
+- PikPak：已是根目录 `GeZi` + `t_<12位>` 子目录 ✓
+- 115：上一轮补 16 实现转存时用了 `GeZi临时转存_<8位>`，未按「统一 GeZi」要求 ✗
+
+**改法**
+- `Pan115Client.SaveShareAsync`：改为根目录 `GeZi`（已有复用、没有就建，`EnsureRootFolderAsync`）+ `t_<12位>` 随机子目录，与阿里/139/天翼/PikPak 一致；`StoredId=子目录 id`，失败只删子目录。
+- `Pan115Client` 实现 `IPanLegacyTempCleaner.PurgeLegacyTempFoldersAsync`：列根目录删 `GeZi临时转存_*` 旧文件夹。
+- `Pan115Client.DeleteFilesAsync`：`errno=800007`（删除需确认）时按参考项目再确认一次。
+- `MainWindow.Browse.cs` `SweepLegacyTempFoldersAsync`：清理列表加 `PanKind.Pan115`（启动且无未完成任务时清掉 115 旧版 `GeZi临时转存_*`）。
+
+**验收**：编译 Rebuild 0 警告 0 错误；自检 `SELFTEST_OK`；部署 md5 `57a33474` 与 bin 一致。
+
+**什么没验证**：115 新转存目录 `GeZi/t_xxx` 端到端（用户说不用验证了）；启动清理 115 旧版 `GeZi临时转存_b8f15f9f` 的实际删除（代码已接入，未实测）。

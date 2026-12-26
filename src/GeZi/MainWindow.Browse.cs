@@ -253,7 +253,7 @@ namespace GeZi
         {
             if (HasLiveTaskRows())
                 return;
-            PanKind[] kinds = { PanKind.C139, PanKind.Tianyi, PanKind.PikPak };
+            PanKind[] kinds = { PanKind.C139, PanKind.Tianyi, PanKind.PikPak, PanKind.Pan115 };
             foreach (PanKind kind in kinds)
             {
                 try
