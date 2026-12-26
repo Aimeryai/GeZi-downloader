@@ -510,6 +510,8 @@ namespace GeZi
                     // 回调只做落盘，失败不影响请求
                 }
             };
+            // 2026-12-26：PikPak 请求网络异常时探测并提示（代理规则把 mypikpak 走了直连 / 代理未开）。
+            AttachPikPakNetworkDiagnostics();
             // 否则「有账号但没一个在用」。
             try { AccountStore.EnsurePrimaryFlags(); } catch { }
             // 2026-12-06：收敛阿里/迅雷重复档案；旧版实测 6 份。

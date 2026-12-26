@@ -3461,3 +3461,27 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致）；重新打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `0de388358a6449d9`）。
 
 **什么没验证**：天翼登录后真机观察日志出现「天翼云盘 Cookie 已随服务端轮换更新并保存。」且 Cookie 不再十几分钟失效；天翼是否还要求账号密码自动重登（wenxi 两者都做，本轮只做 Set-Cookie 写回）。
+
+---
+
+## 2026-12-26 第二十一轮补 27：PikPak 代理规则直连检测与提示（方案 1）
+
+**用户要求**：「我选一」——GeZi 侧检测 PikPak 被代理规则直连并明确提示，不要求最终用户改代理软件规则。
+
+**实测事实**：直连 `user.mypikpak.com` 也能返回 401（0.38s），`captcha/init` 直连也返回 200——「连接失败/超时」不能作为被直连的判据；FlClash 运行时配置 `%APPDATA%\com.follow\clash\config.yaml` 的 `rules:` 段含 `RULE-SET,cn,DIRECT` 且无 mypikpak 显式代理规则 → 判定为直连。
+
+**改法**
+- `PikPakClient.cs`：新增静态回调 `NetworkFailed`（60 秒节流）；所有请求（`_http.SendAsync` 6 处 + 账密登录 2 处）改走 `SendAsync`/`SendStaticAsync` 包装，网络异常（非用户取消）时触发回调后重抛。
+- `MainWindow.PikPakProxy.cs`（新文件）：
+  - `DetectClashPikPakRule()`：读 FlClash/Clash Verge 运行时配置 `rules:` 段，按顺序判断 mypikpak 显式规则（DIRECT/REJECT → direct，否则 proxy）、`RULE-SET,cn,DIRECT`/`GEOSITE,cn,DIRECT` → direct、`mode: global` → proxy、`mode: direct` → direct；非 Clash 系返回 unknown。
+  - `IsSystemProxyConfigured()`：`WebRequest.GetSystemWebProxy().GetProxy(user.mypikpak.com)` 是否非直连。
+  - `GetProxyExitCountryAsync()`：强制走系统代理请求 `api.ipify.org` 取出口 IP，再查 `api.ip.sb/geoip/<ip>`（备用 `ipwho.is/<ip>`）的 `country_code`。
+  - `CheckPikPakProxyRuleAsync()`：打开 PikPak 登录入口（`OnPikPakLoginMenu`/`OnPikPakWebLogin`/`OnPikPakPasswordLogin`）时主动检测——规则直连 → 提示「检测到代理规则把 mypikpak.com 走了直连。请在代理软件里把模式切到「全局」，或在规则里让 mypikpak.com 走代理。」；系统代理未配置 → 提示打开代理；规则未知且出口 CN → 提示切换节点。灵动岛 + 软弹窗 + 日志。
+  - `DiagnosePikPakNetworkAsync()`：`NetworkFailed` 触发时按同样逻辑诊断并提示（2 分钟节流）。
+- `MainWindow.xaml.cs` 构造函数挂 `AttachPikPakNetworkDiagnostics()`。
+
+**实测**：反射验证 `DetectClashPikPakRule=direct`、`IsSystemProxyConfigured=True`；真机启动 GeZi → 登录页点 PikPak「登录账号」→ 灵动岛弹出「PikPak：检测到代理规则把 mypikpak.com 走了直连。请在代理软件里把模式切到「全局」，或在规则里让 mypikpak.com 走代理。」，日志同步写入「PikPak 代理检测：…」。Python 验证 `api.ipify.org` 走系统代理返回 54.67.100.86、`api.ip.sb/geoip/54.67.100.86` 返回 200。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致）；重新打包 `artifacts/GeZi-v2.5.0-win-x64.zip`。
+
+**什么没验证**：`GetProxyExitCountryAsync` 在 .NET Framework 下（本机 TLS 不可用，未实测）；非 Clash 系代理软件（v2rayN 等）走「出口 CN」分支的提示；`NetworkFailed` 触发路径（本机 TLS 不可用，未实测请求失败时诊断）；软弹窗 `NotifyToast` 是否同时弹出（截图只看到灵动岛）。

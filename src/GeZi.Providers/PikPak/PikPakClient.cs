@@ -66,6 +66,64 @@ namespace GeZi.Providers.PikPak
             "6Pf1l8UTeuzYldGtb/d",
         };
 
+        /// <summary>2026-12-26：PikPak 请求网络异常（超时/连接失败）时回调，宿主据此探测并提示「代理规则把 mypikpak 走了直连」。</summary>
+        public static Action<string> NetworkFailed;
+
+        private static DateTime _lastNetworkFailedNotifyUtc = DateTime.MinValue;
+
+        private static void NotifyNetworkFailed(Exception ex)
+        {
+            try
+            {
+                var cb = NetworkFailed;
+                if (cb == null)
+                    return;
+                DateTime now = DateTime.UtcNow;
+                if (now - _lastNetworkFailedNotifyUtc < TimeSpan.FromSeconds(60))
+                    return;
+                _lastNetworkFailedNotifyUtc = now;
+                cb(ex == null ? "" : ex.Message);
+            }
+            catch
+            {
+                // 诊断回调失败不影响请求本身
+            }
+        }
+
+        private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken cancel)
+        {
+            try
+            {
+                return await _http.SendAsync(req, cancel).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                NotifyNetworkFailed(ex);
+                throw;
+            }
+        }
+
+        private static async Task<HttpResponseMessage> SendStaticAsync(HttpClient http, HttpRequestMessage req, CancellationToken cancel)
+        {
+            try
+            {
+                return await http.SendAsync(req, cancel).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                NotifyNetworkFailed(ex);
+                throw;
+            }
+        }
+
         private readonly HttpClient _http;
         private readonly HttpClientHandler _handler;
         private string _refreshToken;
@@ -194,7 +252,7 @@ namespace GeZi.Providers.PikPak
                     tokenBody["client_secret"] = ClientSecret;
                 req.Content = new StringContent(PanJson.Serialize(tokenBody), Encoding.UTF8, "application/json");
                 AddBaseHeaders(req);
-                HttpResponseMessage resp = await _http.SendAsync(req, cancel);
+                HttpResponseMessage resp = await SendAsync(req, cancel);
                 string text = await resp.Content.ReadAsStringAsync();
                 object obj = PanJson.Deserialize(text);
                 string at = PanJson.AsString(PanJson.Get(obj, "access_token"));
@@ -260,7 +318,7 @@ namespace GeZi.Providers.PikPak
             AddBaseHeaders(req);
             if (!string.IsNullOrEmpty(_accessToken))
                 req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + _accessToken);
-            HttpResponseMessage resp = await _http.SendAsync(req, cancel);
+            HttpResponseMessage resp = await SendAsync(req, cancel);
             object obj = PanJson.Deserialize(await resp.Content.ReadAsStringAsync());
             string url = PanJson.AsString(PanJson.Get(obj, "url"));
             if (!string.IsNullOrEmpty(url))
@@ -279,7 +337,7 @@ namespace GeZi.Providers.PikPak
             AddBaseHeaders(req);
             req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + _accessToken);
             req.Headers.TryAddWithoutValidation("X-Captcha-Token", _captchaToken);
-            HttpResponseMessage resp = await _http.SendAsync(req, cancel);
+            HttpResponseMessage resp = await SendAsync(req, cancel);
             string text = await resp.Content.ReadAsStringAsync();
             object obj = PanJson.Deserialize(text);
             int status = (int)resp.StatusCode;
@@ -338,7 +396,7 @@ namespace GeZi.Providers.PikPak
                 // 游客可访问：仅设备头，无 Bearer。
                 var req = new HttpRequestMessage(HttpMethod.Get, url);
                 AddBaseHeaders(req);
-                HttpResponseMessage resp = await _http.SendAsync(req, cancel);
+                HttpResponseMessage resp = await SendAsync(req, cancel);
                 object obj = PanJson.Deserialize(await resp.Content.ReadAsStringAsync());
                 token = PanJson.AsString(PanJson.Get(obj, "pass_code_token")) ?? "";
                 if (string.IsNullOrEmpty(token))
@@ -666,7 +724,7 @@ namespace GeZi.Providers.PikPak
                 await RefreshAsync(cancel);
                 AddBaseHeaders(req);
                 req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + _accessToken);
-                HttpResponseMessage resp = await _http.SendAsync(req, cancel);
+                HttpResponseMessage resp = await SendAsync(req, cancel);
                 object obj = PanJson.Deserialize(await resp.Content.ReadAsStringAsync());
                 if (!resp.IsSuccessStatusCode)
                     throw new QuarkApiException("PikPak 校验失败", "401", null, (int)resp.StatusCode);
@@ -695,7 +753,7 @@ namespace GeZi.Providers.PikPak
                     url += "&pass_code=" + Uri.EscapeDataString(shareRef.Passcode);
                 var req = new HttpRequestMessage(HttpMethod.Get, url);
                 AddBaseHeaders(req);
-                HttpResponseMessage resp = await _http.SendAsync(req, cancel);
+                HttpResponseMessage resp = await SendAsync(req, cancel);
                 object obj = PanJson.Deserialize(await resp.Content.ReadAsStringAsync());
                 if (!resp.IsSuccessStatusCode)
                     throw new QuarkApiException("HTTP " + (int)resp.StatusCode,
@@ -754,7 +812,7 @@ namespace GeZi.Providers.PikPak
                 initReq.Headers.TryAddWithoutValidation("User-Agent", Ua);
                 initReq.Headers.TryAddWithoutValidation("X-Device-Id", deviceId);
                 initReq.Headers.TryAddWithoutValidation("X-Client-Id", ClientId);
-                HttpResponseMessage initResp = await http.SendAsync(initReq, cancel);
+                HttpResponseMessage initResp = await SendStaticAsync(http, initReq, cancel);
                 object initObj = PanJson.Deserialize(await initResp.Content.ReadAsStringAsync());
                 if (!initResp.IsSuccessStatusCode)
                     throw new QuarkApiException(
@@ -779,7 +837,7 @@ namespace GeZi.Providers.PikPak
                 signinReq.Headers.TryAddWithoutValidation("User-Agent", Ua);
                 signinReq.Headers.TryAddWithoutValidation("X-Device-Id", deviceId);
                 signinReq.Headers.TryAddWithoutValidation("X-Client-Id", ClientId);
-                HttpResponseMessage resp = await http.SendAsync(signinReq, cancel);
+                HttpResponseMessage resp = await SendStaticAsync(http, signinReq, cancel);
                 object obj = PanJson.Deserialize(await resp.Content.ReadAsStringAsync());
                 if (!resp.IsSuccessStatusCode)
                     throw new QuarkApiException(

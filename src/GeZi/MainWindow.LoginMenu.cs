@@ -464,6 +464,7 @@ namespace GeZi
         /// <summary>PikPak「登录账号」：弹出密码登录 / 内嵌登录两种方式（2026-12-22 同夸克）。</summary>
         internal void OnPikPakLoginMenu(object sender, RoutedEventArgs e)
         {
+            CheckPikPakProxyRuleOnLogin();
             ShowChoiceMenu(sender, new[]
             {
                 Tuple.Create("密码登录", (Action)(() => OnPikPakPasswordLogin(sender, e))),
@@ -480,6 +481,7 @@ namespace GeZi
         /// <summary>PikPak 内嵌登录：网页登录 mypikpak.com 后自动从 localStorage 取 refresh_token。</summary>
         private void OnPikPakWebLogin(object sender, RoutedEventArgs e)
         {
+            CheckPikPakProxyRuleOnLogin();
             OpenProviderWebLogin(PanKind.PikPak);
         }
 
@@ -492,6 +494,7 @@ namespace GeZi
         /// <summary>PikPak 账密登录：开 PanPasswordLoginWindow，成功后写 refresh_token + 设备指纹。</summary>
         private void OnPikPakPasswordLogin(object sender, RoutedEventArgs e)
         {
+            CheckPikPakProxyRuleOnLogin();
             OpenPasswordLogin(PanKind.PikPak);
         }
 
