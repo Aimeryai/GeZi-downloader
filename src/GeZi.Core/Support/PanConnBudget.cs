@@ -22,8 +22,8 @@ namespace GeZi.Core.Support
         /// <summary>移动 139：OBS 预签名直链，测试期全放开到 2048。</summary>
         public const int C139 = 2048;
 
-        /// <summary>城通：免费档服务端限速，连接预算同档放开（速度由服务端决定）。</summary>
-        public const int Ctfile = 2048;
+        /// <summary>115网盘：签名直链，连接预算同档放开（速度由服务端决定）。</summary>
+        public const int Pan115 = 2048;
 
         /// <summary>天翼：签名 CDN 直链，测试期全放开到 2048。</summary>
         public const int Tianyi = 2048;
@@ -52,7 +52,7 @@ namespace GeZi.Core.Support
                 case 2: return Aliyun;
                 case 3: return Xunlei;
                 case 4: return C139;
-                case 5: return Ctfile;
+                case 5: return Pan115;
                 case 6: return Tianyi;
                 case 7: return PikPak;
                 default: return Quark;

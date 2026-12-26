@@ -201,7 +201,7 @@ namespace GeZi
                     ? _settings.XunleiWebDeviceId
                     : (_settings.XunleiDeviceId ?? ""),
                 C139Cookie = _settings.C139Cookie ?? "",
-                CtfileCookie = _settings.CtfileCookie ?? "",
+                Pan115Cookie = _settings.Pan115Cookie ?? "",
                 TianyiCookie = _settings.TianyiCookie ?? "",
                 PikPakRefreshToken = _settings.PikPakRefreshToken ?? "",
                 PikPakDeviceId = _settings.PikPakDeviceId ?? "",
@@ -382,7 +382,7 @@ namespace GeZi
 
         // ----多网盘账号卡片（登录页）----
 
-        /// <summary>刷新登录页八张网盘卡的状态（夸克 / UC / 阿里 / 迅雷 / 139 / 城通 / 天翼 / PikPak）。</summary>
+        /// <summary>刷新登录页八张网盘卡的状态（夸克 / UC / 阿里 / 迅雷 / 139 / 115网盘 / 天翼 / PikPak）。</summary>
         private void RefreshPanCards()
         {
             if (_loginPage == null) return;
@@ -414,16 +414,16 @@ namespace GeZi
                     PanAccountName(PanKind.Xunlei),
                     "", SavedTip, LoginEntryName + "或粘贴令牌");
 
-                // 新四家：C139/城通/天翼为网页 Cookie，PikPak 为账密换 refresh_token。
+                // 新四家：C139/115网盘/天翼为网页 Cookie，PikPak 为账密换 refresh_token。
                 ApplyPanCard(PanKind.C139, _loginPage.C139PanStatusText, _loginPage.C139PanHintText,
                     PanCardHasCredential(PanKind.C139), PanSignedIn(PanKind.C139),
                     PanAccountName(PanKind.C139),
                     "", SavedTip, "网页登录 · Cookie 自动保存");
 
-                ApplyPanCard(PanKind.Ctfile, _loginPage.CtfilePanStatusText, _loginPage.CtfilePanHintText,
-                    PanCardHasCredential(PanKind.Ctfile), PanSignedIn(PanKind.Ctfile),
-                    PanAccountName(PanKind.Ctfile),
-                    "", SavedTip, "账号密码登录");
+                ApplyPanCard(PanKind.Pan115, _loginPage.Pan115PanStatusText, _loginPage.Pan115PanHintText,
+                    PanCardHasCredential(PanKind.Pan115), PanSignedIn(PanKind.Pan115),
+                    PanAccountName(PanKind.Pan115),
+                    "", SavedTip, "网页登录 · Cookie 自动保存");
 
                 ApplyPanCard(PanKind.Tianyi, _loginPage.TianyiPanStatusText, _loginPage.TianyiPanHintText,
                     PanCardHasCredential(PanKind.Tianyi), PanSignedIn(PanKind.Tianyi),
@@ -766,7 +766,7 @@ namespace GeZi
                 var kinds = new[]
                 {
                     PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
-                    PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak,
+                    PanKind.C139, PanKind.Pan115, PanKind.Tianyi, PanKind.PikPak,
                 };
                 var tasks = new List<Task>();
                 foreach (var kind in kinds)

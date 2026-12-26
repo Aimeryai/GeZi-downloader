@@ -17,7 +17,7 @@ namespace GeZi.DownloadEngine.Planning
         public readonly int ThreadsAliyun;
         public readonly int ThreadsXunlei;
         public readonly int ThreadsC139;
-        public readonly int ThreadsCtfile;
+        public readonly int ThreadsPan115;
         public readonly int ThreadsTianyi;
         public readonly int ThreadsPikPak;
         public readonly int HddMaxConcurrency;
@@ -34,7 +34,7 @@ namespace GeZi.DownloadEngine.Planning
             int hddMaxConcurrency, int maxTotalSpeedKb, int altLinks,
             bool strictVerify, bool autoClean, string outDir, string partsRoot,
             System.Collections.Generic.IEnumerable<string> partsDirsKnown,
-            int threadsC139 = 0, int threadsCtfile = 0, int threadsTianyi = 0, int threadsPikPak = 0)
+            int threadsC139 = 0, int threadsPan115 = 0, int threadsTianyi = 0, int threadsPikPak = 0)
         {
             Revision = revision;
             ConcurrentTasks = concurrentTasks;
@@ -44,7 +44,7 @@ namespace GeZi.DownloadEngine.Planning
             ThreadsAliyun = threadsAliyun;
             ThreadsXunlei = threadsXunlei;
             ThreadsC139 = threadsC139;
-            ThreadsCtfile = threadsCtfile;
+            ThreadsPan115 = threadsPan115;
             ThreadsTianyi = threadsTianyi;
             ThreadsPikPak = threadsPikPak;
             HddMaxConcurrency = hddMaxConcurrency;
@@ -98,7 +98,7 @@ namespace GeZi.DownloadEngine.Planning
                 case PanKind.Aliyun: return ThreadsAliyun;
                 case PanKind.Xunlei: return ThreadsXunlei;
                 case PanKind.C139: return ThreadsC139;
-                case PanKind.Ctfile: return ThreadsCtfile;
+                case PanKind.Pan115: return ThreadsPan115;
                 case PanKind.Tianyi: return ThreadsTianyi;
                 case PanKind.PikPak: return ThreadsPikPak;
                 default: return ThreadsQuark;
@@ -115,7 +115,7 @@ namespace GeZi.DownloadEngine.Planning
                 case PanKind.Aliyun: want = 64; break;
                 case PanKind.Xunlei: want = 8; break;   // 2026-12-23：16 路实测部分分片 503，默认降 8（仍可手动选 16）
                 case PanKind.C139: want = 64; break;
-                case PanKind.Ctfile: want = 16; break;   // 免费档服务端限速，多连接无益
+                case PanKind.Pan115: want = 16; break;   // 免费档服务端限速，多连接无益
                 case PanKind.Tianyi: want = 32; break;
                 case PanKind.PikPak: want = 32; break;
                 default: want = 512; break; // 夸克
@@ -153,7 +153,7 @@ namespace GeZi.DownloadEngine.Planning
                     return 8L * 1024;
                 case PanKind.Xunlei:
                     return 16L * 1024;
-                case PanKind.Ctfile:
+                case PanKind.Pan115:
                     return 8L * 1024;    // 免费档限速量级
                 case PanKind.C139:
                 case PanKind.Tianyi:

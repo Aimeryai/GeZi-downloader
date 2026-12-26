@@ -191,10 +191,10 @@ namespace GeZi.Providers.Shared
             return C139(PanLoginFailure.FromException(ex));
         }
 
-        /// <summary>城通：401 才算失效；423 是分享密码错，不算。</summary>
-        public static PanLoginState FromCtfileException(Exception ex)
+        /// <summary>115网盘：401 / 990001 才算失效；提取码错不算。</summary>
+        public static PanLoginState FromPan115Exception(Exception ex)
         {
-            return Ctfile(PanLoginFailure.FromException(ex));
+            return Pan115(PanLoginFailure.FromException(ex));
         }
 
         /// <summary>天翼：InvalidSessionKey 一类 + 401/3xx 算失效。</summary>
@@ -260,10 +260,10 @@ namespace GeZi.Providers.Shared
             return Classify(failure, "移动云盘", C139ExpiredCodes);
         }
 
-        /// <summary>城通：只看 401（HTTP 或业务码）。</summary>
-        public static PanLoginState Ctfile(PanLoginFailure failure)
+        /// <summary>115网盘：401 / 990001（未登录）算失效。</summary>
+        public static PanLoginState Pan115(PanLoginFailure failure)
         {
-            return Classify(failure, "城通网盘", new[] { "401" });
+            return Classify(failure, "115网盘", new[] { "401", "990001" });
         }
 
         /// <summary>天翼：会话失效码集合 + 401；3xx 在客户端已转成失效异常。</summary>

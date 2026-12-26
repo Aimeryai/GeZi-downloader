@@ -56,7 +56,7 @@ namespace GeZi.DownloadEngine
             new SemaphoreSlim(GeZi.Core.Support.PanConnBudget.Aliyun, GeZi.Core.Support.PanConnBudget.Aliyun),
             new SemaphoreSlim(GeZi.Core.Support.PanConnBudget.Xunlei, GeZi.Core.Support.PanConnBudget.Xunlei),
             new SemaphoreSlim(GeZi.Core.Support.PanConnBudget.C139, GeZi.Core.Support.PanConnBudget.C139),
-            new SemaphoreSlim(GeZi.Core.Support.PanConnBudget.Ctfile, GeZi.Core.Support.PanConnBudget.Ctfile),
+            new SemaphoreSlim(GeZi.Core.Support.PanConnBudget.Pan115, GeZi.Core.Support.PanConnBudget.Pan115),
             new SemaphoreSlim(GeZi.Core.Support.PanConnBudget.Tianyi, GeZi.Core.Support.PanConnBudget.Tianyi),
             new SemaphoreSlim(GeZi.Core.Support.PanConnBudget.PikPak, GeZi.Core.Support.PanConnBudget.PikPak),
         };

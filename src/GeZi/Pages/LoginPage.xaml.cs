@@ -36,10 +36,10 @@ namespace GeZi
             if (h != null) h.OnC139WebLogin(sender, e);
         }
 
-        private void OnCtfileLoginMenu(object sender, RoutedEventArgs e)
+        private void OnPan115LoginMenu(object sender, RoutedEventArgs e)
         {
             var h = Host;
-            if (h != null) h.OnCtfileLoginMenu(sender, e);
+            if (h != null) h.OnPan115LoginMenu(sender, e);
         }
 
         private void OnExportCookies(object sender, RoutedEventArgs e)

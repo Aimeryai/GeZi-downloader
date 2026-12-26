@@ -75,10 +75,10 @@ namespace GeZi.Core.Support
             "aliyun",       // 阿里：*.aliyun.com
             "xunlei",       // 迅雷：pan.xunlei.com / xluser-ssl.xunlei.com
             "139.com",      // 移动：yun.139.com / caiyun.139.com / *-kd-njs.yun.139.com
-            "ctfile",       // 城通：rest/api/webapi.ctfile.com
-            "400gb",        // 城通域名族
-            "545c",         // 城通域名族
-            "pipipan",      // 城通域名族
+            "115.com",      // 115网盘：webapi.115.com / my.115.com
+            "115cdn",       // 115网盘分享：115cdn.com
+            "115rc",        // 115网盘分享：115rc.com
+            "anxia",        // 115网盘短链：anxia.com
             "189.cn",       // 天翼：cloud.189.cn / api.cloud.189.cn / open.e.189.cn
             "mypikpak",     // PikPak：api-drive/user.mypikpak.com
         };

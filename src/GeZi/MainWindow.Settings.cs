@@ -312,7 +312,7 @@ namespace GeZi
             if (_settings.ThreadsXunlei > ceiling) { _settings.ThreadsXunlei = ceiling; clamped = true; }
             // 2026-12-20：新四家同样要夹，否则切低档位后它们还会跑超额值。
             if (_settings.ThreadsC139 > ceiling) { _settings.ThreadsC139 = ceiling; clamped = true; }
-            if (_settings.ThreadsCtfile > ceiling) { _settings.ThreadsCtfile = ceiling; clamped = true; }
+            if (_settings.ThreadsPan115 > ceiling) { _settings.ThreadsPan115 = ceiling; clamped = true; }
             if (_settings.ThreadsTianyi > ceiling) { _settings.ThreadsTianyi = ceiling; clamped = true; }
             if (_settings.ThreadsPikPak > ceiling) { _settings.ThreadsPikPak = ceiling; clamped = true; }
 
@@ -812,10 +812,10 @@ namespace GeZi
 
                 // 🚨 2026-11-07：日志改用**各网盘实际生效值**，不再报那个已被删除的全局值。
                 Log(string.Format(
-                    "设置已生效（并发：夸克 {0} / UC {1} / 阿里 {2} / 迅雷 {3} / 移动 {4} / 城通 {5} / 天翼 {6} / PikPak {7} 路，同时下载 {8} 个）",
+                    "设置已生效（并发：夸克 {0} / UC {1} / 阿里 {2} / 迅雷 {3} / 移动 {4} / 115网盘 {5} / 天翼 {6} / PikPak {7} 路，同时下载 {8} 个）",
                     ThreadsFor(PanKind.Quark), ThreadsFor(PanKind.Uc),
                     ThreadsFor(PanKind.Aliyun), ThreadsFor(PanKind.Xunlei),
-                    ThreadsFor(PanKind.C139), ThreadsFor(PanKind.Ctfile),
+                    ThreadsFor(PanKind.C139), ThreadsFor(PanKind.Pan115),
                     ThreadsFor(PanKind.Tianyi), ThreadsFor(PanKind.PikPak), conc));
             }
             catch (Exception ex)

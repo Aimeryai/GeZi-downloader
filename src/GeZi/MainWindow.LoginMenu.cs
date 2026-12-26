@@ -57,7 +57,7 @@ namespace GeZi
                 xunlei.CaptchaRefresher = XunleiCaptchaFetcher.FetchAsync;
                 // 2026-12-07：验证码换盾加 Detail 日志（client_id/device_id/拒发，掩码）。
                 XunleiClient.Log = msg => FileLog.Write(LogLevel.Detail, msg);
-                GeZi.Providers.Ctfile.CtfileClient.Log = msg => FileLog.Write(LogLevel.Detail, msg);
+                GeZi.Providers.Pan115.Pan115Client.Log = msg => FileLog.Write(LogLevel.Detail, msg);
                 // 2026-12-20：请求层 401 自动续期成功后立刻落盘 ——
                 // refresh_token 单次有效，不存就会作废，下次启动反而要重新登录。
                 xunlei.TokenRenewed = (access, refresh, fromWeb) =>
@@ -145,10 +145,10 @@ namespace GeZi
                 case PanKind.Uc: OnUcWebLogin(this, new RoutedEventArgs()); break;
                 case PanKind.Aliyun: OpenProviderWebLogin(PanKind.Aliyun, newAccount: true); break;
                 case PanKind.Xunlei: OnXunleiWebLogin(this, new RoutedEventArgs()); break;
-                // 2026-12-22：八家统一走内嵌网页登录（城通/PikPak 也支持了内嵌登录）。
+                // 2026-12-22：八家统一走内嵌网页登录（115网盘/PikPak 也支持了内嵌登录）。
                 case PanKind.C139: OnC139WebLogin(this, new RoutedEventArgs()); break;
                 case PanKind.Tianyi: OnTianyiWebLogin(this, new RoutedEventArgs()); break;
-                case PanKind.Ctfile: OnCtfileWebLogin(this, new RoutedEventArgs()); break;
+                case PanKind.Pan115: OnPan115WebLogin(this, new RoutedEventArgs()); break;
                 case PanKind.PikPak: OnPikPakWebLogin(this, new RoutedEventArgs()); break;
             }
         }
@@ -337,9 +337,9 @@ namespace GeZi
                 // 139：移动云盘官网。
                 case PanKind.C139:
                     return "https://yun.139.com/";
-                // 城通：官网首页。
-                case PanKind.Ctfile:
-                    return "https://www.ctfile.com/";
+                // 115：官网首页。
+                case PanKind.Pan115:
+                    return "https://115.com/";
                 // 天翼：天翼云盘官网。
                 case PanKind.Tianyi:
                     return "https://cloud.189.cn/";
@@ -454,14 +454,11 @@ namespace GeZi
             OpenProviderWebLogin(PanKind.Tianyi);
         }
 
-        /// <summary>城通「登录账号」：弹出密码登录 / 内嵌登录两种方式（2026-12-22 同夸克）。</summary>
-        internal void OnCtfileLoginMenu(object sender, RoutedEventArgs e)
+        /// <summary>115网盘「登录账号」：弹出密码登录 / 内嵌登录两种方式（2026-12-22 同夸克）。</summary>
+        internal void OnPan115LoginMenu(object sender, RoutedEventArgs e)
         {
-            ShowChoiceMenu(sender, new[]
-            {
-                Tuple.Create("密码登录", (Action)(() => OnCtfilePasswordLogin(sender, e))),
-                Tuple.Create("内嵌登录", (Action)(() => OnCtfileWebLogin(sender, e))),
-            });
+            // 115 只支持内嵌网页登录（账密登录需要 RSA 加密密码 + 验证码，未实现）。
+            OpenProviderWebLogin(PanKind.Pan115);
         }
 
         /// <summary>PikPak「登录账号」：弹出密码登录 / 内嵌登录两种方式（2026-12-22 同夸克）。</summary>
@@ -474,10 +471,10 @@ namespace GeZi
             });
         }
 
-        /// <summary>城通网盘内嵌登录：网页登录 my.ctfile.com 后自动抓 Cookie。</summary>
-        private void OnCtfileWebLogin(object sender, RoutedEventArgs e)
+        /// <summary>115网盘内嵌登录：网页登录 my.pan115.com 后自动抓 Cookie。</summary>
+        private void OnPan115WebLogin(object sender, RoutedEventArgs e)
         {
-            OpenProviderWebLogin(PanKind.Ctfile);
+            OpenProviderWebLogin(PanKind.Pan115);
         }
 
         /// <summary>PikPak 内嵌登录：网页登录 mypikpak.com 后自动从 localStorage 取 refresh_token。</summary>
@@ -486,10 +483,10 @@ namespace GeZi
             OpenProviderWebLogin(PanKind.PikPak);
         }
 
-        /// <summary>城通网盘账密登录：开 PanPasswordLoginWindow，成功后写 Cookie 字段并设当前账号。</summary>
-        private void OnCtfilePasswordLogin(object sender, RoutedEventArgs e)
+        /// <summary>115网盘账密登录：开 PanPasswordLoginWindow，成功后写 Cookie 字段并设当前账号。</summary>
+        private void OnPan115PasswordLogin(object sender, RoutedEventArgs e)
         {
-            OpenPasswordLogin(PanKind.Ctfile);
+            OpenPasswordLogin(PanKind.Pan115);
         }
 
         /// <summary>PikPak 账密登录：开 PanPasswordLoginWindow，成功后写 refresh_token + 设备指纹。</summary>
@@ -498,7 +495,7 @@ namespace GeZi
             OpenPasswordLogin(PanKind.PikPak);
         }
 
-        /// <summary>城通 / PikPak 共用的账密小窗入口：成功→写字段→保存→刷卡片→校验设当前账号。</summary>
+        /// <summary>115网盘 / PikPak 共用的账密小窗入口：成功→写字段→保存→刷卡片→校验设当前账号。</summary>
         private void OpenPasswordLogin(PanKind kind)
         {
             try
@@ -512,10 +509,9 @@ namespace GeZi
                     return;
 
                 string credential;
-                if (kind == PanKind.Ctfile)
+                if (kind == PanKind.Pan115)
                 {
-                    credential = win.OutCookie ?? "";
-                    _settings.CtfileCookie = credential;
+                    throw new NotSupportedException("115 网盘请用「内嵌登录」或手动粘贴 Cookie。");
                 }
                 else
                 {
@@ -584,8 +580,8 @@ namespace GeZi
                             case PanKind.C139:
                                 _settings.C139Cookie = shown;
                                 break;
-                            case PanKind.Ctfile:
-                                _settings.CtfileCookie = shown;
+                            case PanKind.Pan115:
+                                _settings.Pan115Cookie = shown;
                                 break;
                             case PanKind.Tianyi:
                                 _settings.TianyiCookie = shown;

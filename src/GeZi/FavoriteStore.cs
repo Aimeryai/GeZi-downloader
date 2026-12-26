@@ -179,7 +179,7 @@ namespace GeZi
             if (u.Contains("drive.uc.cn")) return 1;
             if (u.Contains("pan.quark.cn")) return 0;
             if (u.Contains("139.com")) return 4;
-            if (u.Contains("ctfile.com") || u.Contains("ctfile.cn") || u.Contains("400gb.com")) return 5;
+            if (u.Contains("pan115.com") || u.Contains("pan115.cn") || u.Contains("400gb.com")) return 5;
             if (u.Contains("189.cn")) return 6;
             if (u.Contains("mypikpak.com")) return 7;
             return -1;

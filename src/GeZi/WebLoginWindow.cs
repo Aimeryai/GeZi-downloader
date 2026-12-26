@@ -19,7 +19,7 @@ using GeZi.Providers.Uc;
 using GeZi.Providers.Aliyun;
 using GeZi.Providers.Xunlei;
 using GeZi.Providers.C139;
-using GeZi.Providers.Ctfile;
+using GeZi.Providers.Pan115;
 using GeZi.Providers.Tianyi;
 using GeZi.Providers.PikPak;
 using GeZi.Providers.Shared;
@@ -485,8 +485,8 @@ namespace GeZi
                     return UcConstants.CookiePus + " / " + QuarkConstants.LoginCookieKey;
                 case PanKind.C139:
                     return "authorization / auth_token";
-                case PanKind.Ctfile:
-                    return "ctfile_session";
+                case PanKind.Pan115:
+                    return "UID / CID / SEID";
                 case PanKind.Tianyi:
                     return "COOKIE_LOGIN_USER / LOGIN_USER";
                 default:
@@ -515,8 +515,8 @@ namespace GeZi
                         return (ok139, ok139 ? nick139 : "",
                             ok139 ? "" : (string.IsNullOrEmpty(c139.LastError) ? "Cookie 无效或已过期" : c139.LastError));
                     }
-                case PanKind.Ctfile:
-                    using (var ct = new CtfileClient(cookie))
+                case PanKind.Pan115:
+                    using (var ct = new Pan115Client(cookie))
                     {
                         var (okct, nickct) = await ct.ValidateAsync().ConfigureAwait(true);
                         return (okct, okct ? nickct : "",
@@ -596,8 +596,8 @@ namespace GeZi
                     ? "需要同时包含 __pus 与 __puus。获取方式：登录 pan.quark.cn → F12 → Application → Cookies → 复制整串。"
                     : kind == PanKind.C139
                         ? "需要包含 authorization 或 auth_token。获取方式：登录 yun.139.com → F12 → Application → Cookies → 复制整串。"
-                        : kind == PanKind.Ctfile
-                            ? "需要包含 ctfile_session。获取方式：登录 my.ctfile.com → F12 → Application → Cookies → 复制整串。"
+                        : kind == PanKind.Pan115
+                            ? "需要包含 UID、CID、SEID。获取方式：登录 115.com → F12 → Application → Cookies → 复制整串。"
                             : kind == PanKind.Tianyi
                                 ? "需要包含 COOKIE_LOGIN_USER 或 LOGIN_USER。获取方式：登录 cloud.189.cn → F12 → Application → Cookies → 复制整串。"
                                 : kind == PanKind.PikPak

@@ -36,7 +36,7 @@ namespace GeZi
         public int ThreadsXunlei { get; set; } = 0;
         // 2026-12-20 八家扩展：0＝未配置→回落各家默认（DownloadPolicy.DefaultThreadsFor）。
         public int ThreadsC139 { get; set; } = 0;
-        public int ThreadsCtfile { get; set; } = 0;
+        public int ThreadsPan115 { get; set; } = 0;
         public int ThreadsTianyi { get; set; } = 0;
         public int ThreadsPikPak { get; set; } = 0;
 
@@ -154,8 +154,8 @@ namespace GeZi
         /// <summary>移动 139 网页 Cookie（含 authorization 或 auth_token+ORCHES-I-ACCOUNT-ENCRYPT）。</summary>
         public string C139Cookie { get; set; } = "";
 
-        /// <summary>城通网页 Cookie（含 ctfile_session）。</summary>
-        public string CtfileCookie { get; set; } = "";
+        /// <summary>115网盘网页 Cookie（含 pan115_session）。</summary>
+        public string Pan115Cookie { get; set; } = "";
 
         /// <summary>天翼网页 Cookie（含 COOKIE_LOGIN_USER 或 LOGIN_USER）。</summary>
         public string TianyiCookie { get; set; } = "";
@@ -386,7 +386,7 @@ namespace GeZi
             s.AliyunDevicePrivateKey = SecretProtector.Unprotect(s.AliyunDevicePrivateKey);
             // 2026-12-20 八家扩展凭证同处理
             s.C139Cookie = SecretProtector.Unprotect(s.C139Cookie);
-            s.CtfileCookie = SecretProtector.Unprotect(s.CtfileCookie);
+            s.Pan115Cookie = SecretProtector.Unprotect(s.Pan115Cookie);
             s.TianyiCookie = SecretProtector.Unprotect(s.TianyiCookie);
             s.PikPakRefreshToken = SecretProtector.Unprotect(s.PikPakRefreshToken);
             // 并发上限同 MaxRealConcurrency；旧配置 512/8192 越界夹到范围。
@@ -467,7 +467,7 @@ namespace GeZi
             onDisk.AliyunDevicePrivateKey = SecretProtector.Protect(s.AliyunDevicePrivateKey);
             // 2026-12-20 八家扩展凭证同处理（设备 id 非秘密不加密）
             onDisk.C139Cookie = SecretProtector.Protect(s.C139Cookie);
-            onDisk.CtfileCookie = SecretProtector.Protect(s.CtfileCookie);
+            onDisk.Pan115Cookie = SecretProtector.Protect(s.Pan115Cookie);
             onDisk.TianyiCookie = SecretProtector.Protect(s.TianyiCookie);
             onDisk.PikPakRefreshToken = SecretProtector.Protect(s.PikPakRefreshToken);
             // 落过盘即置位：Load 区分「用户主动关」与「老配置无节点」（见 ClipboardAutoParseSet）；只置副本。

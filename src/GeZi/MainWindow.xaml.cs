@@ -290,7 +290,7 @@ namespace GeZi
         {
             get
             {
-                // provider 通道各家（阿里/迅雷/139/城通/天翼/PikPak）直链不带 Cookie。
+                // provider 通道各家（阿里/迅雷/139/115网盘/天翼/PikPak）直链不带 Cookie。
                 PanKind kind = DownloadPanKind;
                 if (GeZi.Core.Support.LinkRoutePolicy.IsProviderKind(kind)) return "";
                 // ⚠️用 ShareClient，非 _panAccount.Client。
@@ -832,14 +832,14 @@ namespace GeZi
                 {
                     want,
                     PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
-                    PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak,
+                    PanKind.C139, PanKind.Pan115, PanKind.Tianyi, PanKind.PikPak,
                 };
 
                 // 🚨2026-12-13：档案才是「记住的账号」；删档后配置 Cookie 仍在，界面仍「已登录+旧昵称」，实际已失效。
                 // 逐家校正：有凭证但本家无档案⇒清凭证、按未登录；同家尚有档案则不动。
                 bool archivesTrimmed = false;
                 foreach (var k in new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
-                    PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak })
+                    PanKind.C139, PanKind.Pan115, PanKind.Tianyi, PanKind.PikPak })
                 {
                     try
                     {
@@ -874,8 +874,8 @@ namespace GeZi
                             case PanKind.C139:
                                 _settings.C139Cookie = "";
                                 break;
-                            case PanKind.Ctfile:
-                                _settings.CtfileCookie = "";
+                            case PanKind.Pan115:
+                                _settings.Pan115Cookie = "";
                                 break;
                             case PanKind.Tianyi:
                                 _settings.TianyiCookie = "";
@@ -940,8 +940,8 @@ namespace GeZi
                         case PanKind.C139:
                             if (string.IsNullOrEmpty(c)) c = _settings.C139Cookie;
                             break;
-                        case PanKind.Ctfile:
-                            if (string.IsNullOrEmpty(c)) c = _settings.CtfileCookie;
+                        case PanKind.Pan115:
+                            if (string.IsNullOrEmpty(c)) c = _settings.Pan115Cookie;
                             break;
                         case PanKind.Tianyi:
                             if (string.IsNullOrEmpty(c)) c = _settings.TianyiCookie;

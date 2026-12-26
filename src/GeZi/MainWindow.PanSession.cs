@@ -125,7 +125,7 @@ namespace GeZi
             }
             else
             {
-                // 2026-12-26：Cookie 型 5 家（夸克/UC/移动/城通/天翼）没有续期机制，不再显示续期按钮；
+                // 2026-12-26：Cookie 型 5 家（夸克/UC/移动/115网盘/天翼）没有续期机制，不再显示续期按钮；
                 // 这里直接返回，避免误触发清会话重登（会触发风控/设备验证，反而登录不上）。
                 return;
             }
@@ -159,7 +159,7 @@ namespace GeZi
         }
 
         /// <summary>这家网盘在本机有没有可用的凭证（与 RefreshPanCards 的判据保持一致）。</summary>
-        /// <summary>取出某家网盘**当前保存在配置里的凭证**（夸克/UC/移动/城通/天翼是 Cookie 串， 阿里是 refresh_token，迅雷是 pan_token，PikPak 是 refresh_token）。</summary>
+        /// <summary>取出某家网盘**当前保存在配置里的凭证**（夸克/UC/移动/115网盘/天翼是 Cookie 串， 阿里是 refresh_token，迅雷是 pan_token，PikPak 是 refresh_token）。</summary>
         private string PanCredentialFor(PanKind kind)
         {
             // 账号库优先：主账号凭证即实际在用，免两套不一致。
@@ -180,8 +180,8 @@ namespace GeZi
                     return _settings.XunleiPanToken ?? "";
                 case PanKind.C139:
                     return _settings.C139Cookie ?? "";
-                case PanKind.Ctfile:
-                    return _settings.CtfileCookie ?? "";
+                case PanKind.Pan115:
+                    return _settings.Pan115Cookie ?? "";
                 case PanKind.Tianyi:
                     return _settings.TianyiCookie ?? "";
                 case PanKind.PikPak:
@@ -193,7 +193,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>为新四家（移动/城通/天翼/PikPak）建 provider：凭证取 PanCredentialFor （账号库主账号优先，其次 Settings 新字段），PikPak 另带设备指纹。</summary>
+        /// <summary>为新四家（移动/115网盘/天翼/PikPak）建 provider：凭证取 PanCredentialFor （账号库主账号优先，其次 Settings 新字段），PikPak 另带设备指纹。</summary>
         private IPanProvider CreateExtendedPanProvider(PanKind kind)
         {
             string secret = PanCredentialFor(kind) ?? "";
@@ -203,8 +203,8 @@ namespace GeZi
                 case PanKind.C139:
                     cred.C139Cookie = secret;
                     break;
-                case PanKind.Ctfile:
-                    cred.CtfileCookie = secret;
+                case PanKind.Pan115:
+                    cred.Pan115Cookie = secret;
                     break;
                 case PanKind.Tianyi:
                     cred.TianyiCookie = secret;
@@ -298,8 +298,8 @@ namespace GeZi
                         || !string.IsNullOrWhiteSpace(_settings.XunleiRefreshToken);
                 case PanKind.C139:
                     return !string.IsNullOrWhiteSpace(_settings.C139Cookie);
-                case PanKind.Ctfile:
-                    return !string.IsNullOrWhiteSpace(_settings.CtfileCookie);
+                case PanKind.Pan115:
+                    return !string.IsNullOrWhiteSpace(_settings.Pan115Cookie);
                 case PanKind.Tianyi:
                     return !string.IsNullOrWhiteSpace(_settings.TianyiCookie);
                 case PanKind.PikPak:
@@ -519,7 +519,7 @@ namespace GeZi
                     : new[]
                     {
                         PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
-                        PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak,
+                        PanKind.C139, PanKind.Pan115, PanKind.Tianyi, PanKind.PikPak,
                     };
                 // 2026-12-22：不再一次性全部并发（家数越多越互相抢网络/触发验证码）。
                 // 已实测可用的家跳过；当前激活家、上次浏览家排前面；每批最多 3 家，家数任意都适用。
@@ -601,7 +601,7 @@ namespace GeZi
                     else
                     {
                         // 同上，勿 using。阿里/迅雷走 CreateProviderFor；
-                        // 新四家（移动/城通/天翼/PikPak）凭证在 Settings 新字段，用注册表直接建。
+                        // 新四家（移动/115网盘/天翼/PikPak）凭证在 Settings 新字段，用注册表直接建。
                         var p = (kind == PanKind.Aliyun || kind == PanKind.Xunlei)
                             ? CreateProviderFor(kind)
                             : CreateExtendedPanProvider(kind);
@@ -669,8 +669,8 @@ namespace GeZi
                                     case PanKind.C139:
                                         plain = _settings.C139Cookie;
                                         break;
-                                    case PanKind.Ctfile:
-                                        plain = _settings.CtfileCookie;
+                                    case PanKind.Pan115:
+                                        plain = _settings.Pan115Cookie;
                                         break;
                                     case PanKind.Tianyi:
                                         plain = _settings.TianyiCookie;
@@ -758,7 +758,7 @@ namespace GeZi
                 case PanKind.Aliyun: c = Color.FromRgb(0xFF, 0x7A, 0x45); break;
                 case PanKind.Xunlei: c = Color.FromRgb(0x2B, 0x7F, 0xFF); break;
                 case PanKind.C139: c = Color.FromRgb(0x34, 0xC7, 0x59); break;
-                case PanKind.Ctfile: c = Color.FromRgb(0xAF, 0x52, 0xDE); break;
+                case PanKind.Pan115: c = Color.FromRgb(0x00, 0xA0, 0xE9); break;
                 case PanKind.Tianyi: c = Color.FromRgb(0x0A, 0x84, 0xFF); break;
                 case PanKind.PikPak: c = Color.FromRgb(0xFF, 0x9F, 0x0A); break;
                 default: c = Color.FromRgb(0x4F, 0x6B, 0xED); break;
@@ -775,7 +775,7 @@ namespace GeZi
                 case PanKind.Aliyun: return "阿";
                 case PanKind.Xunlei: return "迅";
                 case PanKind.C139: return "移";
-                case PanKind.Ctfile: return "城";
+                case PanKind.Pan115: return "115";
                 case PanKind.Tianyi: return "天";
                 case PanKind.PikPak: return "P";
                 default: return "夸";

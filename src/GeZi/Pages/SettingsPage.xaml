@@ -352,12 +352,12 @@
                                                                            RenderOptions.BitmapScalingMode="HighQuality"/>
                                                                 </RadioButton>
                                                                 <Border Grid.Column="9" Background="{DynamicResource BorderBrushSoft}" Margin="0,7"/>
-                                                                <RadioButton x:Name="PanThreadCtfileRadio" Grid.Column="10"
+                                                                <RadioButton x:Name="PanThreadPan115Radio" Grid.Column="10"
                                                                              GroupName="PanThreads" Style="{StaticResource PanThreadSegment}"
                                                                              Checked="OnPerPanSegmentChecked"
-                                                                             ToolTip="城通网盘 · 单文件并发连接数"
-                                                                             AutomationProperties.Name="城通网盘连接数">
-                                                                    <Image Source="/Resources/pans/ctfile.png" Width="18" Height="18"
+                                                                             ToolTip="115网盘 · 单文件并发连接数"
+                                                                             AutomationProperties.Name="115网盘连接数">
+                                                                    <Image Source="/Resources/pans/pan115.png" Width="18" Height="18"
                                                                            Stretch="Uniform"
                                                                            RenderOptions.BitmapScalingMode="HighQuality"/>
                                                                 </RadioButton>
@@ -749,31 +749,31 @@
                                                                 IsHitTestVisible="False"
                                                                 Background="{DynamicResource SurfaceBrush}"/>
                                                         <StackPanel Orientation="Horizontal">
-                                                            <RadioButton x:Name="MemBufAutoRadio" Content="自动"
+                                                            <RadioButton x:Name="MemBufAutoRadio" Width="48" Content="自动"
                                                                          GroupName="MemBuf"
                                                                          Checked="OnMemoryBufferChanged"
                                                                          Style="{StaticResource SegmentedRadio}"
                                                                          Padding="10,3" Margin="0"
                                                                          AutomationProperties.Name="内存写缓存自动"/>
-                                                            <RadioButton x:Name="MemBuf64Radio" Content="64"
+                                                            <RadioButton x:Name="MemBuf64Radio" Width="48" Content="64"
                                                                          GroupName="MemBuf"
                                                                          Checked="OnMemoryBufferChanged"
                                                                          Style="{StaticResource SegmentedRadio}"
                                                                          Padding="10,3" Margin="2,0,0,0"
                                                                          AutomationProperties.Name="内存写缓存 64 MB"/>
-                                                            <RadioButton x:Name="MemBuf128Radio" Content="128"
+                                                            <RadioButton x:Name="MemBuf128Radio" Width="48" Content="128"
                                                                          GroupName="MemBuf"
                                                                          Checked="OnMemoryBufferChanged"
                                                                          Style="{StaticResource SegmentedRadio}"
                                                                          Padding="10,3" Margin="2,0,0,0"
                                                                          AutomationProperties.Name="内存写缓存 128 MB"/>
-                                                            <RadioButton x:Name="MemBuf256Radio" Content="256"
+                                                            <RadioButton x:Name="MemBuf256Radio" Width="48" Content="256"
                                                                          GroupName="MemBuf"
                                                                          Checked="OnMemoryBufferChanged"
                                                                          Style="{StaticResource SegmentedRadio}"
                                                                          Padding="10,3" Margin="2,0,0,0"
                                                                          AutomationProperties.Name="内存写缓存 256 MB"/>
-                                                            <RadioButton x:Name="MemBuf512Radio" Content="512"
+                                                            <RadioButton x:Name="MemBuf512Radio" Width="48" Content="512"
                                                                          GroupName="MemBuf"
                                                                          Checked="OnMemoryBufferChanged"
                                                                          Style="{StaticResource SegmentedRadio}"

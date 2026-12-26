@@ -364,15 +364,13 @@ namespace GeZi
                 case PanKind.C139:
                 case PanKind.Tianyi:
                 case PanKind.PikPak:
+                case PanKind.Pan115:
                     {
                         // 需要登录态才能探：凭证空就不探（与阿里/迅雷同规矩）。
                         // 凭证取 PanCredentialFor（账号库主账号优先），经注册表建 provider。
                         if (string.IsNullOrWhiteSpace(PanCredentialFor(kind))) return null;
                         return CreateExtendedPanProvider(kind);
                     }
-                case PanKind.Ctfile:
-                    // 城通游客可探：Cookie 空也造一个。
-                    return CreateExtendedPanProvider(kind);
                 default:
                     return null;
             }

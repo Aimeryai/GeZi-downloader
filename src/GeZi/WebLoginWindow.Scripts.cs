@@ -21,7 +21,7 @@ using GeZi.Providers.Uc;
 using GeZi.Providers.Aliyun;
 using GeZi.Providers.Xunlei;
 using GeZi.Providers.C139;
-using GeZi.Providers.Ctfile;
+using GeZi.Providers.Pan115;
 using GeZi.Providers.Tianyi;
 using GeZi.Providers.PikPak;
 using GeZi.Providers.Shared;
@@ -648,8 +648,8 @@ namespace GeZi
                 }
             }
 
-            // 兜底：按域名没读到、或关键登录 Cookie 不齐（城通的 ctfile_session 可能只落在
-            // rest.ctfile.com / api.ctfile.com 等子域，或只挂在当前页面地址上），
+            // 兜底：按域名没读到、或关键登录 Cookie 不齐（115网盘的 pan115_session 可能只落在
+            // rest.pan115.com / api.pan115.com 等子域，或只挂在当前页面地址上），
             // 再用当前页面地址和空地址各读一次补齐缺的键。
             if (merged.Count == 0 || !LooksPlausible(CookieStringOf(merged)))
             {
@@ -744,16 +744,15 @@ namespace GeZi
                         "https://caiyun.139.com",
                         "https://yun.139.com",
                     };
-                case PanKind.Ctfile:
-                    // 城通：.ctfile.com 全域（ctfile_session 由登录接口下发，可能只落在 rest/api 子域）。
+                case PanKind.Pan115:
+                    // 115：登录 Cookie（UID/CID/SEID）下发在 115.com 域。
                     return new[]
                     {
-                        "https://ctfile.com",
-                        "https://www.ctfile.com",
-                        "https://my.ctfile.com",
-                        "https://rest.ctfile.com",
-                        "https://api.ctfile.com",
-                        "https://webapi.ctfile.com",
+                        "https://115.com",
+                        "https://www.115.com",
+                        "https://my.115.com",
+                        "https://webapi.115.com",
+                        "https://115cdn.com",
                     };
                 case PanKind.Tianyi:
                     // 天翼：.189.cn 全域（COOKIE_LOGIN_USER 在 cloud.189.cn）。
@@ -782,9 +781,9 @@ namespace GeZi
                     // 139：authorization 或 auth_token 任一出现即算登录中间态完成。
                     return cookie.IndexOf("authorization", StringComparison.OrdinalIgnoreCase) >= 0
                         || cookie.IndexOf("auth_token", StringComparison.OrdinalIgnoreCase) >= 0;
-                case PanKind.Ctfile:
-                    // 城通：ctfile_session 是唯一的登录会话键。
-                    return cookie.IndexOf("ctfile_session", StringComparison.OrdinalIgnoreCase) >= 0;
+                case PanKind.Pan115:
+                    // 115：UID 是登录会话主键（UID=xxx_xxx）。
+                    return cookie.IndexOf("UID=", StringComparison.OrdinalIgnoreCase) >= 0;
                 case PanKind.Tianyi:
                     // 天翼：COOKIE_LOGIN_USER / LOGIN_USER 任一出现即已登录。
                     return cookie.IndexOf("COOKIE_LOGIN_USER", StringComparison.OrdinalIgnoreCase) >= 0
@@ -819,8 +818,8 @@ namespace GeZi
                 case PanKind.Xunlei: return "https://pan.xunlei.com/";
                 // 139：网页版入口（登录后 Cookie 落在 yun.139.com 域）。
                 case PanKind.C139: return "https://yun.139.com/w/";
-                // 城通：个人网盘后台（ctfile_session 在此域下发）。
-                case PanKind.Ctfile: return "https://my.ctfile.com/";
+                // 115：官网首页（登录后 Cookie 落在 115.com 域）。
+                case PanKind.Pan115: return "https://115.com/";
                 // 天翼：网页版入口（COOKIE_LOGIN_USER 在 cloud.189.cn 域）。
                 case PanKind.Tianyi: return "https://cloud.189.cn/web/";
                 // PikPak：网页版入口（登录后 refresh_token 在 localStorage 的 credentials_* 里）。

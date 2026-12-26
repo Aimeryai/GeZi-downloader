@@ -1473,7 +1473,7 @@ namespace GeZi
         /// <summary>续传任务该带的下载 Cookie（按「这条任务来自哪家网盘」，不是当前登录账号）。</summary>
         private string PendingDownloadCookie(PanKind kind, QuarkClient quarkClient)
         {
-            // provider 通道（阿里/迅雷/移动/城通/天翼/PikPak）：预签名直链不需要 Cookie，带了反而可能被判非法。
+            // provider 通道（阿里/迅雷/移动/115网盘/天翼/PikPak）：预签名直链不需要 Cookie，带了反而可能被判非法。
             if (LinkRoutePolicy.IsProviderKind(kind))
                 return "";
 

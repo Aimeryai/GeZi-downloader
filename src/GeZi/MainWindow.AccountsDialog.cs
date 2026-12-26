@@ -129,7 +129,7 @@ namespace GeZi
                     foreach (var kind in new[]
                     {
                         PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
-                        PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak,
+                        PanKind.C139, PanKind.Pan115, PanKind.Tianyi, PanKind.PikPak,
                     })
                     {
                         var group = accounts.FindAll(x => x.PanKind == (int)kind);
@@ -639,7 +639,7 @@ namespace GeZi
                                     break;
                                 case PanKind.Xunlei: _settings.XunleiPanToken = ""; break;
                                 case PanKind.C139: _settings.C139Cookie = ""; break;
-                                case PanKind.Ctfile: _settings.CtfileCookie = ""; break;
+                                case PanKind.Pan115: _settings.Pan115Cookie = ""; break;
                                 case PanKind.Tianyi: _settings.TianyiCookie = ""; break;
                                 case PanKind.PikPak:
                                     _settings.PikPakRefreshToken = "";

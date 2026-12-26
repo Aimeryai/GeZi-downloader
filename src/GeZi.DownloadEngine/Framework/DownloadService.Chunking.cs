@@ -195,7 +195,7 @@ public partial class DownloadService : AbstractDownloadService
 
         int user = Options.UserParallelCount > 0 ? Options.UserParallelCount : Options.ParallelCount;
         // 按网盘分家：夸克/UC 是 512 路摊薄，降 1/4；阿里 64 路降 1/2；
-        // 迅雷/城通本来就只有 16 路，再降只会更慢，不动。
+        // 迅雷/115网盘本来就只有 16 路，再降只会更慢，不动。
         int reduced;
         if (Options.PanKind == (int)GeZi.Core.Api.PanKind.Quark
             || Options.PanKind == (int)GeZi.Core.Api.PanKind.Uc)

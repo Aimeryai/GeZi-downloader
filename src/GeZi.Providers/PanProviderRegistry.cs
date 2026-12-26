@@ -45,8 +45,8 @@ namespace GeZi.Providers
         /// <summary>移动 139 网页 Cookie（含 authorization 或 auth_token+ORCHES-I-ACCOUNT-ENCRYPT）。</summary>
         public string C139Cookie { get; set; } = "";
 
-        /// <summary>城通网页 Cookie（含 ctfile_session）。</summary>
-        public string CtfileCookie { get; set; } = "";
+        /// <summary>115网盘网页 Cookie（含 pan115_session）。</summary>
+        public string Pan115Cookie { get; set; } = "";
 
         /// <summary>天翼网页 Cookie（含 COOKIE_LOGIN_USER 或 LOGIN_USER）。</summary>
         public string TianyiCookie { get; set; } = "";
@@ -67,7 +67,7 @@ namespace GeZi.Providers
                     || !string.IsNullOrEmpty(AccessToken)
                     || !string.IsNullOrEmpty(PanToken)
                     || !string.IsNullOrEmpty(C139Cookie)
-                    || !string.IsNullOrEmpty(CtfileCookie)
+                    || !string.IsNullOrEmpty(Pan115Cookie)
                     || !string.IsNullOrEmpty(TianyiCookie)
                     || !string.IsNullOrEmpty(PikPakRefreshToken);
             }
@@ -81,7 +81,7 @@ namespace GeZi.Providers
         public static readonly PanKind[] All =
         {
             PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
-            PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak,
+            PanKind.C139, PanKind.Pan115, PanKind.Tianyi, PanKind.PikPak,
         };
 
         /// <summary>创建指定网盘的客户端。凭证不足时不抛异常 —— 客户端自己会报告 为 false，由 UI 引导登录。</summary>
@@ -112,8 +112,8 @@ namespace GeZi.Providers
                 case PanKind.C139:
                     return new C139.C139Client(cred.C139Cookie);
 
-                case PanKind.Ctfile:
-                    return new Ctfile.CtfileClient(cred.CtfileCookie);
+                case PanKind.Pan115:
+                    return new Pan115.Pan115Client(cred.Pan115Cookie);
 
                 case PanKind.Tianyi:
                     return new Tianyi.TianyiClient(cred.TianyiCookie);
@@ -187,7 +187,7 @@ namespace GeZi.Providers
                         RequiresLogin = true,
                         Note = "网页 Cookie 登录；分享走 dlFromOutLinkV3 免转存取链；直链为 OBS 预签名约 900 秒。",
                     };
-                case PanKind.Ctfile:
+                case PanKind.Pan115:
                     return new PanCapabilities
                     {
                         TransferFree = true,
@@ -195,8 +195,8 @@ namespace GeZi.Providers
                         NeedsSignature = false,
                         SupportsPasscode = true,
                         SupportsSubFolder = true,
-                        RequiresLogin = false,
-                        Note = "分享游客可直下（可能有等待倒计时）；登录用网页 Cookie；免费档服务端限速。",
+                        RequiresLogin = true,
+                        Note = "网页 Cookie 登录（UID/CID/SEID）；分享走 share/snap + share/downurl 免转存直链；自有盘走电脑端加密 downurl。",
                     };
                 case PanKind.Tianyi:
                     return new PanCapabilities
@@ -239,8 +239,8 @@ namespace GeZi.Providers
                     return "pan_token + x-captcha-token（后者需在浏览器过完滑块验证）";
                 case PanKind.C139:
                     return "网页登录 Cookie（yun.139.com，含 authorization）";
-                case PanKind.Ctfile:
-                    return "网页登录 Cookie（含 ctfile_session）；不登录也可游客下分享";
+                case PanKind.Pan115:
+                    return "网页登录 Cookie（115.com，含 UID/CID/SEID）";
                 case PanKind.Tianyi:
                     return "网页登录 Cookie（cloud.189.cn，含 COOKIE_LOGIN_USER）";
                 case PanKind.PikPak:

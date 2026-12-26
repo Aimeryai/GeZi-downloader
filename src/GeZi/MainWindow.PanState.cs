@@ -200,7 +200,7 @@ namespace GeZi
                         foreach (var k in new[]
                         {
                             PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
-                            PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak,
+                            PanKind.C139, PanKind.Pan115, PanKind.Tianyi, PanKind.PikPak,
                         })
                         {
                             var one = AccountStore.LoadAll(k);
@@ -221,7 +221,7 @@ namespace GeZi
                 var kinds = new[]
                 {
                     PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
-                    PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak,
+                    PanKind.C139, PanKind.Pan115, PanKind.Tianyi, PanKind.PikPak,
                 };
 
                 // 2026-12-26（用户：「左右两边中间应该加个竖线作为区分，还有左边应该是夸克 UC 阿里 迅雷」）：
@@ -285,7 +285,7 @@ namespace GeZi
                 var kindsFixed = new[]
                 {
                     PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
-                    PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak,
+                    PanKind.C139, PanKind.Pan115, PanKind.Tianyi, PanKind.PikPak,
                 };
 
                 // 🚨2026-12-06：八页签只建一次。
@@ -316,7 +316,7 @@ namespace GeZi
                 var kinds = new[]
                 {
                     PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
-                    PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak,
+                    PanKind.C139, PanKind.Pan115, PanKind.Tianyi, PanKind.PikPak,
                 };
                 for (int i = 0; i < kinds.Length; i++)
                 {
@@ -580,8 +580,8 @@ namespace GeZi
                 case PanKind.C139:
                     cred = _settings.C139Cookie;
                     break;
-                case PanKind.Ctfile:
-                    cred = _settings.CtfileCookie;
+                case PanKind.Pan115:
+                    cred = _settings.Pan115Cookie;
                     break;
                 case PanKind.Tianyi:
                     cred = _settings.TianyiCookie;
@@ -645,8 +645,8 @@ namespace GeZi
                 case PanKind.C139:
                     if (!string.Equals(_settings.C139Cookie, cred, StringComparison.Ordinal)) { _settings.C139Cookie = cred; changed = true; }
                     break;
-                case PanKind.Ctfile:
-                    if (!string.Equals(_settings.CtfileCookie, cred, StringComparison.Ordinal)) { _settings.CtfileCookie = cred; changed = true; }
+                case PanKind.Pan115:
+                    if (!string.Equals(_settings.Pan115Cookie, cred, StringComparison.Ordinal)) { _settings.Pan115Cookie = cred; changed = true; }
                     break;
                 case PanKind.Tianyi:
                     if (!string.Equals(_settings.TianyiCookie, cred, StringComparison.Ordinal)) { _settings.TianyiCookie = cred; changed = true; }

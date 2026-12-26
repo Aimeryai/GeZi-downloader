@@ -21,8 +21,8 @@ namespace GeZi.Core.Api
         Xunlei = 3,
         /// <summary>中国移动云盘（yun.139.com / caiyun.139.com，前身和彩云）。</summary>
         C139 = 4,
-        /// <summary>城通网盘（ctfile.com / ctfile.cn / 400gb.com 等域名族）。</summary>
-        Ctfile = 5,
+        /// <summary>115 网盘（115.com / 115cdn.com / 115rc.com）。</summary>
+        Pan115 = 5,
         /// <summary>天翼云盘（cloud.189.cn / api.cloud.189.cn）。</summary>
         Tianyi = 6,
         /// <summary>PikPak（mypikpak.com，境外接口）。</summary>
@@ -149,7 +149,7 @@ namespace GeZi.Core.Api
         }
     }
 
-    /// <summary>分享文件转存到自己网盘（默认转存路线）。 不实现它的 provider（如城通）只能免转存直链。</summary>
+    /// <summary>分享文件转存到自己网盘（默认转存路线）。 不实现它的 provider（如 115 网盘）只能免转存直链。</summary>
     public interface IPanShareSaver
     {
         /// <summary>把分享文件转存到自己网盘并取直链；返回的 StoredId 供任务结束清理。</summary>

@@ -14,7 +14,7 @@ namespace GeZi.Services
         /// <summary>一个待导出的账号。</summary>
         public sealed class Item
         {
-            /// <summary>网盘英文名，也是 zip 里的文件夹名（quark / uc / aliyun / xunlei / c139 / ctfile / tianyi / pikpak）。</summary>
+            /// <summary>网盘英文名，也是 zip 里的文件夹名（quark / uc / aliyun / xunlei / c139 / pan115 / tianyi / pikpak）。</summary>
             public string Folder { get; set; } = "";
 
             /// <summary>账号展示名，用作文件名。</summary>
@@ -31,7 +31,7 @@ namespace GeZi.Services
         public static readonly string[] Folders =
         {
             "quark", "uc", "aliyun", "xunlei",
-            "c139", "ctfile", "tianyi", "pikpak",
+            "c139", "pan115", "tianyi", "pikpak",
         };
 
         /// <summary>写出 zip，返回最终路径。</summary>
@@ -148,8 +148,8 @@ namespace GeZi.Services
                 case "c139":
                 case "139":
                 case "caiyun": return "c139";
-                case "ctfile":
-                case "ct": return "ctfile";
+                case "pan115":
+                case "ct": return "pan115";
                 case "tianyi":
                 case "189":
                 case "ty": return "tianyi";

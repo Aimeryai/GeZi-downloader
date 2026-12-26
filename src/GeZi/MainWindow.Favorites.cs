@@ -724,7 +724,7 @@ namespace GeZi
 
         // ============================================================
 
-        /// <summary>按网盘拼出分享链接。 ⚠️ 域名必须对：夸克 pan.quark.cn、UC drive.uc.cn、阿里 aliyundrive.com、迅雷 pan.xunlei.com、 移动 yun.139.com、城通 ct…</summary>
+        /// <summary>按网盘拼出分享链接。 ⚠️ 域名必须对：夸克 pan.quark.cn、UC drive.uc.cn、阿里 aliyundrive.com、迅雷 pan.xunlei.com、 移动 yun.139.com、115网盘 ct…</summary>
         internal static string BuildShareUrl(PanKind kind, string shareId, string startFid)
         {
             if (string.IsNullOrEmpty(shareId)) return "";
@@ -734,11 +734,8 @@ namespace GeZi
             {
                 case PanKind.C139:
                     return "https://yun.139.com/shareweb/#/w/i/" + shareId;
-                case PanKind.Ctfile:
-                    // 城通的 shareId 形如 "f/12345"（类别字母+ID，见 PanUrlParser）；
-                    // 老记录只存了纯 ID 时按文件分享补 "f/"。
-                    return "https://www.ctfile.com/"
-                        + (shareId.IndexOf('/') >= 0 ? shareId : "f/" + shareId);
+                case PanKind.Pan115:
+                    return "https://115.com/s/" + shareId;
                 case PanKind.Tianyi:
                     return "https://cloud.189.cn/web/share?code=" + shareId;
                 case PanKind.PikPak:

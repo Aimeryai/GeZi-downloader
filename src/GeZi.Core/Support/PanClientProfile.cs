@@ -163,17 +163,17 @@ namespace GeZi.Core.Support
                 UseOpenSsl = false,
             };
 
-            // ---------------- 城通 ----------------
+            // ---------------- 115网盘 ----------------
             const string ctUa =
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-                "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-            map[Api.PanKind.Ctfile] = new Profile
+                "(KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36";
+            map[Api.PanKind.Pan115] = new Profile
             {
-                Kind = Api.PanKind.Ctfile,
+                Kind = Api.PanKind.Pan115,
                 ApiUserAgent = ctUa,
-                DownloadUserAgent = ctUa,
-                Referer = "https://www.ctfile.com/",
-                Origin = "https://www.ctfile.com",
+                DownloadUserAgent = "Mozilla/5.0 115Browser/36.0.1",
+                Referer = "https://115.com/",
+                Origin = "https://115.com",
                 Query = Dict(),
                 CommonHeaders = Common("empty", "cors", "same-site", null),
                 ForbiddenHeaders = Set("Cookie", "Authorization"),

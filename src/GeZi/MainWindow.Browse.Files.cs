@@ -60,7 +60,7 @@ namespace GeZi
             if (_panAccount.OwnProvider == null)
                 throw new InvalidOperationException(ActivePanDisplayName + " 客户端未就绪，请重新登录。");
             // 2026-12-22：界面根目录传 "0"（夸克/UC 口径）；新四家根目录 id 各不相同
-            // （阿里 root / 迅雷空串 / 139 root / 城通 d0 / 天翼 -11 / PikPak 空串），先归一化。
+            // （阿里 root / 迅雷空串 / 139 root / 115网盘 d0 / 天翼 -11 / PikPak 空串），先归一化。
             string pFid = fid;
             if (string.IsNullOrEmpty(pFid) || pFid == "0")
                 pFid = RootShareFidOf(_panAccount.ActiveKind, null);
@@ -245,7 +245,7 @@ namespace GeZi
             if (PanUrlParser.IsUnsupportedPanLink(url))
             {
                 Log("暂不支持百度网盘分享链接：" + url);
-                NoticeParse("暂不支持百度网盘，目前支持：夸克 / UC / 阿里 / 迅雷 / 移动 / 城通 / 天翼 / PikPak");
+                NoticeParse("暂不支持百度网盘，目前支持：夸克 / UC / 阿里 / 迅雷 / 移动 / 115网盘 / 天翼 / PikPak");
                 return;
             }
 
@@ -384,7 +384,7 @@ namespace GeZi
             }
         }
 
-        /// <summary>解析 provider 通道网盘（阿里/迅雷/移动/城通/天翼/PikPak）的分享。</summary>
+        /// <summary>解析 provider 通道网盘（阿里/迅雷/移动/115网盘/天翼/PikPak）的分享。</summary>
         /// <param name="alreadyBusy">调用方已经把这个按钮切成忙态时传 true（口令解析那条路会先 busy 再回头调这里）， 否则 会因"已在忙 → 拒绝重入"直接返回，等于什么都没干。</param>
         private async Task ParseOtherPanAsync(PanShareRef shareRef, bool alreadyBusy = false)
         {
@@ -404,7 +404,7 @@ namespace GeZi
                 return;
             }
 
-            // 城通游客可免转存解析；其余 provider 仍要求登录。
+            // 115网盘游客可免转存解析；其余 provider 仍要求登录。
             bool guestAllowed = provider != null && !provider.Capabilities.RequiresLogin;
             if (provider == null || (!provider.IsLoggedIn && !guestAllowed))
             {
@@ -510,7 +510,7 @@ namespace GeZi
                 case PanKind.Aliyun: return "root";
                 case PanKind.Xunlei: return "";
                 case PanKind.C139: return "root";
-                case PanKind.Ctfile: return "d0";
+                case PanKind.Pan115: return "0";
                 case PanKind.Tianyi: return "-11";
                 case PanKind.PikPak: return "";
                 default: return "0";
@@ -698,7 +698,7 @@ namespace GeZi
                             break;
                         case PanKind.Xunlei: cred = _settings.XunleiPanToken ?? ""; break;
                         case PanKind.C139: cred = _settings.C139Cookie ?? ""; break;
-                        case PanKind.Ctfile: cred = _settings.CtfileCookie ?? ""; break;
+                        case PanKind.Pan115: cred = _settings.Pan115Cookie ?? ""; break;
                         case PanKind.Tianyi: cred = _settings.TianyiCookie ?? ""; break;
                         case PanKind.PikPak: cred = _settings.PikPakRefreshToken ?? ""; break;
                         default: cred = _settings.Cookie ?? ""; break;
@@ -831,7 +831,7 @@ namespace GeZi
         /// <summary>文件列表右键菜单**即将显示**时，按当前模式/网盘决定「免转存下载」是否出现。</summary>
         internal void OnFileContextMenuOpened(object sender, RoutedEventArgs e)
         {
-            // 只有支持免转存直链的网盘（夸克 / UC / 移动 / 城通）显示该入口。
+            // 只有支持免转存直链的网盘（夸克 / UC / 移动 / 115网盘）显示该入口。
             if (_downloadPage.NoSaveDownloadMenuItem != null)
             {
                 _downloadPage.NoSaveDownloadMenuItem.Visibility =

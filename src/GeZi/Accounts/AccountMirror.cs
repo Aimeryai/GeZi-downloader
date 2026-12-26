@@ -258,7 +258,7 @@ namespace GeZi
             foreach (PanKind kind in new[]
             {
                 PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
-                PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak,
+                PanKind.C139, PanKind.Pan115, PanKind.Tianyi, PanKind.PikPak,
             })
             {
                 List<AccountProfile> list;

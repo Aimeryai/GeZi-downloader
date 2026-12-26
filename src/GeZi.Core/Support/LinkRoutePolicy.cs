@@ -48,7 +48,7 @@ namespace GeZi.Core.Support
         public static bool IsProviderKind(PanKind kind)
         {
             return kind == PanKind.Aliyun || kind == PanKind.Xunlei
-                || kind == PanKind.C139 || kind == PanKind.Ctfile
+                || kind == PanKind.C139 || kind == PanKind.Pan115
                 || kind == PanKind.Tianyi || kind == PanKind.PikPak;
         }
 
@@ -62,7 +62,7 @@ namespace GeZi.Core.Support
         public static bool SupportsNoSaveDirectLink(PanKind kind)
         {
             return kind == PanKind.Quark || kind == PanKind.Uc
-                || kind == PanKind.C139 || kind == PanKind.Ctfile;
+                || kind == PanKind.C139 || kind == PanKind.Pan115;
         }
 
         /// <summary>这条网盘属于哪条通道。</summary>

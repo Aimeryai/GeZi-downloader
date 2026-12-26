@@ -431,7 +431,7 @@ namespace GeZi
             SyncOnePanThreadRadio(_settingsPage.PanThreadAliyunRadio, "阿里云盘", _settings.ThreadsAliyun);
             SyncOnePanThreadRadio(_settingsPage.PanThreadXunleiRadio, "迅雷云盘", _settings.ThreadsXunlei);
             SyncOnePanThreadRadio(_settingsPage.PanThreadC139Radio, "移动云盘", _settings.ThreadsC139);
-            SyncOnePanThreadRadio(_settingsPage.PanThreadCtfileRadio, "城通网盘", _settings.ThreadsCtfile);
+            SyncOnePanThreadRadio(_settingsPage.PanThreadPan115Radio, "115网盘", _settings.ThreadsPan115);
             SyncOnePanThreadRadio(_settingsPage.PanThreadTianyiRadio, "天翼云盘", _settings.ThreadsTianyi);
             SyncOnePanThreadRadio(_settingsPage.PanThreadPikPakRadio, "PikPak", _settings.ThreadsPikPak);
         }
@@ -457,7 +457,7 @@ namespace GeZi
             else if (ReferenceEquals(sender, _settingsPage.PanThreadXunleiRadio)) kind = PanKind.Xunlei;
             // 2026-12-20：第二条胶囊的新四家。不加判断会静默落进夸克分支（开错弹窗）。
             else if (ReferenceEquals(sender, _settingsPage.PanThreadC139Radio)) kind = PanKind.C139;
-            else if (ReferenceEquals(sender, _settingsPage.PanThreadCtfileRadio)) kind = PanKind.Ctfile;
+            else if (ReferenceEquals(sender, _settingsPage.PanThreadPan115Radio)) kind = PanKind.Pan115;
             else if (ReferenceEquals(sender, _settingsPage.PanThreadTianyiRadio)) kind = PanKind.Tianyi;
             else if (ReferenceEquals(sender, _settingsPage.PanThreadPikPakRadio)) kind = PanKind.PikPak;
 
@@ -473,7 +473,7 @@ namespace GeZi
                 case PanKind.Aliyun: return "阿里云盘";
                 case PanKind.Xunlei: return "迅雷云盘";
                 case PanKind.C139: return "移动云盘";
-                case PanKind.Ctfile: return "城通网盘";
+                case PanKind.Pan115: return "115网盘";
                 case PanKind.Tianyi: return "天翼云盘";
                 case PanKind.PikPak: return "PikPak";
                 default: return "夸克网盘";
@@ -491,7 +491,7 @@ namespace GeZi
                 case PanKind.Xunlei: return "16 路以上易 503，默认 8 路更稳（仍可手动选 16 路）";
                 // 2026-12-20 新四家：默认路数由引擎侧 DefaultThreadsFor 决定，这里不写死数字。
                 case PanKind.C139: return "按连接限速，加连接基本有效（用默认即可）";
-                case PanKind.Ctfile: return "免费档为服务端限速，加连接也突破不了上限（用默认即可）";
+                case PanKind.Pan115: return "非会员限速，加连接也突破不了上限（用默认即可）";
                 case PanKind.Tianyi: return "单 IP 有总带宽限制，连接过多易被限流（用默认即可）";
                 case PanKind.PikPak: return "境外接口延迟高，非会员服务端限速（用默认即可）";
                 default: return "按连接限速，加连接线性有效（默认 512 路）";
@@ -694,7 +694,7 @@ namespace GeZi
                     _settingsPage.PanThreadXunleiRadio.IsChecked = false;
                     // 2026-12-20：第二条胶囊的新四家也要清，否则会留下一个永久反色的段。
                     _settingsPage.PanThreadC139Radio.IsChecked = false;
-                    _settingsPage.PanThreadCtfileRadio.IsChecked = false;
+                    _settingsPage.PanThreadPan115Radio.IsChecked = false;
                     _settingsPage.PanThreadTianyiRadio.IsChecked = false;
                     _settingsPage.PanThreadPikPakRadio.IsChecked = false;
                 }
@@ -738,7 +738,7 @@ namespace GeZi
                 case PanKind.Xunlei: _settings.ThreadsXunlei = value; break;
                 // 2026-12-20 新四家：0=未配置的语义不变，这里写的是用户显式选的值。
                 case PanKind.C139: _settings.ThreadsC139 = value; break;
-                case PanKind.Ctfile: _settings.ThreadsCtfile = value; break;
+                case PanKind.Pan115: _settings.ThreadsPan115 = value; break;
                 case PanKind.Tianyi: _settings.ThreadsTianyi = value; break;
                 case PanKind.PikPak: _settings.ThreadsPikPak = value; break;
                 default: _settings.ThreadsQuark = value; break;

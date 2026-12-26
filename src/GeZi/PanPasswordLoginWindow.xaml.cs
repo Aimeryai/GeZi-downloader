@@ -6,12 +6,12 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using GeZi.Core.Api;
-using GeZi.Providers.Ctfile;
+using GeZi.Providers.Pan115;
 using GeZi.Providers.PikPak;
 
 namespace GeZi
 {
-    /// <summary>城通 / PikPak 账密登录小窗（模态）。</summary>
+    /// <summary>115网盘 / PikPak 账密登录小窗（模态）。</summary>
     public partial class PanPasswordLoginWindow : Window
     {
         private readonly PanKind _kind;
@@ -27,7 +27,7 @@ namespace GeZi
         /// <summary>当前是否显示明文密码（眼睛按钮切换）。</summary>
         private bool _showPassword;
 
-        /// <summary>城通登录成功后的整串 Cookie（k=v; k=v）。</summary>
+        /// <summary>115网盘登录成功后的整串 Cookie（k=v; k=v）。</summary>
         public string OutCookie { get; private set; }
 
         /// <summary>PikPak 登录成功后的 refresh_token（无前缀，调用方自行加 pprt:）。</summary>
@@ -36,7 +36,7 @@ namespace GeZi
         /// <summary>PikPak 本次登录用的设备指纹（调用方须保存复用）。</summary>
         public string OutDeviceId { get; private set; }
 
-        /// <param name="kind">只支持 Ctfile / PikPak。</param>
+        /// <param name="kind">只支持 Pan115 / PikPak。</param>
         /// <param name="existingDeviceId">PikPak 已保存的设备指纹；null/空 = 新生成。</param>
         public PanPasswordLoginWindow(PanKind kind, string existingDeviceId = null)
         {
@@ -46,7 +46,7 @@ namespace GeZi
                 ? Guid.NewGuid().ToString("N")
                 : existingDeviceId;
 
-            string name = kind == PanKind.PikPak ? "PikPak" : "城通网盘";
+            string name = kind == PanKind.PikPak ? "PikPak" : "115网盘";
             Title = name + " 登录";
             HintText.Text = kind == PanKind.PikPak
                 ? "用账号 + 密码登录。境外接口需网络可达。"
@@ -82,9 +82,9 @@ namespace GeZi
             _cts = new CancellationTokenSource();
             try
             {
-                if (_kind == PanKind.Ctfile)
+                if (_kind == PanKind.Pan115)
                 {
-                    OutCookie = await CtfileClient.LoginAsync(account, password, _cts.Token);
+                    throw new NotSupportedException("115 网盘请用「内嵌登录」或手动粘贴 Cookie。");
                 }
                 else
                 {

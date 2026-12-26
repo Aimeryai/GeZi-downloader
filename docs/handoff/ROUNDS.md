@@ -3136,3 +3136,29 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 3cebac23 与 bin 一致；截图：登录页移动云盘显示「已登录」、无续期按钮，八张卡正常）。
 
 **什么没验证**：阿里内嵌登录后阿里后台设备列表是否不再新增（需真机登录验证）；阿里网页续期窗口屏幕内显示；Cookie 型校验失败时「登录已过期」显示（未构造失败场景）；迅雷内嵌登录是否新 dev 号；深色主题未截图。
+
+---
+
+## 2026-12-26 第二十一轮补 10：滑块宽度固定 + 城通网盘换成 115 网盘 + 使用手册更新
+
+**用户反馈**
+- 磁盘缓存滑块切换档位时组件左右宽度会变。
+- 不要城通网盘了，改成 115 网盘。
+- 软件使用手册也要改。
+
+**改法**
+- `Pages/SettingsPage.xaml`：磁盘缓存 5 个 RadioButton 固定 `Width="48"`，选中加粗不再改变宽度。
+- 城通 → 115 网盘：
+  - 新建 `src/GeZi.Providers/Pan115/Pan115Crypto.cs`（115 电脑端 downurl RSA/XOR 加解密）和 `Pan115Client.cs`（网页 Cookie 登录、share/snap + share/downurl 免转存直链、电脑端加密 downurl、自有盘列表/容量/删除）。
+  - 批量替换 `Ctfile` → `Pan115`、`ctfile` → `pan115`、`城通` → `115网盘`（49 个文件）；删除旧 `Ctfile/` 目录。
+  - `PanUrlParser`：115 域名 `115.com / 115cdn.com / 115rc.com / anxia.com`，分享路径 `/s/{share_code}`，提取码 `?password=`。
+  - `PanClientProfile`：115 UA/Referer/Origin；`PanConnBudget`/`PanHealPolicy`/`PanLoginState`/`PanProviderRegistry`/`CredentialPolicy`/`CookieText` 同步。
+  - `WebLoginWindow`：115 登录页 `https://115.com/`，Cookie 域 115.com，校验 `UID=`；`LoginPage.xaml` 115 卡片文案「网页登录 · Cookie 自动保存」；`MainWindow.LoginMenu.cs` 115 登录直接走内嵌网页登录（账密登录未实现，提示用内嵌/粘贴）。
+  - 新增 `Resources/pans/pan115.png` 图标；`MainWindow.PanSession.cs` 115 品牌色 `#00A0E9`、简称「115」；`MainWindow.Favorites.cs` 115 分享链接 `https://115.com/s/{id}`；`MainWindow.History.cs` 115 需要登录态才探。
+  - `tests/GeZi.SelfTest/Program.cs`：`parse.pan115` 改 115 链接断言、`heal.new_floors` 改 115 下限 1 MB/s。
+- `使用手册.md`：四家 → 八家网盘、八家登录方式、续期说明（令牌型 vs Cookie 型）、免转存范围、设置项（八家并发/磁盘缓存）、常见问题加 115 与阿里设备上限；版本号 v2.5.0。
+- `README.md`：城通 → 115、四家 → 八家、能力表补全八家。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 85f3dc13 与 bin 一致；截图：登录页 115 卡片显示「凭证已保存」、天翼显示「登录已过期」无续期按钮；设置页 115 图标显示、磁盘缓存滑块固定宽度）。
+
+**什么没验证**：115 网盘真实登录/分享解析/直链下载（没有 115 账号，未实测）；115 加密 downurl 协议；115 直链 CDN Cookie（acw_tc）；滑块切换时宽度是否完全不变（只截了静态）；深色主题未截图。

@@ -44,7 +44,7 @@ namespace GeZi
                 case "阿里云盘": return "aliyun";
                 case "迅雷云盘": return "xunlei";
                 case "移动云盘": return "c139";
-                case "城通网盘": return "ctfile";
+                case "115网盘": return "pan115";
                 case "天翼云盘": return "tianyi";
                 case "PikPak": return "pikpak";
                 default: return null;

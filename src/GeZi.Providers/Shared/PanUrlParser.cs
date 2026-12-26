@@ -30,8 +30,8 @@ namespace GeZi.Providers.Shared
             new Regex(@"^(?:[\w-]+\.)*(?:yun\.139\.com|caiyun\.139\.com)$",
                 RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        private static readonly Regex CtfileHost =
-            new Regex(@"^(?:[\w-]+\.)*(?:ctfile\.com|ctfile\.cn|400gb\.com|545c\.com|pipipan\.com)$",
+        private static readonly Regex Pan115Host =
+            new Regex(@"^(?:[\w-]+\.)*(?:115\.com|115cdn\.com|115rc\.com|anxia\.com)$",
                 RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         private static readonly Regex TianyiHost =
@@ -49,10 +49,9 @@ namespace GeZi.Providers.Shared
         private static readonly Regex TianyiAccessCode =
             new Regex(@"[?&]accessCode=([A-Za-z0-9]{1,16})", RegexOptions.Compiled);
 
-        // 城通分享路径 /f|file|d|dir|s/{id}（含 hash 路由）；类别字母要保留（取链接口按类别选 php）。
-        private static readonly Regex CtfileId =
-            new Regex(@"^/(f|file|d|dir|s)/([A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*)/?$",
-                RegexOptions.Compiled);
+        // 115 分享路径 /s/{share_code}（115.com / 115cdn.com / 115rc.com）；提取码在 ?password=。
+        private static readonly Regex Pan115Id =
+            new Regex(@"^/s/([A-Za-z0-9]+)/?$", RegexOptions.Compiled);
 
         // ---- 分享 ID ----
         // 夸克/UC/阿里/迅雷都是 /s/{id}；id 允许字母数字下划线与短横。
@@ -111,12 +110,12 @@ namespace GeZi.Providers.Shared
                     var ta = TianyiAccessCode.Match(uri.Query);
                     if (ta.Success) prePasscode = ta.Groups[1].Value;
                     break;
-                case PanKind.Ctfile:
-                    var cm = CtfileId.Match(uri.AbsolutePath);
+                case PanKind.Pan115:
+                    var cm = Pan115Id.Match(uri.AbsolutePath);
                     if (!cm.Success && uri.Fragment.Length > 1)
-                        cm = CtfileId.Match(uri.Fragment.TrimStart('#'));
+                        cm = Pan115Id.Match(uri.Fragment.TrimStart('#'));
                     if (!cm.Success) return null;
-                    shareId = cm.Groups[1].Value + "/" + cm.Groups[2].Value;
+                    shareId = cm.Groups[1].Value;
                     break;
                 default:
                     var m = ShareId.Match(uri.AbsoluteUri);
@@ -181,7 +180,7 @@ namespace GeZi.Providers.Shared
             if (AliyunHost.IsMatch(host)) return PanKind.Aliyun;
             if (XunleiHost.IsMatch(host)) return PanKind.Xunlei;
             if (C139Host.IsMatch(host)) return PanKind.C139;
-            if (CtfileHost.IsMatch(host)) return PanKind.Ctfile;
+            if (Pan115Host.IsMatch(host)) return PanKind.Pan115;
             if (TianyiHost.IsMatch(host)) return PanKind.Tianyi;
             if (PikPakHost.IsMatch(host)) return PanKind.PikPak;
             return null;
@@ -197,7 +196,7 @@ namespace GeZi.Providers.Shared
             // 没有协议头时，按域名特征补一个（用户常直接粘 "pan.quark.cn/s/xxx"）
             var bare = Regex.Match(text,
                 @"(?:[\w-]+\.)*(?:quark\.cn|uc\.cn|aliyundrive\.com|alipan\.com|xunlei\.com"
-                + @"|yun\.139\.com|caiyun\.139\.com|ctfile\.com|ctfile\.cn|400gb\.com"
+                + @"|yun\.139\.com|caiyun\.139\.com|115\.com|115cdn\.com|115rc\.com|anxia\.com"
                 + @"|cloud\.189\.cn|mypikpak\.com)/[^\s""'<>，。；、）】]+",
                 RegexOptions.IgnoreCase);
             if (bare.Success)
@@ -216,7 +215,7 @@ namespace GeZi.Providers.Shared
                 case PanKind.Aliyun: return "阿里云盘";
                 case PanKind.Xunlei: return "迅雷云盘";
                 case PanKind.C139: return "移动云盘";
-                case PanKind.Ctfile: return "城通网盘";
+                case PanKind.Pan115: return "115网盘";
                 case PanKind.Tianyi: return "天翼云盘";
                 case PanKind.PikPak: return "PikPak";
                 default: return kind.ToString();

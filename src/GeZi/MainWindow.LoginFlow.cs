@@ -165,8 +165,8 @@ namespace GeZi
                 case PanKind.C139:
                     _settings.C139Cookie = "";
                     break;
-                case PanKind.Ctfile:
-                    _settings.CtfileCookie = "";
+                case PanKind.Pan115:
+                    _settings.Pan115Cookie = "";
                     break;
                 case PanKind.Tianyi:
                     _settings.TianyiCookie = "";
@@ -575,9 +575,9 @@ namespace GeZi
             return "Cookie 已失效，请重新登录";
         }
 
-        /// <summary>校验并启用一个 **provider 通道网盘**账号（阿里 / 迅雷 / 139 / 城通 / 天翼 / PikPak）。</summary>
-        /// <param name="kind">接受全部 provider 通道网盘（阿里 / 迅雷 / 139 / 城通 / 天翼 / PikPak）。</param>
-        /// <param name="credential">阿里 = rt:&lt;refresh_token&gt; 或 at:&lt;access_token&gt;（可无前缀，按 refresh_token）； 迅雷 = pan_token；139 / 城通 / 天翼 =…</param>
+        /// <summary>校验并启用一个 **provider 通道网盘**账号（阿里 / 迅雷 / 139 / 115网盘 / 天翼 / PikPak）。</summary>
+        /// <param name="kind">接受全部 provider 通道网盘（阿里 / 迅雷 / 139 / 115网盘 / 天翼 / PikPak）。</param>
+        /// <param name="credential">阿里 = rt:&lt;refresh_token&gt; 或 at:&lt;access_token&gt;（可无前缀，按 refresh_token）； 迅雷 = pan_token；139 / 115网盘 / 天翼 =…</param>
         /// <param name="notifyFailure">失败时是否弹窗告知原因。</param>
         private async Task ApplyProviderLoginAsync(PanKind kind, string credential,
             bool notifyFailure = false, string profileKey = null)
@@ -700,7 +700,7 @@ namespace GeZi
                         switch (kind)
                         {
                             case PanKind.C139: cred.C139Cookie = credential; break;
-                            case PanKind.Ctfile: cred.CtfileCookie = credential; break;
+                            case PanKind.Pan115: cred.Pan115Cookie = credential; break;
                             case PanKind.Tianyi: cred.TianyiCookie = credential; break;
                             case PanKind.PikPak: cred.PikPakRefreshToken = credential; break;
                         }
@@ -904,8 +904,8 @@ namespace GeZi
                     case PanKind.C139:
                         _settings.C139Cookie = credential;
                         break;
-                    case PanKind.Ctfile:
-                        _settings.CtfileCookie = credential;
+                    case PanKind.Pan115:
+                        _settings.Pan115Cookie = credential;
                         break;
                     case PanKind.Tianyi:
                         _settings.TianyiCookie = credential;

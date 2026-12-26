@@ -110,7 +110,7 @@ namespace GeZi
                 case 2: return "aliyun";
                 case 3: return "xunlei";
                 case 4: return "c139";
-                case 5: return "ctfile";
+                case 5: return "pan115";
                 case 6: return "tianyi";
                 case 7: return "pikpak";
                 default: return "quark";
@@ -780,7 +780,7 @@ namespace GeZi
                         kinds.Add((int)PanKind.Aliyun);
                         kinds.Add((int)PanKind.Xunlei);
                         kinds.Add((int)PanKind.C139);
-                        kinds.Add((int)PanKind.Ctfile);
+                        kinds.Add((int)PanKind.Pan115);
                         kinds.Add((int)PanKind.Tianyi);
                         kinds.Add((int)PanKind.PikPak);
                     }
@@ -1205,7 +1205,7 @@ namespace GeZi
         public static void EnsurePrimaryFlags()
         {
             foreach (PanKind k in new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
-                PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak })
+                PanKind.C139, PanKind.Pan115, PanKind.Tianyi, PanKind.PikPak })
             {
                 try { EnsurePrimaryForKind((int)k); }
                 catch

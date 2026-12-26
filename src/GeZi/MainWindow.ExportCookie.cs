@@ -68,7 +68,7 @@ namespace GeZi
             foreach (var kind in new[]
             {
                 PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
-                PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak,
+                PanKind.C139, PanKind.Pan115, PanKind.Tianyi, PanKind.PikPak,
             })
             {
                 var g = new ExportPanGroup
@@ -395,7 +395,7 @@ namespace GeZi
                 case PanKind.Aliyun: return "aliyun";
                 case PanKind.Xunlei: return "xunlei";
                 case PanKind.C139: return "c139";
-                case PanKind.Ctfile: return "ctfile";
+                case PanKind.Pan115: return "pan115";
                 case PanKind.Tianyi: return "tianyi";
                 case PanKind.PikPak: return "pikpak";
                 default: return "";

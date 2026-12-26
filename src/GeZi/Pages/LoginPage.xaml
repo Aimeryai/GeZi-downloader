@@ -40,7 +40,7 @@
                                                TextWrapping="Wrap" Margin="0,0,0,14"
                                                Text="八家可同时登录。登录失败可以重试，或点「登录账号」换一种方式。凭证只加密存在本机，不外传。"/>
 
-                                    <!-- 2026-12-20：四家扩八家（新增移动云盘/城通/天翼/PikPak）。
+                                    <!-- 2026-12-20：四家扩八家（新增移动云盘/115网盘/天翼/PikPak）。
                                          一行塞八张卡会把每张压到没法看，改成两行×4：
                                          第一行保留原四家，第二行放新四家；卡片样式/间距完全沿用第一行。 -->
                                     <StackPanel>
@@ -301,24 +301,24 @@
                                              </StackPanel>
                                          </Border>
 
-                                         <!-- ⑥ 城通网盘 -->
+                                         <!-- ⑥ 115网盘 -->
                                          <Border Grid.Column="1" Style="{StaticResource PanCardDivider}" Margin="0,0,8,0">
                                              <StackPanel>
                                                  <Grid>
-                                                     <TextBlock Text="城通网盘" FontSize="12" FontWeight="SemiBold"
+                                                     <TextBlock Text="115网盘" FontSize="12" FontWeight="SemiBold"
                                                                 Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                     <TextBlock x:Name="CtfilePanStatusText" Text="未登录"
+                                                     <TextBlock x:Name="Pan115PanStatusText" Text="未登录"
                                                                 HorizontalAlignment="Right" VerticalAlignment="Center"
                                                                 FontSize="11.5" FontWeight="SemiBold"
                                                                 Foreground="{DynamicResource TextTertiaryBrush}"/>
                                                  </Grid>
-                                                 <TextBlock x:Name="CtfilePanHintText" Text="账号密码登录，免费档服务端限速"
+                                                 <TextBlock x:Name="Pan115PanHintText" Text="网页登录 · Cookie 自动保存"
                                                             FontSize="11" Margin="0,4,0,0"
                                                             LineHeight="15" LineStackingStrategy="BlockLineHeight"
                                                             TextWrapping="Wrap"
                                                             Foreground="{DynamicResource TextSecondaryBrush}"/>
                                                  <Button Content="账号列表"
-                                                         Click="OnOpenAccounts" Tag="Ctfile"
+                                                         Click="OnOpenAccounts" Tag="Pan115"
                                                          Style="{StaticResource SecondaryButton}"
                                                          FontSize="11" Padding="8,4" Margin="0,6,0,0"
                                                          HorizontalAlignment="Stretch"
@@ -329,14 +329,14 @@
                                                          <ColumnDefinition Width="*"/>
                                                      </Grid.ColumnDefinitions>
                                                      <!-- 2026-12-22（用户）：像夸克一样点「登录账号」弹登录方式菜单（密码登录 / 内嵌登录）。 -->
-                                                     <Button Grid.Column="0" x:Name="CtfilePasswordBtn" Content="登录账号"
-                                                             Click="OnCtfileLoginMenu"
+                                                     <Button Grid.Column="0" x:Name="Pan115PasswordBtn" Content="登录账号"
+                                                             Click="OnPan115LoginMenu"
                                                              Style="{StaticResource SecondaryButton}"
                                                              FontSize="11" Padding="6,4"
                                                              HorizontalAlignment="Stretch"
-                                                             ToolTip="选择登录方式：密码登录 / 内嵌网页"/>
+                                                             ToolTip="打开 115 官网登录，登录成功后自动填入 Cookie"/>
                                                      <Button Grid.Column="1" Content="注册账号"
-                                                             Click="OnPanRegisterMenu" Tag="Ctfile"
+                                                             Click="OnPanRegisterMenu" Tag="Pan115"
                                                              Style="{StaticResource GhostButton}"
                                                              FontSize="11" Margin="6,0,0,0"
                                                              VerticalAlignment="Center"/>

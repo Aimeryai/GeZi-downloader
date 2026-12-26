@@ -260,7 +260,7 @@ namespace GeZi
         {
             if (ShareMode)
             {
-                // 🚨provider 通道（阿里/迅雷/移动/城通/天翼/PikPak）须走provider取链（2026-10-25）。
+                // 🚨provider 通道（阿里/迅雷/移动/115网盘/天翼/PikPak）须走provider取链（2026-10-25）。
                 if (LinkRoutePolicy.IsProviderKind(_share.Kind))
                 {
                     LogDetail("按「" + PanUrlParser.DisplayNameOf(_share.Kind) + "」的取链方式入队。");

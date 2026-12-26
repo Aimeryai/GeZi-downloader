@@ -345,19 +345,19 @@ namespace GeZi.SelfTest
             Check("parse.c139", r139 != null && r139.Kind == PanKind.C139 && r139.ShareId == "AbC12345" && r139.Passcode == "1a2b");
             var rty = PanUrlParser.Parse("https://cloud.189.cn/web/share?code=ABC123&accessCode=9x8y");
             Check("parse.tianyi", rty != null && rty.Kind == PanKind.Tianyi && rty.ShareId == "ABC123" && rty.Passcode == "9x8y");
-            var rct = PanUrlParser.Parse("https://www.ctfile.com/f/12345678?p=abcd");
-            Check("parse.ctfile", rct != null && rct.Kind == PanKind.Ctfile && rct.ShareId == "f/12345678" && rct.Passcode == "abcd");
+            var rct = PanUrlParser.Parse("https://115.com/s/swabcd1234?password=abcd");
+            Check("parse.pan115", rct != null && rct.Kind == PanKind.Pan115 && rct.ShareId == "swabcd1234" && rct.Passcode == "abcd");
             var rpp = PanUrlParser.Parse("https://mypikpak.com/s/AbCd1234?pass_code=zz12");
             Check("parse.pikpak", rpp != null && rpp.Kind == PanKind.PikPak && rpp.ShareId == "AbCd1234" && rpp.Passcode == "zz12");
             Check("parse.display_names", PanUrlParser.DisplayNameOf(PanKind.C139) == "移动云盘"
-                  && PanUrlParser.DisplayNameOf(PanKind.Ctfile) == "城通网盘"
+                  && PanUrlParser.DisplayNameOf(PanKind.Pan115) == "115网盘"
                   && PanUrlParser.DisplayNameOf(PanKind.Tianyi) == "天翼云盘"
                   && PanUrlParser.DisplayNameOf(PanKind.PikPak) == "PikPak");
             Check("parse.evil_host_reject", PanUrlParser.Parse("https://yun.139.com.evil.com/w/i/AbC12345") == null);
 
             // ---- 注册表/凭证策略/预算 ----
             var empty = new PanCredential();
-            foreach (PanKind k in new[] { PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak })
+            foreach (PanKind k in new[] { PanKind.C139, PanKind.Pan115, PanKind.Tianyi, PanKind.PikPak })
             {
                 using (var p = PanProviderRegistry.Create(k, empty))
                 {
@@ -377,16 +377,16 @@ namespace GeZi.SelfTest
             Check("route.provider_kind", GeZi.Core.Support.LinkRoutePolicy.IsProviderKind(PanKind.C139)
                   && GeZi.Core.Support.LinkRoutePolicy.IsProviderKind(PanKind.PikPak));
             Check("route.nosave", GeZi.Core.Support.LinkRoutePolicy.SupportsNoSaveDirectLink(PanKind.C139)
-                  && GeZi.Core.Support.LinkRoutePolicy.SupportsNoSaveDirectLink(PanKind.Ctfile)
+                  && GeZi.Core.Support.LinkRoutePolicy.SupportsNoSaveDirectLink(PanKind.Pan115)
                   && !GeZi.Core.Support.LinkRoutePolicy.SupportsNoSaveDirectLink(PanKind.Tianyi)
                   && !GeZi.Core.Support.LinkRoutePolicy.SupportsNoSaveDirectLink(PanKind.PikPak));
             var policy = new GeZi.DownloadEngine.Planning.DownloadPolicy(
                 1, 3, 1, 0, 0, 0, 0, 32, 0, 1, false, true, "out", "parts", null);
-            Check("policy.new_defaults", policy.DefaultThreadsFor(PanKind.Ctfile) == 16
+            Check("policy.new_defaults", policy.DefaultThreadsFor(PanKind.Pan115) == 16
                   && policy.DefaultThreadsFor(PanKind.C139) == 64
                   && policy.DefaultThreadsFor(PanKind.Tianyi) == 32
                   && policy.DefaultThreadsFor(PanKind.PikPak) == 32);
-            Check("heal.new_floors", GeZi.Core.Support.PanHealPolicy.FloorBpsFor((int)PanKind.Ctfile) == 256 * 1024
+            Check("heal.new_floors", GeZi.Core.Support.PanHealPolicy.FloorBpsFor((int)PanKind.Pan115) == 1024 * 1024
                   && GeZi.Core.Support.PanHealPolicy.ReasonFor((int)PanKind.PikPak).Contains("PikPak"));
             var bare139 = PanUrlParser.Parse("yun.139.com/w/i/AbC12345");
             Check("parse.bare_139", bare139 != null && bare139.Kind == PanKind.C139);

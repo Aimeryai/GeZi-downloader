@@ -59,7 +59,7 @@ namespace GeZi
 
             try
             {
-                if (kind == PanKind.C139 || kind == PanKind.Ctfile
+                if (kind == PanKind.C139 || kind == PanKind.Pan115
                     || kind == PanKind.Tianyi || kind == PanKind.PikPak)
                     return CreateExtendedPanProvider(kind);
                 return CreateProviderFor(kind);

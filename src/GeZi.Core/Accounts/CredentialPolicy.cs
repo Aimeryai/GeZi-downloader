@@ -44,7 +44,7 @@ namespace GeZi.Core.Accounts
         private static readonly ICredentialPolicy Aliyun = new AliyunCredentialPolicy();
         private static readonly ICredentialPolicy Xunlei = new XunleiCredentialPolicy();
         private static readonly ICredentialPolicy C139 = new QuarkLikeCredentialPolicy(PanKind.C139);
-        private static readonly ICredentialPolicy Ctfile = new QuarkLikeCredentialPolicy(PanKind.Ctfile);
+        private static readonly ICredentialPolicy Pan115 = new QuarkLikeCredentialPolicy(PanKind.Pan115);
         private static readonly ICredentialPolicy Tianyi = new QuarkLikeCredentialPolicy(PanKind.Tianyi);
         private static readonly ICredentialPolicy PikPak = new PikPakCredentialPolicy();
 
@@ -56,7 +56,7 @@ namespace GeZi.Core.Accounts
                 case PanKind.Aliyun: return Aliyun;
                 case PanKind.Xunlei: return Xunlei;
                 case PanKind.C139: return C139;
-                case PanKind.Ctfile: return Ctfile;
+                case PanKind.Pan115: return Pan115;
                 case PanKind.Tianyi: return Tianyi;
                 case PanKind.PikPak: return PikPak;
                 default: return Quark;

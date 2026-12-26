@@ -41,7 +41,7 @@ namespace GeZi
                     + " / 阿里 " + p.ThreadsFor(PanKind.Aliyun)
                     + " / 迅雷 " + p.ThreadsFor(PanKind.Xunlei)
                     + " / 移动 " + p.ThreadsFor(PanKind.C139)
-                    + " / 城通 " + p.ThreadsFor(PanKind.Ctfile)
+                    + " / 115网盘 " + p.ThreadsFor(PanKind.Pan115)
                     + " / 天翼 " + p.ThreadsFor(PanKind.Tianyi)
                     + " / PikPak " + p.ThreadsFor(PanKind.PikPak)
                     + "，同时下载 " + p.ConcurrentTasks
@@ -85,7 +85,7 @@ namespace GeZi
                 s.PartsDirsKnown,
                 // 新四家的单文件并发覆盖值（0=未配置→回落 DefaultThreadsFor）。
                 threadsC139: s.ThreadsC139,
-                threadsCtfile: s.ThreadsCtfile,
+                threadsPan115: s.ThreadsPan115,
                 threadsTianyi: s.ThreadsTianyi,
                 threadsPikPak: s.ThreadsPikPak);
         }
