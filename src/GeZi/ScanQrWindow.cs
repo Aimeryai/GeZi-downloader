@@ -355,6 +355,8 @@ namespace GeZi
                     bi = new BitmapImage();
                     bi.BeginInit();
                     bi.CacheOption = BitmapCacheOption.OnLoad;
+                    // 2026-12-26：预览框尺寸有限，按 512px 解码，避免整张原图常驻内存。
+                    bi.DecodePixelWidth = 512;
                     bi.StreamSource = new MemoryStream(bytes);
                     bi.EndInit();
                     bi.Freeze();
@@ -364,6 +366,7 @@ namespace GeZi
                     bi = new BitmapImage();
                     bi.BeginInit();
                     bi.CacheOption = BitmapCacheOption.OnLoad;
+                    bi.DecodePixelWidth = 512;
                     bi.UriSource = new Uri(path);
                     bi.EndInit();
                     bi.Freeze();

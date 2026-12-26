@@ -3060,3 +3060,20 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 bd0ffa6d 与 bin 一致；截图：设置页「网络与下载」标题右侧为硬盘图标、「存储」标题右侧显示「磁盘缓存 自动 64 128 256 512」）。
 
 **什么没验证**：深色主题未截图。
+
+---
+
+## 2026-12-26 第二十一轮补 6：内存优化（最小化/托盘裁剪工作集 + 启动空闲 GC + 图片按显示尺寸解码）
+
+**用户授权**：做内存优化方案（「行坐吧记得一定要做最好做出来最好的优化」）。
+
+**改法**
+- `MainWindow.Tray.cs`：新增 `TrimWorkingSet()`（`GC.Collect` + `SetProcessWorkingSetSize(-1,-1)`），`HideToTray` 调用。
+- `MainWindow.xaml.cs`：`StateChanged` 最小化时 `TrimWorkingSet()`；`Loaded` 后 `ApplicationIdle` 做一次 `GC.Collect`。
+- `MainWindow.AccountsDialog.cs`：头像 `DecodePixelWidth = 64`；`ScanQrWindow.cs`：二维码预览 `DecodePixelWidth = 512`。
+
+**未做**：#1 页面延迟加载——5 个 TabItem 的 content 共 188 个 `x:Name` 被 C# 直接引用（设置页 50 / 登录页 41 / 任务页 31 / 下载页 37 / 关于页 16），且 `LoadSettingsToUi` / `RefreshPanCards` 启动即引用设置页与登录页控件，拆 UserControl 要改上百处引用、风险高，本轮不做。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 653f155e 与 bin 一致；实测：启动 WorkingSet 216.6 MB / 私有 172.0 MB → 最小化后 WorkingSet 20.9 MB / 私有 157.7 MB → 恢复后 WorkingSet 51.5 MB）。
+
+**什么没验证**：托盘隐藏（HideToTray）路径的 TrimWorkingSet（实测走的是最小化 StateChanged）；下载中最小化的影响（未测）；深色主题未截图。

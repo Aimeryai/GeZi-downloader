@@ -740,6 +740,19 @@ namespace GeZi
                 // ⚠️亦须 Loaded：NotifyIcon 要句柄。
                 InitTray();
 
+                // 2026-12-26：最小化到任务栏时同样裁剪工作集。
+                StateChanged += (s2, e2) =>
+                {
+                    try { if (WindowState == WindowState.Minimized) TrimWorkingSet(); } catch { }
+                };
+
+                // 2026-12-26：启动解析 XAML 产生大量临时对象，空闲时回收一次。
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle,
+                    new Action(() =>
+                    {
+                        try { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); } catch { }
+                    }));
+
                 // 再点 exe 拉窗口的消息钩子、
             };
 

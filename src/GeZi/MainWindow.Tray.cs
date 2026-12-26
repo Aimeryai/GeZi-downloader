@@ -117,12 +117,33 @@ namespace GeZi
         }
 
 
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetProcessWorkingSetSize(IntPtr hProcess, IntPtr dwMinimumWorkingSetSize, IntPtr dwMaximumWorkingSetSize);
+
+        /// <summary>2026-12-26：隐藏/最小化时把工作集还给系统（大厂常用；私有内存不变，任务管理器「内存」列会明显下降）。</summary>
+        private void TrimWorkingSet()
+        {
+            try
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                SetProcessWorkingSetSize(System.Diagnostics.Process.GetCurrentProcess().Handle,
+                    new IntPtr(-1), new IntPtr(-1));
+            }
+            catch
+            {
+                // 裁剪失败只是内存数字不好看，不影响下载与托盘
+            }
+        }
+
         /// <summary>隐藏到托盘（窗口 Hide，进程与下载继续）。</summary>
         private void HideToTray()
         {
             try
             {
                 Hide();
+                TrimWorkingSet();
                 // 隐藏时把日志刷新降频：没人在看，200ms 一次的布局重排纯属浪费。
                 // 队列仍在攒（不丢日志），恢复显示时会一次性刷出来。
                 if (_logFlushTimer != null)

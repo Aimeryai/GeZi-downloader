@@ -285,6 +285,8 @@ namespace GeZi
                 var bmp = new System.Windows.Media.Imaging.BitmapImage();
                 bmp.BeginInit();
                 bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                // 2026-12-26：头像显示尺寸很小，按 64px 解码，避免整张原图常驻内存。
+                bmp.DecodePixelWidth = 64;
                 bmp.UriSource = new Uri(path, UriKind.Absolute);
                 bmp.EndInit();
                 img.Source = bmp;
