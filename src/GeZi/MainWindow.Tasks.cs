@@ -120,6 +120,39 @@ namespace GeZi
             try { _filesView?.Refresh(); } catch { /* 筛选词已写入 _fileFilter，Refresh 只负责立即重排视图；失败时下一次集合变化或再次输入会按同一谓词重筛。 */ }
         }
 
+        /// <summary>2026-12-26（用户：「搜索按钮刚开始只是一个搜索的图标，点击搜索的时候才会把后面的输入框也显示」）：
+        /// 点击放大镜展开输入框并聚焦；失焦且为空时收回图标。</summary>
+        private void OnFileFilterHostClick(object sender, MouseButtonEventArgs e)
+        {
+            try
+            {
+                if (FileFilterHost == null) return;
+                FileFilterHost.Width = 190;
+                FileFilterBox.Visibility = Visibility.Visible;
+                FileFilterBox.Focus();
+                e.Handled = true;
+            }
+            catch
+            {
+                // 展开失败保持原样
+            }
+        }
+
+        private void OnFileFilterLostFocus(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (FileFilterHost == null) return;
+                if (!string.IsNullOrEmpty(FileFilterBox.Text)) return;
+                FileFilterHost.Width = 32;
+                FileFilterBox.Visibility = Visibility.Collapsed;
+            }
+            catch
+            {
+                // 收回失败保持原样
+            }
+        }
+
         /// <summary>目录在前、文件在后，同类按名称排序 —— 与 Python Flet 版一致。</summary>
         private static List<ShareFileItem> SortDirEntries(IList<QuarkFileEntry> items)
         {

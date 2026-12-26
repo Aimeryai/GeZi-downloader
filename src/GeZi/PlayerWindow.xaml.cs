@@ -48,6 +48,8 @@ namespace GeZi
         private bool _draggingSeek;
         private bool _paused;
         private bool _muted;
+        private int _volumeBeforeMute = 80;   // 静音前音量（取消静音恢复）
+        private bool _suppressVolumeSync;     // 静音/取消静音时程序改滑块，不反向写 VLC
         private bool _fullScreen;
         private bool _fullScreenBar;      // 全屏下控制栏是否显示（B 站式单击切换）
         private Popup _fsControlPopup;    // 全屏控制栏的浮层宿主（独立 HWND，才能盖住画面）
@@ -704,8 +706,20 @@ namespace GeZi
                 // 原来全屏点画面直接暂停 —— 用户想看一眼进度条就变成暂停了。
                 if (_fullScreen)
                 {
-                    _fullScreenBar = !_fullScreenBar;
-                    ShowFullScreenBar(_fullScreenBar);
+                    if (!_fullScreenBar)
+                    {
+                        _fullScreenBar = true;
+                        ShowFullScreenBar(true);
+                    }
+                    else
+                    {
+                        // 2026-12-26（用户：「处于任务栏状态下再点击屏幕不应该是暂停视频吗」）：
+                        // 控制栏显示时再点画面 → 收起控制栏 + 暂停/继续。
+                        _fullScreenBar = false;
+                        ShowFullScreenBar(false);
+                        TogglePlayPause();
+                        FlashOverlay(!_paused);
+                    }
                     return;
                 }
 
@@ -863,6 +877,7 @@ namespace GeZi
 
         private void OnVolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_suppressVolumeSync) return;
             if (_vlc != null)
                 _vlc.Volume = (int)e.NewValue;
             // 2026-12-26：拖动音量滑块时自动取消静音（大厂做法：YouTube / B站）。
@@ -891,6 +906,28 @@ namespace GeZi
 
             WaveIcon.Visibility = _muted ? Visibility.Collapsed : Visibility.Visible;
             MuteSlashIcon.Visibility = _muted ? Visibility.Visible : Visibility.Collapsed;
+
+            // 2026-12-26（用户：「我明明静音了但是声音大小显示条却没有归零」）：
+            // 静音时滑块归零，取消静音恢复原音量。
+            _suppressVolumeSync = true;
+            try
+            {
+                if (_muted)
+                {
+                    int cur = (int)VolumeBar.Value;
+                    if (cur > 0) _volumeBeforeMute = cur;
+                    VolumeBar.Value = 0;
+                }
+                else
+                {
+                    VolumeBar.Value = _volumeBeforeMute > 0 ? _volumeBeforeMute : 80;
+                }
+            }
+            finally
+            {
+                _suppressVolumeSync = false;
+            }
+            UpdateVolumeText();
         }
 
         private void OnAspectClick(object sender, RoutedEventArgs e)
@@ -1137,6 +1174,7 @@ namespace GeZi
                         kv.Key.Style = kv.Value;
                 }
                 _controlBarButtonStyles.Clear();
+                ApplyControlBarColors(false);
                 return;
             }
 
@@ -1149,6 +1187,34 @@ namespace GeZi
                 if (!_controlBarButtonStyles.ContainsKey(button))
                     _controlBarButtonStyles[button] = button.Style;
                 button.Style = style;
+            }
+            ApplyControlBarColors(true);
+        }
+
+        /// <summary>2026-12-26：全屏浮层（深色半透明底）用白字 + 白色进度条；非全屏回到主题色。</summary>
+        private void ApplyControlBarColors(bool overlay)
+        {
+            try
+            {
+                Brush primary = overlay ? Brushes.White : (Brush)FindResource("TextPrimaryBrush");
+                Brush secondary = overlay
+                    ? new SolidColorBrush(Color.FromArgb(0xCC, 255, 255, 255))
+                    : (Brush)FindResource("TextSecondaryBrush");
+                Style sliderStyle = (Style)FindResource(overlay ? "PlayerSliderOverlay" : "PlayerSlider");
+                if (SeekBar != null) SeekBar.Style = sliderStyle;
+                if (VolumeBar != null) VolumeBar.Style = sliderStyle;
+                if (TimeText != null) TimeText.Foreground = secondary;
+                if (VolumeText != null) VolumeText.Foreground = secondary;
+                if (PlayPauseIcon != null) PlayPauseIcon.Fill = primary;
+                if (SpeakerIcon != null) SpeakerIcon.Fill = primary;
+                if (WaveIcon != null) WaveIcon.Stroke = primary;
+                if (MuteSlashIcon != null) MuteSlashIcon.Stroke = primary;
+                if (DownloadFill != null)
+                    DownloadFill.Background = overlay ? Brushes.White : (Brush)FindResource("PrimaryBrush");
+            }
+            catch
+            {
+                // 颜色切换失败不影响播放
             }
         }
 

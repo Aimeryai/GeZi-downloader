@@ -2819,3 +2819,29 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 d17dedac 与 bin 一致；截图核对：任务页底部栏「空闲 | 0 B/s | — | 进度条 | 0.0% | 折线图 | >_」带竖线分隔）。
 
 **什么没验证**：播放器控制栏深色半透明 + 白字（未打开播放器截图，需任务项）；全屏控制栏「再点视频关闭」（未实测）；静音/音量滑块联动（未实测）；下载完成后车道归零（未实测，需完成任务）；深色主题未截图。
+
+---
+
+## 2026-12-26 UI 第十四轮：关闭按钮不再变红 + 连接数弹窗改下拉框 + 底部栏速度居中/等距数字/波浪进度条 + 搜索图标折叠 + 播放器控制栏回白 + 全屏点击暂停/静音归零
+
+**现象**：用户 6 条反馈：① 关闭任何窗口时关闭按钮变红太突兀；② 连接数弹窗横向滚轮丑且交互不行；③ 底部栏速度靠左不居中、速度变化要等距数字、波浪进度条被弄没了；④ 搜索框要默认只显示图标、点击才展开输入框；⑤ 播放器控制栏被改成黑色要改回白色；⑥ 全屏控制栏显示时再点屏幕应暂停视频、静音时音量滑块要归零（全屏颜色不用改回来）。
+
+**根因 / 大厂做法**
+- ① `CaptionCloseButton` 的 `IsPressed` 用 `TitleBarCloseHoverBrush`（红底白叉）。
+- ② 横向滚轮交互不直观；大厂（qBittorrent / IDM / MDM）设置项用下拉框或数字输入框。
+- ③ `BottomTotalSpeedText` 没设 `TextAlignment`（左对齐）+ 没设 `Typography.NumeralAlignment="Tabular"`；上一轮把 `WavyProgressBar` 换成了普通 `ProgressBar`。M3 Expressive 波浪进度条：整个 active 段都是波浪（不渐收）、wavelength 40dp、waveSpeed 1 波长/s、active 与 track 之间 4dp gap、track 末端 stop indicator 圆点。
+- ④ 搜索框一直占 190 宽。
+- ⑤ 上一轮把非全屏控制栏也改成了深色半透明。
+- ⑥ 全屏点击逻辑是「切换控制栏显示」，不是「显示后点击暂停」；`OnMuteClick` 只设 `_vlc.Muted` 不改滑块。
+
+**改法**
+- `Styles.SmallControls.xaml`：`CaptionCloseButton` 的 `IsPressed` 改成 `TitleBarHoverBrush` + `TextPrimaryBrush`（不再变红）。
+- `MainWindow.Settings.PerPan.cs`：连接数弹窗从 `HorizontalWheelPicker` 改成 `ComboBox`（`AppComboBox` + `AppComboBoxItem` 样式，与设置页「全局限速」一致）。
+- `MainWindow.xaml`：`BottomTotalSpeedText` 加 `TextAlignment="Center"` + `Typography.NumeralAlignment="Tabular"`；`BottomTotalProgress` 换回 `WavyProgressBar`；搜索框 `FileFilterHost` 默认 32×32 只显示放大镜，点击展开 190 宽输入框并聚焦，失焦且为空收回。
+- `MainWindow.Tasks.cs`：加 `OnFileFilterHostClick` / `OnFileFilterLostFocus`。
+- `WavyProgressBar.cs`：按 M3 Expressive 规格——去掉首尾渐收（taper=0）、`WaveLength` 20→40、`_phase` 0.085→0.209（1 波长/s）、加 4dp gap、加 stop indicator 圆点。
+- `PlayerWindow.xaml` + `PlayerWindow.xaml.cs`：非全屏控制栏改回白底 + 深色文字 + 蓝色进度条（`PlayerButton` 基于 `GhostButton`、`PlayerIconButton` 基于 `IconGhostButton`、`PlayerSlider*` 用 `PrimaryBrush`）；全屏浮层保持深色半透明 + 白字 + 白色进度条（新增 `PlayerSliderOverlay` 系列 + `ApplyControlBarColors`）；全屏控制栏显示时再点画面 → 收起控制栏 + 暂停/继续；`OnMuteClick` 静音时滑块归零、取消静音恢复原音量（`_volumeBeforeMute` + `_suppressVolumeSync`）。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 5b7a489e 与 bin 一致；截图核对：连接数弹窗下拉框「512 条 · 默认」、下载页搜索框折叠成放大镜图标、任务页底部栏速度居中 + 波浪进度条）。
+
+**什么没验证**：关闭按钮按下不变红（未截按下态）；波浪进度条流动动画（静态截图看不出，未录屏）；搜索框点击展开/失焦收回（未实测点击）；播放器非全屏白底 + 全屏深色（未打开播放器截图）；全屏点击暂停/静音滑块归零（未实测）；深色主题未截图。

@@ -40,7 +40,7 @@ namespace GeZi
 
         public static readonly DependencyProperty WaveLengthProperty = DependencyProperty.Register(
             "WaveLength", typeof(double), typeof(WavyProgressBar),
-            new FrameworkPropertyMetadata(20.0, FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(40.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
         private static readonly Brush FallbackActiveBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x4F, 0x6B, 0xED)));
         private static readonly Brush FallbackTrackBrush = Frozen(new SolidColorBrush(Color.FromRgb(0xE4, 0xE8, 0xF0)));
@@ -183,8 +183,8 @@ namespace GeZi
             else
                 _shown += (target - _shown) * 0.22;
 
-            // 每次滴答推进相位，让活动段像水流一样缓慢起伏。
-            _phase += 0.085;
+            // M3 Expressive：waveSpeed = 1 wavelength/s（每 33ms 推进 2π/30 ≈ 0.209）。
+            _phase += 0.209;
             if (_phase > Math.PI * 2000) _phase -= Math.PI * 2000;
 
             if (_shown <= 0.0001 && target <= 0.0001)
@@ -234,9 +234,12 @@ namespace GeZi
             double fillWidth = lineLength * frac;
             double endX = startX + fillWidth;
 
-            // 未完成部分才画灰色直线；活动段下方不再保留直线，避免波浪“盖住”轨道。
-            if (frac < 0.9999 && trackEndX > endX + 0.5)
-                DrawTrackSegment(dc, track, thickness, endX, trackEndX, midY);
+            // M3 Expressive：active 与 track 之间留 4dp gap；track 末端画 stop indicator 圆点。
+            double gap = 4.0;
+            if (frac < 0.9999 && trackEndX > endX + gap + 0.5)
+                DrawTrackSegment(dc, track, thickness, endX + gap, trackEndX, midY);
+            if (frac < 0.9999)
+                dc.DrawEllipse(track, null, new Point(trackEndX, midY), radius, radius);
 
             // 进度很小时画一个圆点，避免波浪退化成看不见的细线。
             if (fillWidth <= 1.0 || lineLength <= 1.0)
@@ -249,7 +252,8 @@ namespace GeZi
             double amplitude = Math.Min(Math.Max(0, WaveAmplitude), maxAmp);
             double wavelength = Math.Max(8.0, WaveLength);
             double span = endX - startX;
-            double taper = Math.Min(wavelength * 0.55, span * 0.35);
+            // M3 Expressive：整个 active 段都是波浪，不做首尾渐收。
+            double taper = 0;
 
             // 给足够分辨率采样正弦中心线；首尾振幅渐收至中心线，与剩余直线轨道连续衔接。
             double step = 2.0;

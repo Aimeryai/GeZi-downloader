@@ -721,18 +721,19 @@
                                     </ScrollViewer>
                                 </Grid>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                    <!-- 搜索框：从"白底描边胶囊"改为"凹陷底色无边框"。
-                                         与来源栏（LinkBox）同一套语言，工具栏区视觉统一。
-                                         外层 Border 只负责圆角和凹陷底色，不画边框。 -->
-                                    <Border CornerRadius="8"
+                                    <!-- 搜索框（2026-12-26 用户：「搜索按钮刚开始只是一个搜索的图标，点击搜索的时候才会把后面的输入框也显示」）：
+                                         默认 32×32 只显示放大镜图标；点击展开成 190 宽输入框并聚焦；失焦且为空时收回图标。 -->
+                                    <Border x:Name="FileFilterHost" CornerRadius="8"
                                             Background="{DynamicResource SurfaceSunkenBrush}"
-                                            Height="32" Width="190" Margin="0,0,8,0">
+                                            Height="32" Width="32" Margin="0,0,8,0"
+                                            MouseLeftButtonDown="OnFileFilterHostClick"
+                                            Cursor="Hand">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
-                                            <Path Grid.Column="0" Data="{StaticResource IconSearch}"
+                                            <Path x:Name="FileFilterIcon" Grid.Column="0" Data="{StaticResource IconSearch}"
                                                   Stretch="Uniform" Width="13" Height="13" Margin="9,0,0,0"
                                                   VerticalAlignment="Center"
                                                   Stroke="{DynamicResource TextTertiaryBrush}"
@@ -743,6 +744,8 @@
                                                      Background="Transparent" Padding="6,0,7,0"
                                                      VerticalContentAlignment="Center"
                                                      FontSize="12"
+                                                     Visibility="Collapsed"
+                                                     LostFocus="OnFileFilterLostFocus"
                                                      CaretBrush="{DynamicResource TextPrimaryBrush}"
                                                      ToolTip="按名称筛选当前目录的文件/文件夹"/>
                                         </Grid>
@@ -1774,7 +1777,8 @@
 
                                 <TextBlock x:Name="BottomTotalSpeedText" Grid.Column="3" Text="0 B/s"
                                            VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold"
-                                           MinWidth="86"
+                                           MinWidth="86" TextAlignment="Center"
+                                           Typography.NumeralAlignment="Tabular"
                                            Style="{StaticResource NumericText}"
                                            Foreground="{DynamicResource TextPrimaryBrush}"/>
 
@@ -1787,11 +1791,13 @@
                                            Style="{StaticResource NumericText}"
                                            Foreground="{DynamicResource TextTertiaryBrush}"/>
 
-                                <ProgressBar x:Name="BottomTotalProgress" Grid.Column="6"
-                                             Style="{StaticResource SlimProgressBar}"
-                                             Height="6" Margin="14,0,10,0"
-                                             VerticalAlignment="Center"
-                                             Foreground="{DynamicResource PrimaryBrush}"/>
+                                <!-- 2026-12-26（用户：「我要的波浪进度条呢你怎么给弄没了」）：恢复 M3 Expressive 波浪进度条。 -->
+                                <local:WavyProgressBar x:Name="BottomTotalProgress" Grid.Column="6"
+                                                       Height="12" Margin="14,0,10,0"
+                                                       VerticalAlignment="Center"
+                                                       Minimum="0" Maximum="100" Value="0"
+                                                       ActiveBrush="{DynamicResource PrimaryBrush}"
+                                                       TrackBrush="{DynamicResource BorderBrushSoft}"/>
                                 <TextBlock x:Name="BottomTotalPercentText" Grid.Column="7" Text="0.0%"
                                            VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold"
                                            MinWidth="44" TextAlignment="Right"

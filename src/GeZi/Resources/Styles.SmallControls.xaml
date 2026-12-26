@@ -278,9 +278,11 @@
                             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
+                            <!-- 2026-12-26（用户：「每次我关闭任何窗口的时候能不变成红色吗太突兀了」）：
+                                 按下不再变红，与 hover 一样用浅灰底 + 深色图标。 -->
                             <Setter TargetName="Bd" Property="Background"
-                                    Value="{DynamicResource TitleBarCloseHoverBrush}"/>
-                            <Setter Property="Foreground" Value="White"/>
+                                    Value="{DynamicResource TitleBarHoverBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

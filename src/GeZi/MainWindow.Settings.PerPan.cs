@@ -551,18 +551,29 @@ namespace GeZi
             int initial = PresetIndexIn(presets, ThreadsFor(kind));
             if (initial < 0) initial = 0;
 
-            // 2026-12-26（用户：「为什么要改我之前的设计我只让你优化变得更好看」）：
-            // 恢复横向滚轮选择器（第九轮之前的设计），只做视觉优化（选中项白底胶囊）。
-            var labels = new List<string>(presets.Length);
-            foreach (int v in presets) labels.Add(v.ToString());
-
-            var picker = new GeZi.Controls.HorizontalWheelPicker { Margin = new Thickness(0, 6, 0, 0) };
-            picker.SetItems(labels, initial);
-            form.Children.Add(picker);
+            // 2026-12-26（用户：「这做的什么玩意啊太丑了不仅丑而且逻辑交互也不行，仔细思考一下那些大厂那些优秀项目到底是怎么做的」）：
+            // 改成大厂设置项的标准下拉框（qBittorrent / IDM / MDM 的「最大连接数」都是下拉或数字输入框），
+            // 与设置页「全局限速」同一套 AppComboBox 样式。
+            var combo = new ComboBox
+            {
+                Margin = new Thickness(0, 6, 0, 0),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Style = TryFindResource("AppComboBox") as Style,
+                ItemContainerStyle = TryFindResource("AppComboBoxItem") as Style,
+            };
+            for (int i = 0; i < presets.Length; i++)
+            {
+                combo.Items.Add(new ComboBoxItem
+                {
+                    Content = presets[i] + " 条" + (presets[i] == def ? "  ·  默认" : ""),
+                });
+            }
+            combo.SelectedIndex = initial;
+            form.Children.Add(combo);
 
             Action syncValueText = () =>
             {
-                int i = picker.SelectedIndex;
+                int i = combo.SelectedIndex;
                 if (i < 0 || i >= presets.Length) { valueText.Text = ""; return; }
                 valueText.Text = presets[i] + " 条" + (presets[i] == def ? "  ·  默认" : "");
             };
@@ -583,12 +594,12 @@ namespace GeZi
             root.Children.Add(form);
 
             bool reverting = false;
-            picker.SelectedIndexChanged += (s2, e2) =>
+            combo.SelectionChanged += (s2, e2) =>
             {
                 syncValueText();
                 if (reverting) return;
-                if (picker.SelectedIndex < 0 || picker.SelectedIndex >= presets.Length) return;
-                int chosen = presets[picker.SelectedIndex];
+                if (combo.SelectedIndex < 0 || combo.SelectedIndex >= presets.Length) return;
+                int chosen = presets[combo.SelectedIndex];
                 int prev = ThreadsFor(kind);
 
                 // 夸克是按连接线性加速的（文件里写明），加连接基本只有收益；
@@ -611,7 +622,7 @@ namespace GeZi
                         {
                             // 回滚到调之前的值；回滚本身会再触发一次事件，用 reverting 挡掉。
                             reverting = true;
-                            picker.SelectedIndex = PresetIndexIn(presets, prev);
+                            combo.SelectedIndex = PresetIndexIn(presets, prev);
                             reverting = false;
                             syncValueText();
                             return;
@@ -647,7 +658,7 @@ namespace GeZi
             resetBtn.Click += (s2, e2) =>
             {
                 int di = PresetIndexIn(presets, DefaultThreadsFor(kind));
-                if (di >= 0 && di < presets.Length) picker.SelectedIndex = di;
+                if (di >= 0 && di < presets.Length) combo.SelectedIndex = di;
             };
 
             var btns = DialogChrome.ButtonRow(resetBtn, okBtn);
@@ -682,16 +693,16 @@ namespace GeZi
             // 2026-12-06（用户要求）：弹窗开着的时候，电脑的 ← / → 就能调档位 ——
             dlg.PreviewKeyDown += (s2, e2) =>
             {
-                int cur = picker.SelectedIndex;
+                int cur = combo.SelectedIndex;
                 if (cur < 0) return;
                 if (e2.Key == Key.Left && cur > 0)
                 {
-                    picker.SelectedIndex = cur - 1;
+                    combo.SelectedIndex = cur - 1;
                     e2.Handled = true;
                 }
                 else if (e2.Key == Key.Right && cur < presets.Length - 1)
                 {
-                    picker.SelectedIndex = cur + 1;
+                    combo.SelectedIndex = cur + 1;
                     e2.Handled = true;
                 }
             };
