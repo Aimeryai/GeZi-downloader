@@ -1417,7 +1417,7 @@ namespace GeZi
                         + GeZi.Core.Support.AutoRetryPolicy.MaxRounds
                         + " 次（" + (int)(now - t.FailedAtUtc).TotalSeconds + " 秒前失败："
                         + (t.Error ?? "原因未知") + "）。进度会从断点继续。");
-                    RetryFailedTask(t);
+                    RetryFailedTask(t, manual: false);
                 }
             }
             catch (Exception ex)

@@ -728,9 +728,14 @@ namespace GeZi.DownloadEngine
                     }
                     else if (package.TotalFileSize > 0 && actualLen != package.TotalFileSize)
                     {
-                        failure = new LinkLengthMismatchException(string.Format(
-                            "下载完成但长度不符（期望 {0} 字节，实际 {1} 字节），疑似直链已过期返回了错误页。",
-                            package.TotalFileSize, actualLen));
+                        // 2026-12-26：长度不符不重试、不判失败——文件已下完，重试纯属浪费时间；保留文件 + 提示。
+                        string mismatch = string.Format(
+                            "文件大小不符（期望 {0} 字节，实际 {1} 字节），已保留文件，未做补救。",
+                            package.TotalFileSize, actualLen);
+                        log?.Invoke("收尾长度不符（不重试，按完成处理）：" + mismatch);
+                        try { job.Notice?.Invoke(mismatch); } catch { /* 提示失败不影响下载结果。 */ }
+                        expectedTotal = package.TotalFileSize;
+                        break;
                     }
                     // 2026-12-22（issue #44）：直链长度明显小于网盘列表大小 → 多半是预览流/截断内容，
                     // 不能静默当「100% 完成」。
@@ -738,9 +743,14 @@ namespace GeZi.DownloadEngine
                         && package.TotalFileSize < job.ExpectedSize
                         && job.ExpectedSize - package.TotalFileSize > 1024 * 1024)
                     {
-                        failure = new LinkLengthMismatchException(string.Format(
-                            "直链长度 {0} 字节小于网盘列表大小 {1} 字节，疑似返回了预览流或截断内容。",
-                            package.TotalFileSize, job.ExpectedSize));
+                        // 2026-12-26：直链小于列表大小（疑似预览流/截断）同样不重试、不判失败——保留文件 + 提示。
+                        string mismatch = string.Format(
+                            "文件大小不符（直链 {0} 字节 < 网盘列表 {1} 字节，疑似预览流/截断），已保留文件，未做补救。",
+                            package.TotalFileSize, job.ExpectedSize);
+                        log?.Invoke("直链长度小于网盘列表大小（不重试，按完成处理）：" + mismatch);
+                        try { job.Notice?.Invoke(mismatch); } catch { /* 提示失败不影响下载结果。 */ }
+                        expectedTotal = package.TotalFileSize;
+                        break;
                     }
                     else
                     {
@@ -878,14 +888,12 @@ namespace GeZi.DownloadEngine
 
             if (expect > 0 && actual != expect)
             {
-                log?.Invoke(string.Format("融合引擎长度不符：期望 {0}，实际 {1}", expect, actual));
-                return new DownloadResult
-                {
-                    Ok = false,
-                    Message = string.Format(
-                        "下载完成但文件长度不符（期望 {0} 字节，实际 {1} 字节），已保留续传信息，请重试。",
-                        expect, actual < 0 ? 0 : actual),
-                };
+                // 2026-12-26：长度不符不重试、不判失败——文件已下完，重试纯属浪费时间；保留文件 + 提示。
+                string mismatch = string.Format(
+                    "文件大小不符（期望 {0} 字节，实际 {1} 字节），已保留文件，未做补救。",
+                    expect, actual < 0 ? 0 : actual);
+                log?.Invoke("融合引擎长度不符（不重试，按完成处理）：期望 " + expect + "，实际 " + actual);
+                try { job.Notice?.Invoke(mismatch); } catch { /* 提示失败不影响下载结果。 */ }
             }
 
             double secs = sw.Elapsed.TotalSeconds;
@@ -1150,7 +1158,8 @@ namespace GeZi.DownloadEngine
             // 「200+错误页」无状态码，直接认
             if (ex is LinkLengthMismatchException)
             {
-                return LinkRefreshReason.LengthMismatch;
+                // 2026-12-26：长度不符不重取链（文件已下完，重试浪费时间）。
+                return LinkRefreshReason.None;
             }
 
             // 停滞看门狗：无状态码，等价「这条链取不动」⇒归可重取链。

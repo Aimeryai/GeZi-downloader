@@ -82,6 +82,11 @@ namespace GeZi.Core.Support
             if (message.IndexOf("缺少运行库文件", StringComparison.Ordinal) >= 0) return false;
             if (message.IndexOf("内容校验失败", StringComparison.Ordinal) >= 0) return false;
             if (message.IndexOf("不一致", StringComparison.Ordinal) >= 0) return false;
+            // 2026-12-26：长度不符/预览流/截断类不自动重试（文件已下完，重试浪费时间）。
+            if (message.IndexOf("长度不符", StringComparison.Ordinal) >= 0) return false;
+            if (message.IndexOf("小于网盘列表大小", StringComparison.Ordinal) >= 0) return false;
+            if (message.IndexOf("预览流", StringComparison.Ordinal) >= 0) return false;
+            if (message.IndexOf("截断内容", StringComparison.Ordinal) >= 0) return false;
             if (message.IndexOf("磁盘空间", StringComparison.Ordinal) >= 0) return false;
             if (message.IndexOf("空间不足", StringComparison.Ordinal) >= 0) return false;
             if (message.IndexOf("拒绝访问", StringComparison.Ordinal) >= 0) return false;

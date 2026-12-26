@@ -117,14 +117,15 @@ namespace GeZi
         }
 
         /// <summary>把一条失败任务重新排队，从断点接着下。</summary>
-        private void RetryFailedTask(TaskItem t)
+        private void RetryFailedTask(TaskItem t, bool manual = true)
         {
             if (t?.Job == null) return;
 
             // 手动重试 = 用户亲自在盯这条任务，自动重试的轮数从头算
             // （否则「手动试过一次」会把自动重试的额度吃掉）。
+            // 2026-12-26：自动重试（manual=false）不清零轮数，否则 MaxRounds 形同虚设 → 无限循环。
             t.FailedAtUtc = DateTime.MinValue;
-            if (t.Job.Dest != null)
+            if (manual && t.Job.Dest != null)
                 _autoRetryRoundsByDest.Remove(t.Job.Dest);
             string dest = t.Job.Dest;
             string name = t.Name;

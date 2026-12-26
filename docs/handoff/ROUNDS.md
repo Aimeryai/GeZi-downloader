@@ -3611,3 +3611,21 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `fe99436e862b278b3f435db3a25efa4b`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `f636dda96ba8f106`）。
 
 **什么没验证**：真机确认进度条轨道观感、拖动/缩放窗口时「缓冲中」是否跟随（未启动软件截图）。
+
+---
+
+## 2026-12-26 第二十二轮：长度不符不再重试/判失败（保留文件 + 提示）+ 自动重试轮数清零 bug 修复
+
+**用户反馈（其他用户 bug）**：UC 下载视频等文件时「大小与实际不对等」→ 失败 → 又重新开始 → 又失败 → 无限循环。
+
+**根因**：
+- `FusionDownloader` 收尾校验长度不符/直链小于列表大小 → `LinkLengthMismatchException` → `ClassifyLinkError` 判 `LengthMismatch` 重新取链 3 次 → 失败返回 `Ok=false`；`RetryPolicy.IsRetryableFailure` 把「长度不符」判为可重试；`RetryFailedTask` 第 128 行自动重试也 `_autoRetryRoundsByDest.Remove` 清零轮数 → `AutoRetryPolicy.MaxRounds=2` 失效 → 无限循环。
+
+**改法**：
+- `FusionDownloader.cs`：收尾长度不符（`actualLen != TotalFileSize`）、直链小于列表大小（疑似预览流/截断）、收尾硬校验（`actual != expect`）三处改为**不重试、不判失败**：保留文件、`job.Notice` 提示「文件大小不符…已保留文件，未做补救」、按完成处理；`ClassifyLinkError` 对 `LinkLengthMismatchException` 返回 `None`（不重取链）。
+- `RetryPolicy.cs` `IsRetryableFailure`：排除「长度不符」「小于网盘列表大小」「预览流」「截断内容」。
+- `MainWindow.Pending.Resume.cs` `RetryFailedTask(t, bool manual = true)`：自动重试（`manual=false`）不清零 `_autoRetryRoundsByDest`；`MainWindow.xaml.cs` `RunAutoRetryPass` 改调 `RetryFailedTask(t, manual: false)`。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `609e918e74d5112cd94ebea0fcbbbed6`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `320ab4a0b92e3b46`）。
+
+**什么没验证**：真机 UC 视频文件下载触发长度不符时的提示与「按完成处理」行为（未启动软件）；UC 视频直链实际返回的是否预览流（未实测）。
