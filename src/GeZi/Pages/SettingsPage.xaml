@@ -727,61 +727,68 @@
                                                           Stroke="{DynamicResource TextTertiaryBrush}" StrokeThickness="1.7"/>
                                                     <TextBlock Text="存储" Style="{StaticResource SettingsCardTitle}"
                                                                Margin="10,0,0,0"/>
-                                                    <!-- 2026-12-26（用户）：标签紧挨「存储」标题，滑块靠右，避免标签左边突出。 -->
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <!-- 2026-12-26（用户）：磁盘缓存标签 + 滑块单独一行，左边和下方控件（下载目录/转存清理/严格校验）对齐。 -->
+                                            <Grid Style="{StaticResource SettingsRow3}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="160"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                                     <Border CornerRadius="6" Background="{DynamicResource PrimaryLightBrush}"
-                                                            Padding="8,3" VerticalAlignment="Center" Margin="10,0,0,0">
+                                                            Padding="8,3" VerticalAlignment="Center" Margin="0,0,8,0">
                                                         <TextBlock Text="磁盘缓存" FontSize="11" FontWeight="SemiBold"
                                                                    VerticalAlignment="Center"
                                                                    Foreground="{DynamicResource PrimaryBrush}"/>
                                                     </Border>
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Border CornerRadius="8"
-                                                        Background="{DynamicResource SurfaceSunkenBrush}"
-                                                        Padding="3" Height="30"
-                                                        HorizontalAlignment="Right"
-                                                        ToolTip="内存写缓存（临时中转站）总预算；自动 = 128 MB 按任务平分">
-                                                    <Grid local:SegmentedSlider.IsEnabled="True"
-                                                          local:SegmentedSlider.Thumb="{x:Reference MemBufThumb}">
-                                                        <Border x:Name="MemBufThumb" CornerRadius="6"
-                                                                HorizontalAlignment="Left"
-                                                                VerticalAlignment="Stretch"
-                                                                IsHitTestVisible="False"
-                                                                Background="{DynamicResource SurfaceBrush}"/>
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <RadioButton x:Name="MemBufAutoRadio" Width="48" Content="自动"
-                                                                         GroupName="MemBuf"
-                                                                         Checked="OnMemoryBufferChanged"
-                                                                         Style="{StaticResource SegmentedRadio}"
-                                                                         Padding="10,3" Margin="0"
-                                                                         AutomationProperties.Name="内存写缓存自动"/>
-                                                            <RadioButton x:Name="MemBuf64Radio" Width="48" Content="64"
-                                                                         GroupName="MemBuf"
-                                                                         Checked="OnMemoryBufferChanged"
-                                                                         Style="{StaticResource SegmentedRadio}"
-                                                                         Padding="10,3" Margin="2,0,0,0"
-                                                                         AutomationProperties.Name="内存写缓存 64 MB"/>
-                                                            <RadioButton x:Name="MemBuf128Radio" Width="48" Content="128"
-                                                                         GroupName="MemBuf"
-                                                                         Checked="OnMemoryBufferChanged"
-                                                                         Style="{StaticResource SegmentedRadio}"
-                                                                         Padding="10,3" Margin="2,0,0,0"
-                                                                         AutomationProperties.Name="内存写缓存 128 MB"/>
-                                                            <RadioButton x:Name="MemBuf256Radio" Width="48" Content="256"
-                                                                         GroupName="MemBuf"
-                                                                         Checked="OnMemoryBufferChanged"
-                                                                         Style="{StaticResource SegmentedRadio}"
-                                                                         Padding="10,3" Margin="2,0,0,0"
-                                                                         AutomationProperties.Name="内存写缓存 256 MB"/>
-                                                            <RadioButton x:Name="MemBuf512Radio" Width="48" Content="512"
-                                                                         GroupName="MemBuf"
-                                                                         Checked="OnMemoryBufferChanged"
-                                                                         Style="{StaticResource SegmentedRadio}"
-                                                                         Padding="10,3" Margin="2,0,0,0"
-                                                                         AutomationProperties.Name="内存写缓存 512 MB"/>
-                                                        </StackPanel>
-                                                    </Grid>
-                                                </Border>
+                                                    <Border CornerRadius="8"
+                                                            Background="{DynamicResource SurfaceSunkenBrush}"
+                                                            Padding="3" Height="30"
+                                                            HorizontalAlignment="Left"
+                                                            ToolTip="内存写缓存（临时中转站）总预算；自动 = 128 MB 按任务平分">
+                                                        <Grid local:SegmentedSlider.IsEnabled="True"
+                                                              local:SegmentedSlider.Thumb="{x:Reference MemBufThumb}">
+                                                            <Border x:Name="MemBufThumb" CornerRadius="6"
+                                                                    HorizontalAlignment="Left"
+                                                                    VerticalAlignment="Stretch"
+                                                                    IsHitTestVisible="False"
+                                                                    Background="{DynamicResource SurfaceBrush}"/>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <RadioButton x:Name="MemBufAutoRadio" MinWidth="40" Content="自动"
+                                                                             GroupName="MemBuf"
+                                                                             Checked="OnMemoryBufferChanged"
+                                                                             Style="{StaticResource SegmentedRadio}"
+                                                                             Padding="6,3" Margin="0"
+                                                                             AutomationProperties.Name="内存写缓存自动"/>
+                                                                <RadioButton x:Name="MemBuf64Radio" MinWidth="40" Content="64"
+                                                                             GroupName="MemBuf"
+                                                                             Checked="OnMemoryBufferChanged"
+                                                                             Style="{StaticResource SegmentedRadio}"
+                                                                             Padding="6,3" Margin="2,0,0,0"
+                                                                             AutomationProperties.Name="内存写缓存 64 MB"/>
+                                                                <RadioButton x:Name="MemBuf128Radio" MinWidth="40" Content="128"
+                                                                             GroupName="MemBuf"
+                                                                             Checked="OnMemoryBufferChanged"
+                                                                             Style="{StaticResource SegmentedRadio}"
+                                                                             Padding="6,3" Margin="2,0,0,0"
+                                                                             AutomationProperties.Name="内存写缓存 128 MB"/>
+                                                                <RadioButton x:Name="MemBuf256Radio" MinWidth="40" Content="256"
+                                                                             GroupName="MemBuf"
+                                                                             Checked="OnMemoryBufferChanged"
+                                                                             Style="{StaticResource SegmentedRadio}"
+                                                                             Padding="6,3" Margin="2,0,0,0"
+                                                                             AutomationProperties.Name="内存写缓存 256 MB"/>
+                                                                <RadioButton x:Name="MemBuf512Radio" MinWidth="40" Content="512"
+                                                                             GroupName="MemBuf"
+                                                                             Checked="OnMemoryBufferChanged"
+                                                                             Style="{StaticResource SegmentedRadio}"
+                                                                             Padding="6,3" Margin="2,0,0,0"
+                                                                             AutomationProperties.Name="内存写缓存 512 MB"/>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Border>
                                                 </StackPanel>
                                             </Grid>
 
