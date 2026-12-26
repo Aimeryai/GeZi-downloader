@@ -736,7 +736,8 @@
                                                     <ColumnDefinition Width="160"/>
                                                     <ColumnDefinition Width="*"/>
                                                 </Grid.ColumnDefinitions>
-                                                <StackPanel x:Name="MemBufRow" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <StackPanel x:Name="MemBufRow" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
+                                                            HorizontalAlignment="Left">
                                                     <Border CornerRadius="6" Background="{DynamicResource PrimaryLightBrush}"
                                                             Padding="8,3" VerticalAlignment="Center" Margin="0,0,8,0">
                                                         <TextBlock Text="磁盘缓存" FontSize="11" FontWeight="SemiBold"
