@@ -19,7 +19,8 @@ namespace GeZi
                         || t.State == JobState.Queued
                         || t.State == JobState.Paused)).ToList();
 
-                double speed = active.Where(t => string.IsNullOrEmpty(t.Phase))
+                // 2026-12-26：总速度只算真正在下载的任务——暂停/排队任务残留的 DisplaySpeed 不能计入。
+                double speed = active.Where(t => t.State == JobState.Downloading && string.IsNullOrEmpty(t.Phase))
                                      .Sum(t => t.DisplaySpeed);
                 if (speed < 0 || double.IsNaN(speed) || double.IsInfinity(speed)) speed = 0;
 

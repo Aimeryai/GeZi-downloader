@@ -65,7 +65,9 @@ namespace GeZi
                 }
 
                 // 🚨2026-11-07：总速度用平滑；Phase 非空不计。
-                double speed = active.Where(t => string.IsNullOrEmpty(t.Phase)).Sum(t => t.DisplaySpeed);
+                // 2026-12-26：暂停/排队任务残留的 DisplaySpeed 不能计入总速度。
+                double speed = active.Where(t => t.State == JobState.Downloading && string.IsNullOrEmpty(t.Phase))
+                                     .Sum(t => t.DisplaySpeed);
                 long done = active.Sum(t => t.Done);
                 long total = active.Sum(t => t.Total);
                 int running = active.Count(t => t.State == JobState.Downloading);
