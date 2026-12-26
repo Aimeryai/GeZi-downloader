@@ -3535,3 +3535,17 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `d06ab046707b12b0`）。
 
 **什么没验证**：真机截图确认两个按钮图标与小字（用户打断窗口调整，未再截图）；`StackPanel` 宽度绑定后设置页两列在窗口内的实际宽度（未截图确认）。
+
+---
+
+## 2026-12-26 第二十一轮补 31：撤销设置页宽度绑定（右列被裁 40px 的根因）
+
+**用户反馈**：设置页右列被裁，质问是否动了窗口。
+
+**根因**：上一轮给内容 `StackPanel` 加的 `Width="{Binding ActualWidth, ElementName=SettingsScroll}"` 没扣掉左右 `Margin="20,18,20,14"`（40px），内容总宽 = ScrollViewer 宽度 + 40 → 右列溢出被裁 40px。窗口本身没动。
+
+**改法**：撤销 `StackPanel` 的 `Width` 绑定和 `ScrollViewer` 的 `x:Name`/`HorizontalScrollBarVisibility`/去 Padding，恢复原布局（`Padding="0,0,10,0"` + `Margin="20,18,20,14"`）；保留 `OutDirBox MaxWidth="240"`（防止长路径撑宽右列）、「更改」图标 `IconFolderEdit`、小字「更改目录后新任务会启用此目录」。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `77fca27f46d2e5be`）。
+
+**什么没验证**：真机截图确认右列不再被裁（未再截图）。

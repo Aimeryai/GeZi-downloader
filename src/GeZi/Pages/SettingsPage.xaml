@@ -7,15 +7,11 @@
              UseLayoutRounding="True">
                     <!-- 与登录页同一处修正：ScrollViewer 默认 Left 会让内层对齐失效，
                          必须显式 Stretch；内层去掉 MaxWidth 才能真正撑满。 -->
-                    <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto"
-                                  HorizontalScrollBarVisibility="Disabled"
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,10,0"
                                   HorizontalContentAlignment="Stretch">
                         <!-- 2026-11-04：外边距 24 → 16,14，副标题间距 18 → 12，
                              配合用户要求「一整页直接包含所有设置，不要滚动条」。 -->
-                        <!-- 2026-12-26：ScrollViewer 按无限宽度测量时两列 * 会被内容自然宽度撑宽，
-                             右列超出窗口被裁剪；内容宽度显式绑定 ScrollViewer 实际宽度。 -->
-                        <StackPanel Margin="20,18,20,14" HorizontalAlignment="Stretch"
-                                    Width="{Binding ActualWidth, ElementName=SettingsScroll}">
+                        <StackPanel Margin="20,18,20,14" HorizontalAlignment="Stretch">
 
                             <TextBlock Text="设置" Style="{StaticResource PageTitleText}" Margin="0,0,0,4"/>
                             <TextBlock Text="所有改动即时生效，无需保存"
