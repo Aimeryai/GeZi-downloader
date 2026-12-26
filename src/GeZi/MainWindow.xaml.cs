@@ -408,6 +408,8 @@ namespace GeZi
                         _tasksPage = new TasksPage();
                         TasksPageHost.Content = _tasksPage;
                         _tasksPage.TaskList.ItemsSource = _taskView;
+                        UpdatePauseAllButton();
+                        UpdateBottomBar();
                     }
                     break;
                 case 2:

@@ -730,9 +730,12 @@
                                                 </StackPanel>
                                                 <!-- 2026-12-26（用户）：内存写缓存移到「存储」标题右边，做成滑块（像超载档位一样），左边加文字「磁盘缓存」。 -->
                                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <TextBlock Text="磁盘缓存" FontSize="12" VerticalAlignment="Center"
-                                                               Margin="0,0,8,0"
-                                                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                    <Border CornerRadius="6" Background="{DynamicResource PrimaryLightBrush}"
+                                                            Padding="8,3" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                        <TextBlock Text="磁盘缓存" FontSize="11" FontWeight="SemiBold"
+                                                                   VerticalAlignment="Center"
+                                                                   Foreground="{DynamicResource PrimaryBrush}"/>
+                                                    </Border>
                                                 <Border CornerRadius="8"
                                                         Background="{DynamicResource SurfaceSunkenBrush}"
                                                         Padding="3" Height="30"
