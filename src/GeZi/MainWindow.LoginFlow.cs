@@ -933,9 +933,10 @@ namespace GeZi
                         _settings.TianyiCookie = credential;
                         break;
                     case PanKind.PikPak:
-                        // PikPak 统一存 pprt: 前缀串；设备指纹随登录落盘。
+                        // PikPak 统一存 pprt: 前缀串（网页登录是 ppw: 打包串，保留原样）；设备指纹随登录落盘。
                         _settings.PikPakRefreshToken =
                             (credential ?? "").StartsWith("pprt:", StringComparison.Ordinal)
+                            || (credential ?? "").StartsWith("ppw:", StringComparison.Ordinal)
                                 ? credential
                                 : "pprt:" + (credential ?? "");
                         var ppClient = provider as PikPakClient;

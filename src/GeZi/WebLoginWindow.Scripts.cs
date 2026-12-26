@@ -473,20 +473,75 @@ namespace GeZi
                 }catch(e){ return ''; }
               })()";
 
-        /// <summary>PikPak：令牌在 localStorage 的 credentials_&lt;clientId&gt;（多账号带 @&lt;sub&gt;），值是 JSON，含 refresh_token。</summary>
+        /// <summary>PikPak：网页版令牌在 localStorage/sessionStorage 的 credentials_&lt;网页clientId&gt;（多账号带 @&lt;sub&gt;），
+        /// 值是嵌套 JSON 字符串，含 refresh_token；设备指纹在 deviceid/_deviceid，captcha 在 captcha_&lt;clientId&gt;。
+        /// 2026-12-26：按参考项目 wenxi 的 PikPakWebLogin.readScript 重写（旧版只扫 localStorage 一层 JSON，抓不到 → 一直「未登录」）。
+        /// 返回打包串 ppw:&lt;refresh_token&gt;|&lt;device_id&gt;|&lt;sub&gt;|&lt;captcha_token&gt;。</summary>
         private const string PikPakTokenScript =
             @"(function(){
                 try{
-                  var best='';
-                  for(var i=0;i<localStorage.length;i++){
-                    var k=localStorage.key(i)||'';
-                    if(k.indexOf('credentials')!==0) continue;
+                  var client='YUMx5nI8ZU8Ap8pm';
+                  var prefix='credentials_'+client;
+                  var stores=[];
+                  try{ if(window.localStorage) stores.push(window.localStorage); }catch(e){}
+                  try{ if(window.sessionStorage) stores.push(window.sessionStorage); }catch(e){}
+                  function read(store,key){
                     try{
-                      var o=JSON.parse(localStorage.getItem(k)||'null');
-                      if(o&&typeof o.refresh_token==='string'&&o.refresh_token.length>20) best=o.refresh_token;
-                    }catch(e){}
+                      var v=store.getItem(key);
+                      for(var d=0; d<3 && typeof v==='string'; d++){
+                        var t=v.trim();
+                        if(t.length===0) break;
+                        var c=t.charAt(0);
+                        if(c!==String.fromCharCode(34) && c!=='{' && c!=='[') break;
+                        try{ v=JSON.parse(v); }catch(e){ break; }
+                      }
+                      return v;
+                    }catch(e){ return null; }
                   }
-                  return best;
+                  function text(v){ return (typeof v==='string'||typeof v==='number') ? String(v).trim() : ''; }
+                  function subject(d){ return text(d.sub||d.user_id||d.userId); }
+                  var sub='';
+                  for(var si=0; si<stores.length && !sub; si++) sub=text(read(stores[si],'current_sub'));
+                  function decode(v){
+                    for(var d=0; d<5; d++){
+                      if(typeof v==='string'){ try{ v=JSON.parse(v); }catch(e){ return null; } }
+                      else if(v && typeof v==='object' && !(v instanceof Array)){
+                        if(v.access_token||v.accessToken||v.refresh_token||v.refreshToken) return v;
+                        v=v.credentials||v.token||v.data;
+                      } else return null;
+                    }
+                    return null;
+                  }
+                  for(var s=0; s<stores.length; s++){
+                    var store=stores[s];
+                    var keys=sub ? [prefix+'@'+sub, prefix, 'credentials@'+sub, 'credentials', 'token']
+                                 : [prefix, 'credentials', 'token'];
+                    for(var ki=0; ki<keys.length; ki++){
+                      var data=decode(read(store,keys[ki]));
+                      if(!data) continue;
+                      var owner=subject(data);
+                      if(sub && owner && owner!==sub) continue;
+                      var declared=text(data.client_id||data.clientId);
+                      if(declared && declared!==client) continue;
+                      var rt=text(data.refresh_token||data.refreshToken);
+                      if(!rt || rt.length<20) continue;
+                      var dev=text(data.device_id||data.deviceId);
+                      if(!dev){
+                        for(var di=0; di<stores.length && !dev; di++){
+                          var dv=text(read(stores[di],'deviceid'))||text(read(stores[di],'_deviceid'));
+                          if(dv){ var seg=dv.split('.'); dev=seg[seg.length-1].slice(0,32); }
+                        }
+                      }
+                      var cap='';
+                      var cv=decode(read(store,'captcha_'+client));
+                      if(cv && typeof cv==='object'){
+                        var cs=subject(cv);
+                        if(!cs || cs===owner) cap=text(cv.captcha_token||cv.token);
+                      }
+                      return 'ppw:'+rt+'|'+dev+'|'+owner+'|'+cap;
+                    }
+                  }
+                  return '';
                 }catch(e){ return ''; }
               })()";
 
@@ -573,9 +628,8 @@ namespace GeZi
 
                 if (_kind == PanKind.PikPak)
                 {
-                    string value = token.StartsWith("pprt:", StringComparison.Ordinal)
-                        ? token.Substring(5) : token;
-                    using (var p = new PikPakClient(value, null))
+                    // 2026-12-26：网页令牌打包串 ppw:<rt>|<dev>|<sub>|<cap>，PikPakClient 构造内部解析（网页 client_id + 网页设备号）。
+                    using (var p = new PikPakClient(token, null))
                     {
                         var (ok, nick) = await p.ValidateAsync().ConfigureAwait(true);
                         return (ok, ok ? nick : "", ok ? "" : "refresh_token 无效或已过期");

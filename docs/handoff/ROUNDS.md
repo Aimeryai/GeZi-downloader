@@ -3407,3 +3407,23 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成；重新打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 `d27c90393e2ef554…`）。
 
 **什么没验证**：真机续期成功时确认无提示。
+
+---
+
+## 2026-12-26 第二十一轮补 24：PikPak 内嵌网页登录后软件仍「未登录」修复
+
+**用户反馈**：PikPak 内嵌登录窗口里网页已登录（能看到文件），但软件里仍「未登录」，窗口不自动关闭。
+
+**根因**
+
+| # | 现象 | 位置 | 根因 | 严重度 | 改法 |
+|---|------|------|------|--------|------|
+| 1 | 抓不到令牌 | `WebLoginWindow.Scripts.cs` `PikPakTokenScript` | 旧脚本只扫 localStorage 一层 JSON、只认 `credentials*` 键；网页实际键名 `credentials_YUMx5nI8ZU8Ap8pm`（值可能嵌套 JSON），设备号在 `deviceid`，captcha 在 `captcha_<clientId>` | 高 | 按参考项目 wenxi `PikPakWebLogin.readScript` 重写：localStorage+sessionStorage、多层 decode、读 deviceid/captcha，返回打包串 `ppw:<rt>|<dev>|<sub>|<cap>` |
+| 2 | 抓到也校验不过 | `PikPakClient` | 网页登录的 refresh_token 属于网页 client_id `YUMx5nI8ZU8Ap8pm`；旧版用 Android client_id `YNxT9w7GMdWvEOKa` + client_secret + 随机 deviceId 刷新 → invalid_grant | 高 | `PikPakClient` 识别 `ppw:` 串：用网页 client_id（不带 secret）+ 网页头（Origin/Referer/X-Sdk-Version/X-Protocol-Version）+ 网页 UA + 网页 deviceid + 网页 captcha_sign 盐刷新 |
+| 3 | 设备号丢失 | `LoginMenu.cs` / `LoginFlow.cs` / `MainWindow.xaml.cs` / `PanState.cs` | 各处只认 `pprt:` 前缀，会把 `ppw:` 串再包一层或丢设备号 | 高 | 各处保留 `ppw:` 串原样，设备号同步写 `PikPakDeviceId`；`CurrentRefreshToken` 网页令牌返回完整打包串 |
+
+**实测**：从 WebView2 profile-pikpak 的 localStorage 读出网页 refresh_token + deviceid，用网页 client_id `YUMx5nI8ZU8Ap8pm` + 网页头刷新 → HTTP 200 拿到 access_token，`user/me` 返回昵称「tem huao」（证明网页令牌必须用网页 client_id 刷新）。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成；重新打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 `4b8b896ef4662ce2…`）。
+
+**什么没验证**：软件内嵌登录窗口端到端（打开 PikPak 登录窗 → 网页已登录 → 自动抓取校验 → 软件显示已登录）；PikPak 下载/转存用网页令牌走 web 头是否全链路通过（刷新与 user/me 已实测通过）。

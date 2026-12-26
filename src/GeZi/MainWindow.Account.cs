@@ -153,6 +153,10 @@ namespace GeZi
                         return;
                     string dev = p.DeviceId ?? "";
                     string rt = p.CurrentRefreshToken ?? "";
+                    if (!string.IsNullOrEmpty(rt)
+                        && !rt.StartsWith("pprt:", StringComparison.Ordinal)
+                        && !rt.StartsWith("ppw:", StringComparison.Ordinal))
+                        rt = "pprt:" + rt;
                     bool devChanged = !string.IsNullOrEmpty(dev) && dev != _settings.PikPakDeviceId;
                     bool rtChanged = !string.IsNullOrEmpty(rt) && rt != _settings.PikPakRefreshToken;
                     if (devChanged || rtChanged)

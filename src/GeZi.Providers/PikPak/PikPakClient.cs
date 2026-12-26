@@ -25,6 +25,33 @@ namespace GeZi.Providers.PikPak
         private const string ClientVersion = "1.21.0";
         private const string PackageName = "com.pikcloud.pikpak";
 
+        // 2026-12-26：网页版（mypikpak.com）登录拿到的 refresh_token 属于网页 client_id，
+        // 用 Android 客户端 client_id 去刷新必败（invalid_grant）。网页令牌必须用网页 client_id + 网页头刷新。
+        private const string WebClientId = "YUMx5nI8ZU8Ap8pm";
+        private const string WebVersion = "2.0.0";
+        private const string WebTimestamp = "1792067577543";
+        private const string WebPackage = "mypikpak.com";
+        private const string WebUa = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            + "(KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36";
+        private static readonly string[] WebSalts =
+        {
+            "C9qPpZLN8ucRTaTiUMWYS9cQvWOE",
+            "+r6CQVxjzJV6LCV",
+            "F",
+            "pFJRC",
+            "9WXYIDGrwTCz2OiVlgZa90qpECPD6olt",
+            "/750aCr4lm/Sly/c",
+            "RB+DT/gZCrbV",
+            "",
+            "CyLsf7hdkIRxRm215hl",
+            "7xHvLi2tOYP0Y92b",
+            "ZGTXXxu8E/MIWaEDB+Sm/",
+            "1UI3",
+            "E7fP5Pfijd+7K+t6Tg/NhuLq0eEUVChpJSkrKxpO",
+            "ihtqpG6FMt65+Xk+tWUH2",
+            "NhXXU9rg4XXdzo7u5o",
+        };
+
         // captcha_sign 的 9 轮 salt（索引 0 为空串），顺序不可改。
         private static readonly string[] SignSalts =
         {
@@ -54,15 +81,34 @@ namespace GeZi.Providers.PikPak
         private readonly Dictionary<string, string> _shareTokens =
             new Dictionary<string, string>(StringComparer.Ordinal);
         private bool _disposed;
+        private readonly bool _webClient;
 
         public PikPakClient(string refreshToken, string deviceId)
         {
-            _refreshToken = (refreshToken ?? "").StartsWith("pprt:", StringComparison.Ordinal)
-                ? refreshToken.Substring(5)
-                : (refreshToken ?? "");
-            _deviceId = string.IsNullOrEmpty(deviceId)
-                ? Guid.NewGuid().ToString("N")
-                : deviceId;
+            string raw = refreshToken ?? "";
+            // 2026-12-26：网页登录令牌打包串 ppw:<refresh_token>|<device_id>|<captcha_token>。
+            if (raw.StartsWith("ppw:", StringComparison.Ordinal))
+            {
+                _webClient = true;
+                string[] parts = raw.Substring(4).Split('|');
+                _refreshToken = parts.Length > 0 ? parts[0] : "";
+                string webDev = parts.Length > 1 ? parts[1] : "";
+                string webCap = parts.Length > 2 ? parts[2] : "";
+                _deviceId = !string.IsNullOrEmpty(webDev)
+                    ? webDev
+                    : (string.IsNullOrEmpty(deviceId) ? Guid.NewGuid().ToString("N") : deviceId);
+                if (!string.IsNullOrEmpty(webCap))
+                    _captchaToken = webCap;
+            }
+            else
+            {
+                _refreshToken = raw.StartsWith("pprt:", StringComparison.Ordinal)
+                    ? raw.Substring(5)
+                    : raw;
+                _deviceId = string.IsNullOrEmpty(deviceId)
+                    ? Guid.NewGuid().ToString("N")
+                    : deviceId;
+            }
             _handler = new HttpClientHandler
             {
                 UseCookies = false,
@@ -87,14 +133,31 @@ namespace GeZi.Providers.PikPak
         /// <summary>设备指纹（登录时生成后应永久保存进配置）。</summary>
         public string DeviceId { get { return _deviceId; } }
 
-        /// <summary>运行中的 refresh_token（续期可能轮换；调用方负责落盘）。</summary>
-        public string CurrentRefreshToken { get { return _refreshToken; } }
+        /// <summary>运行中的 refresh_token（续期可能轮换；调用方负责落盘）。网页令牌保留 ppw: 打包串，避免写回后丢 client_id/设备。</summary>
+        public string CurrentRefreshToken
+        {
+            get
+            {
+                return _webClient
+                    ? "ppw:" + _refreshToken + "|" + _deviceId + "|" + _captchaToken
+                    : _refreshToken;
+            }
+        }
 
         /// <summary>captcha_sign = "1." + 九轮 md5(client_id+version+package+device+ts + salt[i])。</summary>
         public static string CaptchaSign(string deviceId, string timestampMs)
         {
             string s = ClientId + ClientVersion + PackageName + deviceId + timestampMs;
             foreach (string salt in SignSalts)
+                s = Md5Hex(s + salt);
+            return "1." + s;
+        }
+
+        /// <summary>网页版 captcha_sign（网页 client_id + 网页盐 + 固定时间戳）。</summary>
+        private static string WebCaptchaSign(string deviceId)
+        {
+            string s = WebClientId + WebVersion + WebPackage + deviceId + WebTimestamp;
+            foreach (string salt in WebSalts)
                 s = Md5Hex(s + salt);
             return "1." + s;
         }
@@ -121,11 +184,15 @@ namespace GeZi.Providers.PikPak
                 if (string.IsNullOrEmpty(_refreshToken))
                     throw new QuarkApiException("PikPak 未登录", "401");
                 var req = new HttpRequestMessage(HttpMethod.Post, UserBase + "/v1/auth/token");
-                req.Content = new StringContent(PanJson.Serialize(new Dictionary<string, object>
+                var tokenBody = new Dictionary<string, object>
                 {
-                    { "client_id", ClientId }, { "client_secret", ClientSecret },
+                    { "client_id", _webClient ? WebClientId : ClientId },
                     { "grant_type", "refresh_token" }, { "refresh_token", _refreshToken },
-                }), Encoding.UTF8, "application/json");
+                };
+                // 网页 client 不带 client_secret（参考项目 wenxi 的 _renew）。
+                if (!_webClient)
+                    tokenBody["client_secret"] = ClientSecret;
+                req.Content = new StringContent(PanJson.Serialize(tokenBody), Encoding.UTF8, "application/json");
                 AddBaseHeaders(req);
                 HttpResponseMessage resp = await _http.SendAsync(req, cancel);
                 string text = await resp.Content.ReadAsStringAsync();
@@ -154,32 +221,39 @@ namespace GeZi.Providers.PikPak
 
         private void AddBaseHeaders(HttpRequestMessage req)
         {
-            req.Headers.TryAddWithoutValidation("User-Agent", Ua);
+            req.Headers.TryAddWithoutValidation("User-Agent", _webClient ? WebUa : Ua);
             req.Headers.TryAddWithoutValidation("X-Device-Id", _deviceId);
-            req.Headers.TryAddWithoutValidation("X-Client-Id", ClientId);
+            req.Headers.TryAddWithoutValidation("X-Client-Id", _webClient ? WebClientId : ClientId);
+            if (_webClient)
+            {
+                req.Headers.TryAddWithoutValidation("Origin", "https://mypikpak.com");
+                req.Headers.TryAddWithoutValidation("Referer", "https://mypikpak.com/");
+                req.Headers.TryAddWithoutValidation("X-Sdk-Version", "8.1.4");
+                req.Headers.TryAddWithoutValidation("X-Protocol-Version", "301");
+            }
         }
 
         private async Task EnsureCaptchaAsync(string action, CancellationToken cancel)
         {
             if (!string.IsNullOrEmpty(_captchaToken))
                 return;
-            string ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
+            string ts = _webClient ? WebTimestamp : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
             var body = new Dictionary<string, object>
             {
-                { "client_id", ClientId },
+                { "client_id", _webClient ? WebClientId : ClientId },
                 { "device_id", _deviceId },
                 { "action", action },
                 { "captcha_token", "" },
                 { "meta", new Dictionary<string, object>
                     {
-                        { "captcha_sign", CaptchaSign(_deviceId, ts) },
+                        { "captcha_sign", _webClient ? WebCaptchaSign(_deviceId) : CaptchaSign(_deviceId, ts) },
                         { "user_id", _userId },
-                        { "package_name", PackageName },
-                        { "client_version", ClientVersion },
+                        { "package_name", _webClient ? WebPackage : PackageName },
+                        { "client_version", _webClient ? WebVersion : ClientVersion },
                         { "timestamp", ts },
                     } },
-                // 官方就是缺 h 的 "ttps"，照抄。
-                { "redirect_uri", "ttps://api.mypikpak.com/v1/auth/callback" },
+                // 官方就是缺 h 的 "ttps"，照抄；网页版 redirect_uri 不同。
+                { "redirect_uri", _webClient ? "https://mypikpak.com/loading" : "ttps://api.mypikpak.com/v1/auth/callback" },
             };
             var req = new HttpRequestMessage(HttpMethod.Post, UserBase + "/v1/shield/captcha/init");
             req.Content = new StringContent(PanJson.Serialize(body), Encoding.UTF8, "application/json");

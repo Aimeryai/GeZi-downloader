@@ -587,10 +587,18 @@ namespace GeZi
                                 _settings.TianyiCookie = shown;
                                 break;
                             case PanKind.PikPak:
-                                // 网页登录从 localStorage 取到的是 refresh_token（无前缀）。
+                                // 2026-12-26：网页登录返回打包串 ppw:<refresh_token>|<device_id>|<sub>|<captcha_token>；
+                                // 保留打包串（网页 client_id + 网页设备号才能刷新），设备号同步写配置。
                                 _settings.PikPakRefreshToken = shown.StartsWith("pprt:", StringComparison.Ordinal)
+                                    || shown.StartsWith("ppw:", StringComparison.Ordinal)
                                     ? shown
                                     : "pprt:" + shown;
+                                if (shown.StartsWith("ppw:", StringComparison.Ordinal))
+                                {
+                                    string[] pp = shown.Substring(4).Split('|');
+                                    if (pp.Length > 1 && !string.IsNullOrEmpty(pp[1]))
+                                        _settings.PikPakDeviceId = pp[1];
+                                }
                                 break;
                         }
                         ApplySettings();

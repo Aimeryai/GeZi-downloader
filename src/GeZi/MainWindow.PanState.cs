@@ -653,7 +653,8 @@ namespace GeZi
                     break;
                 case PanKind.PikPak:
                     {
-                        string rt = cred.StartsWith("pprt:", StringComparison.Ordinal) ? cred : "pprt:" + cred;
+                        string rt = cred.StartsWith("pprt:", StringComparison.Ordinal)
+                            || cred.StartsWith("ppw:", StringComparison.Ordinal) ? cred : "pprt:" + cred;
                         if (!string.Equals(_settings.PikPakRefreshToken, rt, StringComparison.Ordinal)) { _settings.PikPakRefreshToken = rt; changed = true; }
                     }
                     break;

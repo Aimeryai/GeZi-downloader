@@ -952,8 +952,14 @@ namespace GeZi
                             break;
                         case PanKind.PikPak:
                             if (string.IsNullOrEmpty(c))
-                                c = string.IsNullOrEmpty(_settings.PikPakRefreshToken)
-                                    ? null : "pprt:" + _settings.PikPakRefreshToken;
+                            {
+                                string pp = _settings.PikPakRefreshToken ?? "";
+                                c = string.IsNullOrEmpty(pp)
+                                    ? null
+                                    : (pp.StartsWith("pprt:", StringComparison.Ordinal)
+                                        || pp.StartsWith("ppw:", StringComparison.Ordinal)
+                                        ? pp : "pprt:" + pp);
+                            }
                             break;
                         default:
                             if (string.IsNullOrEmpty(c)) c = _settings.Cookie;
