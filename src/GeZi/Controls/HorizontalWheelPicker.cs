@@ -370,20 +370,35 @@ namespace GeZi.Controls
             bool changed = index != _selected;
             _selected = index;
 
-            // 字重只在这里改一次（滚动已经停下），不会让拖拽过程重排。
-            if (changed)
-            {
-                for (int i = 0; i < _itemTexts.Count; i++)
-                {
-                    var want = i == index ? FontWeights.SemiBold : FontWeights.Normal;
-                    if (!Equals(_itemTexts[i].FontWeight, want)) _itemTexts[i].FontWeight = want;
-                }
-            }
-
+            // 2026-12-26（用户：「每次切换档位的时候数字的粗细会变粗，这就造成了一种以为是卡顿的感觉」）：
+            // 不再改字重（固定 Normal），选中项靠颜色 + 放大 + 白底胶囊区分。
             UpdateVisuals();
             UpdateAutomationValue();
             if (raise && changed)
                 SelectedIndexChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>2026-12-26（用户：「一直按着左键或右键切换的速度就会变快」）：
+        /// 键盘按住连发时直接跳到目标档位（无 220ms 吸附动画），单次按键仍走吸附动画。</summary>
+        public void StepBy(int delta, bool fast)
+        {
+            if (_itemBorders.Count == 0) return;
+            int v = Math.Max(0, Math.Min(_itemBorders.Count - 1, _selected + delta));
+            if (v == _selected) return;
+            if (fast)
+            {
+                StopSnapTicking();
+                _snapDone = null;
+                _programScroll = true;
+                try { _scroll.ScrollToHorizontalOffset(v * Step); }
+                finally { _programScroll = false; }
+                SetSelected(v, true);
+                UpdateVisuals();
+            }
+            else
+            {
+                AnimateTo(v * Step, () => SetSelected(v, true));
+            }
         }
 
         private void AnimateTo(double target, Action done)

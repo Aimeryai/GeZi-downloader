@@ -2866,3 +2866,25 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 c98f314d 与 bin 一致；截图核对：连接数弹窗浅灰底横向滚轮 + 居中「512 条 · 默认」；下载页搜索图标透明底）。
 
 **什么没验证**：搜索框展开/收回动画（静态截图看不出，未录屏）；播放器控制栏黑色进度条（未打开播放器截图）；深色主题未截图。
+
+---
+
+## 2026-12-26 UI 第十六轮：搜索框展开后保持浅灰底 + 滚轮字重不变/键盘按住加速 + 暂停不归零车道 + 百分比居中 + 去掉波浪进度条
+
+**现象**：用户 5 条反馈：① 搜索框只有鼠标悬停才有背景，鼠标移开就空白；② 连接数弹窗切换档位时数字变粗像卡顿 + 键盘左右键按住不会加速；③ 暂停时车道和连接数被归零（用户只要求完成后归零）；④ 底部栏百分比没居中 + 不要波浪进度条了。
+
+**根因**
+- ① `FileFilterHost` 的浅灰底只挂在 `IsMouseOver` 触发器上，展开后鼠标移开就变透明。
+- ② `HorizontalWheelPicker.SetSelected` 选中项改 `FontWeight=SemiBold`（字宽变化像卡顿）；`PreviewKeyDown` 每次按键都走 220ms 吸附动画，`IsRepeat` 没区别。
+- ③ 上一轮 `TaskItem.State` setter 用 `value != JobState.Downloading` 归零，暂停也归零了。
+- ④ `BottomTotalPercentText` 是 `TextAlignment="Right"`；`BottomTotalProgress` 是 `WavyProgressBar`。
+
+**改法**
+- `MainWindow.xaml`：`FileFilterHost` 加 `DataTrigger`（`FileFilterBox.Visibility == Visible` → `SurfaceSunkenBrush`）；`BottomTotalPercentText` 改 `TextAlignment="Center"`；`BottomTotalProgress` 换回 `ProgressBar` + `SlimProgressBar`。
+- `Controls/HorizontalWheelPicker.cs`：`SetSelected` 不再改字重；新增 `StepBy(int delta, bool fast)`（fast 时直接跳档无动画）。
+- `MainWindow.Settings.PerPan.cs`：`PreviewKeyDown` 改调 `picker.StepBy(±1, e2.IsRepeat)`。
+- `TaskItem.cs`：`State` setter 只在 `value == JobState.Completed` 时归零 `_laneShown`。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 adf2b22d 与 bin 一致；截图核对：连接数弹窗横向滚轮选中项字重正常；任务页底部栏百分比居中 + 标准线性进度条）。
+
+**什么没验证**：搜索框展开后鼠标移开保持浅灰底（未实测鼠标移开）；键盘按住加速（未实测按键）；暂停时车道不归零（未实测暂停）；深色主题未截图。

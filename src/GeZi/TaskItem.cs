@@ -69,8 +69,8 @@ namespace GeZi
             {
                 _state = value;
                 // 2026-12-26（用户：「当下载确认完成的时候左边儿的车道还有数字应该都归为零」）：
-                // 完成后诊断快照不再推送，_laneShown 会停在最后一帧（如 189/512）；这里直接归零。
-                if (value != JobState.Downloading)
+                // 只在 Completed 时归零（暂停/失败等状态保持原样，用户：「明明我之前只让你改了下载完成之后会变成什么样子你却给我多改了」）。
+                if (value == JobState.Completed)
                 {
                     _laneShown = 0;
                     OnChanged(nameof(LaneFilled));

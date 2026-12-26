@@ -688,18 +688,19 @@ namespace GeZi
             };
 
             // 2026-12-06（用户要求）：弹窗开着的时候，电脑的 ← / → 就能调档位 ——
+            // 2026-12-26（用户：「一直按着左键或右键切换的速度就会变快」）：按住连发（IsRepeat）直接跳档，不再等 220ms 吸附动画。
             dlg.PreviewKeyDown += (s2, e2) =>
             {
                 int cur = picker.SelectedIndex;
                 if (cur < 0) return;
                 if (e2.Key == Key.Left && cur > 0)
                 {
-                    picker.SelectedIndex = cur - 1;
+                    picker.StepBy(-1, e2.IsRepeat);
                     e2.Handled = true;
                 }
                 else if (e2.Key == Key.Right && cur < presets.Length - 1)
                 {
-                    picker.SelectedIndex = cur + 1;
+                    picker.StepBy(1, e2.IsRepeat);
                     e2.Handled = true;
                 }
             };

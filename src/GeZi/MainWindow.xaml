@@ -735,6 +735,11 @@
                                                     <Trigger Property="IsMouseOver" Value="True">
                                                         <Setter Property="Background" Value="{DynamicResource SurfaceSunkenBrush}"/>
                                                     </Trigger>
+                                                    <!-- 2026-12-26（用户：「为什么只有鼠标接触到搜索框才会有搜索背景，鼠标一没在上面就跟空白一样」）：
+                                                         展开输入框后保持浅灰底，不再依赖鼠标悬停。 -->
+                                                    <DataTrigger Binding="{Binding Visibility, ElementName=FileFilterBox}" Value="Visible">
+                                                        <Setter Property="Background" Value="{DynamicResource SurfaceSunkenBrush}"/>
+                                                    </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
                                         </Border.Style>
@@ -1801,16 +1806,15 @@
                                            Style="{StaticResource NumericText}"
                                            Foreground="{DynamicResource TextTertiaryBrush}"/>
 
-                                <!-- 2026-12-26（用户：「我要的波浪进度条呢你怎么给弄没了」）：恢复 M3 Expressive 波浪进度条。 -->
-                                <local:WavyProgressBar x:Name="BottomTotalProgress" Grid.Column="6"
-                                                       Height="12" Margin="14,0,10,0"
-                                                       VerticalAlignment="Center"
-                                                       Minimum="0" Maximum="100" Value="0"
-                                                       ActiveBrush="{DynamicResource PrimaryBrush}"
-                                                       TrackBrush="{DynamicResource BorderBrushSoft}"/>
+                                <!-- 2026-12-26（用户：「我不要波浪式下载进度条了」）：换回标准线性圆角进度条。 -->
+                                <ProgressBar x:Name="BottomTotalProgress" Grid.Column="6"
+                                             Style="{StaticResource SlimProgressBar}"
+                                             Height="6" Margin="14,0,10,0"
+                                             VerticalAlignment="Center"
+                                             Foreground="{DynamicResource PrimaryBrush}"/>
                                 <TextBlock x:Name="BottomTotalPercentText" Grid.Column="7" Text="0.0%"
                                            VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold"
-                                           MinWidth="44" TextAlignment="Right"
+                                           MinWidth="44" TextAlignment="Center"
                                            Style="{StaticResource NumericText}"
                                            Foreground="{DynamicResource TextPrimaryBrush}"/>
 
