@@ -1031,6 +1031,8 @@ namespace GeZi
                 else _taskFilter = "done";
                 if (_taskView != null) _taskView.Refresh();
                 UpdateTaskFilterCounts();
+                // 2026-12-26：切 Tab 后空态按筛选结果重算，避免「有任务还显示暂无下载任务」。
+                UpdateEmptyStates();
             }
             catch
             {

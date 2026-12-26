@@ -633,7 +633,7 @@
 
                             <StackPanel x:Name="TaskEmptyState" IsHitTestVisible="False"
                                         HorizontalAlignment="Center" VerticalAlignment="Center"
-                                        Visibility="Visible">
+                                        Visibility="Collapsed">
                                 <!-- 与下载页空状态保持同一套 Notion 式三级层级：
                                      图标 64px + PrimarySoftBrush、标题 14px SemiBold TextPrimary、
                                      引导 12px TertiaryText。两个空状态必须一致，否则一精一糙。 -->

@@ -3295,3 +3295,26 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 - 日志不再出现「夸克网盘 昵称与账号档案不一致」。
 
 **什么没验证**：天翼重新登录后的状态；115 重新登录后的转存端到端；UC/阿里 续传真机实测；阿里 `at:` 短期令牌过期后的自动续期；迅雷续期在账号库 `xlrec:` 场景（配置字段有值，未触发）。
+
+---
+
+## 2026-12-26 第二十一轮补 18：115 恢复按用户设置线程（去掉 c 参数并发限制）+ 任务页空状态与任务列表重叠修复
+
+**用户反馈**：115 网盘又变成只有 2 线程（截图「2/2 连接」）；任务页「暂无下载任务」空状态背景有时会和下载任务重叠。
+
+**根因**
+- 115 只有 2 线程：上一轮补 15 加的 `CapThreadsByLink` 按 115 直链 URL 的 `c` 参数（当前账号 c=2）把线程数压到 2。用户此前明确要求 115 默认 32 线程、不要加限制（认为 403 是代理问题）。
+- 空状态重叠：任务页延迟创建（`EnsurePage(1)`），创建 `TasksPage` 后没有调用 `UpdateEmptyStates()`——任务在任务页创建前已存在时，XAML 默认 `TaskEmptyState Visibility="Visible"` 与任务列表重叠；且 `UpdateEmptyStates` 用 `_tasks.Count` 而不是筛选后的 `_taskView` 计数，切 Tab 后空态不刷新。
+
+**改法**
+- `MainWindow.Download.Fetch.cs` `CapThreadsByLink`：不再按 `maxConnections` 压线程，只保底 1（115 默认 32 生效）。
+- `MainWindow.xaml.cs` `EnsurePage(1)`：创建 `TasksPage` 后立刻 `UpdateEmptyStates()`。
+- `MainWindow.PanSession.cs` `UpdateEmptyStates`：任务空态按 `_taskView.Cast<object>().Count()` 判断（与文件列表一致）。
+- `MainWindow.Tasks.cs` `OnTaskFilterChanged`：切 Tab 后调用 `UpdateEmptyStates()`。
+- `Pages/TasksPage.xaml`：`TaskEmptyState` 默认 `Visibility="Collapsed"`（由刷新逻辑决定显隐）。
+
+**验收（实测）**
+- 编译 Rebuild 0 警告 0 错误；自检 `SELFTEST_OK`；部署 md5 `1734874c` 与 bin 一致。
+- 启动→任务页截图（`tasks_empty_20261226.png`）：无任务时空状态正常显示「暂无下载任务」。
+
+**什么没验证**：有真实下载任务时任务页空状态不再重叠（需要真实下载任务复测；代码层已按 `_taskView` 计数并在创建/切 Tab 时刷新）；115 32 线程实际下载（需用户重新登录 115 后实测）。

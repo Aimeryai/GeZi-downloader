@@ -410,6 +410,8 @@ namespace GeZi
                         _tasksPage.TaskList.ItemsSource = _taskView;
                         UpdatePauseAllButton();
                         UpdateBottomBar();
+                        // 2026-12-26：任务页延迟创建——创建前已有任务时 XAML 默认空态会与列表重叠，创建后立刻按实际任务数刷新。
+                        UpdateEmptyStates();
                     }
                     break;
                 case 2:

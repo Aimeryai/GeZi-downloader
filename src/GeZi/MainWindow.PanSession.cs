@@ -796,7 +796,11 @@ namespace GeZi
                         _downloadPage.FileEmptyText.Text = ShareMode ? "还没有内容" : "这个目录是空的";
                 }
                 if (_tasksPage.TaskEmptyState != null)
-                    _tasksPage.TaskEmptyState.Visibility = _tasks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                {
+                    // 2026-12-26：按筛选后的视图计数（与文件列表一致），切 Tab 后空态才跟得上。
+                    int tn = _taskView != null ? _taskView.Cast<object>().Count() : _tasks.Count;
+                    _tasksPage.TaskEmptyState.Visibility = tn == 0 ? Visibility.Visible : Visibility.Collapsed;
+                }
             }
             catch
             {

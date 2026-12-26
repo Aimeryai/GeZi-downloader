@@ -1220,11 +1220,10 @@ namespace GeZi
             return res.Url;
         }
 
-        /// <summary>2026-12-26：直链自带并发上限（115 直链 URL 的 c 参数）时，线程数不得超过它，否则 403「115 pmt 3-2」。</summary>
+        /// <summary>2026-12-26：用户要求 115 默认 32 线程、不要按直链 c 参数限制并发（用户判断 403 是代理问题）。</summary>
         private static int CapThreadsByLink(int threads, int maxConnections)
         {
             if (threads < 1) threads = 1;
-            if (maxConnections > 0 && threads > maxConnections) return maxConnections;
             return threads;
         }
     }
