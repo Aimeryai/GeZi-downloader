@@ -68,8 +68,8 @@ namespace GeZi
             BuildFeatureList();
             RefreshUpdateDot();
 
-            // 2026-12-25：窗口打开淡入（Show 前先透明，Loaded 动画到 1）。
-            Opacity = 0;
+            // 2026-12-25：窗口打开动画改由内容层淡入上移（DialogChrome.AnimateWindowIn），
+            // 不再动 Window.Opacity（分层窗口会吃掉 DWM 圆角）。
             Loaded += (s, e) =>
             {
                 DialogChrome.ApplyRoundedCorners(this);

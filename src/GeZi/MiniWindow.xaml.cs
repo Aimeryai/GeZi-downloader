@@ -57,7 +57,6 @@ namespace GeZi
 
             // 无边框窗口的圆角交给 DWM（**不能**用 AllowsTransparency，那会关掉 ClearType
             // ⚠️ 必须在这里（句柄已存在）而不是构造函数里。
-            Opacity = 0;
             Loaded += (s, e) =>
             {
                 DialogChrome.ApplyRoundedCorners(this);

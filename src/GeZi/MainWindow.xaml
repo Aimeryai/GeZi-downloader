@@ -2310,14 +2310,22 @@
                                          🚨 2026-11-03：原来它横跨两列占满整行、内容只有一行，
                                          下方大片空白。现在放进右列第三行，与左列「存储」对齐，
                                          两列高度自然一致，整页也不需要滚动条了。 -->
-                                    <StackPanel x:Name="SettingsLeftCol" Grid.Row="1" VerticalAlignment="Top">
+                                    <!-- 🚨 2026-12-26（用户：「设置页下方左右两个卡片（播放器 vs 窗口与后台）没对齐」）：
+                                         左列改成 Grid：Row 0 Auto 链接池卡、Row 1 * 播放器卡容器。
+                                         外层 Grid 行高 = 两列自然高度的最大值 → 较矮那列的 * 行吃掉差额，
+                                         最后一卡拉伸填满 → 两列底部严格对齐（不再靠 MinHeight 硬补）。 -->
+                                    <Grid x:Name="SettingsLeftCol" Grid.Row="1">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
                                     <!-- 链接池换链加速（2026-12-05 替换原「风控参谋」卡片）。
                                          开关只改 Settings.AltLinks（3 = 开 / 1 = 关），下一个任务生效；
                                          **不影响**直链失效时的自动换链（那条走 LinkRefresher，与池无关）。
                                          2026-12-13：降速自愈（速度掉到线以下就换链重连）也接到这个开关上 ——
                                          关掉后只有直链失效才换链。
                                          卡片结构与原卡片一致（标题行 + 一行说明），不改变页面尺寸。 -->
-                                    <Border Style="{StaticResource SettingsCard}"
+                                    <Border Grid.Row="0" Style="{StaticResource SettingsCard}"
                                             Margin="0" HorizontalAlignment="Stretch">
                                         <StackPanel>
                                             <Grid Style="{StaticResource SettingsCardHeader}">
@@ -2364,16 +2372,14 @@
                                                        Text="多链分流提速，速度掉下来时还会换链重连（会多打取链接口，可能触发风控）。关掉后只有直链失效才换链。"/>
                                         </StackPanel>
                                     </Border>
-                                    <Grid Margin="0,12,0,0">
-                                    <!-- 2026-12-20（用户画线实测）：右卡比左卡长，这里上下 padding 各加 5px 把左卡补高。 -->
+                                    <Grid Grid.Row="1" Margin="0,12,0,0">
+                                    <!-- 2026-12-26：卡片在 Row 1（Height=*）里拉伸填满，与右列「窗口与后台」底部对齐；
+                                         内容 VerticalAlignment=Center 让多出来的十几像素上下平分，不堆在底部。 -->
                                     <Border Style="{StaticResource SettingsCard}"
                                             Padding="16,10" HorizontalAlignment="Stretch"
+                                            VerticalAlignment="Stretch"
                                             x:Name="PlayerCardBorder">
-                                        <!-- 🚨 2026-11-14：去掉 VerticalAlignment=Stretch 和 MinHeight=132。
-                                             本卡在左列 Row 1（Height=*）里，Stretch 会把它撑到吃满剩余空间，
-                                             而内容只有 120px 左右 → 卡片内部下方一大片空白（用户截图指出的问题）。
-                                             改成 Top 让卡片按内容高度收缩，空白落在卡片外而不是卡片内。 -->
-                                        <StackPanel x:Name="PlayerCardContent">
+                                        <StackPanel x:Name="PlayerCardContent" VerticalAlignment="Center">
                                             <!-- 标题行（与其它卡一致的图标+标题） -->
                                             <Grid Style="{StaticResource SettingsCardHeader}">
                                                 <Grid.ColumnDefinitions>
@@ -2484,18 +2490,17 @@
                                     </StackPanel>
                                     </Grid>
 
-                                    </StackPanel>
+                                    </Grid>
                                     </Grid>
 
                                     <!-- ==================== 右列 ==================== -->
-                                    <!-- 第三行 Height="*"：播放器卡吃掉剩余空间，
-                                         使右列底部与左列严格对齐（差额约 14px）。 -->
+                                    <!-- 2026-12-26：第三行改回 Height="*" —— 与左列 Row 1 的 * 对称，
+                                         两列最后一卡都拉伸填满外层行高（= 两列自然高度的最大值）→ 底部严格对齐。 -->
                                     <Grid x:Name="SettingsRightCol" Grid.Column="1">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
-                                            <!-- 原来是 *，右列总高被外层行高撑满，多出来的空白全塞进最后一张卡内部。 改成 Auto：卡片按自身内容收高，页面多余的留白落在卡片外。 -->
-                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
                                         </Grid.RowDefinitions>
                                     <!-- ② 存储（从左列第 2 张 → 仍是左列，与「网络与下载」同列配平） -->
                                     <!-- ② 存储：左列 Row 1，**跨到 Row 2** ——
@@ -2608,9 +2613,10 @@
                                         <StackPanel>
                                             <Grid Style="{StaticResource SettingsCardHeader}">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <Path Data="{StaticResource IconSparkle}" Stretch="Uniform"
+                                                    <Path Data="{StaticResource IconPalette}" Stretch="Uniform"
                                                           Width="16" Height="16" VerticalAlignment="Center"
-                                                          Stroke="{DynamicResource TextTertiaryBrush}" StrokeThickness="1.2"/>
+                                                          Stroke="{DynamicResource TextTertiaryBrush}" StrokeThickness="1.7"
+                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
                                                     <TextBlock Text="外观" Style="{StaticResource SettingsCardTitle}"
                                                                Margin="10,0,0,0"/>
                                                 </StackPanel>
@@ -2713,8 +2719,9 @@
                                     </Border>
                                     <!-- ③ 窗口与后台 -->
                                     <Border Grid.Row="2" Style="{StaticResource SettingsCard}"
-                                            Margin="0" HorizontalAlignment="Stretch">
-                                        <StackPanel>
+                                            Margin="0" HorizontalAlignment="Stretch"
+                                            VerticalAlignment="Stretch">
+                                        <StackPanel VerticalAlignment="Center">
                                             <Grid Style="{StaticResource SettingsCardHeader}">
                                                 <StackPanel Orientation="Horizontal">
                                                     <Path Data="{StaticResource IconSettings}" Stretch="Uniform"

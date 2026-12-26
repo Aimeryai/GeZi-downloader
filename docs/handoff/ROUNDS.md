@@ -2684,3 +2684,26 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 ef3d404f 与 bin 一致；GeZiRelease 已无 Fluence.Wpf.dll；截取弹窗打开瞬间：弹窗半透明淡入中 + 列表行逐行浮现（第 1 行清晰、第 2-3 行渐淡、第 4 行以下未出现）→ 窗口淡入与交错动画均生效）。
 
 **什么没验证**：深色主题未截图；解析历史/收藏夹/文件列表的交错动画未逐个截中间态（下载历史已验证）；窗口淡入在 WindowChrome 窗口上的圆角/文字清晰度未放大核对。
+
+---
+
+## 2026-12-26 UI 第八轮：日志窗口黑屏/分批加载 + 未完成任务窗口重做 + 外观图标 + 设置页两列对齐 + 圆角 + 城通密码框
+
+**现象**：用户 7 条反馈：① 日志窗口打开黑屏 + 日志一次性全加载太卡（要分批）；② 「未完成的任务」窗口太丑，要大幅改好看；③ 设置页「外观」图标（IconSparkle）太难看；④ 设置页下方左右两个卡片（播放器 vs 窗口与后台）没对齐；⑤ 有些窗口圆角缺一块；⑥ 城通网盘登录窗口密码框左边有空格；⑦ 迅雷云盘账号登录窗口短信验证码框是否有同样问题。
+
+**根因**
+- ① 黑屏/圆角缺块：`DialogChrome.StyleWindow` 设 `w.Opacity = 0` 做淡入 → 非 AllowsTransparency 窗口改 Opacity 会让 WPF 启用分层窗口（WS_EX_LAYERED），DWM 圆角（DWMWCP_ROUND）失效、首帧黑一瞬；日志一次性 `LogBox.Text = 全量` 卡 UI。
+- ④ 两列底部差 21px：左列 `SettingsLeftCol` 是 StackPanel（VerticalAlignment=Top）、右列 Row 2 是 Auto，两列都不拉伸；`AlignSettingsColumns` 在设置页不可见时（启动时）直接 return，从未生效。
+- ⑥ 密码框模板 Border 绑了 `Padding="{TemplateBinding Padding}"`，而 PasswordBox/TextBox 内部已应用 Padding → 双份 10+10=20px。
+- ⑦ 迅雷验证码框是 TextBox + AppTextBox（模板 Border 不绑 Padding）→ 无双 Padding 问题，无需改。
+
+**改法**
+- `DialogChrome.cs`：`StyleWindow` 去掉 `w.Opacity = 0`；`AnimateWindowIn` 改为对 `w.Content` 做 Opacity 0→1（150ms）+ TranslateTransform Y 8→0（180ms），不动 Window.Opacity；去掉 AboutWindow / UpdatePromptWindow / MiniWindow / PlayerWindow 构造里的 `Opacity = 0`。
+- `LogWindow.xaml.cs`：`SetText` 先立即显示最后 120 行，再用 `Dispatcher.BeginInvoke(Background)` 每批 120 行前置插入更早的行（`_loadToken` 防旧批次干扰）。
+- `MainWindow.xaml`：外观卡图标 `IconSparkle` → 新增 `IconPalette`（Lucide palette 几何，加在 Icons.xaml）；`SettingsLeftCol` StackPanel → Grid（Row 0 Auto 链接池卡、Row 1 * 播放器卡），`SettingsRightCol` Row 2 Auto → *，两列最后一卡都拉伸填满 + 内容 `VerticalAlignment=Center`；删掉失效的 `AlignSettingsColumns`。
+- `MainWindow.Pending.cs` + `Styles.Lists.xaml` + `MainWindow.xaml.cs`：未完成任务窗口 `SetWindowSurface(DialogBg, BorderBrushStrong)` 整窗一色；`PendingListItem` 改圆角 12 + Surface 底 + 悬停 SurfaceAlt + 选中 PrimaryLight + 手型；行模板改「复选框 + 文件名(SemiBold)/副标题(大小·上次失败) + 右侧状态圆点（可续传绿 / 需处理橙）」；分组标题加向右延伸细线；`IsSynchronizedWithCurrentItem=false` 去掉第一行默认选中；`PendingRow` 加 `StatusText`/`StatusBrush`。
+- `PanPasswordLoginWindow.xaml`：PasswordInput / PasswordPlain 模板 Border 去掉 `Padding="{TemplateBinding Padding}"`。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 d64a0d9a 与 bin 一致；截图核对：设置页两列底部都在 y=945 严格对齐、外观图标为调色板、日志窗口打开瞬间无黑屏且四角圆角完整、未完成任务窗口新样式（3 条测试数据：2 可续传 + 1 缺文件信息）勾选后「继续下载 (1)」可用、城通登录密码框与邮箱框文字左边距一致（16/17px）、迅雷登录窗口手机号框正常）。
+
+**什么没验证**：深色主题未截图；日志分批加载的流畅度（静态截图无法验证，未录屏）；迅雷验证码框初始禁用（IsEnabled=false）无法输入文字，只做了代码核对（AppTextBox 模板 Border 不绑 Padding）；其他窗口（关于/更新提示/小窗/播放器）的圆角与淡入未逐个截图；未完成任务窗口「丢弃/稍后再说/继续下载」实际点击流程未跑（只截了勾选态）。

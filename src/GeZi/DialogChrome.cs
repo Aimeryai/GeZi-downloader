@@ -170,11 +170,6 @@ namespace GeZi
                 UseAeroCaptionButtons = false,
             });
 
-            // 2026-12-25（用户：「很多功能窗口出现根本没有动画直接闪现」）：
-            // 窗口整体淡入（150ms）。Opacity=0 必须在 Show 之前设好（这里），
-            // Loaded 里再动画到 1，否则第一帧会先闪一下全不透明。
-            w.Opacity = 0;
-
             // ⚠️ 圆角要在 Loaded 之后（那时窗口句柄才存在）。
             w.Loaded += (s, e) =>
             {
@@ -185,21 +180,27 @@ namespace GeZi
         }
 
         /// <summary>
-        /// 窗口打开动画：整体淡入（150ms，WinUI FastOutSlowIn）。
-        /// 调用方要在 Show 之前把窗口 Opacity 设为 0（StyleWindow / 各窗口构造里已设），
-        /// 这里在 Loaded 时动画到 1。只动 Window.Opacity，不动布局。
+        /// 窗口打开动画：内容层淡入 + 轻微上移（150ms，WinUI FastOutSlowIn）。
+        /// ⚠️ 2026-12-25（用户：「日志窗口打开黑屏」「有些窗口圆角缺一块」）：
+        /// 绝不能动 Window.Opacity —— 非 AllowsTransparency 窗口改 Opacity 会让 WPF 启用分层窗口
+        /// （WS_EX_LAYERED），DWM 圆角（DWMWCP_ROUND）随之失效、首帧还会黑一瞬。
+        /// 现在只动窗口内容（w.Content）的 Opacity 与 TranslateTransform：
+        /// 窗口背景立即显示、圆角保持完整，内容淡入上移。
         /// </summary>
         public static void AnimateWindowIn(Window w)
         {
             if (w == null) return;
             try
             {
+                var content = w.Content as FrameworkElement;
+                if (content == null) return;
                 if (!UiMotion.Enabled)
                 {
-                    w.BeginAnimation(UIElement.OpacityProperty, null);
-                    w.Opacity = 1;
+                    content.BeginAnimation(UIElement.OpacityProperty, null);
+                    content.Opacity = 1;
                     return;
                 }
+                content.Opacity = 0;
                 var fade = new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150))
                 {
                     EasingFunction = UiMotion.EaseOut,
@@ -208,19 +209,36 @@ namespace GeZi
                 {
                     try
                     {
-                        w.BeginAnimation(UIElement.OpacityProperty, null);
-                        w.Opacity = 1;
+                        content.BeginAnimation(UIElement.OpacityProperty, null);
+                        content.Opacity = 1;
                     }
                     catch
                     {
                         // 窗口已关闭：无需恢复
                     }
                 };
-                w.BeginAnimation(UIElement.OpacityProperty, fade);
+                content.BeginAnimation(UIElement.OpacityProperty, fade);
+
+                var tt = content.RenderTransform as TranslateTransform;
+                if (tt == null)
+                {
+                    tt = new TranslateTransform();
+                    content.RenderTransform = tt;
+                }
+                var slide = new System.Windows.Media.Animation.DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(180))
+                {
+                    EasingFunction = UiMotion.EaseOut,
+                };
+                tt.BeginAnimation(TranslateTransform.YProperty, slide);
             }
             catch
             {
-                try { w.Opacity = 1; } catch { }
+                try
+                {
+                    var c = w.Content as FrameworkElement;
+                    if (c != null) c.Opacity = 1;
+                }
+                catch { }
             }
         }
 

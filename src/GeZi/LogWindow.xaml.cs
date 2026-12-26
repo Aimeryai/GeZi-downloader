@@ -1,6 +1,8 @@
 // GeZi —— 多网盘下载器 (Multi-cloud downloader)
 
 using System;
+using System.Collections.Generic;
+using System.Text;
 using System.Windows;
 
 namespace GeZi
@@ -51,21 +53,88 @@ namespace GeZi
             }
         }
 
+        /// <summary>首次显示的行数（立即上屏，不卡）。</summary>
+        private const int InitialLines = 120;
+
+        /// <summary>每批补加载的更早行数。</summary>
+        private const int BatchLines = 120;
+
+        private string _fullText;
+        private List<string> _earlierLines;
+        private int _earlierCursor;
+        private int _loadToken;
+
+        /// <summary>
+        /// 2026-12-25（用户：「日志一次性全加载太卡，要分批加载」）：
+        /// 一次性把 800 行塞进 TextBox（非虚拟化）会卡住 UI 线程。
+        /// 现在先立即显示最后 InitialLines 行，再用 Dispatcher 分批把更早的行前置插入，
+        /// 每批之间让出消息循环，窗口打开瞬间就能看到最新日志。
+        /// </summary>
         public void SetText(string text)
         {
             try
             {
                 text = text ?? "";
-                if (!string.Equals(LogBox.Text, text, StringComparison.Ordinal))
+                if (string.Equals(_fullText, text, StringComparison.Ordinal)) return;
+                _fullText = text;
+                _loadToken++;
+                int token = _loadToken;
+                _earlierLines = null;
+                _earlierCursor = 0;
+
+                var lines = new List<string>();
+                int start = 0;
+                for (int i = 0; i < text.Length; i++)
                 {
-                    LogBox.Text = text;
-                    LogBox.ScrollToEnd();
+                    if (text[i] == '\n')
+                    {
+                        lines.Add(text.Substring(start, i - start + 1));
+                        start = i + 1;
+                    }
+                }
+                if (start < text.Length) lines.Add(text.Substring(start));
+
+                int first = Math.Min(lines.Count, InitialLines);
+                int from = lines.Count - first;
+                var sb = new StringBuilder();
+                for (int i = from; i < lines.Count; i++) sb.Append(lines[i]);
+                LogBox.Text = sb.ToString();
+                LogBox.ScrollToEnd();
+
+                if (from > 0)
+                {
+                    _earlierLines = lines;
+                    _earlierCursor = from;
+                    ScheduleEarlierBatch(token);
                 }
             }
             catch
             {
                 // 重画失败保留上一版；下次重建再尝试
             }
+        }
+
+        private void ScheduleEarlierBatch(int token)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    if (token != _loadToken || _earlierLines == null || _earlierCursor <= 0) return;
+                    int from = Math.Max(0, _earlierCursor - BatchLines);
+                    var sb = new StringBuilder();
+                    for (int i = from; i < _earlierCursor; i++) sb.Append(_earlierLines[i]);
+                    _earlierCursor = from;
+                    LogBox.Text = sb.ToString() + LogBox.Text;
+                    LogBox.ScrollToEnd();
+                    if (_earlierCursor > 0) ScheduleEarlierBatch(token);
+                    else _earlierLines = null;
+                }
+                catch
+                {
+                    // 分批加载失败时保留已显示部分
+                }
+            }), System.Windows.Threading.DispatcherPriority.Background);
         }
 
         public void AppendText(string text)

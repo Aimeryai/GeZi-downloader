@@ -339,9 +339,12 @@ namespace GeZi
                 ResizeMode = ResizeMode.NoResize,
             };
             DialogChrome.StyleWindow(dlg, 520, 420);
+            // 2026-12-26（用户：「未完成的任务窗口太丑，要大幅改好看」）：
+            // 与「下载历史」同一套：整窗一色（DialogBg + 强描边），列表行是白底圆角卡片。
+            DialogChrome.SetWindowSurface(dlg, "DialogBgBrush", "BorderBrushStrong");
 
             var root = DialogChrome.DialogRoot();
-            // 四行：说明 / 统计条 / 列表(自适应，封顶可滚动) / 按钮区
+            // 四行：统计条 / 分隔线 / 列表(自适应，封顶可滚动) / 按钮区
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -371,11 +374,17 @@ namespace GeZi
             if (ghostStyle != null) selAllTop.Style = ghostStyle;
             DockPanel.SetDock(selAllTop, Dock.Right);
 
-            var statRow = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+            var statRow = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
             statRow.Children.Add(selAllTop);
             statRow.Children.Add(statText);
-            Grid.SetRow(statRow, 1);
+            Grid.SetRow(statRow, 0);
             root.Children.Add(statRow);
+
+            // 工具栏与列表之间的 1px 分隔线（与下载历史一致）。
+            var topDivider = new Border { Height = 1, Margin = new Thickness(0, 0, 0, 10) };
+            topDivider.SetResourceReference(Border.BackgroundProperty, "BorderBrushSoft");
+            Grid.SetRow(topDivider, 1);
+            root.Children.Add(topDivider);
 
             // 「续传界面的文件前面有个对勾太误导人了，
             var wrappers = new List<PendingRow>();
@@ -408,6 +417,8 @@ namespace GeZi
                 SelectionMode = SelectionMode.Single,
                 BorderThickness = new Thickness(0),
                 Padding = new Thickness(4),
+                // 2026-12-26：不让 ListBox 自动把第一项同步成 CurrentItem（否则第一行一打开就是浅蓝选中底）。
+                IsSynchronizedWithCurrentItem = false,
             };
             var plainStyle = TryFindResource("PlainListBox") as Style;
             if (plainStyle != null) box.Style = plainStyle;
@@ -426,16 +437,26 @@ namespace GeZi
             // 「使用 ItemsSource 时操作无效」），所以这里必须整体替换。
             box.ItemsSource = groupedView;
 
-            // 分组标题样式：一行小字 + 细分隔线，不抢文件行的视觉重量。
+            // 分组标题样式：一行小字 + 向右延伸的细分隔线，不抢文件行的视觉重量。
             // GroupStyle 的 HeaderTemplate 里 Name 就是分组键（DateGroup）。
             var groupStyle = new GroupStyle();
             var headerTemplate = new DataTemplate();
+            var headerPanel = new FrameworkElementFactory(typeof(DockPanel));
+            headerPanel.SetValue(FrameworkElement.MarginProperty, new Thickness(4, 10, 4, 6));
             var nameFactory = new FrameworkElementFactory(typeof(TextBlock));
             nameFactory.SetBinding(TextBlock.TextProperty, new Binding("Name"));
             nameFactory.SetValue(TextBlock.FontSizeProperty, 11.5);
-            nameFactory.SetValue(TextBlock.MarginProperty, new Thickness(8, 10, 8, 4));
+            nameFactory.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
             nameFactory.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
-            headerTemplate.VisualTree = nameFactory;
+            nameFactory.SetValue(DockPanel.DockProperty, Dock.Left);
+            headerPanel.AppendChild(nameFactory);
+            var headerLine = new FrameworkElementFactory(typeof(Border));
+            headerLine.SetValue(FrameworkElement.HeightProperty, 1.0);
+            headerLine.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            headerLine.SetValue(FrameworkElement.MarginProperty, new Thickness(10, 0, 0, 0));
+            headerLine.SetResourceReference(Border.BackgroundProperty, "BorderBrushSoft");
+            headerPanel.AppendChild(headerLine);
+            headerTemplate.VisualTree = headerPanel;
             groupStyle.HeaderTemplate = headerTemplate;
             box.GroupStyle.Add(groupStyle);
 
@@ -693,17 +714,13 @@ namespace GeZi
             ShowPendingOnStartup();
         }
 
-        /// <summary>续传列表的行模板：**真正的复选框** + 文件名（+ 大小 / 不可续传的说明）。</summary>
+        /// <summary>续传列表的行模板：复选框 + 文件名/副标题（两行）+ 右侧状态圆点。</summary>
         private DataTemplate BuildPendingRowTemplate()
         {
-            // 2026-11-01 重做续传界面（用户：「非常丑，请彻底重做」）。
-
-            var root = new FrameworkElementFactory(typeof(Grid));
-            root.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 1, 0, 1));
-
-            // 2026-12-06（重构）：横向 StackPanel → DockPanel。
-            root = new FrameworkElementFactory(typeof(DockPanel));
-            root.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 2, 0, 2));
+            // 2026-12-26（用户：「未完成的任务窗口太丑，要大幅改好看」）：
+            // 参照「下载历史」的行：左复选框 / 中两行文字（文件名 + 大小·上次失败）/ 右状态圆点 + 文字。
+            var root = new FrameworkElementFactory(typeof(DockPanel));
+            root.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 0));
 
             // ① 复选框（自绘圆角方框 + 主色勾）
             var cb = new FrameworkElementFactory(typeof(CheckBox));
@@ -727,38 +744,53 @@ namespace GeZi
             cb.SetValue(DockPanel.DockProperty, Dock.Left);
             root.AppendChild(cb);
 
-            // ② 文件大小（右侧，二年级信息）
-            var sizeTb = new FrameworkElementFactory(typeof(TextBlock));
-            sizeTb.SetValue(TextBlock.FontSizeProperty, 11.5);
-            sizeTb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-            sizeTb.SetValue(FrameworkElement.MarginProperty, new Thickness(10, 0, 0, 0));
-            sizeTb.SetValue(TextBlock.TextWrappingProperty, TextWrapping.NoWrap);
-            sizeTb.SetBinding(TextBlock.TextProperty, new Binding("SizeText"));
-            sizeTb.SetResourceReference(TextBlock.ForegroundProperty, "TextTertiaryBrush");
+            // ② 右侧状态：圆点 + 文字（可续传 = 绿点，需处理 = 橙点 + 原因）
+            var status = new FrameworkElementFactory(typeof(StackPanel));
+            status.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+            status.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            status.SetValue(FrameworkElement.MarginProperty, new Thickness(12, 0, 0, 0));
+            status.SetValue(DockPanel.DockProperty, Dock.Right);
 
-            sizeTb.SetValue(DockPanel.DockProperty, Dock.Right);
-            root.AppendChild(sizeTb);
+            var dot = new FrameworkElementFactory(typeof(System.Windows.Shapes.Ellipse));
+            dot.SetValue(FrameworkElement.WidthProperty, 6.0);
+            dot.SetValue(FrameworkElement.HeightProperty, 6.0);
+            dot.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            dot.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 6, 0));
+            dot.SetBinding(System.Windows.Shapes.Shape.FillProperty, new Binding("StatusBrush"));
+            status.AppendChild(dot);
 
-            // ③ 状态徽章（不可续传时才显示文字）
-            var badge = new FrameworkElementFactory(typeof(TextBlock));
-            badge.SetValue(TextBlock.FontSizeProperty, 11.0);
-            badge.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-            badge.SetValue(FrameworkElement.MarginProperty, new Thickness(10, 0, 0, 0));
-            badge.SetBinding(TextBlock.TextProperty, new Binding("BadgeText"));
-            badge.SetResourceReference(TextBlock.ForegroundProperty, "WarningBrush");
-            badge.SetValue(DockPanel.DockProperty, Dock.Right);
-            root.AppendChild(badge);
+            var statusTb = new FrameworkElementFactory(typeof(TextBlock));
+            statusTb.SetValue(TextBlock.FontSizeProperty, 11.5);
+            statusTb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            statusTb.SetBinding(TextBlock.TextProperty, new Binding("StatusText"));
+            statusTb.SetBinding(TextBlock.ForegroundProperty, new Binding("StatusBrush"));
+            status.AppendChild(statusTb);
 
-            // ④ 文件名（填充剩余空间，超长省略）
+            root.AppendChild(status);
+
+            // ③ 中间：文件名（主）+ 大小 · 上次失败（次）
+            var text = new FrameworkElementFactory(typeof(StackPanel));
+            text.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+
             var nameTb = new FrameworkElementFactory(typeof(TextBlock));
             nameTb.SetValue(TextBlock.FontSizeProperty, 13.0);
-            nameTb.SetValue(TextBlock.FontWeightProperty, FontWeights.Medium);
-            nameTb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            nameTb.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
             nameTb.SetValue(TextBlock.TextWrappingProperty, TextWrapping.NoWrap);
             nameTb.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
             nameTb.SetBinding(TextBlock.TextProperty, new Binding("FileName"));
             nameTb.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
-            root.AppendChild(nameTb);
+            text.AppendChild(nameTb);
+
+            var subTb = new FrameworkElementFactory(typeof(TextBlock));
+            subTb.SetValue(TextBlock.FontSizeProperty, 12.0);
+            subTb.SetValue(TextBlock.MarginProperty, new Thickness(0, 3, 0, 0));
+            subTb.SetValue(TextBlock.TextWrappingProperty, TextWrapping.NoWrap);
+            subTb.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+            subTb.SetBinding(TextBlock.TextProperty, new Binding("SubText"));
+            subTb.SetResourceReference(TextBlock.ForegroundProperty, "TextTertiaryBrush");
+            text.AppendChild(subTb);
+
+            root.AppendChild(text);
 
             // 整行挂 ToolTip：完整原因 + 下一步（行内放不下长文案）
             root.SetBinding(FrameworkElement.ToolTipProperty, new Binding("TipText"));

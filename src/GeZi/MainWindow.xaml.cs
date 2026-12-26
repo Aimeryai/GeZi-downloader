@@ -1353,6 +1353,12 @@ namespace GeZi
             /// <summary>右侧状态标记：不可续传时显示 ResumePolicy 给的徽章文字，否则空串。</summary>
             public string BadgeText { get; }
 
+            /// <summary>行右侧状态文字（2026-12-26）：可续传 =「可续传」，否则 = BadgeText（缺省「需处理」）。</summary>
+            public string StatusText { get; }
+
+            /// <summary>行右侧状态圆点颜色：可续传 = SuccessBrush，否则 = WarningBrush。</summary>
+            public Brush StatusBrush { get; }
+
             // ---- 2026-11-05：按日期分组 ----
 
             /// <summary>分组标题（界面 GroupStyle 显示这一行）。</summary>
@@ -1389,6 +1395,10 @@ namespace GeZi
                 var chk = t != null ? t.Check() : null;
                 CanResumeValue = chk == null || chk.Can;
                 BadgeText = chk != null && !chk.Can ? (chk.Badge ?? "不可续传") : "";
+                StatusText = CanResumeValue ? "可续传" : (string.IsNullOrEmpty(BadgeText) ? "需处理" : BadgeText);
+                StatusBrush = (CanResumeValue
+                    ? System.Windows.Application.Current?.TryFindResource("SuccessBrush")
+                    : System.Windows.Application.Current?.TryFindResource("WarningBrush")) as Brush ?? Brushes.Gray;
                 // 悬停看完整原因+下一步。
                 TipText = chk != null && !chk.Can
                     ? ((chk.Reason ?? "") + (string.IsNullOrEmpty(chk.NextAction) ? "" : "\n\n" + chk.NextAction))

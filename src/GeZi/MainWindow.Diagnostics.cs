@@ -444,41 +444,6 @@ namespace GeZi
             ApplyPlayerStatus(PlayerLocator.Find());
             // 2026-12-06：还看下载盘类型。
             RefreshPlayerHddMask();
-            AlignSettingsColumns();
-        }
-
-        /// <summary>2026-12-20（用户）：按**右列实测高度**把播放器卡补到同一高度，不再靠肉眼猜 padding。</summary>
-        private void AlignSettingsColumns()
-        {
-            if (SettingsLeftCol == null || SettingsRightCol == null || PlayerCardBorder == null)
-                return;
-
-            Dispatcher.BeginInvoke(new Action(() =>
-            {
-                try
-                {
-                    if (!SettingsLeftCol.IsVisible) return;
-
-                    double right = SettingsRightCol.ActualHeight;
-                    double left = SettingsLeftCol.ActualHeight;
-                    if (right <= 0 || left <= 0) return;
-
-                    var host = PlayerCardBorder.Parent as FrameworkElement;
-                    double hostH = host != null ? host.ActualHeight : PlayerCardBorder.ActualHeight;
-                    if (hostH <= 0) return;
-
-                    double others = left - hostH;
-                    double want = right - others;
-                    if (want < 80) return;                  // 右列反而更矮：不强行拉
-                    if (want <= hostH + 1) return;          // 已经够高
-
-                    PlayerCardBorder.MinHeight = PlayerCardBorder.ActualHeight + (want - hostH);
-                }
-                catch
-                {
-                    // 量不到就保持现有高度，不影响页面其余部分。
-                }
-            }), System.Windows.Threading.DispatcherPriority.Loaded);
         }
 
         /// <summary>下载目录在机械盘上时，把播放器卡整块做「不可用」处理。</summary>
