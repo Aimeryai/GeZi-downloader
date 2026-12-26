@@ -115,7 +115,7 @@ namespace GeZi.DownloadEngine.Planning
                 case PanKind.Aliyun: want = 64; break;
                 case PanKind.Xunlei: want = 8; break;   // 2026-12-23：16 路实测部分分片 503，默认降 8（仍可手动选 16）
                 case PanKind.C139: want = 64; break;
-                case PanKind.Pan115: want = 2; break;   // 2026-12-26：115 同一文件同时只允许约 2 条活跃连接，第 3 条起 403「115 pmt 3-2」
+                case PanKind.Pan115: want = 32; break;   // 2026-12-26：用户要求 115 默认 32 路
                 case PanKind.Tianyi: want = 32; break;
                 case PanKind.PikPak: want = 32; break;
                 default: want = 512; break; // 夸克

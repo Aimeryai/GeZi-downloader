@@ -493,7 +493,7 @@ namespace GeZi
                 case PanKind.Xunlei: return "16 路以上易 503，默认 8 路更稳（仍可手动选 16 路）";
                 // 2026-12-20 新四家：默认路数由引擎侧 DefaultThreadsFor 决定，这里不写死数字。
                 case PanKind.C139: return "按连接限速，加连接基本有效（用默认即可）";
-                case PanKind.Pan115: return "同一文件同时约 2 条连接，加连接会 403（用默认即可）";
+                case PanKind.Pan115: return "非会员限速，加连接也突破不了上限（用默认即可）";
                 case PanKind.Tianyi: return "单 IP 有总带宽限制，连接过多易被限流（用默认即可）";
                 case PanKind.PikPak: return "境外接口延迟高，非会员服务端限速（用默认即可）";
                 default: return "按连接限速，加连接线性有效（默认 512 路）";

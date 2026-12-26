@@ -22,8 +22,8 @@ namespace GeZi.Core.Support
         /// <summary>移动 139：OBS 预签名直链，测试期全放开到 2048。</summary>
         public const int C139 = 2048;
 
-        /// <summary>115网盘：同一文件同时只允许约 2 条活跃连接，第 3 条起 403「115 pmt 3-2」（实测 16 路并发大面积 403）。</summary>
-        public const int Pan115 = 2;
+        /// <summary>115网盘：签名直链，连接预算同档放开（速度由服务端决定）。</summary>
+        public const int Pan115 = 2048;
 
         /// <summary>天翼：签名 CDN 直链，测试期全放开到 2048。</summary>
         public const int Tianyi = 2048;
