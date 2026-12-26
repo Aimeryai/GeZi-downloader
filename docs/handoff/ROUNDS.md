@@ -3506,3 +3506,18 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **实测**：反射验证 `PikPakClient` 解析——4 段原样返回；旧 3 段 `rt|dev|sub` 解析为 sub 返回 4 段；旧 3 段 `rt|dev|ck0.xxx` 解析为 cap 返回 4 段。Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `dab766d7fa10feb2`）。
 
 **什么没验证**：天翼重新内嵌登录后 `cookiesIp` 是否变成 IPv4、是否不再过期（旧 Cookie 已作废，需重新登录）；PikPak 重新登录后重启是否不再 `invalid_grant`（旧令牌已作废，需重新登录）；`--disable-ipv6 --no-proxy-server` 在 WebView2 下实际生效（本机未真机登录验证）；`check ip error` 提示文案（本机 .NET TLS 不可用，未实测）。
+
+---
+
+## 2026-12-26 第二十一轮补 29：设置页一屏全展示 + 下载目录可更改 + 删鸡肋小字 + 代理文案缩短
+
+**用户要求**：设置页不要滚动条一屏全展示；下载目录缺少更改按钮；下方鸡肋小字删掉；代理勾选框文案太长，直接写「PikPak 除外」。
+
+**改法**
+- `Styles.Misc.xaml`：`SettingsCard` Padding 18,16 → 14,12；`SettingsRow3` Margin 10 → 6。
+- `SettingsPage.xaml`：卡片间距 12 → 8；「链接池」说明缩短为一行；配色预览色块 40 → 32；下载目录行加「更改」按钮（`OnGuardedBrowseOutDir`，保留「打开」按钮），删掉「仅显示当前下载目录，不可在此修改。」小字；删掉「严格校验」下方「开启后将进行严格校验。」小字；代理勾选框文案改为「跟随 Windows 系统代理（PikPak 除外）」。
+- `SettingsPage.xaml.cs`：加 `OnGuardedBrowseOutDir` 转发；`MainWindow.SettingsGuard.cs` 的 `OnGuardedBrowseOutDir` 改 `internal`。
+
+**实测**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致）；真机最大化窗口打开设置页截图——左列「网络与下载 / 链接池 / 播放器」与右列「存储 / 外观 / 窗口与后台」全部一屏展示，无滚动条；代理文案显示「跟随 Windows 系统代理（PikPak 除外）」；严格校验下方小字已消失。打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `51c0507c527230ef`）。
+
+**什么没验证**：点「更改」按钮弹出文件夹选择框并切换下载目录（未真机点击对话框）；未最大化窗口（默认 1240×780）下是否仍需滚动（内容高度约 860，默认窗口高度 780 可能仍略超）。

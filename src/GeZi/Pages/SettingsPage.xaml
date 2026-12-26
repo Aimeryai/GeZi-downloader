@@ -137,7 +137,7 @@
                                          现在只占 Row 0，高度由内容决定；「存储」在 Row 1，
                                          两列各自堆叠、互不拉伸。 -->
                                     <Border Grid.Row="0" Style="{StaticResource SettingsCard}"
-                                            Margin="0,0,0,12" HorizontalAlignment="Stretch">
+                                            Margin="0,0,0,8" HorizontalAlignment="Stretch">
                                         <StackPanel>
                                             <Grid Style="{StaticResource SettingsCardHeader}">
                                                 <!-- 🚨 2026-11-08 用户要求：「把滑块往左边挪，让左边与下方的空间对齐」。
@@ -503,7 +503,7 @@
                                                 <TextBlock Grid.Column="0" Text="代理"
                                                            Style="{StaticResource SettingsRowLabel}"/>
                                                 <CheckBox x:Name="UseSystemProxyCheck" Grid.Column="1"
-                                                          Content="跟随 Windows 系统代理（PikPak 始终走系统代理，不受此开关影响）"
+                                                          Content="跟随 Windows 系统代理（PikPak 除外）"
                                                           Style="{StaticResource AppCheckBox}"
                                                           VerticalAlignment="Center"
                                                           Click="OnGuardedProxyChanged"
@@ -576,10 +576,10 @@
                                             </Grid>
                                             <TextBlock FontSize="12" TextWrapping="Wrap"
                                                        Foreground="{DynamicResource TextTertiaryBrush}"
-                                                       Text="多链分流提速，速度掉下来时还会换链重连（会多打取链接口，可能触发风控）。关掉后只有直链失效才换链。"/>
+                                                       Text="多链分流提速，速度掉下来时换链重连（可能触发风控）。"/>
                                         </StackPanel>
                                     </Border>
-                                    <Grid Grid.Row="1" Margin="0,12,0,0">
+                                    <Grid Grid.Row="1" Margin="0,8,0,0">
                                     <!-- 2026-12-26：卡片在 Row 1（Height=*）里拉伸填满，与右列「窗口与后台」底部对齐；
                                          内容 VerticalAlignment=Center 让多出来的十几像素上下平分，不堆在底部。 -->
                                     <Border Style="{StaticResource SettingsCard}"
@@ -714,7 +714,7 @@
                                          右列第三行是「播放器」，左列若只占 Row 1 会剩下一整行空白。
                                          跨两行让左列吃满，两列底部对齐。 -->
                                     <Border Grid.Row="0" Style="{StaticResource SettingsCard}"
-                                            Margin="0,0,0,12" HorizontalAlignment="Stretch">
+                                            Margin="0,0,0,8" HorizontalAlignment="Stretch">
                                         <StackPanel>
                                             <Grid Style="{StaticResource SettingsCardHeader}">
                                                 <Grid.ColumnDefinitions>
@@ -799,40 +799,51 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Grid.Column="0" Text="下载目录"
                                                            Style="{StaticResource SettingsRowLabel}"/>
-                                                <StackPanel Grid.Column="1">
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*"/>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                        </Grid.ColumnDefinitions>
-                                                        <!-- 2026-12-26（用户：「我要的仅仅只是显示不需要改」）：只读显示，去掉「浏览…」按钮。 -->
-                                                        <TextBox x:Name="OutDirBox" Grid.Column="0" Height="34"
-                                                                 Style="{StaticResource AppTextBox}"
-                                                                 IsReadOnly="True"
-                                                                 IsTabStop="False"
-                                                                 Focusable="False"/>
-                                                        <Button Click="OnOpenOutDir"
-                                                                Grid.Column="1"
-                                                                Style="{StaticResource SecondaryButton}"
-                                                                Margin="8,0,0,0"
-                                                                ToolTip="在资源管理器中打开下载目录">
-                                                            <StackPanel Orientation="Horizontal">
-                                                                <Path Data="{StaticResource IconFolder}" Stretch="Uniform"
-                                                                      Width="14" Height="14" VerticalAlignment="Center"
-                                                                      Stroke="{DynamicResource TextSecondaryBrush}"
-                                                                      StrokeThickness="1.8"
-                                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                                      StrokeLineJoin="Round"/>
-                                                                <TextBlock Text="打开" Margin="7,0,0,0"
-                                                                           VerticalAlignment="Center"/>
-                                                            </StackPanel>
-                                                        </Button>
-                                                    </Grid>
-                                                    <TextBlock Style="{StaticResource SettingsRowHint}"
-                                                               Margin="0,7,0,0" MaxWidth="300"
-                                                               HorizontalAlignment="Left"
-                                                               Text="仅显示当前下载目录，不可在此修改。"/>
-                                                </StackPanel>
+                                                <Grid Grid.Column="1">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox x:Name="OutDirBox" Grid.Column="0" Height="34"
+                                                             Style="{StaticResource AppTextBox}"
+                                                             IsReadOnly="True"
+                                                             IsTabStop="False"
+                                                             Focusable="False"/>
+                                                    <!-- 2026-12-26（用户：「下载目录缺少了个功能按钮，我没有办法更改下载目录了」）：加「更改」按钮。 -->
+                                                    <Button Click="OnGuardedBrowseOutDir"
+                                                            Grid.Column="1"
+                                                            Style="{StaticResource SecondaryButton}"
+                                                            Margin="8,0,0,0"
+                                                            ToolTip="更改下载目录">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Path Data="{StaticResource IconFolder}" Stretch="Uniform"
+                                                                  Width="14" Height="14" VerticalAlignment="Center"
+                                                                  Stroke="{DynamicResource TextSecondaryBrush}"
+                                                                  StrokeThickness="1.8"
+                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                                  StrokeLineJoin="Round"/>
+                                                            <TextBlock Text="更改" Margin="7,0,0,0"
+                                                                       VerticalAlignment="Center"/>
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <Button Click="OnOpenOutDir"
+                                                            Grid.Column="2"
+                                                            Style="{StaticResource SecondaryButton}"
+                                                            Margin="8,0,0,0"
+                                                            ToolTip="在资源管理器中打开下载目录">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Path Data="{StaticResource IconFolder}" Stretch="Uniform"
+                                                                  Width="14" Height="14" VerticalAlignment="Center"
+                                                                  Stroke="{DynamicResource TextSecondaryBrush}"
+                                                                  StrokeThickness="1.8"
+                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                                  StrokeLineJoin="Round"/>
+                                                            <TextBlock Text="打开" Margin="7,0,0,0"
+                                                                       VerticalAlignment="Center"/>
+                                                        </StackPanel>
+                                                    </Button>
+                                                </Grid>
                                             </Grid>
 
                                             <Grid Style="{StaticResource SettingsRow3}" Margin="0">
@@ -868,10 +879,6 @@
                                                               Style="{StaticResource AppCheckBox}"
                                                               Margin="0,8,0,0"
                                                               Click="OnGuardedSettingClick"/>
-                                                    <TextBlock Style="{StaticResource SettingsRowHint}"
-                                                               Margin="0,7,0,0" MaxWidth="300"
-                                                               HorizontalAlignment="Left"
-                                                               Text="开启后将进行严格校验。"/>
                                                 </StackPanel>
                                             </Grid>
                                         </StackPanel>
@@ -879,7 +886,7 @@
                                     <!-- ④ 外观 -->
                                     <!-- ③ 外观：右列第二行（窗口与后台下方） -->
                                     <Border Grid.Row="1" Style="{StaticResource SettingsCard}"
-                                            Margin="0,0,0,12" HorizontalAlignment="Stretch">
+                                            Margin="0,0,0,8" HorizontalAlignment="Stretch">
                                         <StackPanel>
                                             <Grid Style="{StaticResource SettingsCardHeader}">
                                                 <StackPanel Orientation="Horizontal">
@@ -952,36 +959,36 @@
                                                            Style="{StaticResource SettingsRowLabel}"/>
                                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                                     <StackPanel Margin="0,0,14,0">
-                                                        <Border Width="40" Height="40" CornerRadius="8"
+                                                        <Border Width="32" Height="32" CornerRadius="7"
                                                                 Background="{DynamicResource AppBgBrush}"
                                                                 BorderBrush="{DynamicResource BorderBrushSoft}"
                                                                 BorderThickness="1"/>
                                                         <TextBlock Text="页面底" Style="{StaticResource SettingsRowHint}"
                                                                    FontSize="11" HorizontalAlignment="Center"
-                                                                   Margin="0,6,0,0"/>
+                                                                   Margin="0,4,0,0"/>
                                                     </StackPanel>
                                                     <StackPanel Margin="0,0,14,0">
-                                                        <Border Width="40" Height="40" CornerRadius="8"
+                                                        <Border Width="32" Height="32" CornerRadius="7"
                                                                 Background="{DynamicResource SurfaceBrush}"
                                                                 BorderBrush="{DynamicResource BorderBrushSoft}"
                                                                 BorderThickness="1"/>
                                                         <TextBlock Text="卡片" Style="{StaticResource SettingsRowHint}"
                                                                    FontSize="11" HorizontalAlignment="Center"
-                                                                   Margin="0,6,0,0"/>
+                                                                   Margin="0,4,0,0"/>
                                                     </StackPanel>
                                                     <StackPanel Margin="0,0,14,0">
-                                                        <Border Width="40" Height="40" CornerRadius="8"
+                                                        <Border Width="32" Height="32" CornerRadius="7"
                                                                 Background="{DynamicResource TextPrimaryBrush}"/>
                                                         <TextBlock Text="主色" Style="{StaticResource SettingsRowHint}"
                                                                    FontSize="11" HorizontalAlignment="Center"
-                                                                   Margin="0,6,0,0"/>
+                                                                   Margin="0,4,0,0"/>
                                                     </StackPanel>
                                                     <StackPanel>
-                                                        <Border Width="40" Height="40" CornerRadius="8"
+                                                        <Border Width="32" Height="32" CornerRadius="7"
                                                                 Background="{DynamicResource TextSecondaryBrush}"/>
                                                         <TextBlock Text="正文" Style="{StaticResource SettingsRowHint}"
                                                                    FontSize="11" HorizontalAlignment="Center"
-                                                                   Margin="0,6,0,0"/>
+                                                                   Margin="0,4,0,0"/>
                                                     </StackPanel>
                                                 </StackPanel>
                                             </Grid>

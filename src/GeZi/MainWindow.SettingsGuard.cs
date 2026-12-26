@@ -153,7 +153,7 @@ namespace GeZi
         }
 
         /// <summary>「浏览…」按钮 —— 选完目录才会 ApplySettings，但开了对话框才发现不让改很气人。</summary>
-        private void OnGuardedBrowseOutDir(object sender, RoutedEventArgs e)
+        internal void OnGuardedBrowseOutDir(object sender, RoutedEventArgs e)
         {
             if (BlockSettingsWhenBusy(sender)) return;
             OnBrowseOutDir(sender, e);

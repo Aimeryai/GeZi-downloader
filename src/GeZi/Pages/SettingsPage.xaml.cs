@@ -78,6 +78,12 @@ namespace GeZi
             if (h != null) h.OnOpenOutDir(sender, e);
         }
 
+        private void OnGuardedBrowseOutDir(object sender, RoutedEventArgs e)
+        {
+            var h = Host;
+            if (h != null) h.OnGuardedBrowseOutDir(sender, e);
+        }
+
         private void OnPerPanSegmentChecked(object sender, RoutedEventArgs e)
         {
             var h = Host;

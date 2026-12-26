@@ -325,7 +325,8 @@
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushSoft}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="CornerRadius" Value="12"/>
-        <Setter Property="Padding" Value="18,16"/>
+        <!-- 2026-12-26（用户：「为什么这个界面需要滚动条不能直接全展示了吗」）：内边距 18,16 → 14,12 压高度。 -->
+        <Setter Property="Padding" Value="14,12"/>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
     </Style>
 
@@ -360,8 +361,9 @@
 
     <Style x:Key="SettingsRow3" TargetType="Grid">
         <!-- 2026-11-04：14 → 10。用户要求设置页「一整页直接包含所有设置，不要滚动条」。
-             行距是垂直空间的最大消耗项（10 行 × 4px = 40px），压这里收益最高。 -->
-        <Setter Property="Margin" Value="0,0,0,10"/>
+             行距是垂直空间的最大消耗项（10 行 × 4px = 40px），压这里收益最高。
+             2026-12-26：10 → 6，继续压高度让设置页一屏全展示。 -->
+        <Setter Property="Margin" Value="0,0,0,6"/>
     </Style>
 
     <!--
