@@ -55,11 +55,7 @@ namespace GeZi
 
                 // 2026-12-26（用户：「原本我记得我有个速度折现统计图怎么没了」）：恢复最近 60 秒速度折线。
                 if (BottomSpeedChart != null)
-                {
                     BottomSpeedChart.PushSample(speed);
-                    SetBottomText(BottomSpeedPeakText,
-                        "峰值 " + Util.FormatSize((long)BottomSpeedChart.Peak) + "/s");
-                }
 
                 if (BottomStatusDot != null)
                 {

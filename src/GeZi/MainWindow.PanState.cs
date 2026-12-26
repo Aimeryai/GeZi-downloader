@@ -221,12 +221,40 @@ namespace GeZi
                     PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei,
                     PanKind.C139, PanKind.Ctfile, PanKind.Tianyi, PanKind.PikPak,
                 };
+
+                // 2026-12-26（用户：「左右两边中间应该加个竖线作为区分，还有左边应该是夸克 UC 阿里 迅雷」）：
+                // 3 列 Grid：左列 4 家 / 竖线 / 右列 4 家。
+                PanStateList.RowDefinitions.Clear();
+                PanStateList.ColumnDefinitions.Clear();
+                PanStateList.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                PanStateList.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                PanStateList.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                for (int r = 0; r < 4; r++)
+                    PanStateList.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
                 for (int i = 0; i < kinds.Length; i++)
                 {
                     AccountProfile acc;
                     byPan.TryGetValue(kinds[i], out acc);
-                    PanStateList.Children.Add(BuildPanStateRow(kinds[i], acc, i >= kinds.Length - 2));
+                    int col = i < 4 ? 0 : 2;
+                    int row = i < 4 ? i : i - 4;
+                    var cell = BuildPanStateRow(kinds[i], acc, row == 3);
+                    Grid.SetColumn(cell, col);
+                    Grid.SetRow(cell, row);
+                    PanStateList.Children.Add(cell);
                 }
+
+                var divider = new Border
+                {
+                    Width = 1,
+                    Margin = new Thickness(12, 6, 12, 6),
+                    Background = (Brush)(TryFindResource("BorderBrushSoft")
+                        ?? new SolidColorBrush(Color.FromRgb(0xEE, 0xEE, 0xF0))),
+                };
+                Grid.SetColumn(divider, 1);
+                Grid.SetRow(divider, 0);
+                Grid.SetRowSpan(divider, 4);
+                PanStateList.Children.Add(divider);
             }
             catch
             {

@@ -42,6 +42,7 @@ namespace GeZi.Controls
         private Brush _primaryBrush;
         private Brush _secondaryBrush;
         private Brush _indicatorBrush;
+        private Brush _surfaceBrush;
 
         private int _selected = -1;
         private bool _dragging;
@@ -168,6 +169,7 @@ namespace GeZi.Controls
                     Height = ItemHeight,
                     Margin = new Thickness(ItemGap / 2, 0, ItemGap / 2, 0),
                     Background = Brushes.Transparent,
+                    CornerRadius = new CornerRadius(8),
                     VerticalAlignment = VerticalAlignment.Center,
                     RenderTransformOrigin = new Point(0.5, 0.5),
                     RenderTransform = new ScaleTransform(1, 1),
@@ -248,6 +250,8 @@ namespace GeZi.Controls
             _indicatorBrush = TryFindResource("BorderBrush") as Brush
                 ?? TryFindResource("TextTertiaryBrush") as Brush
                 ?? Brushes.LightGray;
+            // 2026-12-26：选中项白底胶囊（像 iOS 滚轮选中条）。
+            _surfaceBrush = TryFindResource("SurfaceBrush") as Brush ?? Brushes.White;
 
             // 指示线不是普通 child（在 slot 里），遍历一次给它上色即可。
             foreach (var overlay in Children)
@@ -329,6 +333,11 @@ namespace GeZi.Controls
                 var brush = d < 0.5 ? _primaryBrush : _secondaryBrush;
                 if (!ReferenceEquals(text.Foreground, brush))
                     text.Foreground = brush;
+
+                // 2026-12-26：选中项白底胶囊（像 iOS 滚轮选中条）。
+                var bg = d < 0.5 ? _surfaceBrush : Brushes.Transparent;
+                if (!ReferenceEquals(border.Background, bg))
+                    border.Background = bg;
             }
         }
 

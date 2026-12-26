@@ -577,17 +577,18 @@ namespace GeZi
                 var fe = (FrameworkElement)buttons[i];
                 if (i > 0) fe.Margin = new Thickness(8, 0, 0, 0);
                 if (double.IsNaN(fe.Width) && fe.MinWidth == 0) fe.MinWidth = 92;
-                if (double.IsNaN(fe.Height)) fe.Height = 34;
+                if (double.IsNaN(fe.Height)) fe.Height = 30;
                 sp.Children.Add(fe);
             }
             // 2026-12-25（用户：「下方的两个按钮连在一起还以为只有一个功能」）：
             // 原来整行包在 SurfaceAlt 灰底圆角条里，两个透明底按钮看起来像连在一起。
             // 去掉灰底容器，按钮各自独立、中间留 8px 间距。
+            // 2026-12-26（用户：「下方就俩按钮为什么他的背景会占上下这么宽的空间」）：按钮 34 → 30、上边距 16 → 10。
             var bar = new Border
             {
                 Child = sp,
                 Padding = new Thickness(0),
-                Margin = new Thickness(0, 16, 0, 0),
+                Margin = new Thickness(0, 10, 0, 0),
             };
             return bar;
         }

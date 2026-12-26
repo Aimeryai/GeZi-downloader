@@ -139,6 +139,9 @@
     <!-- 进度 / 活动 -->
     <Geometry x:Key="IconActivity">M3,12 H7 L9.5,6 L14.5,18 L17,12 H21</Geometry>
 
+    <!-- 日志：三条横线（Lucide align-left 简化，2026-12-26 用户：「日志图标换成更简约的图标」） -->
+    <Geometry x:Key="IconLogLines">M4,6 H20 M4,12 H16 M4,18 H12</Geometry>
+
     <!-- 诊断（心电图 / 脉冲） -->
     <Geometry x:Key="IconDiagnostics">M4,12 H8 M12,4 V8 M12,16 V20 M12,12 m-1.2,0 a1.2,1.2 0 1 0 2.4,0 a1.2,1.2 0 1 0 -2.4,0 M8,12 H16</Geometry>
 
