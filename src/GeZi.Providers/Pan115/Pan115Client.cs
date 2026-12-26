@@ -14,7 +14,7 @@ using GeZi.Providers.Shared;
 
 namespace GeZi.Providers.Pan115
 {
-    /// <summary>115 网盘客户端：网页 Cookie 登录；分享走 share/snap + share/downurl 免转存直链；自有盘走电脑端加密 downurl。</summary>
+    /// <summary>115 网盘客户端：网页 Cookie 登录；分享走 share/snap + app/share/downurl 免转存直链；自有盘走电脑端加密 downurl。</summary>
     public sealed class Pan115Client : IPanProvider, IPanLoginStateSource
     {
         /// <summary>诊断日志钩子，由主程序挂到落盘日志（Detail 级）。</summary>
@@ -36,6 +36,7 @@ namespace GeZi.Providers.Pan115
         private const string ApiBase = "https://webapi.115.com";
         private const string ShareSnapBase = "https://115cdn.com/webapi";
         private const string ProApiBase = "https://proapi.115.com";
+        private const string ShareHost = "https://115cdn.com";
         private const string WebUa = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
             + "(KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36";
         private const string ClientUa = "Mozilla/5.0 115Browser/36.0.1";
@@ -100,13 +101,23 @@ namespace GeZi.Providers.Pan115
             return "";
         }
 
-        private HttpRequestMessage BuildRequest(HttpMethod method, string url, string body = null, string ua = null)
+        /// <summary>分享页 Referer：115 分享接口按分享页校验来源（与 115driver 一致）。</summary>
+        private static string ShareReferer(string shareCode, string passcode)
+        {
+            string code = shareCode ?? "";
+            if (string.IsNullOrEmpty(passcode))
+                return ShareHost + "/s/" + code;
+            return ShareHost + "/s/" + code + "?password=" + passcode + "&";
+        }
+
+        private HttpRequestMessage BuildRequest(HttpMethod method, string url, string body = null, string ua = null,
+            string referer = null)
         {
             var req = new HttpRequestMessage(method, url);
             req.Headers.TryAddWithoutValidation("User-Agent", ua ?? WebUa);
             req.Headers.TryAddWithoutValidation("Accept", "application/json, text/plain, */*");
             req.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
-            req.Headers.TryAddWithoutValidation("Referer", Referer);
+            req.Headers.TryAddWithoutValidation("Referer", string.IsNullOrEmpty(referer) ? Referer : referer);
             if (!string.IsNullOrEmpty(_cookie))
                 req.Headers.TryAddWithoutValidation("Cookie", _cookie);
             if (body != null)
@@ -114,9 +125,40 @@ namespace GeZi.Providers.Pan115
             return req;
         }
 
-        private async Task<object> GetJsonAsync(string url, CancellationToken cancel, string ua = null)
+        /// <summary>从响应头 Set-Cookie 里取 path 绑定的下载专用 Cookie（115 直链 CDN 只认这一条）。</summary>
+        private static string ExtractGuestCookie(HttpResponseMessage res)
         {
-            using (var req = BuildRequest(HttpMethod.Get, url, null, ua))
+            IEnumerable<string> values;
+            if (!res.Headers.TryGetValues("Set-Cookie", out values)) return "";
+            string fallback = null;
+            foreach (var raw in values)
+            {
+                if (string.IsNullOrEmpty(raw)) continue;
+                int semi = raw.IndexOf(';');
+                string pair = (semi >= 0 ? raw.Substring(0, semi) : raw).Trim();
+                int eq = pair.IndexOf('=');
+                if (eq <= 0) continue;
+                string name = pair.Substring(0, eq).Trim();
+                if (name.Equals("expires", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("path", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("domain", StringComparison.OrdinalIgnoreCase)) continue;
+                if (fallback == null) fallback = pair;
+                int p = raw.IndexOf("path=", StringComparison.OrdinalIgnoreCase);
+                if (p >= 0)
+                {
+                    string path = raw.Substring(p + 5);
+                    int cut = path.IndexOf(';');
+                    if (cut >= 0) path = path.Substring(0, cut);
+                    path = path.Trim();
+                    if (path.Length > 0 && path != "/") return pair;
+                }
+            }
+            return fallback ?? "";
+        }
+
+        private async Task<object> GetJsonAsync(string url, CancellationToken cancel, string ua = null, string referer = null)
+        {
+            using (var req = BuildRequest(HttpMethod.Get, url, null, ua, referer))
             using (var res = await _http.SendAsync(req, cancel).ConfigureAwait(false))
             {
                 string text = await res.Content.ReadAsStringAsync().ConfigureAwait(false);
@@ -131,21 +173,60 @@ namespace GeZi.Providers.Pan115
             }
         }
 
-        private async Task<object> PostFormAsync(string url, string form, CancellationToken cancel, string ua = null)
+        private async Task<(object json, string guestCookie)> PostFormAsync(string url, string form, CancellationToken cancel,
+            string ua = null, string referer = null)
         {
-            using (var req = BuildRequest(HttpMethod.Post, url, form, ua))
+            using (var req = BuildRequest(HttpMethod.Post, url, form, ua, referer))
             using (var res = await _http.SendAsync(req, cancel).ConfigureAwait(false))
             {
-                string text = await res.Content.ReadAsStringAsync().ConfigureAwait(false);
-                if ((int)res.StatusCode == 401)
-                    throw new QuarkApiException("115 登录已失效，请重新网页登录", "401");
-                if (!res.IsSuccessStatusCode)
-                    throw new QuarkApiException("115 请求失败（HTTP " + (int)res.StatusCode + "），请稍后重试", ((int)res.StatusCode).ToString());
-                object json;
-                try { json = PanJson.Deserialize(text); }
-                catch { throw new QuarkApiException("115 返回了验证页面，请在网页登录中完成验证后重试", "Verify"); }
-                return CheckState(json);
+                // 115 proapi 取链有时先 302 到 dl.115cdn.net/files/dl302?...，GET 该地址才返回 JSON。
+                if (IsRedirect(res.StatusCode))
+                    return await FollowRedirectAsync(res, ua, referer, cancel).ConfigureAwait(false);
+                return await ReadJsonAsync(res).ConfigureAwait(false);
             }
+        }
+
+        private static bool IsRedirect(HttpStatusCode code)
+        {
+            int c = (int)code;
+            return c == 301 || c == 302 || c == 303 || c == 307 || c == 308;
+        }
+
+        private async Task<(object json, string guestCookie)> FollowRedirectAsync(HttpResponseMessage first,
+            string ua, string referer, CancellationToken cancel)
+        {
+            Uri next = first.Headers.Location;
+            string guest = ExtractGuestCookie(first);
+            for (int hop = 0; hop < 4 && next != null; hop++)
+            {
+                using (var req = BuildRequest(HttpMethod.Get, next.ToString(), null, ua, referer))
+                using (var res = await _http.SendAsync(req, cancel).ConfigureAwait(false))
+                {
+                    if (IsRedirect(res.StatusCode))
+                    {
+                        next = res.Headers.Location;
+                        continue;
+                    }
+                    var r = await ReadJsonAsync(res).ConfigureAwait(false);
+                    return (r.json, string.IsNullOrEmpty(r.guestCookie) ? guest : r.guestCookie);
+                }
+            }
+            throw new QuarkApiException("115 请求被重定向但未返回结果，请稍后重试", "Redirect");
+        }
+
+        private static async Task<(object json, string guestCookie)> ReadJsonAsync(HttpResponseMessage res)
+        {
+            string text = await res.Content.ReadAsStringAsync().ConfigureAwait(false);
+            if ((int)res.StatusCode == 401)
+                throw new QuarkApiException("115 登录已失效，请重新网页登录", "401");
+            if (!res.IsSuccessStatusCode)
+                throw new QuarkApiException("115 请求失败（HTTP " + (int)res.StatusCode + "），请稍后重试", ((int)res.StatusCode).ToString());
+            object json;
+            try { json = PanJson.Deserialize(text); }
+            catch { throw new QuarkApiException("115 返回了验证页面，请在网页登录中完成验证后重试", "Verify"); }
+            if (json == null)
+                throw new QuarkApiException("115 返回了验证页面，请在网页登录中完成验证后重试", "Verify");
+            return (CheckState(json), ExtractGuestCookie(res));
         }
 
         private static object CheckState(object json)
@@ -155,7 +236,8 @@ namespace GeZi.Providers.Pan115
             if (errno == 0) errno = PanJson.AsLong(PanJson.Get(json, "code"));
             string msg = PanJson.AsString(PanJson.Get(json, "error"))
                 ?? PanJson.AsString(PanJson.Get(json, "errmsg"))
-                ?? PanJson.AsString(PanJson.Get(json, "message")) ?? "";
+                ?? PanJson.AsString(PanJson.Get(json, "message"))
+                ?? PanJson.AsString(PanJson.Get(json, "msg")) ?? "";
             bool state = PanJson.AsBool(PanJson.Get(json, "state"));
             if (errno == 99 || errno == 401 || errno == 990001
                 || (!state && (msg.IndexOf("未登录", StringComparison.Ordinal) >= 0
@@ -169,7 +251,7 @@ namespace GeZi.Providers.Pan115
                     || msg.IndexOf("访问码", StringComparison.Ordinal) >= 0
                     || msg.IndexOf("密码", StringComparison.Ordinal) >= 0
                     || msg.IndexOf("口令", StringComparison.Ordinal) >= 0)
-                    throw new QuarkApiException("115 提取码错误或缺失，请检查后重试", "4100008");
+                    throw new QuarkApiException("115 提取码错误或缺失，请检查后重试（" + msg + "）", "4100008");
                 if (msg.IndexOf("取消", StringComparison.Ordinal) >= 0
                     || msg.IndexOf("过期", StringComparison.Ordinal) >= 0
                     || msg.IndexOf("不存在", StringComparison.Ordinal) >= 0)
@@ -217,7 +299,8 @@ namespace GeZi.Providers.Pan115
                 + "&receive_code=" + Uri.EscapeDataString(shareRef.Passcode ?? "")
                 + "&offset=0&limit=100&asc=0&cid=" + Uri.EscapeDataString(cid)
                 + "&format=json";
-            object res = await GetJsonAsync(url, cancel).ConfigureAwait(false);
+            object res = await GetJsonAsync(url, cancel, null,
+                ShareReferer(shareRef.ShareId, shareRef.Passcode)).ConfigureAwait(false);
             object data = PanJson.Get(res, "data");
             string uid = PanJson.AsString(PanJson.GetPath(data, "userinfo", "user_id")) ?? "";
             if (!string.IsNullOrEmpty(uid) && !string.IsNullOrEmpty(shareRef.ShareId))
@@ -250,39 +333,48 @@ namespace GeZi.Providers.Pan115
         {
             var result = new List<DownloadLink>();
             if (files == null || files.Count == 0) return result;
-            string uid;
-            if (!_shareUserIds.TryGetValue(shareRef.ShareId ?? "", out uid) || string.IsNullOrEmpty(uid))
-            {
-                await ListShareAsync(shareRef, "0", cancel).ConfigureAwait(false);
-                _shareUserIds.TryGetValue(shareRef.ShareId ?? "", out uid);
-            }
-            if (string.IsNullOrEmpty(uid))
-                throw new QuarkApiException("115 未返回分享者 ID，请刷新分享列表后重试", "NoUser");
+            string shareCode = shareRef.ShareId ?? "";
+            string receiveCode = shareRef.Passcode ?? "";
+            string referer = ShareReferer(shareCode, receiveCode);
             foreach (var f in files)
             {
                 if (f == null || f.IsDir) continue;
-                string url = ApiBase + "/share/downurl?dl=1&user_id=" + Uri.EscapeDataString(uid)
-                    + "&share_code=" + Uri.EscapeDataString(shareRef.ShareId ?? "")
-                    + "&file_id=" + Uri.EscapeDataString(f.Fid ?? "");
-                if (!string.IsNullOrEmpty(shareRef.Passcode))
-                    url += "&receive_code=" + Uri.EscapeDataString(shareRef.Passcode);
-                object res = await GetJsonAsync(url, cancel, ClientUa).ConfigureAwait(false);
-                object data = PanJson.Get(res, "data");
-                string fileUrl = PanJson.AsString(PanJson.Get(data, "file_url_302"))
-                    ?? PanJson.AsString(PanJson.Get(data, "file_url"))
-                    ?? PanJson.AsString(PanJson.GetPath(data, "url", "url")) ?? "";
+                // 2026-09 起旧接口 webapi.115.com/share/downurl 对第三方客户端一律 50029「当前版本过低」；
+                // 改走电脑端分享接口 proapi.115.com/app/share/downurl（m115 加密，与 115driver 一致）。
+                var key = Pan115Crypto.NewKey();
+                string payload = "{\"share_code\":\"" + Escape(shareCode)
+                    + "\",\"receive_code\":\"" + Escape(receiveCode)
+                    + "\",\"file_id\":\"" + Escape(f.Fid ?? "") + "\"}";
+                string data = Pan115Crypto.Encode(payload, key);
+                long ts = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+                var post = await PostFormAsync(ProApiBase + "/app/share/downurl?t=" + ts,
+                    "data=" + Uri.EscapeDataString(data), cancel, ClientUa, referer).ConfigureAwait(false);
+                string enc = PanJson.AsString(PanJson.Get(post.json, "data")) ?? "";
+                if (string.IsNullOrEmpty(enc))
+                    throw new QuarkApiException("115 未返回可用下载地址，请检查官方网页中的下载权限", "NoUrl");
+                string plain = Pan115Crypto.Decode(enc, key);
+                object decoded = PanJson.Deserialize(plain);
+                string fileUrl = PanJson.AsString(PanJson.GetPath(decoded, "url", "url"))
+                    ?? PanJson.AsString(PanJson.Get(decoded, "url")) ?? "";
                 if (string.IsNullOrEmpty(fileUrl))
                     throw new QuarkApiException("115 未返回可用下载地址，请检查官方网页中的下载权限", "NoUrl");
-                long size = AsLongOr(PanJson.Get(data, "fs"), f.Size);
+                long size = AsLongOr(PanJson.Get(decoded, "fs"), f.Size);
                 result.Add(new DownloadLink
                 {
                     Fid = f.Fid,
-                    Name = PanJson.AsString(PanJson.Get(data, "fn")) ?? f.Name,
+                    Name = PanJson.AsString(PanJson.Get(decoded, "fn")) ?? f.Name,
                     Size = size > 0 ? size : f.Size,
+                    Sha1 = PanJson.AsString(PanJson.Get(decoded, "sha1")),
                     DownloadUrl = fileUrl,
+                    GuestCookie = post.guestCookie,
                 });
             }
             return result;
+        }
+
+        private static string Escape(string s)
+        {
+            return (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
         }
 
         public async Task<IReadOnlyList<DownloadLink>> GetOwnDownloadLinksAsync(
@@ -297,22 +389,31 @@ namespace GeZi.Providers.Pan115
                 if (string.IsNullOrEmpty(pick))
                     throw new QuarkApiException("115 下载标识缺失，请刷新文件列表", "NoPick");
                 var key = Pan115Crypto.NewKey();
-                string payload = "{\"pickcode\":\"" + pick.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"}";
+                string payload = "{\"pickcode\":\"" + Escape(pick) + "\"}";
                 string data = Pan115Crypto.Encode(payload, key);
                 long ts = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
-                object res = await PostFormAsync(ProApiBase + "/app/chrome/downurl?t=" + ts,
+                var post = await PostFormAsync(ProApiBase + "/app/chrome/downurl?t=" + ts,
                     "data=" + Uri.EscapeDataString(data), cancel, ClientUa).ConfigureAwait(false);
-                string enc = PanJson.AsString(PanJson.Get(res, "data")) ?? "";
+                string enc = PanJson.AsString(PanJson.Get(post.json, "data")) ?? "";
                 if (string.IsNullOrEmpty(enc))
                     throw new QuarkApiException("115 未返回下载信息", "NoData");
                 string plain = Pan115Crypto.Decode(enc, key);
                 object decoded = PanJson.Deserialize(plain);
-                object info = PanJson.Get(decoded, f.Fid);
-                if (info == null)
+                // 响应形如 { "<fid>": { file_name, file_size, url: { url } } }；按 115driver 取第一个带 url 的项。
+                object info = null;
+                var dict = PanJson.AsDict(decoded);
+                if (dict != null)
                 {
-                    // 响应可能是 { "<fid>": {...} } 或直接 {...}
-                    info = decoded;
+                    foreach (var kv in dict)
+                    {
+                        if (kv.Value != null && PanJson.Get(kv.Value, "url") != null)
+                        {
+                            info = kv.Value;
+                            break;
+                        }
+                    }
                 }
+                if (info == null) info = decoded;
                 string url = PanJson.AsString(PanJson.GetPath(info, "url", "url"));
                 if (string.IsNullOrEmpty(url))
                 {
@@ -325,9 +426,11 @@ namespace GeZi.Providers.Pan115
                 result.Add(new DownloadLink
                 {
                     Fid = f.Fid,
-                    Name = f.Name,
+                    Name = PanJson.AsString(PanJson.Get(info, "file_name")) ?? f.Name,
                     Size = size > 0 ? size : f.Size,
+                    Sha1 = PanJson.AsString(PanJson.Get(info, "sha1")),
                     DownloadUrl = url,
+                    GuestCookie = post.guestCookie,
                 });
             }
             return result;
@@ -404,7 +507,8 @@ namespace GeZi.Providers.Pan115
                 string url = ShareSnapBase + "/share/snap?share_code=" + Uri.EscapeDataString(shareRef.ShareId ?? "")
                     + "&receive_code=" + Uri.EscapeDataString(shareRef.Passcode ?? "")
                     + "&offset=0&limit=1&asc=0&cid=0&format=json";
-                await GetJsonAsync(url, cancel).ConfigureAwait(false);
+                await GetJsonAsync(url, cancel, null,
+                    ShareReferer(shareRef.ShareId, shareRef.Passcode)).ConfigureAwait(false);
                 return new ShareProbeResult { Status = ShareProbeStatus.Alive };
             }
             catch (QuarkApiException ex)

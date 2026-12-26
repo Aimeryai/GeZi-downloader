@@ -167,6 +167,7 @@ namespace GeZi
                         Name = f.Name, Size = f.Size, Url = link.DownloadUrl, RelDir = f.RelDir,
                         Md5 = link.Md5, Sha1 = link.Sha1, Sha256 = link.Sha256,
                         Fid = f.Fid, Token = f.Token, FromShare = true,
+                        GuestCookie = link.GuestCookie,
                         // 🚨 2026-11-03：把原始分享链接与转存 fid 也带上，
                         //   续传记录靠它们实现「百分百可恢复」。
                         ShareUrl = _share.ShareUrl,
@@ -227,6 +228,7 @@ namespace GeZi
                     Name = f.Name, Size = f.Size, Url = link.DownloadUrl, RelDir = f.RelDir,
                     Md5 = link.Md5, Sha1 = link.Sha1, Sha256 = link.Sha256,
                     Fid = f.Fid, Token = f.Token, FromShare = true,
+                    GuestCookie = link.GuestCookie,
                     ShareUrl = _share.ShareUrl,
                     SavedFid = link.StoredFileId ?? link.StoredId,
                     Passcode = passcode, StartFid = startFid,
@@ -491,7 +493,7 @@ namespace GeZi
                 case PanKind.Xunlei: return "16 路以上易 503，默认 8 路更稳（仍可手动选 16 路）";
                 // 2026-12-20 新四家：默认路数由引擎侧 DefaultThreadsFor 决定，这里不写死数字。
                 case PanKind.C139: return "按连接限速，加连接基本有效（用默认即可）";
-                case PanKind.Pan115: return "非会员限速，加连接也突破不了上限（用默认即可）";
+                case PanKind.Pan115: return "同一文件同时约 2 条连接，加连接会 403（用默认即可）";
                 case PanKind.Tianyi: return "单 IP 有总带宽限制，连接过多易被限流（用默认即可）";
                 case PanKind.PikPak: return "境外接口延迟高，非会员服务端限速（用默认即可）";
                 default: return "按连接限速，加连接线性有效（默认 512 路）";
@@ -535,7 +537,9 @@ namespace GeZi
 
             int[] presets = kind == PanKind.Xunlei
                 ? SpeedTier.VisiblePresets(XunleiThreadPresets, _settings.SpeedTier)
-                : SpeedTier.VisiblePresets(ThreadPresets, _settings.SpeedTier);
+                : kind == PanKind.Pan115
+                    ? SpeedTier.VisiblePresets(Pan115ThreadPresets, _settings.SpeedTier)
+                    : SpeedTier.VisiblePresets(ThreadPresets, _settings.SpeedTier);
 
             var form = new StackPanel { Margin = new Thickness(0, 20, 0, 0) };
 

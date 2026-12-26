@@ -3197,3 +3197,23 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 6ae845a0 与 bin 一致；截图：存储卡片「磁盘缓存 自动 64 128 256 512」完整显示、左边与「下载目录」输入框对齐）。
 
 **什么没验证**：深色主题未截图；滑块切换档位时宽度是否完全不变（只截了静态）。
+
+---
+
+## 2026-12-26 第二十一轮补 13：115 网盘登录后不能用（自有盘取链/下载、分享直链、并发）
+
+**用户反馈**：115 网盘登录账号了也不能用；我的网盘无法获取直链；杀软报毒（临时探针 exe，已删）；问是否代理导致。
+
+**根因（逐条实测）**
+1. 我的网盘取链报「115 下载标识缺失」：`MainWindow.Browse.cs` 构造取链目标漏传 `Token`（pickcode）。
+2. 分享直链旧接口 `webapi.115.com/share/downurl` 自 2026-09 对第三方客户端一律 50029「当前版本过低」→ 改 `proapi.115.com/app/share/downurl`（m115 加密，与 115driver 一致）。
+3. 自有盘直链 CDN 需取链响应头下发的 path 绑定 Cookie（不带 403 no cookie value，带它 206）→ `DownloadLink.GuestCookie` 贯通新任务/续传/换链。
+4. 自有盘加密 downurl 返回 50001「提取码不能为空」：`Pan115Crypto` 的 `BigInteger.Parse(HexNumber)` 把首字节 0x86 的模数解析成负数（补码），ModPow 全错；另 RSA 需显式大端转换（`FromBigEndian`/`ToFixedLength`）。
+5. proapi 取链有时 302 到 `dl.115cdn.net/files/dl302?...`，GET 该地址才返回 JSON → `FollowRedirectAsync`。
+6. 下载 16 路并发大面积 403 `115 pmt 3-2`：115 同一文件同时只允许约 2 条活跃连接 → `DownloadPolicy.DefaultThreadsFor(Pan115)=2`、`PanConnBudget.Pan115=2`、`PanHealPolicy` 115 不换链、慢链下限 256KB/s、并发预设 `{2,4,8,16}`。
+
+**验收：实测通过**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 fb8e72eb 与 bin 一致；PowerShell 直调 `Pan115Client`：自有盘取链返回直链+GuestCookie、分享取链返回直链且 HEAD 200；软件内实测 115 我的网盘下载 16.99MB 文件：2 路并发、无 403、长度核对 17811601 一致、全部完成）。
+
+**什么没验证**：115 分享在软件内端到端下载（客户端层已验证取链+HEAD 200）；115 续传/换链的 GuestCookie 刷新；115 账号删除真实点击；代理开启时 115 下载（用户问是否代理导致，实测 2 路并发无代理正常）。
+
+**下一步**：无（115 主路径已通）。

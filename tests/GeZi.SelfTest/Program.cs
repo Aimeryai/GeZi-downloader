@@ -382,11 +382,12 @@ namespace GeZi.SelfTest
                   && !GeZi.Core.Support.LinkRoutePolicy.SupportsNoSaveDirectLink(PanKind.PikPak));
             var policy = new GeZi.DownloadEngine.Planning.DownloadPolicy(
                 1, 3, 1, 0, 0, 0, 0, 32, 0, 1, false, true, "out", "parts", null);
-            Check("policy.new_defaults", policy.DefaultThreadsFor(PanKind.Pan115) == 16
+            // 2026-12-26：115 同一文件同时只允许约 2 条活跃连接（第 3 条起 403「115 pmt 3-2」），默认并发降到 2。
+            Check("policy.new_defaults", policy.DefaultThreadsFor(PanKind.Pan115) == 2
                   && policy.DefaultThreadsFor(PanKind.C139) == 64
                   && policy.DefaultThreadsFor(PanKind.Tianyi) == 32
                   && policy.DefaultThreadsFor(PanKind.PikPak) == 32);
-            Check("heal.new_floors", GeZi.Core.Support.PanHealPolicy.FloorBpsFor((int)PanKind.Pan115) == 1024 * 1024
+            Check("heal.new_floors", GeZi.Core.Support.PanHealPolicy.FloorBpsFor((int)PanKind.Pan115) == 256 * 1024
                   && GeZi.Core.Support.PanHealPolicy.ReasonFor((int)PanKind.PikPak).Contains("PikPak"));
             var bare139 = PanUrlParser.Parse("yun.139.com/w/i/AbC12345");
             Check("parse.bare_139", bare139 != null && bare139.Kind == PanKind.C139);

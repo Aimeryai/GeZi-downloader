@@ -66,7 +66,7 @@ namespace GeZi
             ct.ThrowIfCancellationRequested();
             // 🚨「我的网盘」归当前登录账号。
             PanKind driveKind = _panAccount.ActiveKind;
-            var targets = files.Select(f => new LinkTarget { Fid = f.Fid, Name = f.Name }).ToList();
+            var targets = files.Select(f => new LinkTarget { Fid = f.Fid, Name = f.Name, Token = f.Token ?? "", Size = f.Size }).ToList();
             var urlOf = await FetchUrlsWithRetryAsync(targets, fromShare: false, ct: ct);
             var items = new List<DownloadItem>();
             foreach (var f in files)
@@ -78,7 +78,8 @@ namespace GeZi
                     {
                         Name = f.Name, Size = f.Size, Url = link.DownloadUrl, RelDir = f.RelDir,
                         Md5 = link.Md5, Sha1 = link.Sha1, Sha256 = link.Sha256,
-                        Fid = f.Fid, FromShare = false,
+                        Fid = f.Fid, Token = f.Token, FromShare = false,
+                        GuestCookie = link.GuestCookie,
                         StoredKind = driveKind,
                         // 🚨2026-11-22换链用任务上下文（DownloadItem.PanKind）。
                         PanKind = driveKind,

@@ -66,5 +66,8 @@ namespace GeZi
 
         /// <summary>创建任务时「这家网盘、当前这个账号」的**稳定指纹**（`ComputeAccountTag`： 夸克/UC 用 __pus，阿里/迅雷用设备号）。</summary>
         public string AccountKey;
+
+        /// <summary>2026-12-26：取链响应头下发的下载专用 Cookie（115 直链 CDN 的 path 绑定 Cookie）。</summary>
+        public string GuestCookie;
     }
 }

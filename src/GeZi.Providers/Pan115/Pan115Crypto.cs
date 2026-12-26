@@ -39,8 +39,10 @@ namespace GeZi.Providers.Pan115
             0x78, 0x06, 0xad, 0x4c, 0x33, 0x86, 0x5d, 0x18, 0x4c, 0x01, 0x3f, 0x46,
         };
 
+        // 注意：BigInteger.Parse(HexNumber) 把最高位为 1 的十六进制串当负数（补码），
+        // 模数首字节 0x86 会被解析成负数导致 ModPow 结果全错（115 返回 50001）。前导 "0" 保证正数。
         private static readonly BigInteger Modulus = BigInteger.Parse(
-            "8686980c0f5a24c4b9d43020cd2c22703ff3f450756529058b1cf88f09b86021"
+            "08686980c0f5a24c4b9d43020cd2c22703ff3f450756529058b1cf88f09b86021"
             + "36477198a6e2683149659bd122c33592fdb5ad47944ad1ea4d36c6b172aad633"
             + "8c3bb6ac6227502d010993ac967d1aef00f0c8e038de2e4d3bc2ec368af2e9f1"
             + "0a6f1eda4f7262f136420c07c331b871bf139f74f3010e3c4fe57df3afb71683",
@@ -135,7 +137,7 @@ namespace GeZi.Providers.Pan115
                 int separator = RsaBlock - size - 1;
                 block[separator] = 0;
                 Buffer.BlockCopy(input, offset, block, separator + 1, size);
-                output.AddRange(ToFixedLength(BigInteger.ModPow(new BigInteger(block), Exponent, Modulus)));
+                output.AddRange(ToFixedLength(BigInteger.ModPow(FromBigEndian(block), Exponent, Modulus)));
                 offset += size;
             }
             return output.ToArray();
@@ -150,7 +152,7 @@ namespace GeZi.Providers.Pan115
                 int size = Math.Min(RsaBlock, input.Length - offset);
                 var block = new byte[size];
                 Buffer.BlockCopy(input, offset, block, 0, size);
-                var plain = ToFixedLength(BigInteger.ModPow(new BigInteger(block), Exponent, Modulus));
+                var plain = ToFixedLength(BigInteger.ModPow(FromBigEndian(block), Exponent, Modulus));
                 int start = -1;
                 for (int i = 2; i < plain.Length; i++)
                 {
@@ -165,15 +167,27 @@ namespace GeZi.Providers.Pan115
             return output.ToArray();
         }
 
+        private static BigInteger FromBigEndian(byte[] big)
+        {
+            // BigInteger(byte[]) 按小端读；这里显式反转并补一个 0 字节保证正数（对应 YunX BigInteger(1, block)）。
+            var le = new byte[big.Length + 1];
+            for (int i = 0; i < big.Length; i++)
+                le[i] = big[big.Length - 1 - i];
+            return new BigInteger(le);
+        }
+
         private static byte[] ToFixedLength(BigInteger value)
         {
-            var raw = value.ToByteArray();
-            if (raw.Length == RsaBlock) return raw;
+            // BigInteger.ToByteArray() 是小端；115 协议按大端 128 字节分块。
+            var le = value.ToByteArray();
+            var big = new byte[le.Length];
+            for (int i = 0; i < le.Length; i++)
+                big[i] = le[le.Length - 1 - i];
             var output = new byte[RsaBlock];
-            if (raw.Length > RsaBlock)
-                Buffer.BlockCopy(raw, raw.Length - RsaBlock, output, 0, RsaBlock);
+            if (big.Length >= RsaBlock)
+                Buffer.BlockCopy(big, big.Length - RsaBlock, output, 0, RsaBlock);
             else
-                Buffer.BlockCopy(raw, 0, output, RsaBlock - raw.Length, raw.Length);
+                Buffer.BlockCopy(big, 0, output, RsaBlock - big.Length, big.Length);
             return output;
         }
     }

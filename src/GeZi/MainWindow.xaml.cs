@@ -1509,6 +1509,9 @@ namespace GeZi
         /// <summary>迅雷云盘单独的并发档位（2026-11-22，用户要求加 6 路 / 8 路）。</summary>
         private static readonly int[] XunleiThreadPresets = { 6, 8, 16, 32, 64, 128, 256, 512, 1024, 2048 };
 
+        /// <summary>2026-12-26：115 同一文件同时只允许约 2 条活跃连接（第 3 条起 403「115 pmt 3-2」），预设从 2 起。</summary>
+        private static readonly int[] Pan115ThreadPresets = { 2, 4, 8, 16 };
+
 
         /// <summary>「机械盘连接上限」的可选档位。</summary>
         // 🚨2026-12-04（T69）：补 8/16 低并发预设。

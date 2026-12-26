@@ -578,12 +578,13 @@ namespace GeZi
                             continue;
                         }
                         string url = fet.Url;
+                        string guestCookie = fet.GuestCookie;
                         failWhy = fet.FailWhy;
                         failLogin = fet.FailLogin;
 
                         // 快照兜底 + 建 job 全在 BuildResumeJob 里（同步、无 await，线程落点不变）。
                         // 返回 null 的唯一语义：直链和存量快照都为空 —— 这时才算这条失败。
-                        DownloadJob job = BuildResumeJob(p, url, myAlloc, policy, clients.Value, kind, knownSizes);
+                        DownloadJob job = BuildResumeJob(p, url, myAlloc, policy, clients.Value, kind, knownSizes, guestCookie);
                         if (job == null)
                         {
                             Log("[" + p.Name + "] 续传取链失败（可能分享已失效或需要重新解析）。");
@@ -640,7 +641,7 @@ namespace GeZi
         /// <summary>给一条续传任务建 DownloadJob。</summary>
         private DownloadJob BuildResumeJob(PendingTask p, string url, int myAlloc,
             DownloadPolicy policy, QuarkClient client, PanKind kind,
-            IDictionary<PendingTask, long> knownSizes)
+            IDictionary<PendingTask, long> knownSizes, string guestCookie = null)
         {
             string cachedUrl = null, cachedCookie = null, cachedRef = null,
                 cachedUa = null, cachedOrigin = null;
@@ -685,7 +686,7 @@ namespace GeZi
                 EnableSpeedHeal = _settings.AltLinks > 1,
                 // 🚨 续传也必须按「这条任务来自哪家网盘」带全套下载头。
                 // + UC 还必须走 OpenSSL 桥（否则 TLS 指纹被拒）。
-                Cookie = cachedCookie ?? PendingDownloadCookie(kind, client),
+                Cookie = !string.IsNullOrEmpty(guestCookie) ? guestCookie : (cachedCookie ?? PendingDownloadCookie(kind, client)),
                 // 🚨 2026-11-22：续传任务同样要能跟着会话续期换 Cookie，
                 // 否则长任务续传上去之后一样会卡在 401。
                 CookieProvider = () => LiveCookieFor(kind, p.AccountTag),
@@ -744,6 +745,7 @@ namespace GeZi
             PanKind kind = (PanKind)p.PanKindValue;
 
             string url = null;
+            string guestCookie = null;
             // 这条续传任务来自哪家网盘（记录里存的，不是当前登录账号）。
 
             // 🚨 2026-11-03：改用**明确的来源枚举**分流，不再靠 FromShare 猜。
@@ -810,6 +812,7 @@ namespace GeZi
                         if (hitOwn != null && !string.IsNullOrEmpty(hitOwn.DownloadUrl))
                         {
                             urlFromSaved = hitOwn.DownloadUrl;
+                            guestCookie = hitOwn.GuestCookie;
                             LogDetail("[" + (p.Name ?? "?") + "] 续传复用上次的转存副本（未重复转存）");
                         }
                     }
@@ -830,6 +833,8 @@ namespace GeZi
                         p.PwdId, p.Passcode, p.StartFid, p.Fid, p.Token, ct, p.Name, p.Size)
                         .ConfigureAwait(false);
                     url = shr == null ? null : shr.Url;
+                    if (shr != null && !string.IsNullOrEmpty(shr.GuestCookie))
+                        guestCookie = shr.GuestCookie;
                     if (shr != null)
                     {
                         if (!string.IsNullOrEmpty(shr.StoredId))
@@ -863,6 +868,8 @@ namespace GeZi
                     (PanKind)p.PanKindValue, p.Fid, p.Token, ct)
                     .ConfigureAwait(false);
                 url = own == null ? null : own.Url;
+                if (own != null && !string.IsNullOrEmpty(own.GuestCookie))
+                    guestCookie = own.GuestCookie;
                 if (string.IsNullOrEmpty(url) && own != null)
                 {
                     failWhy = own.Error;
@@ -975,6 +982,7 @@ namespace GeZi
             return new ResumeFetchOutcome
             {
                 Url = url,
+                GuestCookie = guestCookie,
                 FailWhy = failWhy,
                 FailLogin = failLogin,
             };
@@ -984,6 +992,7 @@ namespace GeZi
         private sealed class ResumeFetchOutcome
         {
             public string Url;
+            public string GuestCookie;
             public string FailWhy;
             public bool FailLogin;
 
@@ -1168,12 +1177,30 @@ namespace GeZi
 
                 if (route == LinkRefreshRoute.ProviderOwn)
                 {
+                    if (p.PanKind == (int)PanKind.Pan115)
+                    {
+                        // 115 直链 CDN 需要取链响应头下发的 path 绑定 Cookie，换链后必须一起换。
+                        var r115 = await FetchOwnLinkForPendingAsync(PanKind.Pan115, p.Fid, p.Token, ct)
+                            .ConfigureAwait(false);
+                        if (r115 != null && !string.IsNullOrEmpty(r115.GuestCookie))
+                            job.Cookie = r115.GuestCookie;
+                        return r115 == null ? null : r115.Url;
+                    }
                     return await RefreshOwnLinkForPendingAsync(
                         (PanKind)p.PanKind, p.Fid, p.Token, ct).ConfigureAwait(false);
                 }
 
                 if (route == LinkRefreshRoute.PanProviderShare)
                 {
+                    if (p.PanKind == (int)PanKind.Pan115)
+                    {
+                        var r115s = await FetchShareLinkForPendingAsync(PanKind.Pan115,
+                            p.PwdId, p.Passcode, p.StartFid, p.Fid, p.Token, ct,
+                            System.IO.Path.GetFileName(p.Dest ?? ""), p.Size).ConfigureAwait(false);
+                        if (r115s != null && !string.IsNullOrEmpty(r115s.GuestCookie))
+                            job.Cookie = r115s.GuestCookie;
+                        return r115s == null ? null : r115s.Url;
+                    }
                     // 去请求别的网盘，必然失败。
                     return await RefreshOtherPanLinkForPendingAsync(p, ct).ConfigureAwait(false);
                 }
@@ -1272,6 +1299,7 @@ namespace GeZi
         private sealed class RefreshedLink
         {
             public string Url;
+            public string GuestCookie;
             public long Size;
             /// <summary>失败时的**真实**原因（人话，直接能显示给用户）；成功时为空。</summary>
             public string Error;
@@ -1451,6 +1479,7 @@ namespace GeZi
                 return new RefreshedLink
                 {
                     Url = hit.DownloadUrl,
+                    GuestCookie = hit.GuestCookie,
                     Size = hit.Size,
                     StoredId = hit.StoredId,
                     ReusedStoredId = hit.ReusedStoredId,
@@ -1590,7 +1619,7 @@ namespace GeZi
                             : provider.LastError,
                     };
                 }
-                return new RefreshedLink { Url = hit.DownloadUrl, Size = hit.Size };
+                return new RefreshedLink { Url = hit.DownloadUrl, Size = hit.Size, GuestCookie = hit.GuestCookie };
             }
             catch (Exception ex)
             {

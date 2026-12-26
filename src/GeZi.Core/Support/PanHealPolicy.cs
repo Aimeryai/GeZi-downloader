@@ -26,6 +26,8 @@ namespace GeZi.Core.Support
 
         public static SlowHealAction ActionFor(int panKind)
         {
+            // 115 的并发额度按「账号 + 文件」计，换链绕不过 2 连接限制，换链只会增加取链频率触发风控。
+            if (panKind == (int)PanKind.Pan115) return SlowHealAction.None;
             // 2026-11-22 二轮：四家统一换链。None 留按网盘关（现无人走）；轮换有效，换完须连接跟上。
             return SlowHealAction.HotSwitchLink;
         }
@@ -39,7 +41,7 @@ namespace GeZi.Core.Support
                 case (int)PanKind.Aliyun: return 1024 * 1024;     // 1 MB/s
                 case (int)PanKind.Uc: return 2 * 1024 * 1024;     // 2 MB/s
                 case (int)PanKind.C139: return 2 * 1024 * 1024;   // 2 MB/s（OBS 预签名，未见硬限）
-                case (int)PanKind.Pan115: return 1024 * 1024;     // 1 MB/s（非会员限速）
+                case (int)PanKind.Pan115: return 256 * 1024;      // 256 KB/s（2 路并发，非会员限速）
                 case (int)PanKind.Tianyi: return 1024 * 1024;     // 1 MB/s（按账号等级）
                 case (int)PanKind.PikPak: return 1024 * 1024;     // 1 MB/s（非会员限速+境外链路）
                 default: return 5 * 1024 * 1024;                  // 夸克 5 MB/s
@@ -60,7 +62,7 @@ namespace GeZi.Core.Support
                 case (int)PanKind.C139:
                     return "移动 139 为 OBS 预签名直链，未见单 IP 硬限速";
                 case (int)PanKind.Pan115:
-                    return "115网盘非会员限速，加连接无效";
+                    return "115 同一文件同时只允许约 2 条活跃连接，加连接会 403";
                 case (int)PanKind.Tianyi:
                     return "天翼签名 CDN，限速随账号等级";
                 case (int)PanKind.PikPak:

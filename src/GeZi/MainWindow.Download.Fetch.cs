@@ -134,9 +134,13 @@ namespace GeZi
                     UrlIssuedUtc = DateTime.UtcNow,
                     // T71：链声明过期（夸克/UC300秒、阿里4小时、迅雷随分享）。
                     UrlExpiresUnix = LinkQuality.ExpiresUnix(item.Url),
-                    Cookie = DownloadCookie,
+                    Cookie = string.IsNullOrEmpty(item.GuestCookie) ? DownloadCookie : item.GuestCookie,
                     // 🚨2026-11-22：续期用新Cookie；切号回调null退快照。
-                    CookieProvider = () => LiveCookieFor(srcKind, item.AccountKey),
+                    CookieProvider = () =>
+                    {
+                        string live = LiveCookieFor(srcKind, item.AccountKey);
+                        return !string.IsNullOrEmpty(live) ? live : item.GuestCookie;
+                    },
                     Referer = OwnDownloadReferer,
                     UserAgent = OwnDownloadUserAgent,
                     Origin = OwnDownloadOrigin,
@@ -604,6 +608,7 @@ namespace GeZi
                             {
                                 LinkCacheForAccount.Put(item.Fid, hitOwn.DownloadUrl);
                                 LogDetail("换链：复用已转存副本重新取直链（未重复转存）：" + item.Name);
+                                item.GuestCookie = hitOwn.GuestCookie;
                                 return hitOwn.DownloadUrl;
                             }
                         }
@@ -634,6 +639,7 @@ namespace GeZi
                             item.SavedFid = hit2.ReusedStoredId;
                         }
                         LinkCacheForAccount.Put(item.Fid, hit2.DownloadUrl);
+                        item.GuestCookie = hit2.GuestCookie;
                         return hit2.DownloadUrl;
                     }
                 }
@@ -689,6 +695,7 @@ namespace GeZi
                 item.Md5 = hit.Md5;
                 item.Sha1 = hit.Sha1;
                 item.Sha256 = hit.Sha256;
+                item.GuestCookie = hit.GuestCookie;
                 // 自有网盘重取也可能再转存。
                 if (!string.IsNullOrEmpty(hit.StoredId))
                 {
@@ -989,9 +996,13 @@ namespace GeZi
                     // T71：链声明过期（夸克/UC300秒、阿里4小时、迅雷随分享）。免固定TTL。
                     UrlExpiresUnix = LinkQuality.ExpiresUnix(item.Url),
                     // 非夸克盘签名直链，不带夸克Cookie。
-                    Cookie = DownloadCookie,
+                    Cookie = string.IsNullOrEmpty(item.GuestCookie) ? DownloadCookie : item.GuestCookie,
                     // 🚨2026-11-22：续期后下载用新Cookie（__puus约3小时），否则换链成功仍401。
-                    CookieProvider = () => LiveCookieFor(srcKind, item.AccountKey),
+                    CookieProvider = () =>
+                    {
+                        string live = LiveCookieFor(srcKind, item.AccountKey);
+                        return !string.IsNullOrEmpty(live) ? live : item.GuestCookie;
+                    },
                     Referer = OwnDownloadReferer,
                     UserAgent = OwnDownloadUserAgent,
                     Origin = OwnDownloadOrigin,

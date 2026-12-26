@@ -23,5 +23,8 @@ namespace GeZi.Core.Models
 
         /// <summary>2026-12-22：复用中转文件夹里已有副本时，该副本的 fid（不登记清理，只用于写回 SavedFid）。</summary>
         public string ReusedStoredId { get; set; }
+
+        /// <summary>2026-12-26：取链响应头下发的下载专用 Cookie（115 直链 CDN 的 path 绑定 Cookie，约 900 秒有效）。</summary>
+        public string GuestCookie { get; set; }
     }
 }
