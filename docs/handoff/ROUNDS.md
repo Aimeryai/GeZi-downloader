@@ -3077,3 +3077,20 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 653f155e 与 bin 一致；实测：启动 WorkingSet 216.6 MB / 私有 172.0 MB → 最小化后 WorkingSet 20.9 MB / 私有 157.7 MB → 恢复后 WorkingSet 51.5 MB）。
 
 **什么没验证**：托盘隐藏（HideToTray）路径的 TrimWorkingSet（实测走的是最小化 StateChanged）；下载中最小化的影响（未测）；深色主题未截图。
+
+---
+
+## 2026-12-26 第二十一轮补 7：5 个页面拆 UserControl + 延迟创建（选中才创建）
+
+**用户授权**：「既然说复杂但是也要做你只要认真做就没有做不好的事情认真仔细做」。
+
+**改法**
+- 新建 `src/GeZi/Pages/DownloadPage.xaml(.cs)`、`TasksPage`、`SettingsPage`、`LoginPage`、`AboutPage`（从 `MainWindow.xaml` 按行切出，`TabItem.Resources` 转成 `UserControl.Resources`；code-behind 含 `Host` 属性 + 事件转发到 `MainWindow` 的 `internal` 方法）。
+- `MainWindow.xaml` 3825 行 → 599 行，5 个 TabItem content 换成 `<ContentControl x:Name="XxxPageHost"/>`。
+- `MainWindow.*.cs` 里 160 个页面 `x:Name` 引用加前缀 `_downloadPage.` / `_tasksPage.` / `_settingsPage.` / `_loginPage.` / `_aboutPage.`；`UiHostMode.cs` 同步；5 个字段改 `internal`。
+- `MainWindow.xaml.cs`：新增 `EnsurePage(int index)`（case 0-4 创建对应页并赋给 Host.Content；case 1 创建后设 `TaskList.ItemsSource = _taskView`；case 2 创建后调 `LoadSettingsToUi()`；case 3 创建后调 `RefreshUcRuntimeStatus()` / `RefreshPanCards()` / `RefreshPanStateList(force: true)`；case 4 创建后调 `RefreshAboutPage()`）；构造函数只 `EnsurePage(0)`，`Tabs.SelectionChanged` 里 `EnsurePage(Tabs.SelectedIndex)`。
+- 启动路径判空：`LoadSettingsToUi` 开头 `_settingsPage == null` 时只设 `NetworkOptions.UseSystemProxy` / `ShellLaunch.Log` 后返回；`ApplySettings` 开头 `_settingsPage == null` 时只 `SettingsStore.Save(_settings)` 后返回，3 处 `_loginPage.XxxBox` 加 `_loginPage != null &&`；`RefreshUcRuntimeStatus` / `RefreshPanCards` / `RefreshPanStateList` / `SetPanStateBusy` / `RefreshPlayerHddMask` 开头判空；`SyncLoginPageState` 用 `hasUi` 包住 UI 部分、非 UI 逻辑（`_loginNick` 赋值 / 登录态校验 / 残留清扫）照常；`UpdateBottomBar` / `UpdatePauseAllButton` 判空 `_tasksPage`；`RefreshAboutPage` 调用处判空 `_aboutPage`。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 4502f030 与 bin 一致；实测：拆页前启动 WorkingSet 222.6 / 私有 178.8 MB → 拆页后启动 206.4 / 162.4 MB（私有降 16.4 MB，约 9%）；切任务页 204.0/159.6、设置页 206.5/161.9、登录页 220.9/176.3、关于页 221.1/176.3；5 页截图 `ui22_download/tasks/settings/login/about_20261226.png` 均正常，关于页版本号 `v2.5.0` 已显示）。
+
+**什么没验证**：设置页交互（滑块/下拉/保存）在延迟创建后的实际点击；登录页卡片点击/登录流程；任务页底部栏与暂停全部按钮；托盘小窗关闭路径 `ApplySettings` 判空分支；深色主题未截图；最小化/托盘裁剪工作集在拆页后的数值（未重测）。

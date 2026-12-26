@@ -60,36 +60,42 @@ namespace GeZi
 
         private void LoadSettingsToUi()
         {
+            if (_settingsPage == null)
+            {
+                if (_settings != null) NetworkOptions.UseSystemProxy = _settings.UseSystemProxy;
+                ShellLaunch.Log = Log;
+                return;
+            }
             // 置位期间控件赋值会触发 SelectionChanged/Click，必须挡住，
             // 否则会用"界面上的默认值"反向覆盖用户已保存的配置。
             _applyingSettings = true;
             try
             {
                 // 🚨 2026-11-07：全局并发下拉已从设置页删除（只留「四网盘分别设置」按钮）。
-                HddThreadsBox.SelectedIndex = HddPresetToIndex(_settings.HddMaxConcurrency);
+                _settingsPage.HddThreadsBox.SelectedIndex = HddPresetToIndex(_settings.HddMaxConcurrency);
                 SyncMemoryBufferRadios();
                 // 下拉必须显示**真正生效**的值：机械盘上无论配置写的是几，实际只跑 1 个，
                 RefreshConcurrentBoxForDisk();
-                OutDirBox.Text = _settings.OutDir;
+                _settingsPage.OutDirBox.Text = _settings.OutDir;
                 // 启动回填不算「改目录」：先记下来，之后发现变化才弹磁盘检测
                 _lastDiskHintDir = _settings.OutDir;
-                AutoCleanCheck.IsChecked = _settings.AutoClean;
+                _settingsPage.AutoCleanCheck.IsChecked = _settings.AutoClean;
                 // 严格校验（默认关 = 快速校验）
-                StrictVerifyCheck.IsChecked = _settings.StrictVerify;
+                _settingsPage.StrictVerifyCheck.IsChecked = _settings.StrictVerify;
                 // 2026-11-01（用户拍板方案 B）：设置页「分片/缓存根目录」输入框已整块删除，
                 SyncMaxTotalSpeedBox();
-                CloseActionBox.SelectedIndex = (int)_settings.OnCloseButton;
+                _settingsPage.CloseActionBox.SelectedIndex = (int)_settings.OnCloseButton;
                 // 剪贴板自动解析（默认开）。注意这里**只回填控件**：真正的注册在窗口句柄
                 // 建好之后由 AttachWindowHooks→ApplyClipboardListener 做。
-                ClipboardAutoParseCheck.IsChecked = _settings.ClipboardAutoParse;
+                _settingsPage.ClipboardAutoParseCheck.IsChecked = _settings.ClipboardAutoParse;
                 // 跟随系统代理（默认关 = 直连）
-                UseSystemProxyCheck.IsChecked = _settings.UseSystemProxy;
+                _settingsPage.UseSystemProxyCheck.IsChecked = _settings.UseSystemProxy;
                 // 链接池换链加速（默认关）：AltLinks >= 2 视为开启。
                 // 两段单选必须显式各设一次，否则两段都不选中、滑块会停在错误位置。
                 if (_settings.AltLinks >= 2)
-                    LinkPoolOnRadio.IsChecked = true;
+                    _settingsPage.LinkPoolOnRadio.IsChecked = true;
                 else
-                    LinkPoolOffRadio.IsChecked = true;
+                    _settingsPage.LinkPoolOffRadio.IsChecked = true;
                 // 外观主题：把配置里的选择回填到三个单选（_applyingSettings 已挡掉 Checked）
                 SyncThemeRadios();
                 // 速度档位（标准/输出/超载）：同样在 _applyingSettings 里回填，不回写配置。
@@ -140,7 +146,7 @@ namespace GeZi
         private static readonly Color SpeedOverloadTextColor = Color.FromRgb(0xA3, 0x2A, 0x2A); // 深红
 
         /// <summary>2026-12-26（用户：「超载的右边增加一个图标，像尺子但不像齿轮，点开之后可手动选择自己是什么盘，默认选择的是软件自动检测出来的盘，更改时要提示用户有风险」）。</summary>
-        private void OnDiskMediaClick(object sender, RoutedEventArgs e)
+        internal void OnDiskMediaClick(object sender, RoutedEventArgs e)
         {
             try
             {
@@ -258,14 +264,14 @@ namespace GeZi
         }
 
         /// <summary>档位单选被切换。写盘 → 夹掉四家超额值 → 重建调度器 → 动画换色。</summary>
-        private void OnSpeedTierChanged(object sender, RoutedEventArgs e)
+        internal void OnSpeedTierChanged(object sender, RoutedEventArgs e)
         {
             if (_applyingSettings) return;
 
             int tier;
-            if (ReferenceEquals(sender, SpeedBoostRadio)) tier = SpeedTier.Boost;
-            else if (ReferenceEquals(sender, SpeedOverloadRadio)) tier = SpeedTier.Overload;
-            else if (ReferenceEquals(sender, SpeedStandardRadio)) tier = SpeedTier.Standard;
+            if (ReferenceEquals(sender, _settingsPage.SpeedBoostRadio)) tier = SpeedTier.Boost;
+            else if (ReferenceEquals(sender, _settingsPage.SpeedOverloadRadio)) tier = SpeedTier.Overload;
+            else if (ReferenceEquals(sender, _settingsPage.SpeedStandardRadio)) tier = SpeedTier.Standard;
             else tier = SpeedTier.Normalize(_settings.SpeedTier);   // 不认识的来源 → 保持原档
 
             int prevTier = SpeedTier.Normalize(_settings.SpeedTier);
@@ -284,8 +290,8 @@ namespace GeZi
                     _applyingSettings = true;
                     try
                     {
-                        if (prevTier == SpeedTier.Boost) SpeedBoostRadio.IsChecked = true;
-                        else SpeedStandardRadio.IsChecked = true;
+                        if (prevTier == SpeedTier.Boost) _settingsPage.SpeedBoostRadio.IsChecked = true;
+                        else _settingsPage.SpeedStandardRadio.IsChecked = true;
                     }
                     finally { _applyingSettings = was; }
                     ApplySpeedTierVisual(true);
@@ -330,20 +336,20 @@ namespace GeZi
         /// <summary>把当前档位画到滑块上（首次赋值不做动画）。</summary>
         private void ApplySpeedTierVisual(bool animate)
         {
-            if (SpeedThumb == null) return;
+            if (_settingsPage.SpeedThumb == null) return;
 
             int tier = SpeedTier.Normalize(_settings.SpeedTier);
 
             // 选中项文字跟着档位走深金/深红（本地值覆盖 SegmentedRadio 的选中 Trigger）。
             try
             {
-                SpeedStandardRadio.ClearValue(Control.ForegroundProperty);
-                SpeedBoostRadio.ClearValue(Control.ForegroundProperty);
-                SpeedOverloadRadio.ClearValue(Control.ForegroundProperty);
+                _settingsPage.SpeedStandardRadio.ClearValue(Control.ForegroundProperty);
+                _settingsPage.SpeedBoostRadio.ClearValue(Control.ForegroundProperty);
+                _settingsPage.SpeedOverloadRadio.ClearValue(Control.ForegroundProperty);
                 if (tier == SpeedTier.Boost)
-                    SpeedBoostRadio.Foreground = new SolidColorBrush(SpeedBoostTextColor);
+                    _settingsPage.SpeedBoostRadio.Foreground = new SolidColorBrush(SpeedBoostTextColor);
                 else if (tier == SpeedTier.Overload)
-                    SpeedOverloadRadio.Foreground = new SolidColorBrush(SpeedOverloadTextColor);
+                    _settingsPage.SpeedOverloadRadio.Foreground = new SolidColorBrush(SpeedOverloadTextColor);
             }
             catch
             {
@@ -355,7 +361,7 @@ namespace GeZi
                 // 标准档：从金/红切回来时先走一次 200ms 过渡，
                 // 结束后把 Background 交还给 DynamicResource（之后换肤无需任何回调）。
                 Color std = SpeedStandardThumbColor();
-                var cur = SpeedThumb.Background as SolidColorBrush;
+                var cur = _settingsPage.SpeedThumb.Background as SolidColorBrush;
                 if (animate && cur != null && !cur.IsFrozen && cur.Color != std)
                 {
                     cur.BeginAnimation(SolidColorBrush.ColorProperty, null);
@@ -368,34 +374,34 @@ namespace GeZi
                     };
                     fade.Completed += (s, e) =>
                     {
-                        SpeedThumb.BeginAnimation(Border.BackgroundProperty, null);
-                        SpeedThumb.SetResourceReference(Border.BackgroundProperty, "SpeedStandardThumbBrush");
+                        _settingsPage.SpeedThumb.BeginAnimation(Border.BackgroundProperty, null);
+                        _settingsPage.SpeedThumb.SetResourceReference(Border.BackgroundProperty, "SpeedStandardThumbBrush");
                     };
                     cur.BeginAnimation(SolidColorBrush.ColorProperty, fade);
                     return;
                 }
-                SpeedThumb.BeginAnimation(Border.BackgroundProperty, null);
-                SpeedThumb.SetResourceReference(Border.BackgroundProperty, "SpeedStandardThumbBrush");
+                _settingsPage.SpeedThumb.BeginAnimation(Border.BackgroundProperty, null);
+                _settingsPage.SpeedThumb.SetResourceReference(Border.BackgroundProperty, "SpeedStandardThumbBrush");
                 return;
             }
 
             Color target = tier == SpeedTier.Boost ? SpeedBoostColor : SpeedOverloadColor;
             Color from = SpeedStandardThumbColor();
-            var brush = SpeedThumb.Background as SolidColorBrush;
+            var brush = _settingsPage.SpeedThumb.Background as SolidColorBrush;
             if (brush != null && !brush.IsFrozen) from = brush.Color;
 
             if (!animate || from == target)
             {
-                SpeedThumb.BeginAnimation(Border.BackgroundProperty, null);
-                SpeedThumb.Background = new SolidColorBrush(target);
+                _settingsPage.SpeedThumb.BeginAnimation(Border.BackgroundProperty, null);
+                _settingsPage.SpeedThumb.Background = new SolidColorBrush(target);
                 return;
             }
 
             // 金/红是与主题无关的强调色：自己持有一个可动画的画刷，
             // 动画结束后回写 base value（与原来 FillBehavior=Stop 的理由相同）。
             var own = new SolidColorBrush(from);
-            SpeedThumb.BeginAnimation(Border.BackgroundProperty, null);
-            SpeedThumb.Background = own;
+            _settingsPage.SpeedThumb.BeginAnimation(Border.BackgroundProperty, null);
+            _settingsPage.SpeedThumb.Background = own;
             var anim = new ColorAnimation
             {
                 From = from,
@@ -426,9 +432,9 @@ namespace GeZi
             _applyingSettings = true;
             try
             {
-                SpeedStandardRadio.IsChecked = tier == SpeedTier.Standard;
-                SpeedBoostRadio.IsChecked = tier == SpeedTier.Boost;
-                SpeedOverloadRadio.IsChecked = tier == SpeedTier.Overload;
+                _settingsPage.SpeedStandardRadio.IsChecked = tier == SpeedTier.Standard;
+                _settingsPage.SpeedBoostRadio.IsChecked = tier == SpeedTier.Boost;
+                _settingsPage.SpeedOverloadRadio.IsChecked = tier == SpeedTier.Overload;
             }
             finally
             {
@@ -439,13 +445,13 @@ namespace GeZi
         }
 
         /// <summary>全场总速上限变更（0 = 不限，其余是 KB/s 档位）。</summary>
-        private void OnMaxTotalSpeedChanged(object sender, SelectionChangedEventArgs e)
+        internal void OnMaxTotalSpeedChanged(object sender, SelectionChangedEventArgs e)
         {
             // 构造期 XAML 填充 Items 时可能触发 SelectionChanged，那时 _settings 还没加载——
             // 直接返回，等 SyncMaxTotalSpeedBox 回填。
             if (_settings == null) return;
             if (_applyingSettings) return;
-            int idx = MaxTotalSpeedBox.SelectedIndex;
+            int idx = _settingsPage.MaxTotalSpeedBox.SelectedIndex;
             if (idx < 0 || idx >= MaxTotalSpeedPresets.Length) idx = 0;
             _settings.MaxTotalSpeedKb = MaxTotalSpeedPresets[idx];
 
@@ -481,7 +487,7 @@ namespace GeZi
             _applyingSettings = true;
             try
             {
-                MaxTotalSpeedBox.SelectedIndex = best;
+                _settingsPage.MaxTotalSpeedBox.SelectedIndex = best;
             }
             finally
             {
@@ -541,7 +547,7 @@ namespace GeZi
         }
 
         /// <summary>设置改为**即时生效**，不再有「保存设置」按钮。</summary>
-        private void OnSettingChanged(object sender, RoutedEventArgs e)
+        internal void OnSettingChanged(object sender, RoutedEventArgs e)
         {
             if (_settings == null) return;
             if (_applyingSettings) return;
@@ -558,7 +564,7 @@ namespace GeZi
                 int eff = EffectiveConcurrentTasks();
                 if (eff < 1) eff = 1;
                 if (eff > 3) eff = 3;
-                if (ConcurrentBox != null) ConcurrentBox.SelectedIndex = eff - 1;
+                if (_settingsPage.ConcurrentBox != null) _settingsPage.ConcurrentBox.SelectedIndex = eff - 1;
 
                 bool hdd = false;
                 try
@@ -571,12 +577,12 @@ namespace GeZi
                     // 探测失败：保持下拉可用，实际调度已由 EffectiveConcurrentTasks 兜底
                 }
 
-                if (ConcurrentBox != null)
+                if (_settingsPage.ConcurrentBox != null)
                 {
                     // 2026-12-05 用户要求：**不要禁用**。一个点不开的下拉会让人以为界面坏了；
                     // 允许展开看选项，选完再改回 1 并用灵动岛说明原因（见 OnGuardedSettingChanged）。
-                    ConcurrentBox.IsEnabled = true;
-                    ConcurrentBox.ToolTip = hdd
+                    _settingsPage.ConcurrentBox.IsEnabled = true;
+                    _settingsPage.ConcurrentBox.ToolTip = hdd
                         ? "目标盘是机械硬盘：同时只能跑 1 个任务（磁头在多个文件之间来回寻道，并发越高越慢）。"
                         : "同时跑几个任务。固态盘最多 3 个，再多总速也不会涨。";
                 }
@@ -610,26 +616,26 @@ namespace GeZi
             _applyingSettings = true;
             try
             {
-                MemBufAutoRadio.IsChecked = mb <= 0;
-                MemBuf64Radio.IsChecked = mb == 64;
-                MemBuf128Radio.IsChecked = mb == 128;
-                MemBuf256Radio.IsChecked = mb == 256;
-                MemBuf512Radio.IsChecked = mb == 512;
+                _settingsPage.MemBufAutoRadio.IsChecked = mb <= 0;
+                _settingsPage.MemBuf64Radio.IsChecked = mb == 64;
+                _settingsPage.MemBuf128Radio.IsChecked = mb == 128;
+                _settingsPage.MemBuf256Radio.IsChecked = mb == 256;
+                _settingsPage.MemBuf512Radio.IsChecked = mb == 512;
                 if (mb > 0 && mb != 64 && mb != 128 && mb != 256 && mb != 512)
-                    MemBufAutoRadio.IsChecked = true;
+                    _settingsPage.MemBufAutoRadio.IsChecked = true;
             }
             finally { _applyingSettings = prev; }
         }
 
         /// <summary>2026-12-26：内存写缓存滑块切换 → 立即生效并落盘。</summary>
-        private void OnMemoryBufferChanged(object sender, RoutedEventArgs e)
+        internal void OnMemoryBufferChanged(object sender, RoutedEventArgs e)
         {
             if (_applyingSettings) return;
             int mb;
-            if (ReferenceEquals(sender, MemBuf64Radio)) mb = 64;
-            else if (ReferenceEquals(sender, MemBuf128Radio)) mb = 128;
-            else if (ReferenceEquals(sender, MemBuf256Radio)) mb = 256;
-            else if (ReferenceEquals(sender, MemBuf512Radio)) mb = 512;
+            if (ReferenceEquals(sender, _settingsPage.MemBuf64Radio)) mb = 64;
+            else if (ReferenceEquals(sender, _settingsPage.MemBuf128Radio)) mb = 128;
+            else if (ReferenceEquals(sender, _settingsPage.MemBuf256Radio)) mb = 256;
+            else if (ReferenceEquals(sender, _settingsPage.MemBuf512Radio)) mb = 512;
             else mb = 0;
             if (_settings.MemoryBufferMb == mb) return;
             _settings.MemoryBufferMb = mb;
@@ -652,7 +658,7 @@ namespace GeZi
         }
 
         /// <summary>文本框里按回车 = 立刻生效（不必先点别处）。</summary>
-        private void OnSettingKeyDown(object sender, KeyEventArgs e)
+        internal void OnSettingKeyDown(object sender, KeyEventArgs e)
         {
             if (e.Key != Key.Enter) return;
             if (_applyingSettings) return;
@@ -682,17 +688,22 @@ namespace GeZi
             _ucCookieBoxLoaded = uc;
             _aliyunTokenBoxLoaded = ali;
             _xunleiTokenBoxLoaded = xl;
-            try { if (UcCookieBox != null) UcCookieBox.Text = uc; } catch { /* 控件未加载/已销毁时跳过，基准值已更新，保存时不会被误判为用户修改。 */ }
-            try { if (AliyunTokenBox != null) AliyunTokenBox.Text = ali; } catch { /* 同上 */ }
-            try { if (XunleiTokenBox != null) XunleiTokenBox.Text = xl; } catch { /* 同上 */ }
+            try { if (_loginPage.UcCookieBox != null) _loginPage.UcCookieBox.Text = uc; } catch { /* 控件未加载/已销毁时跳过，基准值已更新，保存时不会被误判为用户修改。 */ }
+            try { if (_loginPage.AliyunTokenBox != null) _loginPage.AliyunTokenBox.Text = ali; } catch { /* 同上 */ }
+            try { if (_loginPage.XunleiTokenBox != null) _loginPage.XunleiTokenBox.Text = xl; } catch { /* 同上 */ }
         }
 
         private void ApplySettings()
         {
+            if (_settingsPage == null)
+            {
+                try { SettingsStore.Save(_settings); } catch { }
+                return;
+            }
             try
             {
                 // 2026-11-02：下拉选择，索引 + 1 = 并发数；空选时回落默认 3。
-                int conc = ConcurrentBox.SelectedIndex >= 0 ? ConcurrentBox.SelectedIndex + 1 : 3;
+                int conc = _settingsPage.ConcurrentBox.SelectedIndex >= 0 ? _settingsPage.ConcurrentBox.SelectedIndex + 1 : 3;
 
                 // 🚨 2026-11-07：**不再写 `_settings.Threads`**。
 
@@ -702,7 +713,7 @@ namespace GeZi
                 bool concHdd = false;
                 try
                 {
-                    string probeDir = NormalizeDir(OutDirBox.Text);
+                    string probeDir = NormalizeDir(_settingsPage.OutDirBox.Text);
                     concHdd = !string.IsNullOrEmpty(probeDir)
                         && GeZi.DownloadEngine.Storage.DiskMedia.TreatsAsHdd(probeDir);
                 }
@@ -713,27 +724,27 @@ namespace GeZi
                 if (!concHdd) _settings.ConcurrentTasks = conc;
 
                 // ⚠️ 必须规范化：用户手输的可能是 `C:/a/b`（正斜杠），
-                _settings.OutDir = NormalizeDir(OutDirBox.Text);
+                _settings.OutDir = NormalizeDir(_settingsPage.OutDirBox.Text);
                 // 🚨 用户把输入框清空 → 存成空串 → 之后 Path.Combine("", 子目录) 是相对路径，
                 if (string.IsNullOrEmpty(_settings.OutDir))
                 {
                     _settings.OutDir = Path.Combine(Util.GetDownloadsFolder(), "鸽子下载");
-                    OutDirBox.Text = _settings.OutDir;
+                    _settingsPage.OutDirBox.Text = _settings.OutDir;
                 }
-                _settings.AutoClean = AutoCleanCheck.IsChecked == true;
-                _settings.StrictVerify = StrictVerifyCheck.IsChecked == true;
+                _settings.AutoClean = _settingsPage.AutoCleanCheck.IsChecked == true;
+                _settings.StrictVerify = _settingsPage.StrictVerifyCheck.IsChecked == true;
                 // 2026-11-01（方案 B）：输入框已删除，这里不再取值、不再改写 PartsRoot，
-                int hddIdx = HddThreadsBox.SelectedIndex;
+                int hddIdx = _settingsPage.HddThreadsBox.SelectedIndex;
                 if (hddIdx < 0 || hddIdx >= HddThreadPresets.Length) hddIdx = 2;   // 默认 32（数组第 3 项，2026-12-04 拍板）
                 _settings.HddMaxConcurrency = HddThreadPresets[hddIdx];
                 GeZi.Core.Support.DownloadSizing.ConfiguredMemoryBudgetBytes =
                     _settings.MemoryBufferMb > 0 ? _settings.MemoryBufferMb * 1024L * 1024L : 0;
                 // 全场总速上限（0 = 不限）：下拉索引 → KB/s。
-                int speedIdx = MaxTotalSpeedBox.SelectedIndex;
+                int speedIdx = _settingsPage.MaxTotalSpeedBox.SelectedIndex;
                 if (speedIdx < 0 || speedIdx >= MaxTotalSpeedPresets.Length) speedIdx = 0;
                 _settings.MaxTotalSpeedKb = MaxTotalSpeedPresets[speedIdx];
                 _settings.OnCloseButton = (CloseAction)Math.Max(0,
-                    Math.Min(2, CloseActionBox.SelectedIndex));
+                    Math.Min(2, _settingsPage.CloseActionBox.SelectedIndex));
 
                 // 多网盘凭证：手动粘贴，落盘时由 SettingsStore 统一 DPAPI 加密。
                 // 用 try 兜住 —— 这几个控件在旧布局里可能不存在，不能因为一个 null 就丢掉整次保存。
@@ -741,18 +752,18 @@ namespace GeZi
                 {
                     // 2026-12-22：只写「用户真改过」的输入框——登录/续期/切换账号会更新 _settings 里的凭证，
                     // 但输入框还是上次回填的旧值；原来无条件覆盖会把 UC/阿里/迅雷的新凭证回退或清空。
-                    if (UcCookieBox != null)
+                    if (_loginPage != null && _loginPage.UcCookieBox != null)
                     {
-                        string ucText = (UcCookieBox.Text ?? "").Trim();
+                        string ucText = (_loginPage.UcCookieBox.Text ?? "").Trim();
                         if (!string.Equals(ucText, _ucCookieBoxLoaded, StringComparison.Ordinal))
                         {
                             _settings.UcCookie = ucText;
                             _ucCookieBoxLoaded = ucText;
                         }
                     }
-                    if (AliyunTokenBox != null)
+                    if (_loginPage != null && _loginPage.AliyunTokenBox != null)
                     {
-                        string aliRaw = (AliyunTokenBox.Text ?? "").Trim();
+                        string aliRaw = (_loginPage.AliyunTokenBox.Text ?? "").Trim();
                         if (!string.Equals(aliRaw, _aliyunTokenBoxLoaded, StringComparison.Ordinal))
                         {
                             // 允许用户在框里贴 at:… （短期令牌）或 rt:… / 裸 refresh_token。
@@ -771,9 +782,9 @@ namespace GeZi
                             _aliyunTokenBoxLoaded = aliRaw;
                         }
                     }
-                    if (XunleiTokenBox != null)
+                    if (_loginPage != null && _loginPage.XunleiTokenBox != null)
                     {
-                        string xlText = (XunleiTokenBox.Text ?? "").Trim();
+                        string xlText = (_loginPage.XunleiTokenBox.Text ?? "").Trim();
                         if (!string.Equals(xlText, _xunleiTokenBoxLoaded, StringComparison.Ordinal))
                         {
                             _settings.XunleiPanToken = xlText;

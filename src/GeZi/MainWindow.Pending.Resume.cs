@@ -57,7 +57,7 @@ namespace GeZi
         /// 在任何时刻都只有一个是"有意义"的（没在下载时点「暂停全部」什么也不会发生），
         /// 合并成一个会自己换文案/图标的按钮更省地方也更清楚。
         /// </remarks>
-        private void OnPauseAllOrResume(object sender, RoutedEventArgs e)
+        internal void OnPauseAllOrResume(object sender, RoutedEventArgs e)
         {
             bool anyRunning = _tasks.Any(t => t.State == JobState.Downloading || t.State == JobState.Queued);
             if (anyRunning)

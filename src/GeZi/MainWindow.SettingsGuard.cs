@@ -49,28 +49,28 @@ namespace GeZi
             _applyingSettings = true;
             try
             {
-                if (ReferenceEquals(origin, ConcurrentBox))
+                if (ReferenceEquals(origin, _settingsPage.ConcurrentBox))
                 {
                     int conc = _settings.ConcurrentTasks;
                     if (conc < 1) conc = 1;
                     if (conc > 3) conc = 3;
-                    ConcurrentBox.SelectedIndex = conc - 1;
+                    _settingsPage.ConcurrentBox.SelectedIndex = conc - 1;
                 }
-                else if (ReferenceEquals(origin, HddThreadsBox))
+                else if (ReferenceEquals(origin, _settingsPage.HddThreadsBox))
                 {
-                    HddThreadsBox.SelectedIndex = HddPresetToIndex(_settings.HddMaxConcurrency);
+                    _settingsPage.HddThreadsBox.SelectedIndex = HddPresetToIndex(_settings.HddMaxConcurrency);
                 }
-                else if (ReferenceEquals(origin, UseSystemProxyCheck))
+                else if (ReferenceEquals(origin, _settingsPage.UseSystemProxyCheck))
                 {
-                    UseSystemProxyCheck.IsChecked = _settings.UseSystemProxy;
+                    _settingsPage.UseSystemProxyCheck.IsChecked = _settings.UseSystemProxy;
                 }
-                else if (ReferenceEquals(origin, AutoCleanCheck))
+                else if (ReferenceEquals(origin, _settingsPage.AutoCleanCheck))
                 {
-                    AutoCleanCheck.IsChecked = _settings.AutoClean;
+                    _settingsPage.AutoCleanCheck.IsChecked = _settings.AutoClean;
                 }
-                else if (ReferenceEquals(origin, OutDirBox))
+                else if (ReferenceEquals(origin, _settingsPage.OutDirBox))
                 {
-                    OutDirBox.Text = _settings.OutDir;
+                    _settingsPage.OutDirBox.Text = _settings.OutDir;
                 }
                 // 其它 sender（「四家网盘分别设置」「浏览…」）在弹窗前就被拦，
                 // 界面状态根本没变，无需回滚。
@@ -87,19 +87,19 @@ namespace GeZi
         // 🚨 守卫必须写在最前面：ApplySettings() 一旦跑起来就已经落盘 + 重建调度器了。
 
         /// <summary>「同时下载任务数」「机械盘连接上限」两个下拉。</summary>
-        private void OnGuardedSettingChanged(object sender, RoutedEventArgs e)
+        internal void OnGuardedSettingChanged(object sender, RoutedEventArgs e)
         {
             if (_settings == null) return;
             if (_applyingSettings) return;
             if (BlockSettingsWhenBusy(sender)) return;
 
             // 2026-12-05 用户要求：机械盘上允许展开下拉看选项，
-            if (ReferenceEquals(sender, ConcurrentBox) && IsConcurrentLockedToHdd())
+            if (ReferenceEquals(sender, _settingsPage.ConcurrentBox) && IsConcurrentLockedToHdd())
             {
                 _applyingSettings = true;
                 try
                 {
-                    if (ConcurrentBox.SelectedIndex != 0) ConcurrentBox.SelectedIndex = 0;
+                    if (_settingsPage.ConcurrentBox.SelectedIndex != 0) _settingsPage.ConcurrentBox.SelectedIndex = 0;
                 }
                 finally
                 {
@@ -128,7 +128,7 @@ namespace GeZi
 
 
         /// <summary>「转存清理」勾选框。</summary>
-        private void OnGuardedSettingClick(object sender, RoutedEventArgs e)
+        internal void OnGuardedSettingClick(object sender, RoutedEventArgs e)
         {
             if (_applyingSettings) return;
             if (BlockSettingsWhenBusy(sender)) return;
@@ -137,7 +137,7 @@ namespace GeZi
 
 
         /// <summary>「跟随 Windows 系统代理」勾选框。</summary>
-        private void OnGuardedProxyChanged(object sender, RoutedEventArgs e)
+        internal void OnGuardedProxyChanged(object sender, RoutedEventArgs e)
         {
             if (_applyingSettings) return;
             if (BlockSettingsWhenBusy(sender)) return;

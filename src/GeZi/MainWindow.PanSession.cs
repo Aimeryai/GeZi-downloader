@@ -783,7 +783,7 @@ namespace GeZi
         {
             try
             {
-                if (FileEmptyState != null)
+                if (_downloadPage.FileEmptyState != null)
                 {
                     // 用筛选计数：筛后空也显空态；
                     int n = string.IsNullOrEmpty(_fileFilter)
@@ -791,18 +791,18 @@ namespace GeZi
                         : (_filesView != null ? _filesView.Cast<object>().Count() : _files.Count);
                     bool loading = _loadingDir && _files.Count == 0 && string.IsNullOrEmpty(_fileFilter);
 
-                    if (FileLoadingState != null)
-                        FileLoadingState.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
+                    if (_downloadPage.FileLoadingState != null)
+                        _downloadPage.FileLoadingState.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
 
-                    FileEmptyState.Visibility = (!loading && n == 0)
+                    _downloadPage.FileEmptyState.Visibility = (!loading && n == 0)
                         ? Visibility.Visible : Visibility.Collapsed;
 
                     // 空态文案按模式：分享「粘贴链接」，网盘「目录空」。
-                    if (FileEmptyText != null)
-                        FileEmptyText.Text = ShareMode ? "还没有内容" : "这个目录是空的";
+                    if (_downloadPage.FileEmptyText != null)
+                        _downloadPage.FileEmptyText.Text = ShareMode ? "还没有内容" : "这个目录是空的";
                 }
-                if (TaskEmptyState != null)
-                    TaskEmptyState.Visibility = _tasks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                if (_tasksPage.TaskEmptyState != null)
+                    _tasksPage.TaskEmptyState.Visibility = _tasks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             }
             catch
             {

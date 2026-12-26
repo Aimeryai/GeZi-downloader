@@ -80,18 +80,18 @@ namespace GeZi
                     // 2026-12-06：播放器卡的机械盘遮罩是纯显示层判断，
                     try
                     {
-                        string veil = win.PlayerHddVeil == null
+                        string veil = win._settingsPage.PlayerHddVeil == null
                             ? "missing"
-                            : (win.PlayerHddVeil.Visibility == Visibility.Visible ? "visible" : "hidden");
-                        string blur = win.PlayerCardContent != null && win.PlayerCardContent.Effect != null
+                            : (win._settingsPage.PlayerHddVeil.Visibility == Visibility.Visible ? "visible" : "hidden");
+                        string blur = win._settingsPage.PlayerCardContent != null && win._settingsPage.PlayerCardContent.Effect != null
                             ? "on" : "off";
-                        string text = win.PlayerHddHint == null
+                        string text = win._settingsPage.PlayerHddHint == null
                             ? "missing"
-                            : (win.PlayerHddHint.Visibility == Visibility.Visible ? "visible" : "hidden");
+                            : (win._settingsPage.PlayerHddHint.Visibility == Visibility.Visible ? "visible" : "hidden");
                         Stage("PlayerHddMask=" + veil + " hint=" + text + " blur=" + blur);
 
                         // 打出实际颜色就能确认链路没断（none = 绑定失败）。
-                        var thumbBrush = win.SpeedThumb != null ? win.SpeedThumb.Background as SolidColorBrush : null;
+                        var thumbBrush = win._settingsPage.SpeedThumb != null ? win._settingsPage.SpeedThumb.Background as SolidColorBrush : null;
                         Stage("SpeedThumb=" + (thumbBrush != null ? thumbBrush.Color.ToString() : "none"));
 
                         // 2026-12-06：左下角小贴士 —— 确认它挂上去了、内容非空。

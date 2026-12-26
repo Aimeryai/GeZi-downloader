@@ -381,7 +381,7 @@ namespace GeZi
         // ---------------- 下载历史 ----------------
 
         /// <summary>「下载历史」：用最简单的窗口列出记录，支持打开/定位/清空。</summary>
-        private void OnOpenHistory(object sender, RoutedEventArgs e)
+        internal void OnOpenHistory(object sender, RoutedEventArgs e)
         {
             var win = new Window
             {

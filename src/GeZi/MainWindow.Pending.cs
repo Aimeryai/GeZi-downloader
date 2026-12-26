@@ -669,7 +669,7 @@ namespace GeZi
         /// <summary>刷新任务页右上角的「未完成 N」入口。</summary>
         private void RefreshPendingEntry()
         {
-            if (PendingEntryBtn == null)
+            if (_tasksPage.PendingEntryBtn == null)
                 return;
             // SyncPending 也可能从后台线程进来，UI 更新统一回主线程。
             if (!Dispatcher.CheckAccess())
@@ -690,26 +690,26 @@ namespace GeZi
             // ⇒ 正确语义：**「稍后再说」只是这次先不续，入口必须留着**，随时能点回去。
             if (count <= 0)
             {
-                PendingEntryBtn.Visibility = Visibility.Collapsed;
+                _tasksPage.PendingEntryBtn.Visibility = Visibility.Collapsed;
                 // 红点角标一起收起 —— 没任务时不该还挂着一个红点。
-                if (PendingBadge != null) PendingBadge.Visibility = Visibility.Collapsed;
+                if (_tasksPage.PendingBadge != null) _tasksPage.PendingBadge.Visibility = Visibility.Collapsed;
                 return;
             }
 
             // 2026-11-01：文案固定「未完成」，数量进右上角红点角标（更醒目、更紧凑）。
             // PendingEntryText 保留（XAML 里已改成固定文字），这里不再拼数字。
-            PendingEntryBtn.Visibility = Visibility.Visible;
+            _tasksPage.PendingEntryBtn.Visibility = Visibility.Visible;
 
-            if (PendingBadge != null)
+            if (_tasksPage.PendingBadge != null)
             {
-                PendingBadge.Visibility = Visibility.Visible;
-                if (PendingBadgeText != null)
-                    PendingBadgeText.Text = count > 99 ? "99+" : count.ToString();
+                _tasksPage.PendingBadge.Visibility = Visibility.Visible;
+                if (_tasksPage.PendingBadgeText != null)
+                    _tasksPage.PendingBadgeText.Text = count > 99 ? "99+" : count.ToString();
             }
         }
 
         /// <summary>点「未完成 N」重新打开续传界面（与启动时那个弹窗是同一个）。</summary>
-        private void OnOpenPendingEntry(object sender, RoutedEventArgs e)
+        internal void OnOpenPendingEntry(object sender, RoutedEventArgs e)
         {
             ShowPendingOnStartup();
         }

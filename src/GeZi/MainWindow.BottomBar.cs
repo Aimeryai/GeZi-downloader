@@ -14,6 +14,7 @@ namespace GeZi
         {
             try
             {
+                if (_tasksPage == null) return;   // 2026-12-26：任务页延迟创建，未创建前不刷底部栏
                 var active = _tasks.Where(t => t != null
                     && (t.State == JobState.Downloading
                         || t.State == JobState.Queued
@@ -35,33 +36,33 @@ namespace GeZi
                 if (total < 0) total = 0;
 
                 string speedText = Util.FormatSize((long)speed) + "/s";
-                SetBottomText(BottomTotalSpeedText, speedText);
+                SetBottomText(_tasksPage.BottomTotalSpeedText, speedText);
 
                 double ratio = total > 0 ? Math.Min(100.0, done * 100.0 / total) : 0;
-                if (BottomTotalProgress != null)
-                    BottomTotalProgress.Value = ratio;
+                if (_tasksPage.BottomTotalProgress != null)
+                    _tasksPage.BottomTotalProgress.Value = ratio;
 
                 string percentText = total > 0
                     ? (Math.Floor(done * 1000.0 / total) / 10.0).ToString("F1") + "%"
                     : "0.0%";
-                SetBottomText(BottomTotalPercentText, percentText);
+                SetBottomText(_tasksPage.BottomTotalPercentText, percentText);
 
                 string bytesText = total > 0
                     ? Util.FormatSize(done) + " / " + Util.FormatSize(total)
                     : "—";
-                SetBottomText(BottomTotalBytesText, bytesText);
+                SetBottomText(_tasksPage.BottomTotalBytesText, bytesText);
 
                 string tasksText = active.Count > 0 ? "正在下载 " + active.Count + " 个任务" : "空闲";
-                SetBottomText(BottomTotalTasksText, tasksText);
+                SetBottomText(_tasksPage.BottomTotalTasksText, tasksText);
 
                 // 2026-12-26（用户：「原本我记得我有个速度折现统计图怎么没了」）：恢复最近 60 秒速度折线。
-                if (BottomSpeedChart != null)
-                    BottomSpeedChart.PushSample(speed);
+                if (_tasksPage.BottomSpeedChart != null)
+                    _tasksPage.BottomSpeedChart.PushSample(speed);
 
-                if (BottomStatusDot != null)
+                if (_tasksPage.BottomStatusDot != null)
                 {
                     var dotBrush = TryFindResource(active.Count > 0 ? "SuccessBrush" : "TextTertiaryBrush") as System.Windows.Media.Brush;
-                    if (dotBrush != null) BottomStatusDot.Fill = dotBrush;
+                    if (dotBrush != null) _tasksPage.BottomStatusDot.Fill = dotBrush;
                 }
             }
             catch

@@ -32,7 +32,7 @@ namespace GeZi
 
 
         /// <summary>入口：点「导出 Cookie」。</summary>
-        private void OnExportCookies(object sender, RoutedEventArgs e)
+        internal void OnExportCookies(object sender, RoutedEventArgs e)
         {
             try
             {

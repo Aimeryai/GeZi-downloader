@@ -147,12 +147,12 @@ namespace GeZi
         // ---- 分享解析 ----
 
         /// <summary>「分享链接」输入框右侧的一键清空（×）。</summary>
-        private void OnClearLinkBox(object sender, RoutedEventArgs e)
+        internal void OnClearLinkBox(object sender, RoutedEventArgs e)
         {
             try
             {
-                LinkBox.Clear();
-                LinkBox.Focus();   // 清空后把焦点还回去，方便直接粘贴下一条
+                _downloadPage.LinkBox.Clear();
+                _downloadPage.LinkBox.Focus();   // 清空后把焦点还回去，方便直接粘贴下一条
             }
             catch
             {
@@ -161,7 +161,7 @@ namespace GeZi
         }
 
         /// <summary>用户常把夸克分享的**整段文案**粘进来，形如： 「我用夸克网盘给你分享了「xxx.pdf」，点击链接或复制整段内容，打开「夸克APP」即可获取。</summary>
-        private void OnLinkBoxPasting(object sender, DataObjectPastingEventArgs e)
+        internal void OnLinkBoxPasting(object sender, DataObjectPastingEventArgs e)
         {
             try
             {
@@ -204,8 +204,8 @@ namespace GeZi
                     if (panInfo != null && !string.IsNullOrEmpty(panInfo.Passcode))
                         pastedPasscode = panInfo.Passcode;
                 }
-                if (!string.IsNullOrEmpty(pastedPasscode) && string.IsNullOrEmpty(PassBox.Text.Trim()))
-                    PassBox.Text = pastedPasscode;
+                if (!string.IsNullOrEmpty(pastedPasscode) && string.IsNullOrEmpty(_downloadPage.PassBox.Text.Trim()))
+                    _downloadPage.PassBox.Text = pastedPasscode;
             }
             catch { /* 粘贴绝不因为这里出错而失败 */ }
         }
@@ -288,11 +288,11 @@ namespace GeZi
             {
                 try
                 {
-                    if (FileList.ItemContainerGenerator.Status != System.Windows.Controls.Primitives.GeneratorStatus.ContainersGenerated) return;
-                    FileList.ItemContainerGenerator.StatusChanged -= onGenerated;
+                    if (_downloadPage.FileList.ItemContainerGenerator.Status != System.Windows.Controls.Primitives.GeneratorStatus.ContainersGenerated) return;
+                    _downloadPage.FileList.ItemContainerGenerator.StatusChanged -= onGenerated;
                     foreach (var kv in pending)
                     {
-                        var container = FileList.ItemContainerGenerator.ContainerFromItem(kv.Key) as FrameworkElement;
+                        var container = _downloadPage.FileList.ItemContainerGenerator.ContainerFromItem(kv.Key) as FrameworkElement;
                         if (container != null) UiMotion.StaggerIn(container, kv.Value);
                     }
                 }
@@ -301,7 +301,7 @@ namespace GeZi
                     // 容器已回收/列表已重建：跳过动画即可
                 }
             };
-            FileList.ItemContainerGenerator.StatusChanged += onGenerated;
+            _downloadPage.FileList.ItemContainerGenerator.StatusChanged += onGenerated;
 
             for (int i = from; i < to; i++)
             {
@@ -374,7 +374,7 @@ namespace GeZi
             return RequireLogin(action);
         }
 
-        private async void OnDownloadSelectedNoSave(object sender, RoutedEventArgs e)
+        internal async void OnDownloadSelectedNoSave(object sender, RoutedEventArgs e)
         {
             if (!ShareMode)
             {
@@ -383,11 +383,11 @@ namespace GeZi
             }
             if (!RequireDownloadAccess("下载")) return;
             long t0 = BusyClock();
-            if (!BeginEnqueue(DownloadSelBtn)) return;
+            if (!BeginEnqueue(_downloadPage.DownloadSelBtn)) return;
             try
             {
                 await StartDownloadAsync(
-                    FileList.SelectedItems.Cast<ShareFileItem>().ToList(), _enqueueCts.Token,
+                    _downloadPage.FileList.SelectedItems.Cast<ShareFileItem>().ToList(), _enqueueCts.Token,
                     forceNoSave: true);
             }
             catch (OperationCanceledException)
@@ -396,20 +396,20 @@ namespace GeZi
             }
             finally
             {
-                await EndEnqueueAsync(DownloadSelBtn, t0);
+                await EndEnqueueAsync(_downloadPage.DownloadSelBtn, t0);
             }
         }
 
-        private async void OnDownloadSelected(object sender, RoutedEventArgs e)
+        internal async void OnDownloadSelected(object sender, RoutedEventArgs e)
         {
             if (!RequireDownloadAccess("下载")) return;
             // 递归展开+取直链→「入队中…」；可点=终止。
             long t0 = BusyClock();
-            if (!BeginEnqueue(DownloadSelBtn)) return;
+            if (!BeginEnqueue(_downloadPage.DownloadSelBtn)) return;
             try
             {
                 await StartDownloadAsync(
-                    FileList.SelectedItems.Cast<ShareFileItem>().ToList(), _enqueueCts.Token);
+                    _downloadPage.FileList.SelectedItems.Cast<ShareFileItem>().ToList(), _enqueueCts.Token);
             }
             catch (OperationCanceledException)
             {
@@ -417,15 +417,15 @@ namespace GeZi
             }
             finally
             {
-                await EndEnqueueAsync(DownloadSelBtn, t0);
+                await EndEnqueueAsync(_downloadPage.DownloadSelBtn, t0);
             }
         }
 
-        private async void OnDownloadAll(object sender, RoutedEventArgs e)
+        internal async void OnDownloadAll(object sender, RoutedEventArgs e)
         {
             if (!RequireDownloadAccess("下载")) return;
             long t0 = BusyClock();
-            if (!BeginEnqueue(DownloadAllBtn)) return;
+            if (!BeginEnqueue(_downloadPage.DownloadAllBtn)) return;
             try
             {
                 await StartDownloadAsync(_files.ToList(), _enqueueCts.Token);
@@ -436,17 +436,17 @@ namespace GeZi
             }
             finally
             {
-                await EndEnqueueAsync(DownloadAllBtn, t0);
+                await EndEnqueueAsync(_downloadPage.DownloadAllBtn, t0);
             }
         }
 
         // ---- 获取直链（导出） ----
 
         /// <summary>「获取直链」—— 取到链接后弹出对话框，**上方**给出三种导出格式按钮： aria2c 命令 / curl 命令 / 纯直链；点任一个即按该格式导出（写文件 + 剪贴板）。</summary>
-        private async void OnFetchLinks(object sender, RoutedEventArgs e)
+        internal async void OnFetchLinks(object sender, RoutedEventArgs e)
         {
             if (!RequireDownloadAccess("获取直链")) return;
-            var selected = FileList.SelectedItems.Cast<ShareFileItem>().ToList();
+            var selected = _downloadPage.FileList.SelectedItems.Cast<ShareFileItem>().ToList();
             if (selected.Count == 0)
             {
                 Log("没有选中任何文件");
@@ -455,7 +455,7 @@ namespace GeZi
 
             // 取直链每文件一次网络，数秒；还要弹窗。
             long t0 = BusyClock();
-            if (!BeginBusy(FetchLinksBtn, "获取中")) return;
+            if (!BeginBusy(_downloadPage.FetchLinksBtn, "获取中")) return;
             SetBusy(true);
             try
             {
@@ -479,7 +479,7 @@ namespace GeZi
                 Log(string.Format("取到 {0} 条直链（{1} 条无链接）。", withUrl.Count, noUrl));
 
                 // 先收加载态再弹窗。
-                await EndBusyAsync(FetchLinksBtn, t0);
+                await EndBusyAsync(_downloadPage.FetchLinksBtn, t0);
                 t0 = 0;
                 ShowLinksDialog(withUrl, noUrl);
             }
@@ -490,7 +490,7 @@ namespace GeZi
             finally
             {
                 SetBusy(false);
-                if (t0 != 0) await EndBusyAsync(FetchLinksBtn, t0);
+                if (t0 != 0) await EndBusyAsync(_downloadPage.FetchLinksBtn, t0);
             }
         }
 

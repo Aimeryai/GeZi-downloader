@@ -770,8 +770,8 @@ namespace GeZi
                                     try { SettingsStore.Save(_settings); } catch { /* 不能静默：连续被拒计数归零后落盘失败，重启仍是旧计数，会让「已停止自动续期」继续生效；SettingsStore.Save 静默吞异常，应记 Detail。 */ }
                                 }
                                 credential = renewed.AccessToken;
-                                if (XunleiTokenBox != null)
-                                    XunleiTokenBox.Text = renewed.AccessToken;
+                                if (_loginPage.XunleiTokenBox != null)
+                                    _loginPage.XunleiTokenBox.Text = renewed.AccessToken;
                                 _settings.XunleiPanToken = renewed.AccessToken;
 
                                 try { provider.Dispose(); } catch { /* 换新令牌前先释放旧 provider；Dispose 失败不影响下面 new XunleiClient 接管，旧实例已不再被引用。 */ }

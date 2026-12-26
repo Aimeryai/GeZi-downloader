@@ -107,14 +107,14 @@ namespace GeZi
 
 
         /// <summary>设置页「个性化」三选一切换。</summary>
-        private void OnThemeChanged(object sender, RoutedEventArgs e)
+        internal void OnThemeChanged(object sender, RoutedEventArgs e)
         {
             // 加载配置回填控件时也会触发 Checked，必须挡掉（否则会把 System 又写回成具体值）
             if (_applyingSettings) return;
 
             AppTheme want;
-            if (ThemeDarkRadio.IsChecked == true) want = AppTheme.Dark;
-            else if (ThemeSystemRadio.IsChecked == true) want = AppTheme.System;
+            if (_settingsPage.ThemeDarkRadio.IsChecked == true) want = AppTheme.Dark;
+            else if (_settingsPage.ThemeSystemRadio.IsChecked == true) want = AppTheme.System;
             else want = AppTheme.Light;
 
             try
@@ -161,9 +161,9 @@ namespace GeZi
             {
                 switch (_settings.Theme)
                 {
-                    case AppTheme.Dark: ThemeDarkRadio.IsChecked = true; break;
-                    case AppTheme.Light: ThemeLightRadio.IsChecked = true; break;
-                    default: ThemeSystemRadio.IsChecked = true; break;
+                    case AppTheme.Dark: _settingsPage.ThemeDarkRadio.IsChecked = true; break;
+                    case AppTheme.Light: _settingsPage.ThemeLightRadio.IsChecked = true; break;
+                    default: _settingsPage.ThemeSystemRadio.IsChecked = true; break;
                 }
                 UpdateThemeHint();
             }
@@ -179,21 +179,21 @@ namespace GeZi
         {
             try
             {
-                if (ThemeHintText == null) return;
+                if (_settingsPage.ThemeHintText == null) return;
 
-                if (ThemeSystemRadio.IsChecked == true)
+                if (_settingsPage.ThemeSystemRadio.IsChecked == true)
                 {
                     // 🚨 2026-11-04 用户要求：文案必须**短到一行**。
                     // ⇒ 文案必须和另外两句一样是单行，卡片高度才恒定。
-                    ThemeHintText.Text = "跟随系统自动切换";
+                    _settingsPage.ThemeHintText.Text = "跟随系统自动切换";
                 }
-                else if (ThemeDarkRadio.IsChecked == true)
+                else if (_settingsPage.ThemeDarkRadio.IsChecked == true)
                 {
-                    ThemeHintText.Text = "始终使用深色界面，不受系统设置影响。";
+                    _settingsPage.ThemeHintText.Text = "始终使用深色界面，不受系统设置影响。";
                 }
                 else
                 {
-                    ThemeHintText.Text = "始终使用浅色界面，不受系统设置影响。";
+                    _settingsPage.ThemeHintText.Text = "始终使用浅色界面，不受系统设置影响。";
                 }
             }
             catch

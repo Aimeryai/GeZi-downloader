@@ -94,9 +94,9 @@ namespace GeZi
 
         // ---- 模式切换 ----
 
-        private async void OnModeChanged(object sender, RoutedEventArgs e)
+        internal async void OnModeChanged(object sender, RoutedEventArgs e)
         {
-            if (SharePanel == null)
+            if (_downloadPage.SharePanel == null)
                 return;
 
             bool nowShare = ShareMode;
@@ -106,10 +106,10 @@ namespace GeZi
 
             // ⚠️原拦截弹窗已删
 
-            SharePanel.Visibility = nowShare ? Visibility.Visible : Visibility.Collapsed;
+            _downloadPage.SharePanel.Visibility = nowShare ? Visibility.Visible : Visibility.Collapsed;
             // 四家切换条仅「我的网盘」；分享链接自带类型。
-            if (DrivePanTabsHost != null)
-                DrivePanTabsHost.Visibility = nowShare ? Visibility.Collapsed : Visibility.Visible;
+            if (_downloadPage.DrivePanTabsHost != null)
+                _downloadPage.DrivePanTabsHost.Visibility = nowShare ? Visibility.Collapsed : Visibility.Visible;
             if (!nowShare)
                 RefreshDrivePanTabs();
 
@@ -160,13 +160,13 @@ namespace GeZi
             if (s == null) return;
 
             // 🚨2026-11-07单向卡顿：
-            var boundSrc = FileList != null ? FileList.ItemsSource : null;
-            try { if (FileList != null) FileList.ItemsSource = null; } catch { /* 解绑 ItemsSource 只是为了一次性填满减少重排；失败时仍在原绑定上逐条 Add，只是退回旧的慢路径，快照内容一条不少。 */ }
+            var boundSrc = _downloadPage.FileList != null ? _downloadPage.FileList.ItemsSource : null;
+            try { if (_downloadPage.FileList != null) _downloadPage.FileList.ItemsSource = null; } catch { /* 解绑 ItemsSource 只是为了一次性填满减少重排；失败时仍在原绑定上逐条 Add，只是退回旧的慢路径，快照内容一条不少。 */ }
 
             _files.Clear();
             foreach (var f in s.Files) _files.Add(f);
 
-            try { if (FileList != null) FileList.ItemsSource = boundSrc ?? _files; } catch { /* ItemsSource 赋值只是换引用、不会因集合内容抛；万一失败，_files 数据完好，下一次 ApplyNav 会用 _files 重新绑定。 */ }
+            try { if (_downloadPage.FileList != null) _downloadPage.FileList.ItemsSource = boundSrc ?? _files; } catch { /* ItemsSource 赋值只是换引用、不会因集合内容抛；万一失败，_files 数据完好，下一次 ApplyNav 会用 _files 重新绑定。 */ }
 
             _curFid = s.CurFid ?? "0";
 
@@ -210,7 +210,7 @@ namespace GeZi
         /// <summary>「解析」是否正在跑。</summary>
         private bool _parseInFlight;
 
-        private async void OnParseClick(object sender, RoutedEventArgs e)
+        internal async void OnParseClick(object sender, RoutedEventArgs e)
         {
             if (_parseInFlight)
             {
@@ -233,7 +233,7 @@ namespace GeZi
         /// <param name="alreadyBusy">调用方已经把这个按钮切成忙态时传 true（口令解析那条路会先 busy 再回头调这里）， 这样按钮不会因为"重复 BeginBusy"被拒而白跑一次。</param>
         private async Task ParseShareCoreAsync(bool alreadyBusy = false)
         {
-            string url = LinkBox.Text.Trim();
+            string url = _downloadPage.LinkBox.Text.Trim();
             if (string.IsNullOrEmpty(url))
             {
                 Log("请先粘贴分享链接");
@@ -250,8 +250,8 @@ namespace GeZi
             }
 
             // 解析分享须分享链接模式；我的网盘下会列自己网盘。
-            if (ShareModeRadio != null && ShareModeRadio.IsChecked != true)
-                ShareModeRadio.IsChecked = true;
+            if (_downloadPage.ShareModeRadio != null && _downloadPage.ShareModeRadio.IsChecked != true)
+                _downloadPage.ShareModeRadio.IsChecked = true;
 
             // 🚨UC跟夸克同链路；其余六家协议独立，走 provider 解析。
             var otherPan = PanUrlParser.Parse(url);
@@ -286,13 +286,13 @@ namespace GeZi
                 await ParseShareCommandAsync(url).ConfigureAwait(true);
                 return;
             }
-            string passcode = string.IsNullOrEmpty(PassBox.Text.Trim()) ? info.Passcode : PassBox.Text.Trim();
+            string passcode = string.IsNullOrEmpty(_downloadPage.PassBox.Text.Trim()) ? info.Passcode : _downloadPage.PassBox.Text.Trim();
             // 文案含提取码则回填，便于判断失败。
-            if (!string.IsNullOrEmpty(info.Passcode) && PassBox.Text.Trim() != info.Passcode)
-                PassBox.Text = info.Passcode;
+            if (!string.IsNullOrEmpty(info.Passcode) && _downloadPage.PassBox.Text.Trim() != info.Passcode)
+                _downloadPage.PassBox.Text = info.Passcode;
             _share.PwdId = info.PwdId;
             // 🚨2026-11-03记原始链接。
-            _share.ShareUrl = LinkBox != null ? LinkBox.Text.Trim() : null;
+            _share.ShareUrl = _downloadPage.LinkBox != null ? _downloadPage.LinkBox.Text.Trim() : null;
             // 提取码留副本：回调不能读PassBox，重解析须用。
             _share.Passcode = passcode;
             _linkCache.Clear();   // 换分享后旧 fid 的直链不再适用
@@ -319,7 +319,7 @@ namespace GeZi
             long t0 = BusyClock();
             // ⚠️alreadyBusy勿再BeginBusy。
             bool ownsBusy = !alreadyBusy;
-            if (ownsBusy && !BeginBusy(ParseBtn, "解析中")) return;
+            if (ownsBusy && !BeginBusy(_downloadPage.ParseBtn, "解析中")) return;
             SetBusy(true);
             try
             {
@@ -364,9 +364,9 @@ namespace GeZi
                 string title = string.IsNullOrEmpty(pex.ShareTitle) ? "" : "：" + pex.ShareTitle;
                 Log("该分享需要提取码" + title + "，请在提取码框填写后重试");
                 NoticeParse("该分享需要提取码，请在提取码框填写后重试");
-                if (PassBox != null)
+                if (_downloadPage.PassBox != null)
                 {
-                    try { PassBox.Focus(); } catch { /* 提取码框已经加载出来，Focus 只影响光标位置；聚焦失败时用户点一下输入框即可，需要提取码的业务分支已正常提示。 */ }
+                    try { _downloadPage.PassBox.Focus(); } catch { /* 提取码框已经加载出来，Focus 只影响光标位置；聚焦失败时用户点一下输入框即可，需要提取码的业务分支已正常提示。 */ }
                 }
             }
             catch (Exception ex)
@@ -380,7 +380,7 @@ namespace GeZi
                 SetBusy(false);
                 // 仅还原自开忙态；alreadyBusy归外层EndBusyAsync。
                 if (ownsBusy)
-                    await EndBusyAsync(ParseBtn, t0);
+                    await EndBusyAsync(_downloadPage.ParseBtn, t0);
             }
         }
 
@@ -431,18 +431,18 @@ namespace GeZi
             _share.ShareRef = shareRef;
 
             // 🚨2026-11-15只认链接内提取码，
-            string typedPasscode = (PassBox != null ? PassBox.Text : "").Trim();
+            string typedPasscode = (_downloadPage.PassBox != null ? _downloadPage.PassBox.Text : "").Trim();
             if (!string.IsNullOrEmpty(typedPasscode))
                 shareRef.Passcode = typedPasscode;
-            else if (!string.IsNullOrEmpty(shareRef.Passcode) && PassBox != null)
-                PassBox.Text = shareRef.Passcode;   // 链接里带码就回填到框里，让用户看得见
+            else if (!string.IsNullOrEmpty(shareRef.Passcode) && _downloadPage.PassBox != null)
+                _downloadPage.PassBox.Text = shareRef.Passcode;   // 链接里带码就回填到框里，让用户看得见
 
             _share.Passcode = shareRef.Passcode ?? "";
 
             // 2026-11-02：分享ID写_share.PwdId。
             _share.PwdId = shareRef.ShareId ?? "";
             // 🚨2026-11-03：记原始链接。
-            _share.ShareUrl = LinkBox != null ? LinkBox.Text.Trim() : null;
+            _share.ShareUrl = _downloadPage.LinkBox != null ? _downloadPage.LinkBox.Text.Trim() : null;
             _share.Stoken = "";   // 阿里/迅雷不走 stoken 那套（provider 内部自己处理）
             _linkCache.Clear();
             _dirCache.Clear();
@@ -451,7 +451,7 @@ namespace GeZi
             long t0 = BusyClock();
             // ⚠️口令路径已忙；再BeginBusy被拒。
             bool ownsBusy = !alreadyBusy;
-            if (ownsBusy && !BeginBusy(ParseBtn, "解析中")) return;
+            if (ownsBusy && !BeginBusy(_downloadPage.ParseBtn, "解析中")) return;
             SetBusy(true);
             try
             {
@@ -494,7 +494,7 @@ namespace GeZi
                 SetBusy(false);
                 // 仅还原自开忙态，余归外层。
                 if (ownsBusy)
-                    await EndBusyAsync(ParseBtn, t0);
+                    await EndBusyAsync(_downloadPage.ParseBtn, t0);
             }
         }
 
@@ -555,9 +555,9 @@ namespace GeZi
         }
 
         /// <summary>双击文件夹进入子目录。 🚨 这是**原版行为**：第三方分支 v2.4 把它改成了「单击直接进入」 并删掉了本处理器，我们**不采纳**那个改动 —— 单击保持"选中"，双击才进目录。</summary>
-        private async void OnFileListDoubleClick(object sender, MouseButtonEventArgs e)
+        internal async void OnFileListDoubleClick(object sender, MouseButtonEventArgs e)
         {
-            var item = FileList.SelectedItem as ShareFileItem;
+            var item = _downloadPage.FileList.SelectedItem as ShareFileItem;
             if (item == null || !item.IsDir)
                 return;
             EnterFolder(item);
@@ -578,7 +578,7 @@ namespace GeZi
             if (!string.IsNullOrEmpty(_fileFilter))
             {
                 _fileFilter = "";
-                try { FileFilterBox.Text = ""; } catch { /* _fileFilter 已在上一行清空，过滤结果不再包含旧词；这里只是把筛选框的显示文字清掉，失败时框里留着旧词但列表已按空筛选铺开。 */ }
+                try { _downloadPage.FileFilterBox.Text = ""; } catch { /* _fileFilter 已在上一行清空，过滤结果不再包含旧词；这里只是把筛选框的显示文字清掉，失败时框里留着旧词但列表已按空筛选铺开。 */ }
             }
 
             _files.Clear();
@@ -647,8 +647,8 @@ namespace GeZi
                 try
                 {
                     _files.Clear();
-                    if (FileEmptyText != null)
-                        FileEmptyText.Text = "目录加载失败：" + ErrorText.Describe(ex) + "，可以点右上角「刷新」重试。";
+                    if (_downloadPage.FileEmptyText != null)
+                        _downloadPage.FileEmptyText.Text = "目录加载失败：" + ErrorText.Describe(ex) + "，可以点右上角「刷新」重试。";
                 }
                 catch
                 {
@@ -769,11 +769,11 @@ namespace GeZi
             }
         }
 
-        private async void OnRefresh(object sender, RoutedEventArgs e)
+        internal async void OnRefresh(object sender, RoutedEventArgs e)
         {
             // 刷新→「刷新中…」。
             long t0 = BusyClock();
-            if (!BeginBusy(DriveRefreshBtn, "刷新中")) return;
+            if (!BeginBusy(_downloadPage.DriveRefreshBtn, "刷新中")) return;
             try
             {
                 // 「刷新」须绕缓存。
@@ -782,11 +782,11 @@ namespace GeZi
             }
             finally
             {
-                await EndBusyAsync(DriveRefreshBtn, t0);
+                await EndBusyAsync(_downloadPage.DriveRefreshBtn, t0);
             }
         }
 
-        private async void OnUp(object sender, RoutedEventArgs e)
+        internal async void OnUp(object sender, RoutedEventArgs e)
         {
             if (_fidStack.Count == 0)
             {
@@ -795,7 +795,7 @@ namespace GeZi
             }
             // ⚠️重入检查先于导航态。
             long t0 = BusyClock();
-            if (!BeginBusy(DriveUpBtn, "返回中")) return;
+            if (!BeginBusy(_downloadPage.DriveUpBtn, "返回中")) return;
             try
             {
                 _curFid = _fidStack.Pop();
@@ -806,14 +806,14 @@ namespace GeZi
             }
             finally
             {
-                await EndBusyAsync(DriveUpBtn, t0);
+                await EndBusyAsync(_downloadPage.DriveUpBtn, t0);
             }
         }
 
         // v2.4单击进入不采纳；OnFileListDoubleClick已恢复。
 
         /// <summary>右键按下时把光标下的行选中（若该行还没被选中）， 这样「下载选中/导出直链」对准的是用户真正点的文件， 且保留已有的多选（右键点在已选中的行上时不破坏多选）。</summary>
-        private void OnFileListRightClick(object sender, MouseButtonEventArgs e)
+        internal void OnFileListRightClick(object sender, MouseButtonEventArgs e)
         {
             var el = e.OriginalSource as System.Windows.DependencyObject;
             while (el != null && !(el is System.Windows.Controls.ListBoxItem))
@@ -821,7 +821,7 @@ namespace GeZi
             var lbi = el as System.Windows.Controls.ListBoxItem;
             if (lbi != null && !lbi.IsSelected)
             {
-                FileList.SelectedItems.Clear();
+                _downloadPage.FileList.SelectedItems.Clear();
                 lbi.IsSelected = true;
             }
 
@@ -829,33 +829,33 @@ namespace GeZi
         }
 
         /// <summary>文件列表右键菜单**即将显示**时，按当前模式/网盘决定「免转存下载」是否出现。</summary>
-        private void OnFileContextMenuOpened(object sender, RoutedEventArgs e)
+        internal void OnFileContextMenuOpened(object sender, RoutedEventArgs e)
         {
             // 只有支持免转存直链的网盘（夸克 / UC / 移动 / 城通）显示该入口。
-            if (NoSaveDownloadMenuItem != null)
+            if (_downloadPage.NoSaveDownloadMenuItem != null)
             {
-                NoSaveDownloadMenuItem.Visibility =
+                _downloadPage.NoSaveDownloadMenuItem.Visibility =
                     ShareMode && LinkRoutePolicy.SupportsNoSaveDirectLink(_share.Kind)
                         ? Visibility.Visible : Visibility.Collapsed;
             }
 
             // 🚨2026-11-03加删除可见性。
             bool canDelete = !ShareMode
-                && FileList != null
-                && FileList.SelectedItems != null
-                && FileList.SelectedItems.Count > 0;
-            if (DeleteFileMenuItem != null)
-                DeleteFileMenuItem.Visibility = canDelete ? Visibility.Visible : Visibility.Collapsed;
-            if (DeleteFileSeparator != null)
-                DeleteFileSeparator.Visibility = canDelete ? Visibility.Visible : Visibility.Collapsed;
+                && _downloadPage.FileList != null
+                && _downloadPage.FileList.SelectedItems != null
+                && _downloadPage.FileList.SelectedItems.Count > 0;
+            if (_downloadPage.DeleteFileMenuItem != null)
+                _downloadPage.DeleteFileMenuItem.Visibility = canDelete ? Visibility.Visible : Visibility.Collapsed;
+            if (_downloadPage.DeleteFileSeparator != null)
+                _downloadPage.DeleteFileSeparator.Visibility = canDelete ? Visibility.Visible : Visibility.Collapsed;
 
             // 🚨2026-11-15加收藏。
             bool canFavoriteFile = ShareMode
-                && FileList != null
-                && FileList.SelectedItems != null
-                && FileList.SelectedItems.Count > 0;
-            if (FavoriteFileMenuItem != null)
-                FavoriteFileMenuItem.Visibility = canFavoriteFile ? Visibility.Visible : Visibility.Collapsed;
+                && _downloadPage.FileList != null
+                && _downloadPage.FileList.SelectedItems != null
+                && _downloadPage.FileList.SelectedItems.Count > 0;
+            if (_downloadPage.FavoriteFileMenuItem != null)
+                _downloadPage.FavoriteFileMenuItem.Visibility = canFavoriteFile ? Visibility.Visible : Visibility.Collapsed;
 
             // 🚨2026-11-02空菜单兜底：
             var cm = sender as System.Windows.Controls.ContextMenu;
@@ -889,14 +889,14 @@ namespace GeZi
 
         private void OnFileListSelectAll(object sender, RoutedEventArgs e)
         {
-            FileList.SelectAll();
+            _downloadPage.FileList.SelectAll();
         }
 
         // 旧「创建分享链接」入口（OnCreateShareSelected）
 
         /// <summary>「删除网盘文件」：把选中的文件/文件夹从**夸克网盘**删除（进回收站后再清空）。</summary>
         /// <summary>右键菜单「删除文件」的入口。</summary>
-        private void OnDeleteSelectedFiles(object sender, RoutedEventArgs e)
+        internal void OnDeleteSelectedFiles(object sender, RoutedEventArgs e)
         {
             OnDeleteCloudSelected(sender, e);
         }
@@ -906,7 +906,7 @@ namespace GeZi
             if (!IsLoggedInAny) { RequireLogin("删除网盘文件"); return; }
             if (ShareMode) { Log("「删除网盘文件」只在「我的网盘」模式下可用（分享里的文件属于分享者）"); return; }
 
-            var selected = FileList.SelectedItems.Cast<ShareFileItem>().ToList();
+            var selected = _downloadPage.FileList.SelectedItems.Cast<ShareFileItem>().ToList();
             if (selected.Count == 0) { Log("没有选中任何文件"); return; }
 
             // 2026-12-04：清回收站仅夸克/UC。
@@ -1025,8 +1025,8 @@ namespace GeZi
         {
             try
             {
-                if (DrivePathBar == null) return;
-                DrivePathBar.Children.Clear();
+                if (_downloadPage.DrivePathBar == null) return;
+                _downloadPage.DrivePathBar.Children.Clear();
 
                 var crumbs = BuildCrumbs();
                 var sepStyle = (Style)FindResource("TertiaryText");
@@ -1034,21 +1034,21 @@ namespace GeZi
                 {
                     if (i > 0)
                     {
-                        DrivePathBar.Children.Add(new TextBlock
+                        _downloadPage.DrivePathBar.Children.Add(new TextBlock
                         {
                             Text = "/",
                             Style = sepStyle,
                             VerticalAlignment = VerticalAlignment.Center,
                         });
                     }
-                    DrivePathBar.Children.Add(MakeCrumbElement(crumbs[i], i));
+                    _downloadPage.DrivePathBar.Children.Add(MakeCrumbElement(crumbs[i], i));
                 }
 
                 // 路径超宽滚最右，显当前层。
-                if (DrivePathScroll != null)
+                if (_downloadPage.DrivePathScroll != null)
                 {
-                    DrivePathScroll.UpdateLayout();
-                    DrivePathScroll.ScrollToRightEnd();
+                    _downloadPage.DrivePathScroll.UpdateLayout();
+                    _downloadPage.DrivePathScroll.ScrollToRightEnd();
                 }
             }
             catch

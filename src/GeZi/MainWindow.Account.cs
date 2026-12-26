@@ -226,9 +226,9 @@ namespace GeZi
             return "请重新登录后再试。";
         }
 
-        private async void OnUcVerifyLogin(object sender, RoutedEventArgs e)
+        internal async void OnUcVerifyLogin(object sender, RoutedEventArgs e)
         {
-            string cookie = UcCookieBox == null ? "" : (UcCookieBox.Text ?? "").Trim();
+            string cookie = _loginPage.UcCookieBox == null ? "" : (_loginPage.UcCookieBox.Text ?? "").Trim();
             if (string.IsNullOrEmpty(cookie))
             {
                 AppDialog.Show(this, "请先填入 UC Cookie，或点「" + LoginEntryName + "」获取。",
@@ -239,14 +239,14 @@ namespace GeZi
             long t0 = BusyClock();
             try
             {
-                if (!BeginBusy(UcVerifyBtn, "验证中")) return;
+                if (!BeginBusy(_loginPage.UcVerifyBtn, "验证中")) return;
                 using (var uc = new UcDriveClient(cookie))
                 {
                     var (ok, nick, error) = await uc.ValidateCookieAsync(cookie);
                     if (ok)
                     {
-                        if (UcCookieBox != null)
-                            UcCookieBox.Text = cookie;
+                        if (_loginPage.UcCookieBox != null)
+                            _loginPage.UcCookieBox.Text = cookie;
                         ApplySettings();
                         Log("UC网盘 登录态有效：" + nick);
 
@@ -271,17 +271,17 @@ namespace GeZi
             }
             finally
             {
-                await EndBusyAsync(UcVerifyBtn, t0);
+                await EndBusyAsync(_loginPage.UcVerifyBtn, t0);
             }
         }
 
         /// <summary>迅雷账号登录（手机号 + 短信验证码）。</summary>
-        private async void OnAliyunVerifyLogin(object sender, RoutedEventArgs e)
+        internal async void OnAliyunVerifyLogin(object sender, RoutedEventArgs e)
         {
             await VerifyProviderLoginAsync(PanKind.Aliyun);
         }
 
-        private async void OnXunleiVerifyLogin(object sender, RoutedEventArgs e)
+        internal async void OnXunleiVerifyLogin(object sender, RoutedEventArgs e)
         {
             await VerifyProviderLoginAsync(PanKind.Xunlei);
         }
@@ -294,8 +294,8 @@ namespace GeZi
             Button btn;
             switch (kind)
             {
-                case PanKind.Aliyun: box = AliyunTokenBox; btn = AliyunVerifyBtn; break;
-                case PanKind.Xunlei: box = XunleiTokenBox; btn = XunleiVerifyBtn; break;
+                case PanKind.Aliyun: box = _loginPage.AliyunTokenBox; btn = _loginPage.AliyunVerifyBtn; break;
+                case PanKind.Xunlei: box = _loginPage.XunleiTokenBox; btn = _loginPage.XunleiVerifyBtn; break;
                 default: box = null; btn = null; break;
             }
             string panName = PanUrlParser.DisplayNameOf(kind);
@@ -330,24 +330,25 @@ namespace GeZi
         /// <summary>刷新"运行时是否可用"的界面状态。</summary>
         private void RefreshUcRuntimeStatus()
         {
+            if (_loginPage == null) return;
             try
             {
                 bool installed = WebView2Runtime.IsInstalled;
 
-                if (UcWebLoginBtn != null)
+                if (_loginPage.UcWebLoginBtn != null)
                 {
-                    UcWebLoginBtn.IsEnabled = installed;
-                    UcWebLoginBtn.ToolTip = installed
+                    _loginPage.UcWebLoginBtn.IsEnabled = installed;
+                    _loginPage.UcWebLoginBtn.ToolTip = installed
                         ? "打开官方登录页，登录成功后自动填入 Cookie"
                         : "需要 WebView2 运行时（Windows 11 预装；Win10 多数已有）。缺失时请用手动粘贴。";
                 }
 
-                if (UcRuntimeStatusText != null)
+                if (_loginPage.UcRuntimeStatusText != null)
                 {
                     // 🎨2026-11-01：旧版恒显WebView2已就绪(156.0.4314.58)=噪音，改仅缺失显示。
                     bool runtimeOk = WebView2Runtime.IsInstalled;
-                    UcRuntimeStatusText.Text = runtimeOk ? "" : WebView2Runtime.DescribeStatus();
-                    UcRuntimeStatusText.Visibility = runtimeOk
+                    _loginPage.UcRuntimeStatusText.Text = runtimeOk ? "" : WebView2Runtime.DescribeStatus();
+                    _loginPage.UcRuntimeStatusText.Visibility = runtimeOk
                         ? Visibility.Collapsed
                         : Visibility.Visible;
                 }
@@ -356,15 +357,15 @@ namespace GeZi
                 string tip = installed
                     ? "打开官方登录页，登录成功后自动填入令牌"
                     : "需要 WebView2 运行时（Windows 11 预装；Win10 多数已有）。缺失时请手动粘贴。";
-                if (AliyunWebLoginBtn != null)
+                if (_loginPage.AliyunWebLoginBtn != null)
                 {
-                    AliyunWebLoginBtn.IsEnabled = installed;
-                    AliyunWebLoginBtn.ToolTip = tip;
+                    _loginPage.AliyunWebLoginBtn.IsEnabled = installed;
+                    _loginPage.AliyunWebLoginBtn.ToolTip = tip;
                 }
-                if (XunleiWebLoginBtn != null)
+                if (_loginPage.XunleiWebLoginBtn != null)
                 {
-                    XunleiWebLoginBtn.IsEnabled = installed;
-                    XunleiWebLoginBtn.ToolTip = tip;
+                    _loginPage.XunleiWebLoginBtn.IsEnabled = installed;
+                    _loginPage.XunleiWebLoginBtn.ToolTip = tip;
                 }
             }
             catch
@@ -378,51 +379,52 @@ namespace GeZi
         /// <summary>刷新登录页八张网盘卡的状态（夸克 / UC / 阿里 / 迅雷 / 139 / 城通 / 天翼 / PikPak）。</summary>
         private void RefreshPanCards()
         {
+            if (_loginPage == null) return;
             try
             {
                 // ⚠️2026-11-01：删「自动续期」等技术后缀⇒loggedHint传空、savedHint改操作指引。
                 // 🚨2026-11-03：按钮统一「登录账号」，提示必用LoginEntryName，否则指向不存在的「内嵌登录」。
                 const string SavedTip = "点「" + LoginEntryName + "」刷新";
 
-                ApplyPanCard(PanKind.Quark, QuarkPanStatusText, QuarkPanHintText,
+                ApplyPanCard(PanKind.Quark, _loginPage.QuarkPanStatusText, _loginPage.QuarkPanHintText,
                     PanCardHasCredential(PanKind.Quark), PanSignedIn(PanKind.Quark),
                     PanAccountName(PanKind.Quark),
                     "", SavedTip, "扫码或" + LoginEntryName);
 
-                ApplyPanCard(PanKind.Uc, UcPanStatusText, UcPanHintText,
+                ApplyPanCard(PanKind.Uc, _loginPage.UcPanStatusText, _loginPage.UcPanHintText,
                     PanCardHasCredential(PanKind.Uc), PanSignedIn(PanKind.Uc),
                     PanAccountName(PanKind.Uc),
                     "", SavedTip, LoginEntryName + "或粘贴 Cookie");
 
-                ApplyPanCard(PanKind.Aliyun, AliyunPanStatusText, AliyunPanHintText,
+                ApplyPanCard(PanKind.Aliyun, _loginPage.AliyunPanStatusText, _loginPage.AliyunPanHintText,
                     PanCardHasCredential(PanKind.Aliyun),
                     PanSignedIn(PanKind.Aliyun),
                     PanAccountName(PanKind.Aliyun),
                     "", SavedTip, LoginEntryName + "或粘贴令牌");
 
                 // 迅雷「短信登录」已删，空态勿提。
-                ApplyPanCard(PanKind.Xunlei, XunleiPanStatusText, XunleiPanHintText,
+                ApplyPanCard(PanKind.Xunlei, _loginPage.XunleiPanStatusText, _loginPage.XunleiPanHintText,
                     PanCardHasCredential(PanKind.Xunlei), PanSignedIn(PanKind.Xunlei),
                     PanAccountName(PanKind.Xunlei),
                     "", SavedTip, LoginEntryName + "或粘贴令牌");
 
                 // 新四家：C139/城通/天翼为网页 Cookie，PikPak 为账密换 refresh_token。
-                ApplyPanCard(PanKind.C139, C139PanStatusText, C139PanHintText,
+                ApplyPanCard(PanKind.C139, _loginPage.C139PanStatusText, _loginPage.C139PanHintText,
                     PanCardHasCredential(PanKind.C139), PanSignedIn(PanKind.C139),
                     PanAccountName(PanKind.C139),
                     "", SavedTip, "网页登录 · Cookie 自动保存");
 
-                ApplyPanCard(PanKind.Ctfile, CtfilePanStatusText, CtfilePanHintText,
+                ApplyPanCard(PanKind.Ctfile, _loginPage.CtfilePanStatusText, _loginPage.CtfilePanHintText,
                     PanCardHasCredential(PanKind.Ctfile), PanSignedIn(PanKind.Ctfile),
                     PanAccountName(PanKind.Ctfile),
                     "", SavedTip, "账号密码登录");
 
-                ApplyPanCard(PanKind.Tianyi, TianyiPanStatusText, TianyiPanHintText,
+                ApplyPanCard(PanKind.Tianyi, _loginPage.TianyiPanStatusText, _loginPage.TianyiPanHintText,
                     PanCardHasCredential(PanKind.Tianyi), PanSignedIn(PanKind.Tianyi),
                     PanAccountName(PanKind.Tianyi),
                     "", SavedTip, "网页登录 · Cookie 自动保存");
 
-                ApplyPanCard(PanKind.PikPak, PikPakPanStatusText, PikPakPanHintText,
+                ApplyPanCard(PanKind.PikPak, _loginPage.PikPakPanStatusText, _loginPage.PikPakPanHintText,
                     PanCardHasCredential(PanKind.PikPak), PanSignedIn(PanKind.PikPak),
                     PanAccountName(PanKind.PikPak),
                     "", SavedTip, "账号密码登录");
@@ -537,9 +539,9 @@ namespace GeZi
             try
             {
                 // 2026-11-01：CookieImportBox删⇒夸克不需Focus。
-                if (key == "Uc" && UcCookieBox != null) UcCookieBox.Focus();
-                else if (key == "Aliyun" && AliyunTokenBox != null) AliyunTokenBox.Focus();
-                else if (key == "Xunlei" && XunleiTokenBox != null) XunleiTokenBox.Focus();
+                if (key == "Uc" && _loginPage.UcCookieBox != null) _loginPage.UcCookieBox.Focus();
+                else if (key == "Aliyun" && _loginPage.AliyunTokenBox != null) _loginPage.AliyunTokenBox.Focus();
+                else if (key == "Xunlei" && _loginPage.XunleiTokenBox != null) _loginPage.XunleiTokenBox.Focus();
             }
             catch
             {
@@ -553,21 +555,21 @@ namespace GeZi
             _panPasteKind = kind;
             bool show = kind != null;
 
-            if (QuarkPastePanel != null)
-                QuarkPastePanel.Visibility = kind == "Quark" ? Visibility.Visible : Visibility.Collapsed;
-            if (UcPastePanel != null)
-                UcPastePanel.Visibility = kind == "Uc" ? Visibility.Visible : Visibility.Collapsed;
-            if (AliyunPastePanel != null)
-                AliyunPastePanel.Visibility = kind == "Aliyun" ? Visibility.Visible : Visibility.Collapsed;
-            if (XunleiPastePanel != null)
-                XunleiPastePanel.Visibility = kind == "Xunlei" ? Visibility.Visible : Visibility.Collapsed;
+            if (_loginPage.QuarkPastePanel != null)
+                _loginPage.QuarkPastePanel.Visibility = kind == "Quark" ? Visibility.Visible : Visibility.Collapsed;
+            if (_loginPage.UcPastePanel != null)
+                _loginPage.UcPastePanel.Visibility = kind == "Uc" ? Visibility.Visible : Visibility.Collapsed;
+            if (_loginPage.AliyunPastePanel != null)
+                _loginPage.AliyunPastePanel.Visibility = kind == "Aliyun" ? Visibility.Visible : Visibility.Collapsed;
+            if (_loginPage.XunleiPastePanel != null)
+                _loginPage.XunleiPastePanel.Visibility = kind == "Xunlei" ? Visibility.Visible : Visibility.Collapsed;
 
-            if (PanPasteRow != null)
-                PanPasteRow.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            if (_loginPage.PanPasteRow != null)
+                _loginPage.PanPasteRow.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
 
-            if (PanPasteLabel != null)
+            if (_loginPage.PanPasteLabel != null)
             {
-                PanPasteLabel.Text =
+                _loginPage.PanPasteLabel.Text =
                     kind == "Quark" ? "夸克网盘 Cookie"
                     : kind == "Uc" ? "UC 网盘 Cookie"
                     : kind == "Aliyun" ? "阿里云盘 refresh_token"
@@ -613,15 +615,15 @@ namespace GeZi
             bool pending = IsLoginPending && !IsLoggedInAny;
             try
             {
-                if (DownloadSelBtn != null)
+                if (_downloadPage.DownloadSelBtn != null)
                 {
-                    DownloadSelBtn.IsEnabled = !pending;
-                    DownloadSelBtn.ToolTip = pending ? "登录态正在恢复中，请稍候…" : null;
+                    _downloadPage.DownloadSelBtn.IsEnabled = !pending;
+                    _downloadPage.DownloadSelBtn.ToolTip = pending ? "登录态正在恢复中，请稍候…" : null;
                 }
-                if (DownloadAllBtn != null)
+                if (_downloadPage.DownloadAllBtn != null)
                 {
-                    DownloadAllBtn.IsEnabled = !pending;
-                    DownloadAllBtn.ToolTip = pending ? "登录态正在恢复中，请稍候…" : null;
+                    _downloadPage.DownloadAllBtn.IsEnabled = !pending;
+                    _downloadPage.DownloadAllBtn.ToolTip = pending ? "登录态正在恢复中，请稍候…" : null;
                 }
             }
             catch
@@ -639,7 +641,7 @@ namespace GeZi
         /// 用户要求「点夸克的账号列表时只显示夸克的账号，点迅雷的显示迅雷的」，
         /// 所以按发送者身上的 Tag（网盘名）过滤。Tag 为空时（理论上不会）退化为全部。
         /// </remarks>
-        private void OnOpenAccounts(object sender, RoutedEventArgs e)
+        internal void OnOpenAccounts(object sender, RoutedEventArgs e)
         {
             PanKind? filter = null;
             var fe = sender as FrameworkElement;

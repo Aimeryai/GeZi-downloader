@@ -381,22 +381,75 @@ namespace GeZi
         private const int MaxClipboardScanChars = 20000;
 
 
-        private bool ShareMode => ShareModeRadio.IsChecked == true;
+        private bool ShareMode => _downloadPage.ShareModeRadio.IsChecked == true;
 
 
         // ---- 单次文件数提醒 ----
         private const int ConfirmThreshold = 100;   // 超过该数量时先弹确认（软提醒）
 
 
+        internal DownloadPage _downloadPage;
+        internal TasksPage _tasksPage;
+        internal SettingsPage _settingsPage;
+        internal LoginPage _loginPage;
+        internal AboutPage _aboutPage;
+
+        /// <summary>2026-12-26：页面延迟创建——切到哪页才实例化哪页（启动只建下载/设置/登录三页）。</summary>
+        private void EnsurePage(int index)
+        {
+            switch (index)
+            {
+                case 0:
+                    if (_downloadPage == null) { _downloadPage = new DownloadPage(); DownloadPageHost.Content = _downloadPage; }
+                    break;
+                case 1:
+                    if (_tasksPage == null)
+                    {
+                        _tasksPage = new TasksPage();
+                        TasksPageHost.Content = _tasksPage;
+                        _tasksPage.TaskList.ItemsSource = _taskView;
+                    }
+                    break;
+                case 2:
+                    if (_settingsPage == null)
+                    {
+                        _settingsPage = new SettingsPage();
+                        SettingsPageHost.Content = _settingsPage;
+                        LoadSettingsToUi();
+                    }
+                    break;
+                case 3:
+                    if (_loginPage == null)
+                    {
+                        _loginPage = new LoginPage();
+                        LoginPageHost.Content = _loginPage;
+                        RefreshUcRuntimeStatus();
+                        RefreshPanCards();
+                        RefreshPanStateList(force: true);
+                    }
+                    break;
+                case 4:
+                    if (_aboutPage == null)
+                    {
+                        _aboutPage = new AboutPage();
+                        AboutPageHost.Content = _aboutPage;
+                        RefreshAboutPage();
+                    }
+                    break;
+            }
+        }
+
         public MainWindow()
         {
             InitializeComponent();
+            EnsurePage(0);
+            Tabs.SelectionChanged += (s, e) => EnsurePage(Tabs.SelectedIndex);
 
             // 2026-12-04：诊断探针（卡顿/慢操作/资源）。
             // 须在 InitializeComponent 后启动（要 Dispatcher）。
             DiagProbe.Sink = LogDetail;
             DiagProbe.Start(Dispatcher);
-            FileList.ItemsSource = _files;
+            _downloadPage.FileList.ItemsSource = _files;
             // 目录筛选视图（空=全显）。
             _filesView = System.Windows.Data.CollectionViewSource.GetDefaultView(_files);
             _filesView.Filter = o =>
@@ -416,8 +469,8 @@ namespace GeZi
             // ⚠️个数须与XAML ListBox.GroupStyle相等；免绑定失败。
             _taskView.GroupDescriptions.Add(
                 new System.Windows.Data.PropertyGroupDescription("TaskGroupName"));
-            TaskList.ItemsSource = _taskView;
-            ShareModeRadio.IsChecked = true;
+            if (_tasksPage != null) _tasksPage.TaskList.ItemsSource = _taskView;
+            _downloadPage.ShareModeRadio.IsChecked = true;
 
             // 侧栏与内容区初始对齐。
             UpdateAccountCard(null, 0, 0);
@@ -442,7 +495,7 @@ namespace GeZi
             _files.CollectionChanged += (s, e) => RequestUpdateEmptyStates();
 
             // 快滑到底续载下一页（见 LoadDirAsync/LoadMoreItems）。
-            FileList.AddHandler(System.Windows.Controls.ScrollViewer.ScrollChangedEvent,
+            _downloadPage.FileList.AddHandler(System.Windows.Controls.ScrollViewer.ScrollChangedEvent,
                 new System.Windows.Controls.ScrollChangedEventHandler(OnFileListScrollChanged));
             _tasks.CollectionChanged += (s, e) =>
             {
@@ -948,7 +1001,7 @@ namespace GeZi
             UpdatePauseAllButton(force: true);
 
             // 2026-11-02：版本号启动填一次。
-            try { RefreshAboutPage(); } catch { }
+            if (_aboutPage != null) { try { RefreshAboutPage(); } catch { } }
         }
 
 

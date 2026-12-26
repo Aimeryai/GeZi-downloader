@@ -215,7 +215,7 @@ namespace GeZi
         /// <param name="force">true = 忽略签名缓存强制重建（按钮刚被点击时用）。</param>
         private void UpdatePauseAllButton(bool force = false)
         {
-            if (PauseAllBtn == null) return;
+            if (_tasksPage == null || _tasksPage.PauseAllBtn == null) return;
 
             bool anyRunning = _tasks.Any(t => t.State == JobState.Downloading || t.State == JobState.Queued);
             bool anyPaused = _tasks.Any(t => t.State == JobState.Paused);
@@ -223,22 +223,22 @@ namespace GeZi
             if (!force && sig == _pauseAllSig) return;
             _pauseAllSig = sig;
 
-            PauseAllBtn.IsEnabled = anyRunning || anyPaused;
+            _tasksPage.PauseAllBtn.IsEnabled = anyRunning || anyPaused;
             if (anyRunning)
             {
-                PauseAllBtn.Content = BuildToolIconText("IconPause", "暂停全部", 2.0);
-                PauseAllBtn.ToolTip = "暂停所有正在下载 / 排队的任务";
+                _tasksPage.PauseAllBtn.Content = BuildToolIconText("IconPause", "暂停全部", 2.0);
+                _tasksPage.PauseAllBtn.ToolTip = "暂停所有正在下载 / 排队的任务";
             }
             else if (anyPaused)
             {
-                PauseAllBtn.Content = BuildToolIconText("IconPlay", "恢复全部", 1.6);
-                PauseAllBtn.ToolTip = "恢复所有已暂停的任务";
+                _tasksPage.PauseAllBtn.Content = BuildToolIconText("IconPlay", "恢复全部", 1.6);
+                _tasksPage.PauseAllBtn.ToolTip = "恢复所有已暂停的任务";
             }
             else
             {
                 // 无任务置灰；固定「暂停全部」。
-                PauseAllBtn.Content = BuildToolIconText("IconPause", "暂停全部", 2.0);
-                PauseAllBtn.ToolTip = "当前没有任务";
+                _tasksPage.PauseAllBtn.Content = BuildToolIconText("IconPause", "暂停全部", 2.0);
+                _tasksPage.PauseAllBtn.ToolTip = "当前没有任务";
             }
         }
 

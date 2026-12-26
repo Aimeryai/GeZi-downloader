@@ -51,12 +51,12 @@ namespace GeZi
 {
         /// <summary>设置页「跟随系统代理」开关（2026-10-11 新增）。</summary>
         /// <summary>链接池换链加速开关（2026-12-05）。</summary>
-        private void OnLinkPoolChanged(object sender, RoutedEventArgs e)
+        internal void OnLinkPoolChanged(object sender, RoutedEventArgs e)
         {
             if (_applyingSettings) return;
             try
             {
-                bool on = LinkPoolOnRadio.IsChecked == true;
+                bool on = _settingsPage.LinkPoolOnRadio.IsChecked == true;
                 // 2026-12-26 第十八轮（用户：「当打开此功能的时候应该有弹窗提示风险」）
                 if (on && _settings.AltLinks < 2)
                 {
@@ -69,7 +69,7 @@ namespace GeZi
                     {
                         bool was = _applyingSettings;
                         _applyingSettings = true;
-                        try { LinkPoolOffRadio.IsChecked = true; }
+                        try { _settingsPage.LinkPoolOffRadio.IsChecked = true; }
                         finally { _applyingSettings = was; }
                         return;
                     }
@@ -93,7 +93,7 @@ namespace GeZi
             if (_applyingSettings) return;
             try
             {
-                bool on = UseSystemProxyCheck.IsChecked == true;
+                bool on = _settingsPage.UseSystemProxyCheck.IsChecked == true;
                 _settings.UseSystemProxy = on;
                 SettingsStore.Save(_settings);
                 NetworkOptions.UseSystemProxy = on;
@@ -150,7 +150,7 @@ namespace GeZi
         {
             ct.ThrowIfCancellationRequested();
             // ⚠️ 必须在**任何 await 之前**取快照：下载准备期间用户可能双击进别的目录，
-            // _pathList 会变（提取码同理，下载器回调更不能回头读 PassBox）。
+            // _pathList 会变（提取码同理，下载器回调更不能回头读 _downloadPage.PassBox）。
             string shareDir = CurrentShareRelDir();
             string passcode = _share.Passcode;
             string startFid = _share.StartFid;
@@ -426,14 +426,14 @@ namespace GeZi
         /// <summary>2026-12-20：把配置里的 per-pan 连接数回填到八段选择器上。</summary>
         private void SyncPanThreadRadios()
         {
-            SyncOnePanThreadRadio(PanThreadQuarkRadio, "夸克网盘", _settings.ThreadsQuark);
-            SyncOnePanThreadRadio(PanThreadUcRadio, "UC 网盘", _settings.ThreadsUc);
-            SyncOnePanThreadRadio(PanThreadAliyunRadio, "阿里云盘", _settings.ThreadsAliyun);
-            SyncOnePanThreadRadio(PanThreadXunleiRadio, "迅雷云盘", _settings.ThreadsXunlei);
-            SyncOnePanThreadRadio(PanThreadC139Radio, "移动云盘", _settings.ThreadsC139);
-            SyncOnePanThreadRadio(PanThreadCtfileRadio, "城通网盘", _settings.ThreadsCtfile);
-            SyncOnePanThreadRadio(PanThreadTianyiRadio, "天翼云盘", _settings.ThreadsTianyi);
-            SyncOnePanThreadRadio(PanThreadPikPakRadio, "PikPak", _settings.ThreadsPikPak);
+            SyncOnePanThreadRadio(_settingsPage.PanThreadQuarkRadio, "夸克网盘", _settings.ThreadsQuark);
+            SyncOnePanThreadRadio(_settingsPage.PanThreadUcRadio, "UC 网盘", _settings.ThreadsUc);
+            SyncOnePanThreadRadio(_settingsPage.PanThreadAliyunRadio, "阿里云盘", _settings.ThreadsAliyun);
+            SyncOnePanThreadRadio(_settingsPage.PanThreadXunleiRadio, "迅雷云盘", _settings.ThreadsXunlei);
+            SyncOnePanThreadRadio(_settingsPage.PanThreadC139Radio, "移动云盘", _settings.ThreadsC139);
+            SyncOnePanThreadRadio(_settingsPage.PanThreadCtfileRadio, "城通网盘", _settings.ThreadsCtfile);
+            SyncOnePanThreadRadio(_settingsPage.PanThreadTianyiRadio, "天翼云盘", _settings.ThreadsTianyi);
+            SyncOnePanThreadRadio(_settingsPage.PanThreadPikPakRadio, "PikPak", _settings.ThreadsPikPak);
         }
 
         /// <summary>单段回填：只写 ToolTip，不动 IsChecked（理由见 SyncPanThreadRadios）。</summary>
@@ -446,20 +446,20 @@ namespace GeZi
         }
 
         /// <summary>点四段网盘选择器的某一段：该段自己反色（RadioButton 模板）， 然后打开**这一家**的连接数弹窗。</summary>
-        private void OnPerPanSegmentChecked(object sender, RoutedEventArgs e)
+        internal void OnPerPanSegmentChecked(object sender, RoutedEventArgs e)
         {
             if (_applyingSettings) return;
             if (BlockSettingsWhenBusy(sender)) return;
 
             PanKind kind = PanKind.Quark;
-            if (ReferenceEquals(sender, PanThreadUcRadio)) kind = PanKind.Uc;
-            else if (ReferenceEquals(sender, PanThreadAliyunRadio)) kind = PanKind.Aliyun;
-            else if (ReferenceEquals(sender, PanThreadXunleiRadio)) kind = PanKind.Xunlei;
+            if (ReferenceEquals(sender, _settingsPage.PanThreadUcRadio)) kind = PanKind.Uc;
+            else if (ReferenceEquals(sender, _settingsPage.PanThreadAliyunRadio)) kind = PanKind.Aliyun;
+            else if (ReferenceEquals(sender, _settingsPage.PanThreadXunleiRadio)) kind = PanKind.Xunlei;
             // 2026-12-20：第二条胶囊的新四家。不加判断会静默落进夸克分支（开错弹窗）。
-            else if (ReferenceEquals(sender, PanThreadC139Radio)) kind = PanKind.C139;
-            else if (ReferenceEquals(sender, PanThreadCtfileRadio)) kind = PanKind.Ctfile;
-            else if (ReferenceEquals(sender, PanThreadTianyiRadio)) kind = PanKind.Tianyi;
-            else if (ReferenceEquals(sender, PanThreadPikPakRadio)) kind = PanKind.PikPak;
+            else if (ReferenceEquals(sender, _settingsPage.PanThreadC139Radio)) kind = PanKind.C139;
+            else if (ReferenceEquals(sender, _settingsPage.PanThreadCtfileRadio)) kind = PanKind.Ctfile;
+            else if (ReferenceEquals(sender, _settingsPage.PanThreadTianyiRadio)) kind = PanKind.Tianyi;
+            else if (ReferenceEquals(sender, _settingsPage.PanThreadPikPakRadio)) kind = PanKind.PikPak;
 
             OpenPerPanThreadsDialog(kind);
         }
@@ -688,15 +688,15 @@ namespace GeZi
                 _applyingSettings = true;
                 try
                 {
-                    PanThreadQuarkRadio.IsChecked = false;
-                    PanThreadUcRadio.IsChecked = false;
-                    PanThreadAliyunRadio.IsChecked = false;
-                    PanThreadXunleiRadio.IsChecked = false;
+                    _settingsPage.PanThreadQuarkRadio.IsChecked = false;
+                    _settingsPage.PanThreadUcRadio.IsChecked = false;
+                    _settingsPage.PanThreadAliyunRadio.IsChecked = false;
+                    _settingsPage.PanThreadXunleiRadio.IsChecked = false;
                     // 2026-12-20：第二条胶囊的新四家也要清，否则会留下一个永久反色的段。
-                    PanThreadC139Radio.IsChecked = false;
-                    PanThreadCtfileRadio.IsChecked = false;
-                    PanThreadTianyiRadio.IsChecked = false;
-                    PanThreadPikPakRadio.IsChecked = false;
+                    _settingsPage.PanThreadC139Radio.IsChecked = false;
+                    _settingsPage.PanThreadCtfileRadio.IsChecked = false;
+                    _settingsPage.PanThreadTianyiRadio.IsChecked = false;
+                    _settingsPage.PanThreadPikPakRadio.IsChecked = false;
                 }
                 finally
                 {

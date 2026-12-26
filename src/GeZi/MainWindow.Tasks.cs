@@ -116,34 +116,34 @@ namespace GeZi
         }
 
         /// <summary>文件列表筛选框变化：只按名称包含关键字过滤，不改动底层集合。</summary>
-        private void OnFileFilterChanged(object sender, TextChangedEventArgs e)
+        internal void OnFileFilterChanged(object sender, TextChangedEventArgs e)
         {
-            _fileFilter = (FileFilterBox.Text ?? "").Trim();
+            _fileFilter = (_downloadPage.FileFilterBox.Text ?? "").Trim();
             try { _filesView?.Refresh(); } catch { /* 筛选词已写入 _fileFilter，Refresh 只负责立即重排视图；失败时下一次集合变化或再次输入会按同一谓词重筛。 */ }
         }
 
         /// <summary>2026-12-26（用户：「搜索按钮刚开始只是一个搜索的图标，点击搜索的时候才会把后面的输入框也显示」「打开之后没有动画特别丑」）：
         /// 点击放大镜宽度动画展开输入框并聚焦；失焦且为空时动画收回图标。</summary>
-        private void OnFileFilterHostClick(object sender, MouseButtonEventArgs e)
+        internal void OnFileFilterHostClick(object sender, MouseButtonEventArgs e)
         {
             try
             {
-                if (FileFilterHost == null) return;
+                if (_downloadPage.FileFilterHost == null) return;
                 // 2026-12-26 第二十轮（用户：「搜索框展开的时候再点击搜索图标会导致动画重复播放逻辑不对」）：
                 // 已展开时再点图标只聚焦输入框，不重播展开动画。
-                if (FileFilterBox.Visibility == Visibility.Visible)
+                if (_downloadPage.FileFilterBox.Visibility == Visibility.Visible)
                 {
-                    FileFilterBox.Focus();
+                    _downloadPage.FileFilterBox.Focus();
                     e.Handled = true;
                     return;
                 }
-                FileFilterBox.Visibility = Visibility.Visible;
+                _downloadPage.FileFilterBox.Visibility = Visibility.Visible;
                 var anim = new DoubleAnimation(32, 190, TimeSpan.FromMilliseconds(160))
                 {
                     EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
                 };
-                FileFilterHost.BeginAnimation(FrameworkElement.WidthProperty, anim);
-                FileFilterBox.Focus();
+                _downloadPage.FileFilterHost.BeginAnimation(FrameworkElement.WidthProperty, anim);
+                _downloadPage.FileFilterBox.Focus();
                 e.Handled = true;
             }
             catch
@@ -152,13 +152,13 @@ namespace GeZi
             }
         }
 
-        private void OnFileFilterLostFocus(object sender, RoutedEventArgs e)
+        internal void OnFileFilterLostFocus(object sender, RoutedEventArgs e)
         {
             try
             {
-                if (FileFilterHost == null) return;
-                if (!string.IsNullOrEmpty(FileFilterBox.Text)) return;
-                var anim = new DoubleAnimation(FileFilterHost.ActualWidth, 32, TimeSpan.FromMilliseconds(140))
+                if (_downloadPage.FileFilterHost == null) return;
+                if (!string.IsNullOrEmpty(_downloadPage.FileFilterBox.Text)) return;
+                var anim = new DoubleAnimation(_downloadPage.FileFilterHost.ActualWidth, 32, TimeSpan.FromMilliseconds(140))
                 {
                     EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
                 };
@@ -166,16 +166,16 @@ namespace GeZi
                 {
                     try
                     {
-                        FileFilterHost.BeginAnimation(FrameworkElement.WidthProperty, null);
-                        FileFilterHost.Width = 32;
-                        FileFilterBox.Visibility = Visibility.Collapsed;
+                        _downloadPage.FileFilterHost.BeginAnimation(FrameworkElement.WidthProperty, null);
+                        _downloadPage.FileFilterHost.Width = 32;
+                        _downloadPage.FileFilterBox.Visibility = Visibility.Collapsed;
                     }
                     catch
                     {
                         // 收回失败保持原样
                     }
                 };
-                FileFilterHost.BeginAnimation(FrameworkElement.WidthProperty, anim);
+                _downloadPage.FileFilterHost.BeginAnimation(FrameworkElement.WidthProperty, anim);
             }
             catch
             {
@@ -697,19 +697,19 @@ namespace GeZi
         // 原因：原仅全暂停/恢复/取消，慢任务
 
         /// <summary>右键按下时把光标下的任务选中，这样菜单动作能对准用户真正点的那一行。</summary>
-        private void OnTaskListRightClick(object sender, MouseButtonEventArgs e)
+        internal void OnTaskListRightClick(object sender, MouseButtonEventArgs e)
         {
             var lbi = FindListBoxItem(e.OriginalSource as DependencyObject);
             if (lbi == null) return;
 
             // 先单选中该行，免右键未选中却影响别行。
             if (lbi.IsSelected) return;
-            TaskList.SelectedItems.Clear();
+            _tasksPage.TaskList.SelectedItems.Clear();
             lbi.IsSelected = true;
         }
 
         /// <summary>右键菜单弹出前，先确认光标真的落在一个任务行上；点在列表空白处 就 e.Handled = true 拦住，菜单不弹（用户反馈「右键空白位置也出现右键选项」）。</summary>
-        private void OnTaskListContextMenuOpening(object sender, ContextMenuEventArgs e)
+        internal void OnTaskListContextMenuOpening(object sender, ContextMenuEventArgs e)
         {
             // 菜单由右击ListBoxItem定；null即空白。
             var lbi = FindListBoxItem(e.OriginalSource as DependencyObject);
@@ -720,7 +720,7 @@ namespace GeZi
         // ⚠️双击不再打开文件。
 
         /// <summary>右键菜单打开时按选中任务的**实际状态**决定显示哪些项、文案是什么。</summary>
-        private void OnTaskContextMenuOpened(object sender, RoutedEventArgs e)
+        internal void OnTaskContextMenuOpened(object sender, RoutedEventArgs e)
         {
             var list = TasksFromMenu(sender);
             if (list.Count == 0) return;
@@ -734,31 +734,31 @@ namespace GeZi
 
             // 全暂停→恢复；有在跑→暂停。
             bool allPaused = live.Count > 0 && live.All(x => x.State == JobState.Paused);
-            TaskPauseResumeItem.Header = allPaused ? "恢复" : "暂停";
-            TaskPauseResumeIcon.Data = allPaused
+            _tasksPage.TaskPauseResumeItem.Header = allPaused ? "恢复" : "暂停";
+            _tasksPage.TaskPauseResumeIcon.Data = allPaused
                 ? (Geometry)FindResource("IconPlay")
                 : (Geometry)FindResource("IconPause");
 
-            TaskPauseResumeItem.Visibility = anyLive ? Visibility.Visible : Visibility.Collapsed;
-            TaskCancelItem.Visibility = anyLive ? Visibility.Visible : Visibility.Collapsed;
+            _tasksPage.TaskPauseResumeItem.Visibility = anyLive ? Visibility.Visible : Visibility.Collapsed;
+            _tasksPage.TaskCancelItem.Visibility = anyLive ? Visibility.Visible : Visibility.Collapsed;
 
             // 🚨重试仅含失败时现（SyncPending）。
             bool anyFailed = list.Any(x => x.State == JobState.Failed);
-            TaskRetryItem.Visibility = anyFailed ? Visibility.Visible : Visibility.Collapsed;
+            _tasksPage.TaskRetryItem.Visibility = anyFailed ? Visibility.Visible : Visibility.Collapsed;
 
             // 播放：选中有一能播即显示。
-            TaskPlayItem.Visibility = list.Any(x => x.CanPlay)
+            _tasksPage.TaskPlayItem.Visibility = list.Any(x => x.CanPlay)
                 ? Visibility.Visible : Visibility.Collapsed;
 
             // 分隔条随可见性，免双横线/末尾横线。
-            TaskMenuSep1.Visibility = (TaskPlayItem.Visibility == Visibility.Visible
-                                       || TaskCancelItem.Visibility == Visibility.Visible
-                                       || TaskRetryItem.Visibility == Visibility.Visible)
+            _tasksPage.TaskMenuSep1.Visibility = (_tasksPage.TaskPlayItem.Visibility == Visibility.Visible
+                                       || _tasksPage.TaskCancelItem.Visibility == Visibility.Visible
+                                       || _tasksPage.TaskRetryItem.Visibility == Visibility.Visible)
                 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         /// <summary>「重试下载」：让失败的任务从断点接着下。</summary>
-        private void OnTaskRetry(object sender, RoutedEventArgs e)
+        internal void OnTaskRetry(object sender, RoutedEventArgs e)
         {
             var list = TasksFromMenu(sender);
             if (list.Count == 0) return;
@@ -770,7 +770,7 @@ namespace GeZi
         }
 
         /// <summary>「暂停 / 恢复」合并后的入口：选中里还有在跑的就暂停，全暂停了就恢复。</summary>
-        private void OnTaskPauseResume(object sender, RoutedEventArgs e)
+        internal void OnTaskPauseResume(object sender, RoutedEventArgs e)
         {
             var list = TasksFromMenu(sender);
             if (list.Count == 0) return;
@@ -789,7 +789,7 @@ namespace GeZi
         }
 
         /// <summary>任务行上那个**图标式播放/暂停切换按钮**（图标会随状态互换）。</summary>
-        private void OnTaskTogglePause(object sender, RoutedEventArgs e)
+        internal void OnTaskTogglePause(object sender, RoutedEventArgs e)
         {
             var t = (sender as System.Windows.Controls.Button)?.Tag as TaskItem;
             if (t == null) return;
@@ -797,7 +797,7 @@ namespace GeZi
             else PauseTask(t);
         }
 
-        private void OnTaskCancel(object sender, RoutedEventArgs e)
+        internal void OnTaskCancel(object sender, RoutedEventArgs e)
         {
             foreach (var t in TasksFromMenu(sender)) CancelTask(t);
         }
@@ -806,7 +806,7 @@ namespace GeZi
 
         /// <summary>「删除本地文件」：清掉目标文件 + 分片目录 + .qmeta。</summary>
         /// <summary>「删除本地文件」= **不要这个任务了**：先取消下载，再删掉本地文件与分片。</summary>
-        private void OnTaskDeleteLocal(object sender, RoutedEventArgs e)
+        internal void OnTaskDeleteLocal(object sender, RoutedEventArgs e)
         {
             var list = TasksFromMenu(sender)
                 .Where(x => x?.Job != null && !string.IsNullOrEmpty(x.Job.Dest))
@@ -1020,14 +1020,14 @@ namespace GeZi
         }
 
         /// <summary>分类 Tab 切换。只改过滤器 + Refresh， 不重建集合 —— 保证滚动位置、选中项、绑定都不受影响。</summary>
-        private void OnTaskFilterChanged(object sender, RoutedEventArgs e)
+        internal void OnTaskFilterChanged(object sender, RoutedEventArgs e)
         {
             try
             {
-                if (TaskFilterActive == null) return;   // 初始化期间控件尚未就绪
-                if (TaskFilterAll.IsChecked == true) _taskFilter = "all";
-                else if (TaskFilterActive.IsChecked == true) _taskFilter = "active";
-                else if (TaskFilterFailed.IsChecked == true) _taskFilter = "failed";
+                if (_tasksPage.TaskFilterActive == null) return;   // 初始化期间控件尚未就绪
+                if (_tasksPage.TaskFilterAll.IsChecked == true) _taskFilter = "all";
+                else if (_tasksPage.TaskFilterActive.IsChecked == true) _taskFilter = "active";
+                else if (_tasksPage.TaskFilterFailed.IsChecked == true) _taskFilter = "failed";
                 else _taskFilter = "done";
                 if (_taskView != null) _taskView.Refresh();
                 UpdateTaskFilterCounts();
@@ -1043,7 +1043,7 @@ namespace GeZi
         {
             try
             {
-                if (TaskFilterCountText == null) return;
+                if (_tasksPage.TaskFilterCountText == null) return;
                 int n = 0;
                 foreach (var t in _tasks)
                 {
@@ -1064,7 +1064,7 @@ namespace GeZi
                     }
                     if (hit) n++;
                 }
-                TaskFilterCountText.Text = n > 0 ? "共 " + n + " 条" : "";
+                _tasksPage.TaskFilterCountText.Text = n > 0 ? "共 " + n + " 条" : "";
             }
             catch
             {

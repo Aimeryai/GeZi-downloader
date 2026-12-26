@@ -144,7 +144,7 @@ namespace GeZi
 
 
         /// <summary>文件列表的左键点击策略（在 PreviewMouseLeftButtonDown / 隧道阶段统一裁决）： · **Shift+点击 = 离散多选**（只切换点中的这一项），**不做连选**； · **Ctrl+点击 …</summary>
-        private void OnListPreviewMouseDown(object sender, MouseButtonEventArgs e)
+        internal void OnListPreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
             var mods = Keyboard.Modifiers;
             var item = FindListBoxItem(e.OriginalSource as DependencyObject);
@@ -218,7 +218,7 @@ namespace GeZi
         }
 
 
-        private void OnClearDone(object sender, RoutedEventArgs e)
+        internal void OnClearDone(object sender, RoutedEventArgs e)
         {
             for (int i = _tasks.Count - 1; i >= 0; i--)
             {
@@ -238,7 +238,7 @@ namespace GeZi
         /// <summary>从右键菜单的动作里取出**要操作的全部任务**。</summary>
         private List<TaskItem> TasksFromMenu(object sender)
         {
-            var list = TaskList.SelectedItems.OfType<TaskItem>().ToList();
+            var list = _tasksPage.TaskList.SelectedItems.OfType<TaskItem>().ToList();
             if (list.Count > 0) return list;
             var one = (sender as System.Windows.Controls.MenuItem)?.Tag as TaskItem;
             return one != null ? new List<TaskItem> { one } : new List<TaskItem>();
@@ -248,7 +248,7 @@ namespace GeZi
         /// <summary>从右键菜单的动作里取出目标任务：优先用选中的，回退按钮 Tag。</summary>
         private TaskItem TaskFromMenu(object sender)
         {
-            return (TaskList.SelectedItem as TaskItem)
+            return (_tasksPage.TaskList.SelectedItem as TaskItem)
                    ?? ((sender as System.Windows.Controls.MenuItem)?.Tag as TaskItem);
         }
 
@@ -339,10 +339,10 @@ namespace GeZi
         /// 这一步就会卡好几秒 —— 原来是同步调用，等于把整个窗口冻住（点哪都没反应）。
         /// 现在把探测丢到后台线程，按钮就地显示「检测中」+ 转圈。
         /// </remarks>
-        private async void OnRecheckPlayer(object sender, RoutedEventArgs e)
+        internal async void OnRecheckPlayer(object sender, RoutedEventArgs e)
         {
             long t0 = BusyClock();
-            if (!BeginBusy(RecheckPlayerBtn, "检测中")) return;
+            if (!BeginBusy(_settingsPage.RecheckPlayerBtn, "检测中")) return;
             try
             {
                 // 用户可能刚装/刚卸 VLC：清掉探测缓存再找，并让任务行的「播放」按钮跟着变。
@@ -358,12 +358,12 @@ namespace GeZi
                 catch (Exception ex)
                 {
                     // 🚨 2026-11-04：播放器卡拆成「结论 + 路径 + 圆点」三个控件后，
-                    // 失败分支不能再只写 PlayerStatusText（那样圆点还停在旧颜色）。
+                    // 失败分支不能再只写 _settingsPage.PlayerStatusText（那样圆点还停在旧颜色）。
                     ApplyPlayerStatus(null);
-                    if (PlayerPathText != null)
+                    if (_settingsPage.PlayerPathText != null)
                     {
-                        PlayerPathText.Text = "检测失败：" + ex.Message;
-                        PlayerPathText.ToolTip = PlayerPathText.Text;
+                        _settingsPage.PlayerPathText.Text = "检测失败：" + ex.Message;
+                        _settingsPage.PlayerPathText.ToolTip = _settingsPage.PlayerPathText.Text;
                     }
                     return;
                 }
@@ -371,12 +371,12 @@ namespace GeZi
             }
             finally
             {
-                await EndBusyAsync(RecheckPlayerBtn, t0);
+                await EndBusyAsync(_settingsPage.RecheckPlayerBtn, t0);
             }
         }
 
 
-        private void OnGetVlc(object sender, RoutedEventArgs e)
+        internal void OnGetVlc(object sender, RoutedEventArgs e)
         {
             const string url = "https://www.videolan.org/vlc/";
             // 都失败就**弹窗**给用户，并把网址原文显示出来供复制 —— Log 里
@@ -565,7 +565,7 @@ namespace GeZi
                 var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
                 string v = "v" + (ver != null ? ver.ToString(3) : "?");
                 // 2026-12-21：信息卡里的「版本」项删了（与品牌卡徽章重复），只剩徽章一处。
-                if (AboutVersionBadge != null) AboutVersionBadge.Text = v;
+                if (_aboutPage.AboutVersionBadge != null) _aboutPage.AboutVersionBadge.Text = v;
             }
             catch
             {
@@ -574,7 +574,7 @@ namespace GeZi
         }
 
         /// <summary>关于页「检查更新」：复用现有的更新服务。</summary>
-        private void OnAboutCheckUpdate(object sender, RoutedEventArgs e)
+        internal void OnAboutCheckUpdate(object sender, RoutedEventArgs e)
         {
             // 🚨🚨 2026-11-02 修「检查更新点击后没有任何效果」：
             // 根因是**反馈只写进了日志区**，而日志区在「任务」页 ——
@@ -609,12 +609,12 @@ namespace GeZi
         {
             try
             {
-                if (AboutUpdateStatusText == null)
+                if (_aboutPage.AboutUpdateStatusText == null)
                     return;
-                AboutUpdateStatusText.Text = text ?? "";
+                _aboutPage.AboutUpdateStatusText.Text = text ?? "";
                 bool empty = string.IsNullOrEmpty(text);
-                AboutUpdateStatusText.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
-                AboutUpdateStatusText.SetResourceReference(
+                _aboutPage.AboutUpdateStatusText.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+                _aboutPage.AboutUpdateStatusText.SetResourceReference(
                     TextBlock.ForegroundProperty,
                     isError ? "DangerBrush" : "TextTertiaryBrush");
                 if (empty)
@@ -628,10 +628,10 @@ namespace GeZi
                     _aboutStatusTimer.Tick += (s2, e2) =>
                     {
                         _aboutStatusTimer.Stop();
-                        if (AboutUpdateStatusText != null)
+                        if (_aboutPage.AboutUpdateStatusText != null)
                         {
-                            AboutUpdateStatusText.Visibility = Visibility.Collapsed;
-                            AboutUpdateStatusText.Text = "";
+                            _aboutPage.AboutUpdateStatusText.Visibility = Visibility.Collapsed;
+                            _aboutPage.AboutUpdateStatusText.Text = "";
                         }
                     };
                 }
@@ -726,7 +726,7 @@ namespace GeZi
 
 
         /// <summary>关于页「赞赏支持」：**只弹赞赏码**，不打开整个关于窗口。</summary>
-        private void OnAboutReward(object sender, RoutedEventArgs e)
+        internal void OnAboutReward(object sender, RoutedEventArgs e)
         {
             // 🚨🚨 2026-11-03 修「点赞赏支持弹出了旧版关于界面」：
             try
@@ -740,7 +740,7 @@ namespace GeZi
         }
 
         /// <summary>关于页「开源地址」（2026-11-03 按用户要求把「GitHub 开源地址」精简为「开源地址」）。</summary>
-        private void OnAboutGithub(object sender, RoutedEventArgs e)
+        internal void OnAboutGithub(object sender, RoutedEventArgs e)
         {
             if (!ShellLaunch.OpenUrl(AboutRepoUrl))
             {
@@ -752,7 +752,7 @@ namespace GeZi
         }
 
         /// <summary>关于页「作者 B 站」。</summary>
-        private void OnAboutBilibili(object sender, RoutedEventArgs e)
+        internal void OnAboutBilibili(object sender, RoutedEventArgs e)
         {
             if (!ShellLaunch.OpenUrl(AboutBiliUrl))
             {

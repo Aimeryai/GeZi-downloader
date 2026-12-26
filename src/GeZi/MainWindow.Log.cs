@@ -448,7 +448,7 @@ namespace GeZi
         }
 
         /// <summary>底部日志按钮：打开（或唤回）独立运行日志窗口。</summary>
-        private void OnOpenLogWindow(object sender, RoutedEventArgs e)
+        internal void OnOpenLogWindow(object sender, RoutedEventArgs e)
         {
             try
             {

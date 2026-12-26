@@ -59,14 +59,16 @@ namespace GeZi
         /// <param name="kind">这个昵称/容量**属于哪家网盘**。</param>
         private void SyncLoginPageState(string nick, long used, long total, PanKind? kind = null)
         {
-            if (PanStateList == null)
-                return;
-            // 登录/续期/登出/切换后把设置页的凭证输入框同步成最新值（避免保存设置时把旧值写回）。
-            try { SyncCredentialBoxesFromSettings(); } catch { /* 设置页输入框未建好时跳过；保存时按差异判断不会覆盖凭证。 */ }
-            // ⚠️须挂此处，非仅 LoadSettingsToUi。
-            RefreshPanCards();
-            // 四家切换条随账号状态。
-            RefreshDrivePanTabs();
+            bool hasUi = _loginPage != null && _loginPage.PanStateList != null;
+            if (hasUi)
+            {
+                // 登录/续期/登出/切换后把设置页的凭证输入框同步成最新值（避免保存设置时把旧值写回）。
+                try { SyncCredentialBoxesFromSettings(); } catch { /* 设置页输入框未建好时跳过；保存时按差异判断不会覆盖凭证。 */ }
+                // ⚠️须挂此处，非仅 LoadSettingsToUi。
+                RefreshPanCards();
+                // 四家切换条随账号状态。
+                RefreshDrivePanTabs();
+            }
             // 🚨延后 2.5 秒再验。
             if (!_panAccount.PanLiveDone && !_panAccount.PanLiveValidating)
             {
@@ -118,28 +120,28 @@ namespace GeZi
             _loginTotal = total;
             // 🚨2026-12-20：登录/登出/删号后必须**立刻**变状态。
             // 这里原来不带 force，300ms 节流会把关键帧吞掉 ——
-            RefreshPanStateList(force: true);
+            if (hasUi) RefreshPanStateList(force: true);
         }
 
         /// <summary>重建「当前状态」卡：四家网盘各占一行，各自显示自己的昵称与凭证状态。</summary>
         /// <summary>切换「当前状态」卡右上角的「正在验证登录态…」提示（旋转圈 + 文案）。</summary>
         private void SetPanStateBusy(bool busy)
         {
-            if (PanStateBusyHint == null || PanStateBusySpinner == null)
+            if (_loginPage == null || _loginPage.PanStateBusyHint == null || _loginPage.PanStateBusySpinner == null)
                 return;
 
             try
             {
                 if (!busy)
                 {
-                    PanStateBusyHint.Visibility = Visibility.Collapsed;
-                    if (PanStateBusySpin != null)
-                        PanStateBusySpin.BeginAnimation(RotateTransform.AngleProperty, null);
+                    _loginPage.PanStateBusyHint.Visibility = Visibility.Collapsed;
+                    if (_loginPage.PanStateBusySpin != null)
+                        _loginPage.PanStateBusySpin.BeginAnimation(RotateTransform.AngleProperty, null);
                     return;
                 }
 
-                PanStateBusyHint.Visibility = Visibility.Visible;
-                if (PanStateBusySpin == null)
+                _loginPage.PanStateBusyHint.Visibility = Visibility.Visible;
+                if (_loginPage.PanStateBusySpin == null)
                     return;
 
                 // 30°/帧。
@@ -150,7 +152,7 @@ namespace GeZi
                     Duration = new Duration(TimeSpan.FromSeconds(1)),
                     RepeatBehavior = RepeatBehavior.Forever,
                 };
-                PanStateBusySpin.BeginAnimation(RotateTransform.AngleProperty, spin);
+                _loginPage.PanStateBusySpin.BeginAnimation(RotateTransform.AngleProperty, spin);
             }
             catch
             {
@@ -169,7 +171,7 @@ namespace GeZi
 
         private void RefreshPanStateList(bool force = false)
         {
-            if (PanStateList == null)
+            if (_loginPage == null || _loginPage.PanStateList == null)
                 return;
             // 🚨2026-11-07：切页三处刷新300ms合并；force=true用于关键帧（SyncLoginPageState）。
             DateTime nowUtc = DateTime.UtcNow;
@@ -178,7 +180,7 @@ namespace GeZi
             _panStateLastRebuildUtc = nowUtc;
             try
             {
-                PanStateList.Children.Clear();
+                _loginPage.PanStateList.Children.Clear();
 
                 // 取本家最近档案（LoadAll 已排序）。
                 var byPan = new Dictionary<PanKind, AccountProfile>();
@@ -224,13 +226,13 @@ namespace GeZi
 
                 // 2026-12-26（用户：「左右两边中间应该加个竖线作为区分，还有左边应该是夸克 UC 阿里 迅雷」）：
                 // 3 列 Grid：左列 4 家 / 竖线 / 右列 4 家。
-                PanStateList.RowDefinitions.Clear();
-                PanStateList.ColumnDefinitions.Clear();
-                PanStateList.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                PanStateList.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                PanStateList.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                _loginPage.PanStateList.RowDefinitions.Clear();
+                _loginPage.PanStateList.ColumnDefinitions.Clear();
+                _loginPage.PanStateList.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                _loginPage.PanStateList.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                _loginPage.PanStateList.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 for (int r = 0; r < 4; r++)
-                    PanStateList.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    _loginPage.PanStateList.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
                 for (int i = 0; i < kinds.Length; i++)
                 {
@@ -241,7 +243,7 @@ namespace GeZi
                     var cell = BuildPanStateRow(kinds[i], acc, row == 3);
                     Grid.SetColumn(cell, col);
                     Grid.SetRow(cell, row);
-                    PanStateList.Children.Add(cell);
+                    _loginPage.PanStateList.Children.Add(cell);
                 }
 
                 var divider = new Border
@@ -254,7 +256,7 @@ namespace GeZi
                 Grid.SetColumn(divider, 1);
                 Grid.SetRow(divider, 0);
                 Grid.SetRowSpan(divider, 4);
-                PanStateList.Children.Add(divider);
+                _loginPage.PanStateList.Children.Add(divider);
             }
             catch
             {
@@ -276,7 +278,7 @@ namespace GeZi
 
         private void RefreshDrivePanTabs()
         {
-            if (DrivePanTabs == null)
+            if (_downloadPage.DrivePanTabs == null)
                 return;
             try
             {
@@ -307,7 +309,7 @@ namespace GeZi
                     return;
                 }
 
-                DrivePanTabs.Children.Clear();
+                _downloadPage.DrivePanTabs.Children.Clear();
                 _driveTabs.Clear();
                 // hover 仅提亮字色。
                 var tabStyle = TryFindResource("DrivePanTabButton") as Style;
@@ -367,19 +369,19 @@ namespace GeZi
                     btn.MouseLeave += (s2, e2) => label.SetResourceReference(TextBlock.ForegroundProperty,
                         entry.Active ? "TextPrimaryBrush" : "TextSecondaryBrush");
                     btn.Click += OnDrivePanTabClick;
-                    DrivePanTabs.Children.Add(btn);
+                    _downloadPage.DrivePanTabs.Children.Add(btn);
                 }
 
                 // 入视觉树时 Width=0，须等布局；一次性 LayoutUpdated 后退订。
                 EventHandler placeThumb = null;
                 placeThumb = (s, ev) =>
                 {
-                    DrivePanTabs.LayoutUpdated -= placeThumb;
+                    _downloadPage.DrivePanTabs.LayoutUpdated -= placeThumb;
                     // 切网盘走滑动；首次显示/登录变化直接落位。
                     PlaceDrivePanThumb(_panThumbAnimate);
                     _panThumbAnimate = false;
                 };
-                DrivePanTabs.LayoutUpdated += placeThumb;
+                _downloadPage.DrivePanTabs.LayoutUpdated += placeThumb;
             }
             catch
             {
@@ -390,9 +392,9 @@ namespace GeZi
         /// <summary>把「我的网盘」切换条底下的滑块挪到当前选中那一家下面。</summary>
         private void PlaceDrivePanThumb(bool animate)
         {
-            if (DrivePanThumb == null || DrivePanTabs == null) return;
+            if (_downloadPage.DrivePanThumb == null || _downloadPage.DrivePanTabs == null) return;
             Button target = null;
-            foreach (var child in DrivePanTabs.Children)
+            foreach (var child in _downloadPage.DrivePanTabs.Children)
             {
                 var b = child as Button;
                 if (b == null) continue;
@@ -402,20 +404,20 @@ namespace GeZi
             }
             if (target == null || target.ActualWidth <= 0)
             {
-                DrivePanThumb.Width = 0;
+                _downloadPage.DrivePanThumb.Width = 0;
                 return;
             }
             // 🚨滑块须覆全按钮，相邻相接。
             double x;
-            try { x = target.TranslatePoint(new Point(0, 0), DrivePanTabsRoot).X; }
+            try { x = target.TranslatePoint(new Point(0, 0), _downloadPage.DrivePanTabsRoot).X; }
             catch { return; }
             double w = target.ActualWidth;
 
-            DrivePanThumb.Width = w;
+            _downloadPage.DrivePanThumb.Width = w;
             if (!animate)
             {
-                DrivePanThumbShift.BeginAnimation(TranslateTransform.XProperty, null);
-                DrivePanThumbShift.X = x;
+                _downloadPage.DrivePanThumbShift.BeginAnimation(TranslateTransform.XProperty, null);
+                _downloadPage.DrivePanThumbShift.X = x;
                 return;
             }
             var anim = new DoubleAnimation
@@ -424,7 +426,7 @@ namespace GeZi
                 Duration = TimeSpan.FromMilliseconds(160),
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
             };
-            DrivePanThumbShift.BeginAnimation(TranslateTransform.XProperty, anim);
+            _downloadPage.DrivePanThumbShift.BeginAnimation(TranslateTransform.XProperty, anim);
         }
 
         /// <summary>点了「我的网盘」上方的某一家网盘：把当前账号切到那一家。</summary>

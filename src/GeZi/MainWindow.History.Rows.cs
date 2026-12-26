@@ -286,7 +286,7 @@ namespace GeZi
         }
 
         /// <summary>文件区工具栏上那个「解析历史」按钮（h 键之外看得见的入口）。</summary>
-        private void OnShareHistoryButtonClick(object sender, RoutedEventArgs e)
+        internal void OnShareHistoryButtonClick(object sender, RoutedEventArgs e)
         {
             ShowHistoryPanel();
         }

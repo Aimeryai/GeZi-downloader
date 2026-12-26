@@ -265,8 +265,8 @@ namespace GeZi
         /// </remarks>
         private void SetBusy(bool busy)
         {
-            foreach (var b in new[] { ParseBtn, DownloadSelBtn, DownloadAllBtn,
-                                      DriveRefreshBtn, DriveUpBtn, FetchLinksBtn })
+            foreach (var b in new[] { _downloadPage.ParseBtn, _downloadPage.DownloadSelBtn, _downloadPage.DownloadAllBtn,
+                                      _downloadPage.DriveRefreshBtn, _downloadPage.DriveUpBtn, _downloadPage.FetchLinksBtn })
             {
                 if (b == null) continue;
                 // 可终止态须可点（SetBusy外不影响IsEnabled）。
@@ -357,7 +357,7 @@ namespace GeZi
         private void UpdateDirMoreHint()
         {
             // 删「已显示 N 项」提示，分页保留。
-            if (FileMoreHint != null) FileMoreHint.Visibility = Visibility.Collapsed;
+            if (_downloadPage.FileMoreHint != null) _downloadPage.FileMoreHint.Visibility = Visibility.Collapsed;
         }
 
         /// <summary>把分配结果写进日志（只在"不是所有任务都一样"时打，避免刷屏）。</summary>
@@ -449,7 +449,8 @@ namespace GeZi
         /// <summary>下载目录在机械盘上时，把播放器卡整块做「不可用」处理。</summary>
         private void RefreshPlayerHddMask()
         {
-            if (PlayerHddVeil == null || PlayerHddHint == null || PlayerCardContent == null) return;
+            if (_settingsPage == null) return;
+            if (_settingsPage.PlayerHddVeil == null || _settingsPage.PlayerHddHint == null || _settingsPage.PlayerCardContent == null) return;
             try
             {
                 string dir = (_settings != null ? _settings.OutDir : null ?? "").Trim();
@@ -458,12 +459,12 @@ namespace GeZi
                 // 原判 Hdd，Unknown 不遮；
                 bool hdd = GeZi.DownloadEngine.Storage.DiskMedia.TreatsAsHdd(dir);
 
-                PlayerHddVeil.Visibility = hdd ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
-                PlayerHddHint.Visibility = hdd ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+                _settingsPage.PlayerHddVeil.Visibility = hdd ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+                _settingsPage.PlayerHddHint.Visibility = hdd ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
                 if (hdd)
                 {
-                    PlayerCardContent.Opacity = 0.35;
-                    var blur = PlayerCardContent.Effect as System.Windows.Media.Effects.BlurEffect;
+                    _settingsPage.PlayerCardContent.Opacity = 0.35;
+                    var blur = _settingsPage.PlayerCardContent.Effect as System.Windows.Media.Effects.BlurEffect;
                     if (blur == null)
                     {
                         blur = new System.Windows.Media.Effects.BlurEffect
@@ -471,14 +472,14 @@ namespace GeZi
                             KernelType = System.Windows.Media.Effects.KernelType.Gaussian,
                             Radius = 6,
                         };
-                        PlayerCardContent.Effect = blur;
+                        _settingsPage.PlayerCardContent.Effect = blur;
                     }
                     blur.Radius = 6;
                 }
                 else
                 {
-                    PlayerCardContent.Opacity = 1.0;
-                    PlayerCardContent.Effect = null;
+                    _settingsPage.PlayerCardContent.Opacity = 1.0;
+                    _settingsPage.PlayerCardContent.Effect = null;
                 }
             }
             catch
@@ -490,9 +491,9 @@ namespace GeZi
         /// <summary>把探测结果落到 UI —— 纯 UI 操作，必须在 UI 线程调用。</summary>
         /// <remarks>
         /// 🚨 2026-11-04 播放器卡重做后，状态拆成三个控件：
-        ///   · <c>PlayerStatusText</c> —— 一句结论（「VLC 已就绪」/「未检测到 VLC」）；
-        ///   · <c>PlayerPathText</c>  —— 路径或补充说明（一行灰字，超长省略号）；
-        ///   · <c>PlayerStatusDot</c> —— 状态圆点（绿=可用，橙=降级）。
+        ///   · <c>_settingsPage.PlayerStatusText</c> —— 一句结论（「VLC 已就绪」/「未检测到 VLC」）；
+        ///   · <c>_settingsPage.PlayerPathText</c>  —— 路径或补充说明（一行灰字，超长省略号）；
+        ///   · <c>_settingsPage.PlayerStatusDot</c> —— 状态圆点（绿=可用，橙=降级）。
         /// 旧版把「结论 + 路径 + 长篇解释」全塞进一个 TextBlock，字号一样、读起来是一坨。
         /// </remarks>
         private void ApplyPlayerStatus(PlayerLocator.Player p)
@@ -502,37 +503,37 @@ namespace GeZi
                 if (p == null)
                 {
                     // 🚨仅提 VLC（2026-10-04）：余者未适配。
-                    PlayerStatusText.Text = "未检测到 VLC";
-                    if (PlayerPathText != null)
+                    _settingsPage.PlayerStatusText.Text = "未检测到 VLC";
+                    if (_settingsPage.PlayerPathText != null)
                     {
                         // 2026-12-20（用户）：这句太长，压成一行。
-                        PlayerPathText.Text = "装好 VLC 才能边下边看";
-                        PlayerPathText.ToolTip = PlayerPathText.Text;
+                        _settingsPage.PlayerPathText.Text = "装好 VLC 才能边下边看";
+                        _settingsPage.PlayerPathText.ToolTip = _settingsPage.PlayerPathText.Text;
                     }
-                    if (PlayerStatusDot != null)
+                    if (_settingsPage.PlayerStatusDot != null)
                     {
-                        PlayerStatusDot.SetResourceReference(
+                        _settingsPage.PlayerStatusDot.SetResourceReference(
                             System.Windows.Shapes.Shape.FillProperty, "WarningBrush");
                     }
-                    GetVlcBtn.Visibility = System.Windows.Visibility.Visible;
-                    if (PlayerVersionBadge != null) PlayerVersionBadge.Visibility = System.Windows.Visibility.Collapsed;
+                    _settingsPage.GetVlcBtn.Visibility = System.Windows.Visibility.Visible;
+                    if (_settingsPage.PlayerVersionBadge != null) _settingsPage.PlayerVersionBadge.Visibility = System.Windows.Visibility.Collapsed;
                 }
                 else
                 {
-                    PlayerStatusText.Text = "VLC 已就绪";
-                    if (PlayerPathText != null)
+                    _settingsPage.PlayerStatusText.Text = "VLC 已就绪";
+                    if (_settingsPage.PlayerPathText != null)
                     {
-                        PlayerPathText.Text = p.ExePath ?? "";
-                        PlayerPathText.ToolTip = p.ExePath;
+                        _settingsPage.PlayerPathText.Text = p.ExePath ?? "";
+                        _settingsPage.PlayerPathText.ToolTip = p.ExePath;
                     }
-                    if (PlayerStatusDot != null)
+                    if (_settingsPage.PlayerStatusDot != null)
                     {
-                        PlayerStatusDot.SetResourceReference(
+                        _settingsPage.PlayerStatusDot.SetResourceReference(
                             System.Windows.Shapes.Shape.FillProperty, "SuccessBrush");
                     }
-                    GetVlcBtn.Visibility = System.Windows.Visibility.Collapsed;
+                    _settingsPage.GetVlcBtn.Visibility = System.Windows.Visibility.Collapsed;
                     // 2026-12-25：标题行右侧显示 VLC 版本徽章（读 exe 文件版本，取前三段）。
-                    if (PlayerVersionBadge != null && PlayerVersionText != null)
+                    if (_settingsPage.PlayerVersionBadge != null && _settingsPage.PlayerVersionText != null)
                     {
                         try
                         {
@@ -545,33 +546,33 @@ namespace GeZi
                             if (parts.Length > 3) ver = parts[0] + "." + parts[1] + "." + parts[2];
                             if (string.IsNullOrEmpty(ver))
                             {
-                                PlayerVersionBadge.Visibility = System.Windows.Visibility.Collapsed;
+                                _settingsPage.PlayerVersionBadge.Visibility = System.Windows.Visibility.Collapsed;
                             }
                             else
                             {
-                                PlayerVersionText.Text = "VLC " + ver;
-                                PlayerVersionBadge.Visibility = System.Windows.Visibility.Visible;
+                                _settingsPage.PlayerVersionText.Text = "VLC " + ver;
+                                _settingsPage.PlayerVersionBadge.Visibility = System.Windows.Visibility.Visible;
                             }
                         }
                         catch
                         {
-                            PlayerVersionBadge.Visibility = System.Windows.Visibility.Collapsed;
+                            _settingsPage.PlayerVersionBadge.Visibility = System.Windows.Visibility.Collapsed;
                         }
                     }
                 }
             }
             catch (Exception ex)
             {
-                if (PlayerStatusText != null) PlayerStatusText.Text = "检测播放器失败";
-                if (PlayerVersionBadge != null) PlayerVersionBadge.Visibility = System.Windows.Visibility.Collapsed;
-                if (PlayerPathText != null)
+                if (_settingsPage.PlayerStatusText != null) _settingsPage.PlayerStatusText.Text = "检测播放器失败";
+                if (_settingsPage.PlayerVersionBadge != null) _settingsPage.PlayerVersionBadge.Visibility = System.Windows.Visibility.Collapsed;
+                if (_settingsPage.PlayerPathText != null)
                 {
-                    PlayerPathText.Text = ex.Message;
-                    PlayerPathText.ToolTip = ex.Message;
+                    _settingsPage.PlayerPathText.Text = ex.Message;
+                    _settingsPage.PlayerPathText.ToolTip = ex.Message;
                 }
-                if (PlayerStatusDot != null)
+                if (_settingsPage.PlayerStatusDot != null)
                 {
-                    PlayerStatusDot.SetResourceReference(
+                    _settingsPage.PlayerStatusDot.SetResourceReference(
                         System.Windows.Shapes.Shape.FillProperty, "DangerBrush");
                 }
             }

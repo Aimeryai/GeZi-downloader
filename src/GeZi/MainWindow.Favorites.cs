@@ -66,7 +66,7 @@ namespace GeZi
         // ============================================================
 
         /// <summary>工具栏上那个空心星星按钮（搜索框与「上级」之间）。</summary>
-        private void OnFavoriteButtonClick(object sender, RoutedEventArgs e)
+        internal void OnFavoriteButtonClick(object sender, RoutedEventArgs e)
         {
             ShowFavoritePanel();
         }
@@ -483,11 +483,11 @@ namespace GeZi
         // ============================================================
 
         /// <summary>链接输入框右键「收藏链接」。</summary>
-        private void OnFavoriteLinkClick(object sender, RoutedEventArgs e)
+        internal void OnFavoriteLinkClick(object sender, RoutedEventArgs e)
         {
             try
             {
-                string raw = LinkBox != null ? LinkBox.Text.Trim() : "";
+                string raw = _downloadPage.LinkBox != null ? _downloadPage.LinkBox.Text.Trim() : "";
                 if (string.IsNullOrEmpty(raw))
                 {
                     NoticeFavorite("输入框里没有内容，没法收藏");
@@ -557,11 +557,11 @@ namespace GeZi
         // ============================================================
 
         /// <summary>文件列表右键「收藏文件」。</summary>
-        private void OnFavoriteFileClick(object sender, RoutedEventArgs e)
+        internal void OnFavoriteFileClick(object sender, RoutedEventArgs e)
         {
             try
             {
-                var sel = FileList != null ? FileList.SelectedItem as ShareFileItem : null;
+                var sel = _downloadPage.FileList != null ? _downloadPage.FileList.SelectedItem as ShareFileItem : null;
                 if (sel == null)
                 {
                     NoticeFavorite("先选中一个文件再收藏");
@@ -706,8 +706,8 @@ namespace GeZi
                 }
                 try
                 {
-                    FileList.SelectedItem = item;
-                    FileList.ScrollIntoView(item);
+                    _downloadPage.FileList.SelectedItem = item;
+                    _downloadPage.FileList.ScrollIntoView(item);
                 }
                 catch
                 {

@@ -133,13 +133,13 @@ namespace GeZi
 
 
         /// <summary>设置页「剪贴板」开关。</summary>
-        private void OnClipboardAutoParseChanged(object sender, RoutedEventArgs e)
+        internal void OnClipboardAutoParseChanged(object sender, RoutedEventArgs e)
         {
             // 回填控件时也会触发 Click（走 _applyingSettings 保护，同其它设置项）
             if (_applyingSettings) return;
             try
             {
-                bool on = ClipboardAutoParseCheck.IsChecked == true;
+                bool on = _settingsPage.ClipboardAutoParseCheck.IsChecked == true;
                 _settings.ClipboardAutoParse = on;
                 SettingsStore.Save(_settings);
                 ApplyClipboardListener();
@@ -250,22 +250,22 @@ namespace GeZi
             try
             {
                 // ① 必须切回「分享链接」模式 —— 这不只是"让结果看得见"：
-                if (ShareModeRadio.IsChecked != true)
-                    ShareModeRadio.IsChecked = true;
+                if (_downloadPage.ShareModeRadio.IsChecked != true)
+                    _downloadPage.ShareModeRadio.IsChecked = true;
 
                 // 2=设置 3=登录），所以把页面也指过去，否则用户在设置页复制的链接，
                 Tabs.SelectedIndex = 0;
             }
             catch
             {
-                // 切模式/切页签只为让结果可见；控件还没建好（启动早期）时抛了也无妨，下面照样写入 LinkBox/PassBox 并调 OnParseClick，解析按当前模式走。
+                // 切模式/切页签只为让结果可见；控件还没建好（启动早期）时抛了也无妨，下面照样写入 _downloadPage.LinkBox/_downloadPage.PassBox 并调 OnParseClick，解析按当前模式走。
             }
 
-            LinkBox.Text = url;
-            LinkBox.CaretIndex = url.Length;
+            _downloadPage.LinkBox.Text = url;
+            _downloadPage.LinkBox.CaretIndex = url.Length;
 
             // 留着它会"用错码"，解析失败时还完全看不出原因。
-            PassBox.Text = passcode ?? "";
+            _downloadPage.PassBox.Text = passcode ?? "";
 
             LogDetail("剪贴板里发现网盘分享链接，自动解析…");
             OnParseClick(null, null);

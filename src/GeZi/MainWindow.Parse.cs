@@ -37,7 +37,7 @@ namespace GeZi
             }
 
             long t0 = BusyClock();
-            if (!BeginBusy(ParseBtn, "解析口令"))
+            if (!BeginBusy(_downloadPage.ParseBtn, "解析口令"))
                 return;
             SetBusy(true);
             try
@@ -56,13 +56,13 @@ namespace GeZi
                 // 解析成功：把链接填回输入框，让用户看得见"变成了什么"，
                 // 然后走正常的分享解析流程。
                 Log("口令已解析成" + PanUrlParser.DisplayNameOf(r.Kind ?? PanKind.Quark) + "分享链接。");
-                if (LinkBox != null)
+                if (_downloadPage.LinkBox != null)
                 {
-                    LinkBox.Text = r.Url;
-                    LinkBox.CaretIndex = LinkBox.Text.Length;
+                    _downloadPage.LinkBox.Text = r.Url;
+                    _downloadPage.LinkBox.CaretIndex = _downloadPage.LinkBox.Text.Length;
                 }
-                if (!string.IsNullOrEmpty(r.Passcode) && PassBox != null)
-                    PassBox.Text = r.Passcode;
+                if (!string.IsNullOrEmpty(r.Passcode) && _downloadPage.PassBox != null)
+                    _downloadPage.PassBox.Text = r.Passcode;
 
                 NoticeParse("口令已解析，正在打开分享");
                 // alreadyBusy=true：这个按钮的忙态是本方法开的，别让 ParseShareCoreAsync
@@ -77,7 +77,7 @@ namespace GeZi
             finally
             {
                 SetBusy(false);
-                await EndBusyAsync(ParseBtn, t0);
+                await EndBusyAsync(_downloadPage.ParseBtn, t0);
             }
         }
     }

@@ -100,7 +100,7 @@ namespace GeZi
                 "缺少 WebView2 运行时", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
-        private void OnUcWebLogin(object sender, RoutedEventArgs e)
+        internal void OnUcWebLogin(object sender, RoutedEventArgs e)
         {
             if (!WebView2Runtime.IsInstalled)
             {
@@ -114,8 +114,8 @@ namespace GeZi
                     cookie =>
                     {
                         // 复用扫码：校验→保存→保活→建档。
-                        if (UcCookieBox != null)
-                            UcCookieBox.Text = cookie;
+                        if (_loginPage.UcCookieBox != null)
+                            _loginPage.UcCookieBox.Text = cookie;
                         _ = ApplyLoginAsync(cookie, PanKind.Uc);
                         Log("UC网盘 内嵌登录成功，凭证已保存。");
                         RefreshUcRuntimeStatus();
@@ -154,7 +154,7 @@ namespace GeZi
         }
 
         /// <summary>夸克「登录账号」：弹出扫码 / 内嵌两种方式。</summary>
-        private void OnQuarkLoginMenu(object sender, RoutedEventArgs e)
+        internal void OnQuarkLoginMenu(object sender, RoutedEventArgs e)
         {
             ShowChoiceMenu(sender, new[]
             {
@@ -164,7 +164,7 @@ namespace GeZi
         }
 
         /// <summary>夸克「注册账号」：软件内注册（完成后自动登录）/ 浏览器打开。</summary>
-        private void OnQuarkRegisterMenu(object sender, RoutedEventArgs e)
+        internal void OnQuarkRegisterMenu(object sender, RoutedEventArgs e)
         {
             ShowChoiceMenu(sender, new[]
             {
@@ -176,7 +176,7 @@ namespace GeZi
         }
 
         /// <summary>UC / 阿里 / 迅雷「注册账号」：两种方式同上。</summary>
-        private void OnPanRegisterMenu(object sender, RoutedEventArgs e)
+        internal void OnPanRegisterMenu(object sender, RoutedEventArgs e)
         {
             var fe = sender as FrameworkElement;
             PanKind kind;
@@ -351,7 +351,7 @@ namespace GeZi
             }
         }
 
-        private void OnQuarkWebLogin(object sender, RoutedEventArgs e)
+        internal void OnQuarkWebLogin(object sender, RoutedEventArgs e)
         {
             if (!WebView2Runtime.IsInstalled)
             {
@@ -382,13 +382,13 @@ namespace GeZi
         }
 
         /// <summary>阿里云盘内嵌登录：登录后自动从 localStorage 取 refresh_token。</summary>
-        private void OnAliyunWebLogin(object sender, RoutedEventArgs e)
+        internal void OnAliyunWebLogin(object sender, RoutedEventArgs e)
         {
             OpenProviderWebLogin(PanKind.Aliyun);
         }
 
         /// <summary>迅雷「登录账号」：弹出短信登录 / 内嵌登录两种方式（2026-12-22 同夸克）。</summary>
-        private void OnXunleiLoginMenu(object sender, RoutedEventArgs e)
+        internal void OnXunleiLoginMenu(object sender, RoutedEventArgs e)
         {
             ShowChoiceMenu(sender, new[]
             {
@@ -411,8 +411,8 @@ namespace GeZi
                         _settings.XunleiRefreshToken = result.RefreshToken ?? "";
 
                         // access_token 就是业务令牌，直接当 pan_token 用。
-                        if (XunleiTokenBox != null)
-                            XunleiTokenBox.Text = result.AccessToken ?? "";
+                        if (_loginPage.XunleiTokenBox != null)
+                            _loginPage.XunleiTokenBox.Text = result.AccessToken ?? "";
 
                         ApplySettings();
                         Log("迅雷账号登录成功，已保存长期令牌（昵称=" + (result.NickName ?? "") + "）。");
@@ -443,19 +443,19 @@ namespace GeZi
         }
 
         /// <summary>移动 139 内嵌登录：登录后自动抓网页 Cookie（yun.139.com 域）。</summary>
-        private void OnC139WebLogin(object sender, RoutedEventArgs e)
+        internal void OnC139WebLogin(object sender, RoutedEventArgs e)
         {
             OpenProviderWebLogin(PanKind.C139);
         }
 
         /// <summary>天翼云盘内嵌登录：登录后自动抓网页 Cookie（cloud.189.cn 域）。</summary>
-        private void OnTianyiWebLogin(object sender, RoutedEventArgs e)
+        internal void OnTianyiWebLogin(object sender, RoutedEventArgs e)
         {
             OpenProviderWebLogin(PanKind.Tianyi);
         }
 
         /// <summary>城通「登录账号」：弹出密码登录 / 内嵌登录两种方式（2026-12-22 同夸克）。</summary>
-        private void OnCtfileLoginMenu(object sender, RoutedEventArgs e)
+        internal void OnCtfileLoginMenu(object sender, RoutedEventArgs e)
         {
             ShowChoiceMenu(sender, new[]
             {
@@ -465,7 +465,7 @@ namespace GeZi
         }
 
         /// <summary>PikPak「登录账号」：弹出密码登录 / 内嵌登录两种方式（2026-12-22 同夸克）。</summary>
-        private void OnPikPakLoginMenu(object sender, RoutedEventArgs e)
+        internal void OnPikPakLoginMenu(object sender, RoutedEventArgs e)
         {
             ShowChoiceMenu(sender, new[]
             {
@@ -561,10 +561,10 @@ namespace GeZi
                         switch (kind)
                         {
                             case PanKind.Aliyun:
-                                if (AliyunTokenBox != null) AliyunTokenBox.Text = shown;
+                                if (_loginPage.AliyunTokenBox != null) _loginPage.AliyunTokenBox.Text = shown;
                                 break;
                             case PanKind.Xunlei:
-                                if (XunleiTokenBox != null) XunleiTokenBox.Text = shown;
+                                if (_loginPage.XunleiTokenBox != null) _loginPage.XunleiTokenBox.Text = shown;
                                 break;
                             case PanKind.C139:
                                 _settings.C139Cookie = shown;

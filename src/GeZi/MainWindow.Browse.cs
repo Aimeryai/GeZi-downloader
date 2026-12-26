@@ -411,7 +411,7 @@ namespace GeZi
         }
 
         /// <summary>「打开」：交给**系统默认程序**处理。</summary>
-        private void OnOpenTaskFile(object sender, RoutedEventArgs e)
+        internal void OnOpenTaskFile(object sender, RoutedEventArgs e)
         {
             var item = (sender as System.Windows.Controls.Button)?.Tag as TaskItem
                        ?? TaskFromMenu(sender);
@@ -719,7 +719,7 @@ namespace GeZi
         }
 
         /// <summary>「定位」：在资源管理器中**选中**该文件；还没写盘就打开所在目录。</summary>
-        private void OnLocateTaskFile(object sender, RoutedEventArgs e)
+        internal void OnLocateTaskFile(object sender, RoutedEventArgs e)
         {
             var item = (sender as System.Windows.Controls.Button)?.Tag as TaskItem
                        ?? TaskFromMenu(sender);
@@ -862,7 +862,7 @@ namespace GeZi
             {
                 if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
                 {
-                    OutDirBox.Text = dlg.SelectedPath;
+                    _settingsPage.OutDirBox.Text = dlg.SelectedPath;
                     ApplySettings();   // 即时生效（没有"保存"按钮了）
                 }
             }
@@ -876,9 +876,9 @@ namespace GeZi
         }
 
         /// <summary>在文件资源管理器中打开当前下载目录；目录不存在时先创建。</summary>
-        private void OnOpenOutDir(object sender, RoutedEventArgs e)
+        internal void OnOpenOutDir(object sender, RoutedEventArgs e)
         {
-            string dir = (OutDirBox.Text ?? "").Trim();
+            string dir = (_settingsPage.OutDirBox.Text ?? "").Trim();
             if (string.IsNullOrEmpty(dir)) dir = _settings.OutDir;
             try
             {

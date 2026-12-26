@@ -50,7 +50,7 @@ namespace GeZi
     {
 
         /// <summary>「识别二维码」——夸克分享有时只给二维码图片、不给链接。</summary>
-        private void OnScanQrClick(object sender, RoutedEventArgs e)
+        internal void OnScanQrClick(object sender, RoutedEventArgs e)
         {
             try
             {
@@ -74,8 +74,8 @@ namespace GeZi
 
             try
             {
-                LinkBox.Text = text;
-                LinkBox.CaretIndex = text.Length;
+                _downloadPage.LinkBox.Text = text;
+                _downloadPage.LinkBox.CaretIndex = text.Length;
 
                 // 找分享链接并提码。
                 var info = ShareUrlParser.Parse(text);
@@ -106,7 +106,7 @@ namespace GeZi
 
                 // 分享链接→回填提取码。
                 if (!string.IsNullOrEmpty(info.Passcode))
-                    PassBox.Text = info.Passcode;
+                    _downloadPage.PassBox.Text = info.Passcode;
 
                 LogDetail("二维码识别出分享链接，开始解析…");
                 OnParseClick(null, null);
