@@ -303,6 +303,7 @@ namespace GeZi
             // ⚠️ 必须解绑 SystemEvents.UserPreferenceChanged：它内部会创建一个隐藏窗口
             //    参与消息循环，不解绑会拖住进程不退出（SystemEvents 的经典坑）。
             try { ThemeManager.Shutdown(); } catch { }
+            try { LogStore.Flush(); } catch { /* 退出路径：日志刷盘失败不影响退出 */ }
             try { _instanceMutex?.ReleaseMutex(); } catch { /* 退出路径：互斥体随进程关闭自动释放，ReleaseMutex 失败无需处理 */ }
             try { _instanceMutex?.Dispose(); } catch { /* 退出路径：句柄随进程回收，Dispose 失败不影响退出 */ }
             base.OnExit(e);

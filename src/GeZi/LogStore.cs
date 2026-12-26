@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading;
 
 namespace GeZi
 {
@@ -125,9 +127,57 @@ namespace GeZi
         }
 
         /// <summary>追加一行（不含换行，内部补）。</summary>
+        /// <summary>2026-12-26：日志改后台队列写盘 —— UI/下载线程只入队，不再被同步 Flush 拖慢。</summary>
+        private static readonly ConcurrentQueue<string> _pending = new ConcurrentQueue<string>();
+        private static readonly AutoResetEvent _wake = new AutoResetEvent(false);
+        private static readonly object _threadGate = new object();
+        private static Thread _writerThread;
+
+        /// <summary>追加一行（不含换行，内部补）。只入队，由后台线程批量写盘。</summary>
         public static void Append(string line)
         {
             if (string.IsNullOrEmpty(line)) return;
+            _pending.Enqueue(line);
+            EnsureWriterThread();
+            _wake.Set();
+        }
+
+        private static void EnsureWriterThread()
+        {
+            if (_writerThread != null) return;
+            lock (_threadGate)
+            {
+                if (_writerThread != null) return;
+                var t = new Thread(WriterLoop) { IsBackground = true, Name = "GeZi.LogWriter" };
+                _writerThread = t;
+                t.Start();
+            }
+        }
+
+        private static void WriterLoop()
+        {
+            var batch = new List<string>(64);
+            while (true)
+            {
+                try
+                {
+                    _wake.WaitOne(200);
+                    batch.Clear();
+                    string line;
+                    while (batch.Count < 64 && _pending.TryDequeue(out line))
+                        batch.Add(line);
+                    if (batch.Count > 0)
+                        WriteBatch(batch);
+                }
+                catch
+                {
+                    // 后台写线程不能死：任何异常都吞掉，下一轮继续。
+                }
+            }
+        }
+
+        private static void WriteBatch(List<string> lines)
+        {
             string path = FilePath;
             if (string.IsNullOrEmpty(path)) return;
             try
@@ -145,23 +195,48 @@ namespace GeZi
                     if (!EnsureWriterLocked(path)) return;
                     try
                     {
-                        _writer.Write(line);
-                        _writer.Write(Environment.NewLine);
-                        // StreamWriter.Flush 会连底层 FileStream 一起刷到内核 —— 不靠关句柄保命
+                        for (int i = 0; i < lines.Count; i++)
+                        {
+                            _writer.Write(lines[i]);
+                            _writer.Write(Environment.NewLine);
+                        }
+                        // 批量写完再 Flush 一次（原来每行一次 Flush）。
                         _writer.Flush();
                         _lastWriteUtc = DateTime.UtcNow;
                     }
                     catch
                     {
-                        // 磁盘满 / 文件被外部删掉 / 句柄失效：丢掉这一行，关掉句柄，
-                        // 下一行重新打开（拿不到就继续丢，绝不影响下载）。
+                        // 磁盘满 / 文件被外部删掉 / 句柄失效：丢掉这一批，关掉句柄，
+                        // 下一批重新打开（拿不到就继续丢，绝不影响下载）。
                         CloseWriterLocked();
                     }
                 }
             }
             catch
             {
-                // 日志是纯诊断副作用，任何失败都不能抛回下载线程；内层 catch 已丢弃本行并关句柄，下一行重开
+                // 日志是纯诊断副作用，任何失败都不能抛回调用方。
+            }
+        }
+
+        /// <summary>退出前把队列里剩下的日志写完（最多等 2 秒）。</summary>
+        public static void Flush()
+        {
+            try
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                while (!_pending.IsEmpty && sw.ElapsedMilliseconds < 2000)
+                {
+                    _wake.Set();
+                    Thread.Sleep(20);
+                }
+                lock (Gate)
+                {
+                    try { _writer?.Flush(); } catch { /* 退出路径：刷盘失败不影响退出 */ }
+                }
+            }
+            catch
+            {
+                // 退出路径：刷盘失败不影响退出。
             }
         }
 

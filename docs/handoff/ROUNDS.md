@@ -3629,3 +3629,19 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `609e918e74d5112cd94ebea0fcbbbed6`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `320ab4a0b92e3b46`）。
 
 **什么没验证**：真机 UC 视频文件下载触发长度不符时的提示与「按完成处理」行为（未启动软件）；UC 视频直链实际返回的是否预览流（未实测）。
+
+---
+
+## 2026-12-26 第二十三轮：续传卡顿/内存优化（并发取链 + 日志异步写盘 + state.json 后台合并写）
+
+**用户反馈（旧版 bug）**：续传未下载文件时软件特别卡、内存占用多；用户授权做 1+2+3（不做 4）。
+
+**改法**：
+- `MainWindow.Pending.Resume.cs` `ResumePendingBatchAsync`：串行取链改**最多 6 条并发**（`SemaphoreSlim` + `Task.Run` + `Task.WhenAll`）；`knownSizes` 改 `ConcurrentDictionary`；`skipped`/`needReparse` 加锁；`jobsByIndex` 保持原顺序。
+- `LogStore.cs`：`Append` 改**只入队**（`ConcurrentQueue`），后台线程 `GeZi.LogWriter` 批量写（每批 ≤64 行、200ms 醒一次、批量 Flush 一次）；新增 `Flush()`（退出前最多等 2 秒写完队列）。
+- `App.xaml.cs` `OnExit`：调 `LogStore.Flush()`。
+- `HistoryStore.cs`：`Load()` 加内存缓存 `_cached`；`Save()` 先 `CloneForSave`（`PendingTask.Clone()`/`ShareHistoryEntry.Clone()`）再加密，避免改到缓存明文；`SetPending`/`ClearPending` 只更新缓存 + `ScheduleSaveLocked()` 后台合并写（150ms 合并窗口）；`GetPending` 加 `lock (Gate)`。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `31168a1d3b14279942c1a306ec30876b`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `796b139a7859c40c`）。
+
+**什么没验证**：真机续传几十条任务时的卡顿/内存峰值（未启动软件）；日志异步写盘后退出时 `Flush` 是否完整落盘（未实测）；`state.json` 后台合并写崩溃时丢最后 150ms 状态（设计取舍）。

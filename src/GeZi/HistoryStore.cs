@@ -34,6 +34,9 @@ namespace GeZi
     [DataContract]
     public class ShareHistoryEntry
     {
+        /// <summary>浅拷贝（Save 加密前克隆用）。</summary>
+        public ShareHistoryEntry Clone() { return (ShareHistoryEntry)MemberwiseClone(); }
+
         [DataMember(Order = 1)] public string PwdId { get; set; }
 
         /// <summary>提取码；无码时为空串。</summary>
@@ -109,8 +112,14 @@ namespace GeZi
             }
         }
 
+        /// <summary>2026-12-26：内存缓存 —— 原来每次 GetPending/SetPending 都读文件+反序列化，续传几十条任务时 UI 线程反复读盘。</summary>
+        private static State _cached;
+        private static bool _pendingDirty;
+        private static bool _saveRunning;
+
         private static State Load()
         {
+            if (_cached != null) return _cached;
             try
             {
                 if (File.Exists(StatePath))
@@ -130,6 +139,7 @@ namespace GeZi
                             // 状态文件里存的 Url/Token/Stoken/Passcode 是 DPAPI 密文；
                             // 内存中恢复成明文，UI 与续传逻辑无需感知加密细节。
                             DecryptSecrets(s);
+                            _cached = s;
                             return s;
                         }
                     }
@@ -141,12 +151,13 @@ namespace GeZi
                 // 所以读失败时先把坏文件改名留档，再降级成空状态。
                 QuarantineBrokenState(ex);
             }
-            return new State
+            _cached = new State
             {
                 Records = new List<HistoryRecord>(),
                 Pending = new List<PendingTask>(),
                 Shares = new List<ShareHistoryEntry>(),
             };
+            return _cached;
         }
 
         /// <summary>清洗解析历史里的脏数据。</summary>
@@ -219,6 +230,7 @@ namespace GeZi
         /// <summary>保存状态。返回 false = 没写进磁盘（已记日志）。</summary>
         private static bool Save(State s)
         {
+            s = CloneForSave(s);
             string tmp = null;
             Action restore = null;
             try
@@ -556,17 +568,17 @@ namespace GeZi
 
         public static List<PendingTask> GetPending()
         {
-            return Load().Pending;
+            lock (Gate) { return Load().Pending; }
         }
 
-        /// <summary>整体覆盖未完成任务列表（由 UI 在任务状态变化时调用）。</summary>
+        /// <summary>整体覆盖未完成任务列表（由 UI 在任务状态变化时调用）。2026-12-26：只更新缓存并调度后台合并写盘，UI 线程不再同步写 state.json。</summary>
         public static void SetPending(List<PendingTask> pending)
         {
             lock (Gate)
             {
                 var s = Load();
                 s.Pending = pending ?? new List<PendingTask>();
-                Save(s);
+                ScheduleSaveLocked();
             }
         }
 
@@ -576,8 +588,58 @@ namespace GeZi
             {
                 var s = Load();
                 s.Pending.Clear();
-                Save(s);
+                ScheduleSaveLocked();
             }
+        }
+
+        /// <summary>后台合并写盘：多次状态变化只写最后一次（150ms 合并窗口）。</summary>
+        private static void ScheduleSaveLocked()
+        {
+            _pendingDirty = true;
+            if (_saveRunning) return;
+            _saveRunning = true;
+            System.Threading.ThreadPool.QueueUserWorkItem(_ => SaveLoop());
+        }
+
+        private static void SaveLoop()
+        {
+            while (true)
+            {
+                lock (Gate)
+                {
+                    if (!_pendingDirty)
+                    {
+                        _saveRunning = false;
+                        return;
+                    }
+                    _pendingDirty = false;
+                    Save(_cached);
+                }
+                try { System.Threading.Thread.Sleep(150); } catch { /* 合并窗口等待失败不影响下一轮写盘 */ }
+            }
+        }
+
+        /// <summary>克隆一份给 Save 加密用，避免 EncryptSecrets 临时改到内存缓存里的明文。</summary>
+        private static State CloneForSave(State s)
+        {
+            if (s == null) return null;
+            var c = new State
+            {
+                Records = s.Records == null ? null : new List<HistoryRecord>(s.Records),
+                Pending = s.Pending == null ? null : new List<PendingTask>(s.Pending.Count),
+                Shares = s.Shares == null ? null : new List<ShareHistoryEntry>(s.Shares.Count),
+            };
+            if (s.Pending != null)
+            {
+                foreach (var p in s.Pending)
+                    c.Pending.Add(p == null ? null : p.Clone());
+            }
+            if (s.Shares != null)
+            {
+                foreach (var h in s.Shares)
+                    c.Shares.Add(h == null ? null : h.Clone());
+            }
+            return c;
         }
     }
 
@@ -585,6 +647,9 @@ namespace GeZi
     [DataContract]
     public class PendingTask
     {
+        /// <summary>浅拷贝（Save 加密前克隆用）。</summary>
+        public PendingTask Clone() { return (PendingTask)MemberwiseClone(); }
+
         [DataMember(Order = 1)] public string Name { get; set; }
         [DataMember(Order = 2)] public string Dest { get; set; }
         [DataMember(Order = 3)] public string Url { get; set; }
