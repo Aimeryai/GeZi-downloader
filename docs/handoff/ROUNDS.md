@@ -2750,6 +2750,6 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 - `UiMotion.cs`：`StaggerInWhenVisible` 去掉等待期间 `el.Opacity = 0`（等待期间保持原样，事件到了才由 `StaggerIn` 接管）；`StaggerIn` / `StaggerInWhenVisible` 的 `maxDelayMs` 默认 200 → 300（10 项 × 30ms 不再封顶一起开始）。
 - `MainWindow.Download.Dialog.cs`：`RevealNextBatch` 整批 `_files.Add` 完收集 `pending`，在 `DispatcherPriority.Loaded` 统一遍历 `ContainerFromItem` 调 `UiMotion.StaggerIn`（不再逐项 BeginInvoke、不再用 `StaggerInWhenVisible`）。
 
-**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 82ea8ca7 与 bin 一致；截图核对：设置页左下角小贴士恢复 13 个点 + 当前项胶囊（第 7 个位置拉宽））。
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 57169fa8 与 bin 一致；截图核对：设置页左下角小贴士恢复 13 个点 + 当前项胶囊（第 7 个位置拉宽））。
 
 **什么没验证**：小贴士切换动画（静态截图看不出，代码已恢复 220ms 淡入）；文件列表交错动画的「卡顿/折叠」是否彻底消失（静态截图无法验证，未录屏）；`StaggerInWhenVisible` 去掉 `Opacity=0` 后收藏夹/解析历史/下载历史弹窗场景未逐个截图；深色主题未截图。

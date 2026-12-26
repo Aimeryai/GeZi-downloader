@@ -278,23 +278,18 @@ namespace GeZi
             var freshDirs = new List<ShareFileItem>();
             var pending = new List<KeyValuePair<ShareFileItem, int>>();
             int stagger = 0;
-            for (int i = from; i < to; i++)
-            {
-                var it = _curDir.Items[i];
-                _files.Add(it);
-                if (it.IsDir) freshDirs.Add(it);
-                pending.Add(new KeyValuePair<ShareFileItem, int>(it, stagger++));
-            }
-            _curDir.RevealCount = to;
 
             // 2026-12-26（用户：「有时候中间会卡一下把一些内容折叠在一起然后再显示」）：
             // 原来每 Add 一项就 BeginInvoke 一次，容器生成时机不一致（有时 null 跳过、有时 IsVisible=false
             // 被设成 Opacity=0 等事件），导致部分行先隐身再一起冒出来。
-            // 现在整批 Add 完，在 Loaded 优先级（布局完成、容器已生成）统一对这批容器播 StaggerIn。
-            Dispatcher.BeginInvoke(new Action(() =>
+            // 现在整批 Add 完，等 ItemContainerGenerator 生成完容器（ContainersGenerated）再统一播 StaggerIn。
+            EventHandler onGenerated = null;
+            onGenerated = (s, e) =>
             {
                 try
                 {
+                    if (FileList.ItemContainerGenerator.Status != System.Windows.Controls.Primitives.GeneratorStatus.ContainersGenerated) return;
+                    FileList.ItemContainerGenerator.StatusChanged -= onGenerated;
                     foreach (var kv in pending)
                     {
                         var container = FileList.ItemContainerGenerator.ContainerFromItem(kv.Key) as FrameworkElement;
@@ -305,7 +300,17 @@ namespace GeZi
                 {
                     // 容器已回收/列表已重建：跳过动画即可
                 }
-            }), System.Windows.Threading.DispatcherPriority.Loaded);
+            };
+            FileList.ItemContainerGenerator.StatusChanged += onGenerated;
+
+            for (int i = from; i < to; i++)
+            {
+                var it = _curDir.Items[i];
+                _files.Add(it);
+                if (it.IsDir) freshDirs.Add(it);
+                pending.Add(new KeyValuePair<ShareFileItem, int>(it, stagger++));
+            }
+            _curDir.RevealCount = to;
 
             // 只算刚露出的文件夹。
             QueueDirSizeScan(freshDirs);
