@@ -17,7 +17,8 @@
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
 
     <FontFamily x:Key="AppFontFamily">Microsoft YaHei UI, Microsoft YaHei, Segoe UI</FontFamily>
-    <FontFamily x:Key="MonoFontFamily">Consolas, Cascadia Mono, Courier New</FontFamily>
+    <!-- 2026-12-26（用户：「我不要日文字体」）：等宽字体栈补中文回退，避免汉字落到 Yu Gothic UI 等日文字体。 -->
+    <FontFamily x:Key="MonoFontFamily">Consolas, Cascadia Mono, Microsoft YaHei UI, Microsoft YaHei, Segoe UI, Courier New</FontFamily>
 
     <!-- 数字文本（速度、大小、百分比）—— 等宽 + Display 模式防抖动 -->
     <Style x:Key="NumericText" TargetType="TextBlock">

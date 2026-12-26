@@ -30,7 +30,7 @@
       绑定重定向全部手工写在 app.config（package_release.py 的 check_binding_targets 会硬校验）。
       SDK 自动生成会与手工条目冲突（System.Memory 报 MSB3836，随 SDK 10.0.404 出现），故关掉。
     -->
-    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);MSB3276</MSBuildWarningsAsMessages>
     <Product>鸽子下载</Product>
     <AssemblyTitle>鸽子下载</AssemblyTitle>

@@ -241,6 +241,14 @@ namespace GeZi
                 return;
             }
 
+            // 2026-12-26（issue #17）：百度网盘不支持，给明确提示而不是「请输入分享链接或口令」。
+            if (PanUrlParser.IsUnsupportedPanLink(url))
+            {
+                Log("暂不支持百度网盘分享链接：" + url);
+                NoticeParse("暂不支持百度网盘，目前支持：夸克 / UC / 阿里 / 迅雷 / 移动 / 城通 / 天翼 / PikPak");
+                return;
+            }
+
             // 解析分享须分享链接模式；我的网盘下会列自己网盘。
             if (ShareModeRadio != null && ShareModeRadio.IsChecked != true)
                 ShareModeRadio.IsChecked = true;

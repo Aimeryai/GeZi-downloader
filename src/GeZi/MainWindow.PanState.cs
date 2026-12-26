@@ -789,7 +789,8 @@ namespace GeZi
             bool expired = active && _panAccount.LoginExpired;
             // 凭证过期可续（令牌型：阿里/迅雷/PikPak）→「需续期」+右侧「续期」按钮（用户要求）。
             bool needRenew = _panAccount.PanNeedRenew.Contains(kind);
-            bool canRenew = GeZi.Core.Accounts.CredentialPolicies.IsTokenKind(kind);
+            // 2026-12-26（A1）：Cookie 型 5 家也显示「续期」按钮（点开内嵌登录窗重新登录）。
+            bool canRenew = true;
             // 🚨昵称按网盘各取，勿用 _loginNick。
             string nick = PanLiveNick(kind);
             if (string.IsNullOrEmpty(nick) && acc != null)

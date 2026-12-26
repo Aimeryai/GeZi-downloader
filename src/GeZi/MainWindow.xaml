@@ -2313,6 +2313,28 @@
                                                 </ComboBox>
                                             </Grid>
 
+                                            <Grid Style="{StaticResource SettingsRow3}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="160"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="内存写缓存"
+                                                           Style="{StaticResource SettingsRowLabel}"/>
+                                                <ComboBox x:Name="MemoryBufferBox" Grid.Column="1" Width="260" Height="34"
+                                                          HorizontalAlignment="Left"
+                                                          Style="{StaticResource AppComboBox}"
+                                                          ItemContainerStyle="{StaticResource AppComboBoxItem}"
+                                                          SelectionChanged="OnGuardedSettingChanged"
+                                                          AutomationProperties.Name="内存写缓存总预算"
+>
+                                                    <ComboBoxItem Content="自动（128 MB，按任务平分）"/>
+                                                    <ComboBoxItem Content="64 MB"/>
+                                                    <ComboBoxItem Content="128 MB"/>
+                                                    <ComboBoxItem Content="256 MB"/>
+                                                    <ComboBoxItem Content="512 MB"/>
+                                                </ComboBox>
+                                            </Grid>
+
                                             <!-- 2026-11-22：落盘方式（顺序写/共写）整块下架。
                                                  顺序写在任何介质上都不如共写：分片落盘在机械盘上是
                                                  上百个文件的随机写，旧窗口内核对固态又会卡队头。

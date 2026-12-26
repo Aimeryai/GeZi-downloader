@@ -199,6 +199,13 @@ namespace GeZi
                 // 主题切换后托盘图标要重画（图标是一次性渲染的位图，不会自动跟资源字典变）。
                 ThemeManager.ThemeChanged -= OnThemeChangedRedrawTray;
                 ThemeManager.ThemeChanged += OnThemeChangedRedrawTray;
+                // 2026-12-26（issue #28）：Win10 托盘初始化偶发竞态——Loaded 时刚加的图标
+                // 可能被资源管理器刷新通知区域时吞掉；稍后再重设一次 Visible + 图标。
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle,
+                    new Action(() =>
+                    {
+                        try { _tray?.RefreshIcon(); } catch { /* 托盘重设失败不影响下载 */ }
+                    }));
             }
             catch (Exception ex)
             {

@@ -159,6 +159,18 @@ namespace GeZi.Providers.Shared
         }
 
         /// <summary>按域名判断网盘类型；不认识返回 null。</summary>
+        /// <summary>2026-12-26（issue #17）：识别本程序不支持的网盘链接（百度网盘），用于给明确提示。</summary>
+        public static bool IsUnsupportedPanLink(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            string url = ExtractFirstUrl(text);
+            if (string.IsNullOrEmpty(url)) return false;
+            Uri uri;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out uri)) return false;
+            string host = uri.Host ?? "";
+            return Regex.IsMatch(host, @"^(?:[\w-]+\.)*baidu\.com$", RegexOptions.IgnoreCase);
+        }
+
         public static PanKind? DetectKind(string host)
         {
             if (string.IsNullOrEmpty(host))

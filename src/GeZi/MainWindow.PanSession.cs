@@ -76,25 +76,26 @@ namespace GeZi
 
             try
             {
+                // 2026-12-26（A2）：八家统一按「恢复日志」里登记的转存 id 清理（CleanupStoredAsync），
+                // 不再只有迅雷能清；用户主动点的清理无视「自动清理」开关。
+                var ids = StoredIdsFor(kind);
+                if (ids.Count > 0)
+                {
+                    await CleanupStoredByKindAsync(kind, ids, ignoreAutoClean: true).ConfigureAwait(true);
+                    Log("已清理 " + name + " 的 " + ids.Count + " 个中转文件。");
+                }
                 if (kind == PanKind.Xunlei)
                 {
+                    // 迅雷另有固定中转文件夹：日志里没登记的历史副本也一并清掉。
                     var x = ResolveProviderForCleanup(kind) as GeZi.Providers.Xunlei.XunleiClient;
-                    if (x == null)
+                    if (x != null)
                     {
-                        Log(name + " 没有可用的登录态，无法清理中转文件。");
-                        return;
+                        int n = await x.PurgeTempFolderAsync().ConfigureAwait(true);
+                        if (n > 0) Log("已清空 " + name + " 中转文件夹里的 " + n + " 个历史副本。");
                     }
-                    int n = await x.PurgeTempFolderAsync().ConfigureAwait(true);
-                    Log(n > 0
-                        ? "已清理 " + name + " 的 " + n + " 个中转文件。"
-                        : name + " 没有需要清理的中转文件。");
                 }
-                else
-                {
-                    // 夸克/UC/阿里没有固定的「中转文件夹」：副本由任务终态按 id 精确删除，
-                    // 这里不乱猜，避免把用户自己的文件扫进去。
-                    Log(name + " 的中转副本随任务结束自动删除，没有可一键清空的固定文件夹。");
-                }
+                if (ids.Count == 0 && kind != PanKind.Xunlei)
+                    Log(name + " 没有需要清理的中转文件。");
             }
             catch (Exception ex)
             {
@@ -123,7 +124,11 @@ namespace GeZi
                 started = true;
             }
             else
+            {
+                // 2026-12-26（A1）：Cookie 型 5 家（夸克/UC/移动/城通/天翼）续期 = 打开内嵌登录窗重新登录。
+                OpenWebLoginForNewAccount(kind);
                 return;
+            }
 
             // 即反馈：续期开内嵌登录，几十秒无变化会茫然。
             if (started)
@@ -689,11 +694,11 @@ namespace GeZi
 
                         // 🚨2026-12-06：启动不再自动开内嵌续期。
                         // 有防重入 + 30 秒去重 + 10 分钟失败冷却；失败仍保持「需续期」等用户点。
+                        _panAccount.PanNeedRenew.Add(kind);
+                        LogDetail(PanUrlParser.DisplayNameOf(kind)
+                            + " 凭证失效，已在「当前状态」标为需续期（点右侧「续期」即可）");
                         if (GeZi.Core.Accounts.CredentialPolicies.IsTokenKind(kind))
                         {
-                            _panAccount.PanNeedRenew.Add(kind);
-                            LogDetail(PanUrlParser.DisplayNameOf(kind)
-                                + " 凭证失效，已在「当前状态」标为需续期（点右侧「续期」即可）");
                             try
                             {
                                 if (kind == PanKind.Xunlei)

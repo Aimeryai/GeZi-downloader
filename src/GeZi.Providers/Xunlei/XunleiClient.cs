@@ -678,10 +678,35 @@ namespace GeZi.Providers.Xunlei
         }
 
         /// <summary>批量删除自己网盘里的文件（转存后清理用）。</summary>
+        /// <remarks>
+        /// 2026-12-26（issue #63）：迅雷的 files:batchDelete 只对**已在回收站**的文件生效，
+        /// 直接调它不会释放空间（转存副本一直占着云盘，把账号顶出登录态）。
+        /// 参照 LinkSwift 的清理流程：先逐个 PATCH /files/{id}/trash 移进回收站，再 batchDelete 永久删除。
+        /// </remarks>
         private async Task BatchDeleteAsync(IList<string> ids, CancellationToken cancel)
         {
             if (ids == null || ids.Count == 0)
                 return;
+
+            var trashMethod = new HttpMethod("PATCH");
+            foreach (string id in ids)
+            {
+                if (string.IsNullOrEmpty(id)) continue;
+                try
+                {
+                    await SendWithCaptchaAsync(
+                        _apiBase + "/drive/v1/files/" + Uri.EscapeDataString(id) + "/trash",
+                        null, trashMethod, null, cancel).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch
+                {
+                    // 已在回收站/已删除的文件 trash 会报错：继续走 batchDelete，由它给最终结论。
+                }
+            }
 
             var idArray = new object[ids.Count];
             for (int i = 0; i < ids.Count; i++)

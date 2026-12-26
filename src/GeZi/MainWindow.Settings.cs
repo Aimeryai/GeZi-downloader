@@ -67,6 +67,7 @@ namespace GeZi
             {
                 // 🚨 2026-11-07：全局并发下拉已从设置页删除（只留「四网盘分别设置」按钮）。
                 HddThreadsBox.SelectedIndex = HddPresetToIndex(_settings.HddMaxConcurrency);
+                MemoryBufferBox.SelectedIndex = MemoryBufferPresetToIndex(_settings.MemoryBufferMb);
                 // 下拉必须显示**真正生效**的值：机械盘上无论配置写的是几，实际只跑 1 个，
                 RefreshConcurrentBoxForDisk();
                 OutDirBox.Text = _settings.OutDir;
@@ -601,6 +602,18 @@ namespace GeZi
             }
         }
 
+        /// <summary>2026-12-26：内存写缓存档位 → 下拉索引（取最接近的档）。</summary>
+        private static int MemoryBufferPresetToIndex(int mb)
+        {
+            int best = 0, bestDiff = int.MaxValue;
+            for (int i = 0; i < MemoryBufferPresets.Length; i++)
+            {
+                int diff = Math.Abs(MemoryBufferPresets[i] - mb);
+                if (diff < bestDiff) { bestDiff = diff; best = i; }
+            }
+            return best;
+        }
+
         /// <summary>把「机械盘连接上限」的字节档位映射成下拉框索引（取最接近的档）。</summary>
         private static int HddPresetToIndex(int threads)
         {
@@ -688,6 +701,11 @@ namespace GeZi
                 int hddIdx = HddThreadsBox.SelectedIndex;
                 if (hddIdx < 0 || hddIdx >= HddThreadPresets.Length) hddIdx = 2;   // 默认 32（数组第 3 项，2026-12-04 拍板）
                 _settings.HddMaxConcurrency = HddThreadPresets[hddIdx];
+                int memIdx = MemoryBufferBox.SelectedIndex;
+                if (memIdx < 0 || memIdx >= MemoryBufferPresets.Length) memIdx = 0;
+                _settings.MemoryBufferMb = MemoryBufferPresets[memIdx];
+                GeZi.Core.Support.DownloadSizing.ConfiguredMemoryBudgetBytes =
+                    _settings.MemoryBufferMb > 0 ? _settings.MemoryBufferMb * 1024L * 1024L : 0;
                 // 全场总速上限（0 = 不限）：下拉索引 → KB/s。
                 int speedIdx = MaxTotalSpeedBox.SelectedIndex;
                 if (speedIdx < 0 || speedIdx >= MaxTotalSpeedPresets.Length) speedIdx = 0;

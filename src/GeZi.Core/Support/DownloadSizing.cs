@@ -64,12 +64,15 @@ namespace GeZi.Core.Support
             return fileBytes * 2;
         }
 
+        /// <summary>2026-12-26：宿主注入的用户配置内存写缓存总预算（字节）；0 = 用默认 128 MB。</summary>
+        public static long ConfiguredMemoryBudgetBytes;
+
         /// <param name="isHdd">目标文件所在盘是否为机械盘。</param>
         public static long MemoryBufferBytes(bool isHdd)
         {
             // 2026-11-19 改：从「每任务固定 512 / 256 MB」改成「全局预算按任务切分」。
             int tasks = PlannedTasks < 1 ? 1 : PlannedTasks;
-            long total = TotalMemoryBudgetBytes;
+            long total = ConfiguredMemoryBudgetBytes > 0 ? ConfiguredMemoryBudgetBytes : TotalMemoryBudgetBytes;
             long perTask = total / tasks;
             long cap = isHdd ? 64L * 1024 * 1024 : 32L * 1024 * 1024;
             if (perTask > cap) perTask = cap;

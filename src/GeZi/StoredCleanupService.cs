@@ -172,8 +172,26 @@ namespace GeZi
                 SaveStoredJournal();
         }
 
+        /// <summary>2026-12-26（A2）：取「恢复日志」里这家网盘还没清理的转存 id（一键清理中转用）。</summary>
+        public List<string> StoredIdsFor(PanKind kind)
+        {
+            LoadStoredJournal();
+            string prefix = ((int)kind).ToString() + "|";
+            var ids = new List<string>();
+            foreach (string rec in _storedJournal)
+            {
+                if (rec.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    string id = rec.Substring(prefix.Length);
+                    if (!string.IsNullOrEmpty(id) && !ids.Contains(id))
+                        ids.Add(id);
+                }
+            }
+            return ids;
+        }
+
         /// <summary>按网盘 + id 直接清理转存副本（不依赖 dest→item 登记）。</summary>
-        public async Task CleanupStoredIdsAsync(PanKind kind, IList<string> storedIds)
+        public async Task CleanupStoredIdsAsync(PanKind kind, IList<string> storedIds, bool ignoreAutoClean = false)
         {
             if (storedIds == null || storedIds.Count == 0)
                 return;
@@ -191,7 +209,7 @@ namespace GeZi
                 _storedJournal.Remove(StoredRecord(kind, id));
             SaveStoredJournal();
 
-            if (!_host.AutoClean)
+            if (!ignoreAutoClean && !_host.AutoClean)
             {
                 _host.LogDetail("已保留网盘转存文件 " + ids.Count + " 个（"
                     + PanUrlParser.DisplayNameOf(kind) + "，可在设置里关闭自动清理）");

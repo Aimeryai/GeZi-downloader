@@ -6410,12 +6410,13 @@ namespace GeZi.SelfTest
                 H2ChunkTransport.MaxConnections = oldMax;
                 H2ChunkTransport.ForcedConnections = oldForced;
             }
-            // 2026-12-05：显式档位勿被自动上限夹。
-            Check("budget.explicit_512x3", ConcurrencyBudget.ForExplicit(512, 3) == 1536);
-            Check("budget.explicit_1024x3", ConcurrencyBudget.ForExplicit(1024, 3) == 3072);
-            Check("budget.explicit_3000x1", ConcurrencyBudget.ForExplicit(3000, 1) == 3000);
+            // 2026-12-26（issue #26）：显式档位也要夹全局硬顶 256，避免 256×3=768 连接打满 NAT。
+            Check("budget.explicit_512x3", ConcurrencyBudget.ForExplicit(512, 3) == ConcurrencyBudget.ExplicitGlobalCap);
+            Check("budget.explicit_1024x3", ConcurrencyBudget.ForExplicit(1024, 3) == ConcurrencyBudget.ExplicitGlobalCap);
+            Check("budget.explicit_3000x1", ConcurrencyBudget.ForExplicit(3000, 1) == ConcurrencyBudget.ExplicitGlobalCap);
+            Check("budget.explicit_64x2", ConcurrencyBudget.ForExplicit(64, 2) == 128);
             Check("budget.explicit_unset", ConcurrencyBudget.ForExplicit(0, 3) == 0);
-            Check("budget.global_pool_holds_512", ConcurrencyBudget.ForExplicit(512, 3) >= 512);
+            Check("budget.global_pool_holds_512", ConcurrencyBudget.ForExplicit(512, 3) >= 256);
             Check("budget.live_values", ConcurrencyBudget.CpuCount() >= 1
                 && ConcurrencyBudget.GlobalFor(ConcurrencyBudget.AvailableMemoryBytes(), ConcurrencyBudget.CpuCount(), 0) >= ConcurrencyBudget.GlobalFloor);
         }

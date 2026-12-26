@@ -2969,3 +2969,25 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 14ea9df9 与 bin 一致）。
 
 **什么没验证**：搜索框展开后再点图标的动画观感（静态截图看不出，未录屏）；重复下载同名文件另存 `(1)` 的真实下载流程（未实测）。
+
+---
+
+## 2026-12-26 第二十一轮：13 项待办全量收口（#67 / PR#66 / #17 / #65 / #41 / #63 / A1 / A2 / #28 / #26 / #18 / PR#45 / 内存写缓存）
+
+**改了什么**
+- #67 日志等宽字体：`Styles.Typography.xaml` `MonoFontFamily` 改为 `Consolas, Cascadia Mono, Microsoft YaHei UI, Microsoft YaHei, Segoe UI, Courier New`（去掉日文字体回退）。
+- PR #66 构建：`App.config` 删 `System.Memory` 4.0.1.1 显式重定向；`GeZi.csproj` `AutoGenerateBindingRedirects=true`；`Directory.Build.props` 关 SourceLink/EmbedUntrackedSources。
+- #17 百度链接：`PanUrlParser.IsUnsupportedPanLink` + `ParseShareCoreAsync` 开头明确提示「暂不支持百度网盘，目前支持：夸克/UC/阿里/迅雷/移动/城通/天翼/PikPak」。
+- #65 UC 已保存却显示未登录：`QuarkClient.ValidateAsync` 对 UC 改用与登录窗 `UcDriveClient.ValidateCookieAsync` 同一判据（`__pus`+`__puus` 齐即已登录，网络只补昵称不否决）。
+- #41 续传提示区分：`SkippedResume.AccountMismatch` + `ReportNothingResumed` 分开说「登录态失效」与「另一个账号/登录状态」。
+- #63 迅雷转存清理：`XunleiClient.BatchDeleteAsync` 先逐个 `PATCH /files/{id}/trash` 再 `files:batchDelete`（batchDelete 只对回收站内文件生效，旧版直接删不释放空间）。
+- A1 Cookie 型 5 家续期按钮：`PanState` `canRenew=true`、校验失败也标 `PanNeedRenew`；`OnPanRenewClick` 对 Cookie 型调 `OpenWebLoginForNewAccount(kind)` 开内嵌登录窗。
+- A2 八家一键清理中转：`StoredCleanupService.StoredIdsFor(kind)` + `CleanupStoredIdsAsync(..., ignoreAutoClean)`；`OnPanCleanupClick` 按恢复日志调 `CleanupStoredAsync`（迅雷仍保留 `PurgeTempFolderAsync` 兜底）。
+- #28 Win10 托盘图标：`TrayIcon` 图标 null 兜底 `SystemIcons.Application`、`RefreshIcon` 不覆盖成 null；`InitTray` 在 ApplicationIdle 再刷一次。
+- #26 网络延迟：`ConcurrencyBudget.ForExplicit` 加全局硬顶 `ExplicitGlobalCap=256`（256 线程×3 任务=768 连接打满 NAT）；自检断言同步更新。
+- 内存写缓存可配置：`Settings.MemoryBufferMb`（0=自动 128MB）+ 设置页「磁盘」分区「内存写缓存」下拉（自动/64/128/256/512 MB）+ `DownloadSizing.ConfiguredMemoryBudgetBytes` 注入。
+- #18 / PR #45 核对：当前引擎已含等价修复（网络断开不再报「写盘失败」、Failed 纳入持久化、`JobProgressAdapter` 100ms 节流、`ReceivedBytes=null`、`keepPaused` 已修），未再改代码。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 3b649ca6 与 bin 一致；截图：设置页「内存写缓存」下拉显示「自动（128 MB，按任务平分）」、登录页 UC 显示「已登录」且八行清理图标齐全）。
+
+**什么没验证**：UC 真实过期 Cookie 的续期按钮点击→内嵌登录窗流程（未构造过期态）；迅雷 trash+batchDelete 真机删除（无迅雷账号实测）；Win10 托盘图标（本机非 Win10）；内存写缓存 512MB 档位边下边看/续传/退出刷盘实测（未跑大文件下载）；#26 256 档位真实延迟对比（未测网络延迟）。

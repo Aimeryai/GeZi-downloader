@@ -592,6 +592,7 @@ namespace GeZi
                                 Name = p.Name ?? "?",
                                 Reason = ResumeBatchRules.SkipReasonForFetchFailure(failWhy, accHint),
                                 NeedLogin = failLogin,
+                                AccountMismatch = !string.IsNullOrEmpty(accHint),
                             });
                             continue;
                         }
@@ -1028,9 +1029,24 @@ namespace GeZi
                 int n = skipped.Count;
                 // 用户明明登着，被告知去登录，重登一遍当然还是失败。
                 bool anyLogin = skipped.Any(s => s.NeedLogin);
+                // 2026-12-26（issue #41）：账号不匹配与登录态失效是两种完全不同的失败，
+                // 旧版统一说「需要登录对应网盘」，用户不知道该重新登录还是换回原账号。
+                bool anyMismatch = skipped.Any(s => s.AccountMismatch);
                 string why = ResumeBatchRules.JoinDistinctReasons(
                     skipped.Select(s => s.Reason), 3);
-                if (anyLogin)
+                if (anyLogin && anyMismatch)
+                {
+                    NoticeNeedLogin(string.Format(
+                        "这 {0} 个任务没能续传：有的是登录态已失效（重新登录对应网盘后再试），"
+                        + "有的是另一个账号或登录状态下载的（换回原账号再续传）。记录和进度都在", n));
+                }
+                else if (anyMismatch)
+                {
+                    RunOnUi(() => NotifyToast.Show("账号不匹配，没能续传",
+                        string.Format("这 {0} 个任务是另一个账号或登录状态下载的，换回原来的账号再点「继续下载」即可，进度记录都在", n),
+                        null));
+                }
+                else if (anyLogin)
                 {
                     NoticeNeedLogin(string.Format(
                         "这 {0} 个任务需要登录对应网盘才能续传，记录和进度都在，登录后可再试一次", n));
@@ -1284,6 +1300,8 @@ namespace GeZi
             public string Name;
             public string Reason;
             public bool NeedLogin;
+            /// <summary>2026-12-26（issue #41）：这条是「另一个账号/登录状态」下载的，不是登录态失效。</summary>
+            public bool AccountMismatch;
         }
 
         private async Task<string> RefreshOtherPanLinkForPendingAsync(PanKind kind, string shareId,

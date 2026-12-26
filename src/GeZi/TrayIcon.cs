@@ -51,9 +51,12 @@ namespace GeZi
 
         public TrayIcon(string tooltip)
         {
+            // 2026-12-26（issue #28）：Win10 上 Icon 为 null 时 NIM_ADD 会失败、托盘完全不显示图标，
+            // 这里兜底到系统默认图标，保证 Visible=true 一定能加上。
+            var trayIcon = BuildTrayIcon() ?? System.Drawing.SystemIcons.Application;
             _ni = new WinForms.NotifyIcon
             {
-                Icon = BuildTrayIcon(),
+                Icon = trayIcon,
                 Text = Truncate(tooltip, 63),   // NOTIFYICONDATA.szTip 上限 64 字符（含结尾 0）
                 Visible = true,
             };
@@ -98,7 +101,9 @@ namespace GeZi
             {
                 if (_ni == null) return;
                 var old = _ni.Icon;
-                _ni.Icon = BuildTrayIcon();
+                var fresh = BuildTrayIcon();
+                if (fresh == null) return;   // 渲染失败保留旧图标，别把托盘图标清成 null
+                _ni.Icon = fresh;
                 // ⚠️ 旧 Icon 是 GDI 对象，不释放会泄漏（每次切主题漏一个）
                 if (old != null && !ReferenceEquals(old, _ni.Icon)) old.Dispose();
             }

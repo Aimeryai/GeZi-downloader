@@ -44,7 +44,10 @@ namespace GeZi.Core.Support
             return (int)cap;
         }
 
-        /// <summary>显式档位下的全局预算 = 档位天花板 × 计划任务数。</summary>
+        /// <summary>显式档位下的全局硬顶（2026-12-26，issue #26）：256 线程 × 3 任务 = 768 条 TCP 连接会把家用路由器 NAT 表打满，全网延迟飙升。</summary>
+        public const int ExplicitGlobalCap = 256;
+
+        /// <summary>显式档位下的全局预算 = 档位天花板 × 计划任务数，再夹到全局硬顶。</summary>
         /// <param name="tierCeiling">档位天花板（≤ 0 表示未配置）。</param>
         /// <param name="plannedTasks">同时下载任务数（≤ 0 按 1）。</param>
         /// <returns>全局预算；档位未配置时返回 0（调用方走自动推导）。</returns>
@@ -53,6 +56,7 @@ namespace GeZi.Core.Support
             if (tierCeiling <= 0) return 0;
             int tasks = plannedTasks > 0 ? plannedTasks : 1;
             long v = (long)tierCeiling * tasks;
+            if (v > ExplicitGlobalCap) v = ExplicitGlobalCap;
             if (v > int.MaxValue) return int.MaxValue;
             return (int)v;
         }

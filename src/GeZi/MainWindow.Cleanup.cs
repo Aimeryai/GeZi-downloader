@@ -29,8 +29,11 @@ namespace GeZi
         private Task CleanupStoredForDestAsync(string dest)
             => _cleanupService.CleanupStoredForDestAsync(dest);
 
-        private Task CleanupStoredByKindAsync(PanKind kind, IList<string> storedIds)
-            => _cleanupService.CleanupStoredIdsAsync(kind, storedIds);
+        private Task CleanupStoredByKindAsync(PanKind kind, IList<string> storedIds, bool ignoreAutoClean = false)
+            => _cleanupService.CleanupStoredIdsAsync(kind, storedIds, ignoreAutoClean);
+
+        private List<string> StoredIdsFor(PanKind kind)
+            => _cleanupService.StoredIdsFor(kind);
 
         private Task SweepStaleStoredAsync()
             => _cleanupService.SweepStaleStoredAsync();
