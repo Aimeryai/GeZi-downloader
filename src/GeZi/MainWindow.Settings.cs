@@ -273,7 +273,30 @@ namespace GeZi
             else if (ReferenceEquals(sender, SpeedStandardRadio)) tier = SpeedTier.Standard;
             else tier = SpeedTier.Normalize(_settings.SpeedTier);   // 不认识的来源 → 保持原档
 
-            bool changed = SpeedTier.Normalize(_settings.SpeedTier) != tier;
+            int prevTier = SpeedTier.Normalize(_settings.SpeedTier);
+            bool changed = prevTier != tier;
+            // 2026-12-26 第十八轮（用户：「当我选择的超载档位的时候应用弹窗提示风险」）
+            if (changed && tier == SpeedTier.Overload)
+            {
+                var r = AppDialog.Show(this,
+                    "超载档位会把单文件并发上限提到 2048 连接，对网盘压力很大，\n"
+                    + "可能触发限速或临时封禁，也可能让机械硬盘明显变慢。\n\n确定切到超载吗？",
+                    "切换到超载档位？",
+                    MessageBoxButton.OKCancel, MessageBoxImage.Warning);
+                if (r != MessageBoxResult.OK)
+                {
+                    bool was = _applyingSettings;
+                    _applyingSettings = true;
+                    try
+                    {
+                        if (prevTier == SpeedTier.Boost) SpeedBoostRadio.IsChecked = true;
+                        else SpeedStandardRadio.IsChecked = true;
+                    }
+                    finally { _applyingSettings = was; }
+                    ApplySpeedTierVisual(true);
+                    return;
+                }
+            }
             _settings.SpeedTier = tier;
             ApplySpeedTierVisual(true);
             if (!changed) return;

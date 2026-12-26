@@ -57,6 +57,23 @@ namespace GeZi
             try
             {
                 bool on = LinkPoolOnRadio.IsChecked == true;
+                // 2026-12-26 第十八轮（用户：「当打开此功能的时候应该有弹窗提示风险」）
+                if (on && _settings.AltLinks < 2)
+                {
+                    var r = AppDialog.Show(this,
+                        "开启后，大文件会预取多条直链并分流，速度掉下来时会换链重连。\n"
+                        + "这会多打取链接口，可能触发网盘风控（限速或临时封禁）。\n\n确定开启吗？",
+                        "开启链接池换链加速下载？",
+                        MessageBoxButton.OKCancel, MessageBoxImage.Warning);
+                    if (r != MessageBoxResult.OK)
+                    {
+                        bool was = _applyingSettings;
+                        _applyingSettings = true;
+                        try { LinkPoolOffRadio.IsChecked = true; }
+                        finally { _applyingSettings = was; }
+                        return;
+                    }
+                }
                 _settings.AltLinks = on ? 3 : 1;
                 _settings.LinkPoolConfigured = true;
                 _altLinksUnavailable = false;

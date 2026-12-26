@@ -2912,3 +2912,25 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 d55ff973 与 bin 一致；截图核对：设置页超载右边尺子图标、下载目录只读无「浏览…」、磁盘类型弹窗自动检测显示「固态硬盘（SSD）」、选机械盘出现风险提示且按钮完整、确定后「同时下载任务数」变 1 且重启后仍为 1、恢复自动检测后回 3；WMI 实测 `MSFT_PhysicalDisk` DeviceId 0 MediaType 4）。
 
 **什么没验证**：横向滚轮白底滑块平滑动画（静态截图看不出，未录屏）；深色主题未截图；其余七家网盘（UC/阿里/迅雷/移动/城通/天翼/PikPak）未涉及本轮改动（盘型判定为全局共用逻辑）。
+
+---
+
+## 2026-12-26 UI 第十八轮：链接池开关/超载档位风险弹窗 + 尺子按钮正方形右移居中 + 滑块跟手
+
+**现象**：用户 4 条反馈：① 打开「链接池换链加速下载」应有风险弹窗；② 选「超载」档位应有风险弹窗；③ 尺子按钮是长方形不是正方形，应向右处在右方空白居中位置；④ 连接数弹窗白底滑块不跟手（数字已到 32 滑块还在 64 附近）。
+
+**根因**
+- ① `OnLinkPoolChanged` 直接写配置，无确认。
+- ② `OnSpeedTierChanged` 直接切档，无确认。
+- ③ `DiskMediaBtn` 用 `ToolButton` 默认 Padding（10,6）+ 图标 15×15 → 31×27 竖长方形，且紧贴档位右边 8px。
+- ④ 上一轮 `_thumbX += diff * 0.35` 每帧插值，且 `_thumbTarget` 用 `_selected`（吸附结束才更新），导致数字到位后滑块还在慢慢收敛。
+
+**改法**
+- `MainWindow.Settings.PerPan.cs`：`OnLinkPoolChanged` 切到开且原为关时弹 `AppDialog.Show`（OKCancel + Warning），取消回退 `LinkPoolOffRadio`。
+- `MainWindow.Settings.cs`：`OnSpeedTierChanged` 切到 `SpeedTier.Overload` 时弹 `AppDialog.Show`，取消回退原档位 radio 并 `ApplySpeedTierVisual`。
+- `MainWindow.xaml`：档位区改 `Grid` 两列（档位 Auto + 按钮 *），`DiskMediaBtn` 改 `Width=32 Height=32 Padding=0` 正方形、`HorizontalAlignment=Center` 放右方空白居中。
+- `Controls/HorizontalWheelPicker.cs`：去掉插值/`OnThumbFrame`，新增 `_thumbIndex`（`AnimateTo` 设为目标项、`StepBy` fast 设为目标、`SetItems` 设初始），`UpdateVisuals` 直接 `_thumbShift.X = spacer + sel*Step + Step/2 - offset - center`，滑块与数字同步移动。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 b9a6a2d9 与 bin 一致；截图核对：尺子按钮正方形且在右方空白居中、超载弹窗出现且取消后档位仍为标准、链接池弹窗出现且取消后仍为关、连接数弹窗白底在 32 上）。
+
+**什么没验证**：滑块跟手的动态观感（静态截图看不出，未录屏）；深色主题未截图；其余七家网盘连接数弹窗未逐个打开（共用组件）。

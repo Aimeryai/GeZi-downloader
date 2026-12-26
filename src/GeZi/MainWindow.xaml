@@ -2042,8 +2042,12 @@
                                                         对冻结画刷做 ColorAnimation 会直接抛异常。
                                                         颜色由 MainWindow.Settings.cs 的 ApplySpeedTierVisual()
                                                         在代码里赋 new SolidColorBrush 并做 200ms 动画。 -->
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Border HorizontalAlignment="Left"
+                                                <Grid Grid.Column="1" VerticalAlignment="Center">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Grid.Column="0" HorizontalAlignment="Left"
                                                             VerticalAlignment="Center"
                                                             CornerRadius="8"
                                                             Background="{DynamicResource SurfaceSunkenBrush}"
@@ -2079,19 +2083,21 @@
                                                             </StackPanel>
                                                         </Grid>
                                                     </Border>
-                                                    <!-- 2026-12-26（用户：「超载的右边增加一个图标，像尺子但不像齿轮，点开手动选择自己是什么盘」） -->
-                                                    <Button x:Name="DiskMediaBtn" Click="OnDiskMediaClick"
+                                                    <!-- 2026-12-26（用户：「超载的右边增加一个图标，像尺子但不像齿轮，点开手动选择自己是什么盘」；
+                                                         2026-12-26 第十八轮：正方形按钮，放在右方空白居中位置） -->
+                                                    <Button Grid.Column="1" x:Name="DiskMediaBtn" Click="OnDiskMediaClick"
                                                             Style="{StaticResource ToolButton}"
-                                                            Margin="8,0,0,0" Padding="8,6"
+                                                            Width="32" Height="32" Padding="0"
+                                                            HorizontalAlignment="Center" VerticalAlignment="Center"
                                                             ToolTip="手动指定磁盘类型（自动检测 / 固态 / 机械）"
                                                             AutomationProperties.Name="磁盘类型">
                                                         <Path Data="{StaticResource IconRuler}" Stretch="Uniform"
-                                                              Width="15" Height="15" VerticalAlignment="Center"
+                                                              Width="16" Height="16" VerticalAlignment="Center"
                                                               Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.7"
                                                               StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                                               StrokeLineJoin="Round"/>
                                                     </Button>
-                                                </StackPanel>
+                                                </Grid>
                                             </Grid>
 
                                             <!-- ============ 分区 ①：连接 ============

@@ -40,9 +40,7 @@ namespace GeZi.Controls
         // 白底胶囊改成独立滑块，位置每帧平滑跟随选中项（不再在 d<0.5 切换时瞬间跳）。
         private readonly Border _thumb;
         private readonly TranslateTransform _thumbShift;
-        private double _thumbX;
-        private double _thumbTarget;
-        private bool _thumbTicking;
+        private int _thumbIndex = -1;
 
         private readonly DispatcherTimer _idleTimer;
         private bool _snapTicking;
@@ -209,8 +207,7 @@ namespace GeZi.Controls
 
             _selected = Math.Max(0, Math.Min(_itemBorders.Count - 1, selectedIndex));
             _lastTickedIndex = _selected;
-            _thumbX = 0;
-            _thumbTarget = 0;
+            _thumbIndex = _selected;
             _thumbShift.X = 0;
             RefreshBrushes();
             UpdateSpacers();
@@ -363,34 +360,14 @@ namespace GeZi.Controls
                     text.Foreground = brush;
             }
 
-            // 2026-12-26（用户：「横向滚轮的白色滑块改成平滑动画，不要闪现」）：
-            // 白底胶囊位置 = 选中项中心相对视口中心的偏移，由 OnThumbFrame 平滑跟随。
+            // 2026-12-26 第十八轮（用户：「滑块动画怎么不跟手，应该同时」）：
+            // 白底胶囊直接跟着吸附目标项走（和数字同步移动，不再插值滞后）。
             if (_thumb != null)
             {
                 if (_thumb.Visibility != Visibility.Visible) _thumb.Visibility = Visibility.Visible;
-                int sel = _selected >= 0 ? _selected : 0;
-                _thumbTarget = spacer + sel * Step + Step / 2 - offset - center;
-                if (!_thumbTicking)
-                {
-                    _thumbTicking = true;
-                    CompositionTarget.Rendering += OnThumbFrame;
-                }
+                int sel = _thumbIndex >= 0 ? _thumbIndex : (_selected >= 0 ? _selected : 0);
+                _thumbShift.X = spacer + sel * Step + Step / 2 - offset - center;
             }
-        }
-
-        private void OnThumbFrame(object sender, EventArgs e)
-        {
-            double diff = _thumbTarget - _thumbX;
-            if (Math.Abs(diff) < 0.3)
-            {
-                _thumbX = _thumbTarget;
-                _thumbShift.X = _thumbX;
-                _thumbTicking = false;
-                CompositionTarget.Rendering -= OnThumbFrame;
-                return;
-            }
-            _thumbX += diff * 0.35;
-            _thumbShift.X = _thumbX;
         }
 
         private void UpdateAutomationValue()
@@ -444,6 +421,7 @@ namespace GeZi.Controls
                 _programScroll = true;
                 try { _scroll.ScrollToHorizontalOffset(v * Step); }
                 finally { _programScroll = false; }
+                _thumbIndex = v;
                 SetSelected(v, true);
                 UpdateVisuals();
             }
@@ -463,6 +441,7 @@ namespace GeZi.Controls
             _snapDone = null;
             _snapFrom = _scroll.HorizontalOffset;
             _snapTo = target;
+            _thumbIndex = (int)Math.Round(target / Step);
             _snapStart = DateTime.UtcNow;
             _snapDone = done;
 
