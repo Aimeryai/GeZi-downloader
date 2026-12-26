@@ -568,6 +568,33 @@ namespace GeZi
 
             if (doDiscard)
             {
+                // 2026-12-26：丢弃前先取消并移除正在续传的任务——旧版只删文件+清记录，
+                // 任务还在 _tasks 里继续跑：文件被占用删不掉，且 SyncPending 会把记录重新写回（用户反馈「丢弃没成功」）。
+                var discardDests = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var p in all)
+                {
+                    if (p != null && !string.IsNullOrEmpty(p.Dest))
+                        discardDests.Add(p.Dest);
+                }
+                var liveRows = new List<TaskItem>();
+                foreach (var t in _tasks)
+                {
+                    if (t?.Job == null || string.IsNullOrEmpty(t.Job.Dest)) continue;
+                    if (!discardDests.Contains(t.Job.Dest)) continue;
+                    liveRows.Add(t);
+                }
+                foreach (var t in liveRows)
+                {
+                    MarkPendingDeleted(t.Job.Dest);
+                    try { t.Job.CancelJob(); } catch { /* 取消失败仍移除任务行并清记录，残留由下次启动清扫兜底 */ }
+                    RemoveTaskRow(t);
+                }
+                // 等下载器释放文件句柄（取消是异步的）。
+                if (liveRows.Count > 0)
+                {
+                    try { Thread.Sleep(600); } catch { }
+                }
+
                 // 于是"删失败"和"删成功"在日志里长得一模一样 —— 用户报的正是
                 // "删没删不知道"。现在分开统计成功/失败，并把失败情况写进日志。
                 int n = 0, failed = 0;
@@ -589,27 +616,34 @@ namespace GeZi
                             partials.Add(path);
                         }
 
-                        foreach (string path in partials)
+                        // 2026-12-26：取消后句柄释放有延迟，删不掉就重试几次（最多约 2 秒）。
+                        for (int attempt = 0; attempt < 8; attempt++)
                         {
-                            freed += PathSizeSafe(path);
-                            TryDeletePath(path);
-                            if (Directory.Exists(path) || File.Exists(path)) anyFail = true;
-                        }
+                            anyFail = false;
+                            foreach (string path in partials)
+                            {
+                                if (attempt == 0) freed += PathSizeSafe(path);
+                                TryDeletePath(path);
+                                if (Directory.Exists(path) || File.Exists(path)) anyFail = true;
+                            }
 
-                        // 目标文件本身（仅当确认为半成品时才删）
-                        if (!string.IsNullOrEmpty(p.Dest) && File.Exists(p.Dest))
-                        {
-                            if (hasParts)
+                            // 目标文件本身（仅当确认为半成品时才删）
+                            if (!string.IsNullOrEmpty(p.Dest) && File.Exists(p.Dest))
                             {
-                                freed += PathSizeSafe(p.Dest);
-                                try { File.Delete(p.Dest); } catch { /* 删除失败由紧随其后的 File.Exists 复核计入 anyFail，最终汇总提示用户哪些没删掉，这里不重复处理。 */ }
-                                if (File.Exists(p.Dest)) anyFail = true;
+                                if (hasParts)
+                                {
+                                    if (attempt == 0) freed += PathSizeSafe(p.Dest);
+                                    try { File.Delete(p.Dest); } catch { /* 删除失败由紧随其后的 File.Exists 复核计入 anyFail，最终汇总提示用户哪些没删掉，这里不重复处理。 */ }
+                                    if (File.Exists(p.Dest)) anyFail = true;
+                                }
+                                else
+                                {
+                                    LogDetail("[" + (p.Name ?? "?") + "] 没有未完成的下载记录，目标文件可能是已下完的成品，保留不动："
+                                        + p.Dest);
+                                }
                             }
-                            else
-                            {
-                                LogDetail("[" + (p.Name ?? "?") + "] 没有未完成的下载记录，目标文件可能是已下完的成品，保留不动："
-                                    + p.Dest);
-                            }
+                            if (!anyFail) break;
+                            try { Thread.Sleep(250); } catch { break; }
                         }
                     }
                     catch { anyFail = true; }
@@ -669,7 +703,8 @@ namespace GeZi
         /// <summary>刷新任务页右上角的「未完成 N」入口。</summary>
         private void RefreshPendingEntry()
         {
-            if (_tasksPage.PendingEntryBtn == null)
+            // 2026-12-26：任务页延迟创建——启动时自动弹窗还没建任务页，旧版这里直接 NRE（日志「未完成任务提示打开失败」）。
+            if (_tasksPage == null || _tasksPage.PendingEntryBtn == null)
                 return;
             // SyncPending 也可能从后台线程进来，UI 更新统一回主线程。
             if (!Dispatcher.CheckAccess())
