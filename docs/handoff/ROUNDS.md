@@ -2988,6 +2988,6 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 - 内存写缓存可配置：`Settings.MemoryBufferMb`（0=自动 128MB）+ 设置页「磁盘」分区「内存写缓存」下拉（自动/64/128/256/512 MB）+ `DownloadSizing.ConfiguredMemoryBudgetBytes` 注入。
 - #18 / PR #45 核对：当前引擎已含等价修复（网络断开不再报「写盘失败」、Failed 纳入持久化、`JobProgressAdapter` 100ms 节流、`ReceivedBytes=null`、`keepPaused` 已修），未再改代码。
 
-**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 3b649ca6 与 bin 一致；截图：设置页「内存写缓存」下拉显示「自动（128 MB，按任务平分）」、登录页 UC 显示「已登录」且八行清理图标齐全）。
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 3b649ca6 与 bin 一致；截图：设置页「内存写缓存」下拉显示「自动（128 MB，按任务平分）」、登录页 UC 显示「已登录」且八行清理图标齐全；实测粘贴 `https://pan.baidu.com/s/...` 点解析，灵动岛提示「暂不支持百度网盘，目前支持：夸克 / UC / 阿里 / 迅雷 / 移动 / 城通 / 天翼 / PikPak」）。
 
 **什么没验证**：UC 真实过期 Cookie 的续期按钮点击→内嵌登录窗流程（未构造过期态）；迅雷 trash+batchDelete 真机删除（无迅雷账号实测）；Win10 托盘图标（本机非 Win10）；内存写缓存 512MB 档位边下边看/续传/退出刷盘实测（未跑大文件下载）；#26 256 档位真实延迟对比（未测网络延迟）。
