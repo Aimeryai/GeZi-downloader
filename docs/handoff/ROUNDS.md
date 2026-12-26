@@ -2928,7 +2928,7 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **改法**
 - `MainWindow.Settings.PerPan.cs`：`OnLinkPoolChanged` 切到开且原为关时弹 `AppDialog.Show`（OKCancel + Warning），取消回退 `LinkPoolOffRadio`。
 - `MainWindow.Settings.cs`：`OnSpeedTierChanged` 切到 `SpeedTier.Overload` 时弹 `AppDialog.Show`，取消回退原档位 radio 并 `ApplySpeedTierVisual`。
-- `MainWindow.xaml`：档位区改 `Grid` 两列（档位 Auto + 按钮 *），`DiskMediaBtn` 改 `Width=32 Height=32 Padding=0` 正方形、`HorizontalAlignment=Center` 放右方空白居中。
+- `MainWindow.xaml`：档位区改 `Grid` 两列（档位 Auto + 按钮 *），`DiskMediaBtn` 改 `Width=32 Height=32 Padding=0` 正方形、`HorizontalAlignment=Right` + `Margin=0,0,16,0` 放右方空白居中（用户反馈 Center 仍偏左，改靠右 16px 后实测居中）。
 - `Controls/HorizontalWheelPicker.cs`：去掉插值/`OnThumbFrame`，新增 `_thumbIndex`（`AnimateTo` 设为目标项、`StepBy` fast 设为目标、`SetItems` 设初始），`UpdateVisuals` 直接 `_thumbShift.X = spacer + sel*Step + Step/2 - offset - center`，滑块与数字同步移动。
 
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 b9a6a2d9 与 bin 一致；截图核对：尺子按钮正方形且在右方空白居中、超载弹窗出现且取消后档位仍为标准、链接池弹窗出现且取消后仍为关、连接数弹窗白底在 32 上）。

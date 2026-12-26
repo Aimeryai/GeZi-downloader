@@ -2088,7 +2088,8 @@
                                                     <Button Grid.Column="1" x:Name="DiskMediaBtn" Click="OnDiskMediaClick"
                                                             Style="{StaticResource ToolButton}"
                                                             Width="32" Height="32" Padding="0"
-                                                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                            Margin="0,0,16,0"
+                                                            HorizontalAlignment="Right" VerticalAlignment="Center"
                                                             ToolTip="手动指定磁盘类型（自动检测 / 固态 / 机械）"
                                                             AutomationProperties.Name="磁盘类型">
                                                         <Path Data="{StaticResource IconRuler}" Stretch="Uniform"
