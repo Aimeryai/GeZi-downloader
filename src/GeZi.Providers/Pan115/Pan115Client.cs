@@ -367,6 +367,7 @@ namespace GeZi.Providers.Pan115
                     Sha1 = PanJson.AsString(PanJson.Get(decoded, "sha1")),
                     DownloadUrl = fileUrl,
                     GuestCookie = post.guestCookie,
+                    MaxConnections = ParseConnLimit(fileUrl),
                 });
             }
             return result;
@@ -375,6 +376,26 @@ namespace GeZi.Providers.Pan115
         private static string Escape(string s)
         {
             return (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
+        }
+
+        /// <summary>115 直链 URL 的 c 参数是同时连接数上限（0=不限），超过会 403「115 pmt 3-2」。</summary>
+        private static int ParseConnLimit(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return 0;
+            int q = url.IndexOf('?');
+            if (q < 0) return 0;
+            string query = url.Substring(q + 1);
+            int hash = query.IndexOf('#');
+            if (hash >= 0) query = query.Substring(0, hash);
+            foreach (var part in query.Split('&'))
+            {
+                int eq = part.IndexOf('=');
+                if (eq <= 0) continue;
+                if (!string.Equals(part.Substring(0, eq), "c", StringComparison.Ordinal)) continue;
+                int v;
+                if (int.TryParse(part.Substring(eq + 1), out v) && v > 0) return v;
+            }
+            return 0;
         }
 
         public async Task<IReadOnlyList<DownloadLink>> GetOwnDownloadLinksAsync(
@@ -431,6 +452,7 @@ namespace GeZi.Providers.Pan115
                     Sha1 = PanJson.AsString(PanJson.Get(info, "sha1")),
                     DownloadUrl = url,
                     GuestCookie = post.guestCookie,
+                    MaxConnections = ParseConnLimit(url),
                 });
             }
             return result;

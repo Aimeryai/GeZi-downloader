@@ -3231,3 +3231,23 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 见本轮）。
 
 **什么没验证**：32 路并发下 115 下载是否 403（用户认为 403 是代理导致；上一轮 16 路实测大面积 403 `115 pmt 3-2`，本轮按用户要求放开，未再实测 32 路）。
+
+---
+
+## 2026-12-26 第二十一轮补 15：115 直链 c 参数并发上限（参考 wenxi）+ 八家网盘免转存/转存对照
+
+**用户反馈**：115 还是无法用（日志 15:50:17 分享取链报「115 登录已失效」、15:50:37 容量查询同样报失效；实测当前保存的 Cookie 已 990001 登录超时，需重新网页登录）；要求参考 wenxi / yunx 看八家网盘哪些免转存哪些必须转存。
+
+**参考项目结论（wenxi / yunx）**
+- wenxi `pan115.dart`：分享与自有盘都走 `proapi.115.com/app/{share|chrome}/downurl`（m115 加密）；**直链 URL 的 `c` 参数是同时连接数上限（0=不限），超过会 403 即使票据有效**；下载 Cookie 只转发 `acw_tc`，不转发 UID/CID/SEID。
+- wenxi：夸克/UC 免转存直链；阿里必须转存（临时文件夹）；迅雷必须转存（restore）；139 必须转存（_transferDownload）；115 免转存；天翼免转存（`open/file/getFileDownloadUrl` 带 shareId/dt=1）；PikPak 必须转存（restore）。
+- yunx：夸克/UC 免转存（游客+登录两种）；139 免转存（dlFromOutLinkV3）；115 免转存（旧 share/downurl）；迅雷必须转存（restore）；不支持阿里/天翼/PikPak。
+
+**改法**
+- `DownloadLink.MaxConnections` / `DownloadItem.MaxConnections` / `DownloadJob.MaxConnections`：`Pan115Client` 解析直链 URL 的 `c` 参数（`ParseConnLimit`）。
+- `MainWindow.Download.Fetch.cs` 新增 `CapThreadsByLink(threads, maxConnections)`：新任务与续传（`BuildResumeJob` / `ReallocateResumeThreads`）的 `Threads` 不超过直链 `c`；默认并发仍为 32（用户要求）。
+- 115 默认并发保持 32、连接预算 2048（上一轮已按用户要求改回）。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 83de5f77 与 bin 一致）。
+
+**什么没验证**：用户重新登录 115 后的端到端下载（当前保存的 Cookie 已 990001 失效，需用户重新网页登录）；`c` 参数在会员/非会员账号上的取值差异（当前账号实测 c=2）；天翼免转存（wenxi 做法）未实现。

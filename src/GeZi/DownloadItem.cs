@@ -69,5 +69,8 @@ namespace GeZi
 
         /// <summary>2026-12-26：取链响应头下发的下载专用 Cookie（115 直链 CDN 的 path 绑定 Cookie）。</summary>
         public string GuestCookie;
+
+        /// <summary>2026-12-26：直链自带的并发上限（115 直链 URL 的 c 参数，0=不限）。</summary>
+        public int MaxConnections;
     }
 }

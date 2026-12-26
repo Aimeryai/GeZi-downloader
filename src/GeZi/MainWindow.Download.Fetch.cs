@@ -157,7 +157,8 @@ namespace GeZi
                     // 🚨2026-11-14：快速校验（默认关）。
                     StrictVerify = policy.StrictVerify,
                     ExtraHeaders = DownloadExtraHeadersFor(srcKind),
-                    Threads = i < alloc.Length ? alloc[i] : ThreadsFor(srcKind),
+                    Threads = CapThreadsByLink(i < alloc.Length ? alloc[i] : ThreadsFor(srcKind), item.MaxConnections),
+                    MaxConnections = item.MaxConnections,
                     Md5 = item.Md5, Sha1 = item.Sha1, Sha256 = item.Sha256,
                     // 分片根目录：空=同级；非空可跨盘。
                     PartsRoot = string.IsNullOrWhiteSpace(policy.PartsRoot) ? null : policy.PartsRoot,
@@ -1019,7 +1020,8 @@ namespace GeZi
                     // 🚨2026-11-14：快速校验（默认关）。true=全量；false=覆盖+长度。
                     StrictVerify = policy.StrictVerify,
                     ExtraHeaders = DownloadExtraHeadersFor(srcKind),
-                    Threads = i < alloc.Length ? alloc[i] : ThreadsFor(srcKind),
+                    Threads = CapThreadsByLink(i < alloc.Length ? alloc[i] : ThreadsFor(srcKind), item.MaxConnections),
+                    MaxConnections = item.MaxConnections,
                     Md5 = item.Md5, Sha1 = item.Sha1, Sha256 = item.Sha256,
                     // 写入方式取设置页全局值。
                     PartsRoot = string.IsNullOrWhiteSpace(policy.PartsRoot) ? null : policy.PartsRoot,
@@ -1218,6 +1220,14 @@ namespace GeZi
             if (res.ReResolved)
                 LogDetail("分享凭证已过期，已自动重新解析分享并拿到新直链。");
             return res.Url;
+        }
+
+        /// <summary>2026-12-26：直链自带并发上限（115 直链 URL 的 c 参数）时，线程数不得超过它，否则 403「115 pmt 3-2」。</summary>
+        private static int CapThreadsByLink(int threads, int maxConnections)
+        {
+            if (threads < 1) threads = 1;
+            if (maxConnections > 0 && threads > maxConnections) return maxConnections;
+            return threads;
         }
     }
 }

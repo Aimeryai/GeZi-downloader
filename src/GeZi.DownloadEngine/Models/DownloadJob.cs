@@ -53,6 +53,9 @@ namespace GeZi.DownloadEngine
         /// <summary>0 表示用默认线程数。</summary>
         public int Threads { get; set; } = 0;
 
+        /// <summary>2026-12-26：直链自带的并发上限（115 直链 URL 的 c 参数，0=不限）。</summary>
+        public int MaxConnections { get; set; } = 0;
+
         /// <summary>本任务的总速上限（字节/秒）。</summary>
         public long MaxTotalSpeedBytes { get; set; } = 0;
 

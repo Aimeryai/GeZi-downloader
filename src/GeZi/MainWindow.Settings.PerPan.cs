@@ -168,6 +168,7 @@ namespace GeZi
                         Md5 = link.Md5, Sha1 = link.Sha1, Sha256 = link.Sha256,
                         Fid = f.Fid, Token = f.Token, FromShare = true,
                         GuestCookie = link.GuestCookie,
+                        MaxConnections = link.MaxConnections,
                         // 🚨 2026-11-03：把原始分享链接与转存 fid 也带上，
                         //   续传记录靠它们实现「百分百可恢复」。
                         ShareUrl = _share.ShareUrl,
@@ -229,6 +230,7 @@ namespace GeZi
                     Md5 = link.Md5, Sha1 = link.Sha1, Sha256 = link.Sha256,
                     Fid = f.Fid, Token = f.Token, FromShare = true,
                     GuestCookie = link.GuestCookie,
+                    MaxConnections = link.MaxConnections,
                     ShareUrl = _share.ShareUrl,
                     SavedFid = link.StoredFileId ?? link.StoredId,
                     Passcode = passcode, StartFid = startFid,
@@ -367,6 +369,8 @@ namespace GeZi
                                 Md5 = link.Md5, Sha1 = link.Sha1, Sha256 = link.Sha256,
                                 // 转存后要按"新 fid"取链，所以这里记的是转存后的 fid，不是分享里的
                                 Fid = newFids[j], FromShare = false,
+                                GuestCookie = link.GuestCookie,
+                                MaxConnections = link.MaxConnections,
                                 // 🚨 2026-11-03：原始链接 + 转存后 fid 都带上（续传兜底）
                                 ShareUrl = _share.ShareUrl,
                                 SavedFid = newFids[j],

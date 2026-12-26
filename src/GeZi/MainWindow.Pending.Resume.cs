@@ -579,12 +579,13 @@ namespace GeZi
                         }
                         string url = fet.Url;
                         string guestCookie = fet.GuestCookie;
+                        int maxConn = fet.MaxConnections;
                         failWhy = fet.FailWhy;
                         failLogin = fet.FailLogin;
 
                         // 快照兜底 + 建 job 全在 BuildResumeJob 里（同步、无 await，线程落点不变）。
                         // 返回 null 的唯一语义：直链和存量快照都为空 —— 这时才算这条失败。
-                        DownloadJob job = BuildResumeJob(p, url, myAlloc, policy, clients.Value, kind, knownSizes, guestCookie);
+                        DownloadJob job = BuildResumeJob(p, url, myAlloc, policy, clients.Value, kind, knownSizes, guestCookie, maxConn);
                         if (job == null)
                         {
                             Log("[" + p.Name + "] 续传取链失败（可能分享已失效或需要重新解析）。");
@@ -641,7 +642,7 @@ namespace GeZi
         /// <summary>给一条续传任务建 DownloadJob。</summary>
         private DownloadJob BuildResumeJob(PendingTask p, string url, int myAlloc,
             DownloadPolicy policy, QuarkClient client, PanKind kind,
-            IDictionary<PendingTask, long> knownSizes, string guestCookie = null)
+            IDictionary<PendingTask, long> knownSizes, string guestCookie = null, int maxConnections = 0)
         {
             string cachedUrl = null, cachedCookie = null, cachedRef = null,
                 cachedUa = null, cachedOrigin = null;
@@ -702,7 +703,8 @@ namespace GeZi
                 // 2026-11-05：续传也补齐客户端头（与新建任务同一份档案）。
                 PanKind = p.PanKindValue,
                 ExtraHeaders = DownloadExtraHeadersFor((PanKind)p.PanKindValue),
-                Threads = myAlloc,
+                Threads = CapThreadsByLink(myAlloc, maxConnections),
+                MaxConnections = maxConnections,
                 Md5 = p.Md5, Sha1 = p.Sha1, Sha256 = p.Sha256,
                 // 2026-11-04：续传也必须带源文件指纹，且要用**刚取链拿到的真实大小**
                 // （p.Size 可能是旧值或 0）。与新建任务用同一个方法拼，保证口径一致。
@@ -746,6 +748,7 @@ namespace GeZi
 
             string url = null;
             string guestCookie = null;
+            int maxConn = 0;
             // 这条续传任务来自哪家网盘（记录里存的，不是当前登录账号）。
 
             // 🚨 2026-11-03：改用**明确的来源枚举**分流，不再靠 FromShare 猜。
@@ -813,6 +816,7 @@ namespace GeZi
                         {
                             urlFromSaved = hitOwn.DownloadUrl;
                             guestCookie = hitOwn.GuestCookie;
+                            maxConn = hitOwn.MaxConnections;
                             LogDetail("[" + (p.Name ?? "?") + "] 续传复用上次的转存副本（未重复转存）");
                         }
                     }
@@ -835,6 +839,8 @@ namespace GeZi
                     url = shr == null ? null : shr.Url;
                     if (shr != null && !string.IsNullOrEmpty(shr.GuestCookie))
                         guestCookie = shr.GuestCookie;
+                    if (shr != null && shr.MaxConnections > 0)
+                        maxConn = shr.MaxConnections;
                     if (shr != null)
                     {
                         if (!string.IsNullOrEmpty(shr.StoredId))
@@ -870,6 +876,8 @@ namespace GeZi
                 url = own == null ? null : own.Url;
                 if (own != null && !string.IsNullOrEmpty(own.GuestCookie))
                     guestCookie = own.GuestCookie;
+                if (own != null && own.MaxConnections > 0)
+                    maxConn = own.MaxConnections;
                 if (string.IsNullOrEmpty(url) && own != null)
                 {
                     failWhy = own.Error;
@@ -983,6 +991,7 @@ namespace GeZi
             {
                 Url = url,
                 GuestCookie = guestCookie,
+                MaxConnections = maxConn,
                 FailWhy = failWhy,
                 FailLogin = failLogin,
             };
@@ -993,6 +1002,7 @@ namespace GeZi
         {
             public string Url;
             public string GuestCookie;
+            public int MaxConnections;
             public string FailWhy;
             public bool FailLogin;
 
@@ -1109,7 +1119,7 @@ namespace GeZi
                 for (int i = 0; i < jobs.Count; i++)
                 {
                     if (i < realAlloc.Length && realAlloc[i] > 0)
-                        jobs[i].Threads = realAlloc[i];
+                        jobs[i].Threads = CapThreadsByLink(realAlloc[i], jobs[i].MaxConnections);
                 }
                 LogDetail(string.Format(
                     "按实际成功续传的 {0} 个任务重新分配连接数：{1}（原预估值是按 {2} 个算的，含已失败的）",
@@ -1300,6 +1310,7 @@ namespace GeZi
         {
             public string Url;
             public string GuestCookie;
+            public int MaxConnections;
             public long Size;
             /// <summary>失败时的**真实**原因（人话，直接能显示给用户）；成功时为空。</summary>
             public string Error;
@@ -1480,6 +1491,7 @@ namespace GeZi
                 {
                     Url = hit.DownloadUrl,
                     GuestCookie = hit.GuestCookie,
+                    MaxConnections = hit.MaxConnections,
                     Size = hit.Size,
                     StoredId = hit.StoredId,
                     ReusedStoredId = hit.ReusedStoredId,
@@ -1619,7 +1631,7 @@ namespace GeZi
                             : provider.LastError,
                     };
                 }
-                return new RefreshedLink { Url = hit.DownloadUrl, Size = hit.Size, GuestCookie = hit.GuestCookie };
+                return new RefreshedLink { Url = hit.DownloadUrl, Size = hit.Size, GuestCookie = hit.GuestCookie, MaxConnections = hit.MaxConnections };
             }
             catch (Exception ex)
             {

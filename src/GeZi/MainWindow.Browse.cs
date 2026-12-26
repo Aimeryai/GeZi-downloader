@@ -80,6 +80,7 @@ namespace GeZi
                         Md5 = link.Md5, Sha1 = link.Sha1, Sha256 = link.Sha256,
                         Fid = f.Fid, Token = f.Token, FromShare = false,
                         GuestCookie = link.GuestCookie,
+                        MaxConnections = link.MaxConnections,
                         StoredKind = driveKind,
                         // 🚨2026-11-22换链用任务上下文（DownloadItem.PanKind）。
                         PanKind = driveKind,
