@@ -580,10 +580,20 @@ namespace GeZi
                 double h = StatusBar.DesiredSize.Height;
                 double vw = VideoArea.ActualWidth;
                 double vh = VideoArea.ActualHeight;
-                StatusPopup.PlacementTarget = VideoArea;
-                StatusPopup.Placement = PlacementMode.Relative;
-                StatusPopup.HorizontalOffset = Math.Max(0, (vw - w) / 2);
-                StatusPopup.VerticalOffset = Math.Max(0, vh - h - 24);
+                if (vw <= 0 || vh <= 0)
+                    return;
+                // 2026-12-26：PlacementMode.Relative 在 WindowChrome 窗口里不跟随窗口移动（Popup 停在旧屏幕坐标）；
+                // 改成和全屏 Popup 一样的 Absolute + PointToScreen，窗口拖动/缩放时改 offset 会跟着走。
+                Point anchor = VideoArea.PointToScreen(new Point(
+                    Math.Max(0, (vw - w) / 2),
+                    Math.Max(0, vh - h - 24)));
+                DpiScale dpi = VisualTreeHelper.GetDpi(this);
+                double sx = dpi.DpiScaleX <= 0 ? 1 : dpi.DpiScaleX;
+                double sy = dpi.DpiScaleY <= 0 ? 1 : dpi.DpiScaleY;
+                StatusPopup.PlacementTarget = null;
+                StatusPopup.Placement = PlacementMode.Absolute;
+                StatusPopup.HorizontalOffset = anchor.X / sx;
+                StatusPopup.VerticalOffset = anchor.Y / sy;
             }
             catch
             {
@@ -1644,6 +1654,8 @@ namespace GeZi
 
             if (WindowState == WindowState.Minimized && _overlay != null)
                 _overlay.Hide();
+
+            RepositionStatusPopup();
         }
     }
 }

@@ -3593,3 +3593,21 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `e6588951b3952521798432f433ac9ff6`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `5c8730cf715f3512`）。
 
 **什么没验证**：真机截图确认浅色/暗色下圆点对齐与文字可读（用户要求停止窗口操作，未截图）。
+
+---
+
+## 2026-12-26 第二十一轮补 35：进度条轨道可见 + 「缓冲中」浮层跟随窗口
+
+**用户反馈**：下载进度条只有绿色在动、后面一片空白；「缓冲中 3s」固定在屏幕旧位置不跟着窗口走。
+
+**根因**：
+- `SlimProgressBar` 轨道用 `SurfaceSunkenBrush`（浅色 `#FFF1F3F8`）在白色卡片上几乎不可见。
+- `StatusPopup` 用 `PlacementMode.Relative` + `PlacementTarget = VideoArea`，`LocationChanged` 里重新赋相同值不触发 WPF Popup 重算位置，窗口移动后停在旧屏幕坐标。
+
+**改法**：
+- `Styles.Lists.xaml` `SlimProgressBar`：`Background` 从 `SurfaceSunkenBrush` 改 `BorderBrushSoft`（浅色 `#FFDDE1EA`、暗色 `#FF333844`），不动配色令牌。
+- `PlayerWindow.xaml.cs` `RepositionStatusPopup`：改 `PlacementMode.Absolute` + `VideoArea.PointToScreen(...) / DpiScale`（与全屏 Popup 同一套）；`OnStateChanged` 末尾补 `RepositionStatusPopup()`。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `fe99436e862b278b3f435db3a25efa4b`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `f636dda96ba8f106`）。
+
+**什么没验证**：真机确认进度条轨道观感、拖动/缩放窗口时「缓冲中」是否跟随（未启动软件截图）。
