@@ -3009,3 +3009,21 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 8db85a43 与 bin 一致）。
 
 **什么没验证**：真实下载时 512 连接是否真跑满（未跑大文件下载）；速度显示与真实速度的观感（未录屏）。
+
+---
+
+## 2026-12-26 第二十一轮补 3：速度显示改 2 秒平滑 + 去掉幽灵衰减
+
+**现象**：用户反馈速度显示不对，要求好好修、别加坏东西。
+
+**根因**
+- `Bandwidth.SmoothedSpeed` 用 5 秒滑动窗口平均，速度变化滞后明显（大厂一般 1~2 秒）。
+- `TaskItem.DisplaySpeed` 的「幽灵速度」在实际掉速后仍按 0.7^秒 衰减，显示偏高；现在 `SpeedStallSeconds=5` 已能覆盖「无进展显示 0」。
+
+**改法**
+- `Bandwidth.cs`：`_speedWindow` 5 → 2（2 秒平滑）。
+- `TaskItem.cs`：去掉 `_speedGhost` / `_speedGhostTicks` 与衰减逻辑，`DisplaySpeed` 直接返回 2 秒平滑值。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 c4e8b152 与 bin 一致）。
+
+**什么没验证**：真实下载时速度显示观感（未录屏）。

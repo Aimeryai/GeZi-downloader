@@ -14,8 +14,8 @@ public class Bandwidth
     public double AverageSpeed { get; private set; }
     public long BandwidthLimit { get; set; }
 
-    /// <summary>🚨 2026-11-07：界面用的**平滑速度**（最近 5 秒滑动窗口平均）。</summary>
-    private readonly double[] _speedWindow = new double[5];
+    /// <summary>界面用的**平滑速度**（最近 2 秒滑动窗口平均；2026-12-26 从 5 秒缩短，5 秒滞后太明显）。</summary>
+    private readonly double[] _speedWindow = new double[2];
     private int _speedWindowCount;
     private int _speedWindowIndex;
     public double SmoothedSpeed { get; private set; }
@@ -49,8 +49,7 @@ public class Bandwidth
             Speed = momentSpeed;
             AverageSpeed = ((AverageSpeed * _count) + Speed) / (_count + 1);
             _count++;
-            // 🚨 2026-11-07：每个 1 秒检查点喂一次滑动窗口（5 秒平均），
-            //    界面改读 SmoothedSpeed，避免瞬时值剧烈跳动。
+            // 每个 1 秒检查点喂一次滑动窗口（2 秒平均），界面读 SmoothedSpeed。
             PushSpeedSample(momentSpeed);
             SecondCheckpoint();
         }

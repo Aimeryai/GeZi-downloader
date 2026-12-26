@@ -277,55 +277,30 @@ namespace GeZi
             }
         }
 
-        /// <summary>🚨 2026-11-07：界面展示用的**平滑速度**（5 秒滑动平均，来自 Bandwidth.SmoothedSpeed）。</summary>
+        /// <summary>界面展示用的**平滑速度**（2 秒滑动平均，来自 Bandwidth.SmoothedSpeed）。</summary>
         private double _displaySpeed = -1;
-        /// <summary>界面显示用的「幽灵速度」：换链空窗期里保持上一次值并缓慢衰减。</summary>
-        private double _speedGhost;
-
-        /// <summary>幽灵速度的时间基准（）。</summary>
-        private long _speedGhostTicks;
 
         /// <summary>「一个字节都没进来」多久之后，界面就承认速度是 0（秒）。</summary>
         /// <remarks>
-        /// 🚨 2026-11-22：卡在 99.x% 之后引擎不再抛进度帧，界面就冻在最后一帧上 ——
+        /// 2026-11-22：卡在 99.x% 之后引擎不再抛进度帧，界面就冻在最后一帧上 ——
         /// 用户 issue #33 看到的是「13:39:56 和 13:47:56 都显示 320.68 KB/s」，
         /// 一个假速度挂了八分钟。判据复用 <see cref="LastProgressUtc"/>
         /// （<see cref="Done"/> 只在真正变化时才刷它），不要另造时间戳。
-        /// 取 5 秒：明显大于换链空窗的 1~2 秒，保住幽灵速度那套平滑，不会闪归零。
         /// </remarks>
         private const int SpeedStallSeconds = 5;
 
-        /// <summary>界面展示速度（5 秒平滑值）。</summary>
+        /// <summary>界面展示速度（2 秒平滑值；2026-12-26 去掉幽灵衰减，避免实际掉速后显示偏高）。</summary>
         public double DisplaySpeed
         {
-            get
-            {
-                double raw = _displaySpeed < 0 ? _speed : _displaySpeed;
-                if (State != JobState.Downloading || _speedGhost <= 0) return raw;
-                long now = Environment.TickCount;
-                double secs = (now - _speedGhostTicks) / 1000.0;
-                if (secs <= 0) return _speedGhost;
-                double decayed = _speedGhost * System.Math.Pow(0.7, secs);
-                return decayed > raw ? decayed : raw;
-            }
+            get { return _displaySpeed < 0 ? _speed : _displaySpeed; }
             set
             {
                 _displaySpeed = value;
-
-                // 跌破幽灵值 1/3（换链/断流）：保幽灵、仅刷新
-                if (State == JobState.Downloading && _speedGhost > value * 3)
-                {
-                    OnChanged(nameof(SpeedText));
-                    return;
-                }
-
-                _speedGhost = value;
-                _speedGhostTicks = Environment.TickCount;
                 OnChanged(nameof(SpeedText));
             }
         }
 
-        /// <summary>本次任务全程的峰值速度（字节/秒，取 5 秒平滑速度的历史最大值）。</summary>
+        /// <summary>本次任务全程的峰值速度（字节/秒，取平滑速度的历史最大值）。</summary>
         public double PeakBps { get; private set; }
 
         /// <summary>分链速度明细（字节/秒），只在日志里拼「链1 x / 链2 y / 链3 z」时读。</summary>
