@@ -3027,3 +3027,20 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 c4e8b152 与 bin 一致）。
 
 **什么没验证**：真实下载时速度显示观感（未录屏）。
+
+---
+
+## 2026-12-26 第二十一轮补 4：内存写缓存移到「存储」标题右侧滑块 + 恢复显式档位不夹（速度优先）
+
+**用户要求**
+- 设置页加了「内存写缓存」下拉后一屏显示不下、下方被挡；把内存写缓存移到「存储」标题右边，做成滑块（像超载档位一样）。
+- 「3 任务共享 512」不要，速度比卡顿重要，优先速度。
+
+**改法**
+- `MainWindow.xaml`：删「网络与下载」卡片里的「内存写缓存」下拉行；「存储」卡片标题行加右侧 `SegmentedSlider` 滑块（自动 / 64 / 128 / 256 / 512 MB）。
+- `MainWindow.Settings.cs`：`SyncMemoryBufferRadios` 回填、`OnMemoryBufferChanged` 立即生效落盘并注入 `DownloadSizing.ConfiguredMemoryBudgetBytes`；`ApplySettings` 不再读下拉。
+- `ConcurrencyBudget.ForExplicit`：恢复 `档位天花板 × 任务数`（不夹），删 `ExplicitGlobalCap`；自检断言恢复（`explicit_512x3==1536`、`explicit_1024x3==3072`、`explicit_256x3==768`）。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 e8502ff1 与 bin 一致；截图：设置页「存储」标题右侧滑块显示 自动/64/128/256/512，选中「自动」白色 thumb，下方内容不再被挡）。
+
+**什么没验证**：滑块点击切换 64/128/256/512 的落盘与生效（未逐个点）；深色主题未截图。

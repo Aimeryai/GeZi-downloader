@@ -67,7 +67,7 @@ namespace GeZi
             {
                 // 🚨 2026-11-07：全局并发下拉已从设置页删除（只留「四网盘分别设置」按钮）。
                 HddThreadsBox.SelectedIndex = HddPresetToIndex(_settings.HddMaxConcurrency);
-                MemoryBufferBox.SelectedIndex = MemoryBufferPresetToIndex(_settings.MemoryBufferMb);
+                SyncMemoryBufferRadios();
                 // 下拉必须显示**真正生效**的值：机械盘上无论配置写的是几，实际只跑 1 个，
                 RefreshConcurrentBoxForDisk();
                 OutDirBox.Text = _settings.OutDir;
@@ -602,16 +602,41 @@ namespace GeZi
             }
         }
 
-        /// <summary>2026-12-26：内存写缓存档位 → 下拉索引（取最接近的档）。</summary>
-        private static int MemoryBufferPresetToIndex(int mb)
+        /// <summary>2026-12-26：把配置里的内存写缓存档位回填到滑块单选上（不触发 OnMemoryBufferChanged）。</summary>
+        private void SyncMemoryBufferRadios()
         {
-            int best = 0, bestDiff = int.MaxValue;
-            for (int i = 0; i < MemoryBufferPresets.Length; i++)
+            int mb = _settings.MemoryBufferMb;
+            bool prev = _applyingSettings;
+            _applyingSettings = true;
+            try
             {
-                int diff = Math.Abs(MemoryBufferPresets[i] - mb);
-                if (diff < bestDiff) { bestDiff = diff; best = i; }
+                MemBufAutoRadio.IsChecked = mb <= 0;
+                MemBuf64Radio.IsChecked = mb == 64;
+                MemBuf128Radio.IsChecked = mb == 128;
+                MemBuf256Radio.IsChecked = mb == 256;
+                MemBuf512Radio.IsChecked = mb == 512;
+                if (mb > 0 && mb != 64 && mb != 128 && mb != 256 && mb != 512)
+                    MemBufAutoRadio.IsChecked = true;
             }
-            return best;
+            finally { _applyingSettings = prev; }
+        }
+
+        /// <summary>2026-12-26：内存写缓存滑块切换 → 立即生效并落盘。</summary>
+        private void OnMemoryBufferChanged(object sender, RoutedEventArgs e)
+        {
+            if (_applyingSettings) return;
+            int mb;
+            if (ReferenceEquals(sender, MemBuf64Radio)) mb = 64;
+            else if (ReferenceEquals(sender, MemBuf128Radio)) mb = 128;
+            else if (ReferenceEquals(sender, MemBuf256Radio)) mb = 256;
+            else if (ReferenceEquals(sender, MemBuf512Radio)) mb = 512;
+            else mb = 0;
+            if (_settings.MemoryBufferMb == mb) return;
+            _settings.MemoryBufferMb = mb;
+            GeZi.Core.Support.DownloadSizing.ConfiguredMemoryBudgetBytes =
+                mb > 0 ? mb * 1024L * 1024L : 0;
+            try { SettingsStore.Save(_settings); } catch { /* 落盘失败只影响重启后，内存已生效 */ }
+            LogDetail("内存写缓存已改为：" + (mb > 0 ? mb + " MB" : "自动（128 MB，按任务平分）"));
         }
 
         /// <summary>把「机械盘连接上限」的字节档位映射成下拉框索引（取最接近的档）。</summary>
@@ -701,9 +726,6 @@ namespace GeZi
                 int hddIdx = HddThreadsBox.SelectedIndex;
                 if (hddIdx < 0 || hddIdx >= HddThreadPresets.Length) hddIdx = 2;   // 默认 32（数组第 3 项，2026-12-04 拍板）
                 _settings.HddMaxConcurrency = HddThreadPresets[hddIdx];
-                int memIdx = MemoryBufferBox.SelectedIndex;
-                if (memIdx < 0 || memIdx >= MemoryBufferPresets.Length) memIdx = 0;
-                _settings.MemoryBufferMb = MemoryBufferPresets[memIdx];
                 GeZi.Core.Support.DownloadSizing.ConfiguredMemoryBudgetBytes =
                     _settings.MemoryBufferMb > 0 ? _settings.MemoryBufferMb * 1024L * 1024L : 0;
                 // 全场总速上限（0 = 不限）：下拉索引 → KB/s。

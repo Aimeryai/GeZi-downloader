@@ -2313,28 +2313,6 @@
                                                 </ComboBox>
                                             </Grid>
 
-                                            <Grid Style="{StaticResource SettingsRow3}">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="160"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="内存写缓存"
-                                                           Style="{StaticResource SettingsRowLabel}"/>
-                                                <ComboBox x:Name="MemoryBufferBox" Grid.Column="1" Width="260" Height="34"
-                                                          HorizontalAlignment="Left"
-                                                          Style="{StaticResource AppComboBox}"
-                                                          ItemContainerStyle="{StaticResource AppComboBoxItem}"
-                                                          SelectionChanged="OnGuardedSettingChanged"
-                                                          AutomationProperties.Name="内存写缓存总预算"
->
-                                                    <ComboBoxItem Content="自动（128 MB，按任务平分）"/>
-                                                    <ComboBoxItem Content="64 MB"/>
-                                                    <ComboBoxItem Content="128 MB"/>
-                                                    <ComboBoxItem Content="256 MB"/>
-                                                    <ComboBoxItem Content="512 MB"/>
-                                                </ComboBox>
-                                            </Grid>
-
                                             <!-- 2026-11-22：落盘方式（顺序写/共写）整块下架。
                                                  顺序写在任何介质上都不如共写：分片落盘在机械盘上是
                                                  上百个文件的随机写，旧窗口内核对固态又会卡队头。
@@ -2604,13 +2582,64 @@
                                             Margin="0,0,0,12" HorizontalAlignment="Stretch">
                                         <StackPanel>
                                             <Grid Style="{StaticResource SettingsCardHeader}">
-                                                <StackPanel Orientation="Horizontal">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" Orientation="Horizontal">
                                                     <Path Data="{StaticResource IconFolder}" Stretch="Uniform"
                                                           Width="16" Height="16" VerticalAlignment="Center"
                                                           Stroke="{DynamicResource TextTertiaryBrush}" StrokeThickness="1.7"/>
                                                     <TextBlock Text="存储" Style="{StaticResource SettingsCardTitle}"
                                                                Margin="10,0,0,0"/>
                                                 </StackPanel>
+                                                <!-- 2026-12-26（用户）：内存写缓存移到「存储」标题右边，做成滑块（像超载档位一样）。 -->
+                                                <Border Grid.Column="1" CornerRadius="8"
+                                                        Background="{DynamicResource SurfaceSunkenBrush}"
+                                                        Padding="3" Height="30"
+                                                        HorizontalAlignment="Right"
+                                                        ToolTip="内存写缓存（临时中转站）总预算；自动 = 128 MB 按任务平分">
+                                                    <Grid local:SegmentedSlider.IsEnabled="True"
+                                                          local:SegmentedSlider.Thumb="{x:Reference MemBufThumb}">
+                                                        <Border x:Name="MemBufThumb" CornerRadius="6"
+                                                                HorizontalAlignment="Left"
+                                                                VerticalAlignment="Stretch"
+                                                                IsHitTestVisible="False"
+                                                                Background="{DynamicResource SurfaceBrush}"/>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <RadioButton x:Name="MemBufAutoRadio" Content="自动"
+                                                                         GroupName="MemBuf"
+                                                                         Checked="OnMemoryBufferChanged"
+                                                                         Style="{StaticResource SegmentedRadio}"
+                                                                         Padding="10,3" Margin="0"
+                                                                         AutomationProperties.Name="内存写缓存自动"/>
+                                                            <RadioButton x:Name="MemBuf64Radio" Content="64"
+                                                                         GroupName="MemBuf"
+                                                                         Checked="OnMemoryBufferChanged"
+                                                                         Style="{StaticResource SegmentedRadio}"
+                                                                         Padding="10,3" Margin="2,0,0,0"
+                                                                         AutomationProperties.Name="内存写缓存 64 MB"/>
+                                                            <RadioButton x:Name="MemBuf128Radio" Content="128"
+                                                                         GroupName="MemBuf"
+                                                                         Checked="OnMemoryBufferChanged"
+                                                                         Style="{StaticResource SegmentedRadio}"
+                                                                         Padding="10,3" Margin="2,0,0,0"
+                                                                         AutomationProperties.Name="内存写缓存 128 MB"/>
+                                                            <RadioButton x:Name="MemBuf256Radio" Content="256"
+                                                                         GroupName="MemBuf"
+                                                                         Checked="OnMemoryBufferChanged"
+                                                                         Style="{StaticResource SegmentedRadio}"
+                                                                         Padding="10,3" Margin="2,0,0,0"
+                                                                         AutomationProperties.Name="内存写缓存 256 MB"/>
+                                                            <RadioButton x:Name="MemBuf512Radio" Content="512"
+                                                                         GroupName="MemBuf"
+                                                                         Checked="OnMemoryBufferChanged"
+                                                                         Style="{StaticResource SegmentedRadio}"
+                                                                         Padding="10,3" Margin="2,0,0,0"
+                                                                         AutomationProperties.Name="内存写缓存 512 MB"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
                                             </Grid>
 
                                             <Grid Style="{StaticResource SettingsRow3}">

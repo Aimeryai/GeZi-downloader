@@ -44,10 +44,7 @@ namespace GeZi.Core.Support
             return (int)cap;
         }
 
-        /// <summary>显式档位下的全局硬顶下限（2026-12-26，issue #26）：多任务时避免 256×3=768 条连接打满 NAT；但绝不能低于单任务档位天花板，否则用户设 512 实际只跑 256。</summary>
-        public const int ExplicitGlobalCap = 256;
-
-        /// <summary>显式档位下的全局预算 = 档位天花板 × 计划任务数，再夹到「档位天花板与 256 的较大者」。</summary>
+        /// <summary>显式档位下的全局预算 = 档位天花板 × 计划任务数（不夹：用户明确要求速度优先，3 任务各拿满档位）。</summary>
         /// <param name="tierCeiling">档位天花板（≤ 0 表示未配置）。</param>
         /// <param name="plannedTasks">同时下载任务数（≤ 0 按 1）。</param>
         /// <returns>全局预算；档位未配置时返回 0（调用方走自动推导）。</returns>
@@ -56,8 +53,6 @@ namespace GeZi.Core.Support
             if (tierCeiling <= 0) return 0;
             int tasks = plannedTasks > 0 ? plannedTasks : 1;
             long v = (long)tierCeiling * tasks;
-            long cap = tierCeiling > ExplicitGlobalCap ? tierCeiling : ExplicitGlobalCap;
-            if (v > cap) v = cap;
             if (v > int.MaxValue) return int.MaxValue;
             return (int)v;
         }

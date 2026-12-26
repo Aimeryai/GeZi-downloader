@@ -1442,9 +1442,6 @@ namespace GeZi
         /// <summary>全场总速上限的下拉档位（KB/s）。</summary>
         private static readonly int[] MaxTotalSpeedPresets = { 0, 1024, 2048, 5120, 10240, 20480, 51200 };
 
-        /// <summary>2026-12-26：内存写缓存（临时中转站）总预算档位，单位 MB；0 = 自动（128 MB）。</summary>
-        private static readonly int[] MemoryBufferPresets = { 0, 64, 128, 256, 512 };
-
 
         /// <summary>并发上限的单一事实来源，取自核心层常量。</summary>
         private static int ConcurrencyCap => GeZi.DownloadEngine.Planning.ChunkSplitter.MaxRealConcurrency;
