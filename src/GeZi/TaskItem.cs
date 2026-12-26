@@ -65,7 +65,19 @@ namespace GeZi
         public JobState State
         {
             get => _state;
-            set { _state = value; OnChanged(nameof(State)); OnChanged(nameof(StatusText)); OnChanged(nameof(DetailText)); OnChanged(nameof(SpeedText)); OnChanged(nameof(CanPlay)); }
+            set
+            {
+                _state = value;
+                // 2026-12-26（用户：「当下载确认完成的时候左边儿的车道还有数字应该都归为零」）：
+                // 完成后诊断快照不再推送，_laneShown 会停在最后一帧（如 189/512）；这里直接归零。
+                if (value != JobState.Downloading)
+                {
+                    _laneShown = 0;
+                    OnChanged(nameof(LaneFilled));
+                    OnChanged(nameof(LaneText));
+                }
+                OnChanged(nameof(State)); OnChanged(nameof(StatusText)); OnChanged(nameof(DetailText)); OnChanged(nameof(SpeedText)); OnChanged(nameof(CanPlay));
+            }
         }
 
         /// <summary>车道格子总数（固定 20，按比例映射并发数）。</summary>

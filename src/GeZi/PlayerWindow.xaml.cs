@@ -865,6 +865,14 @@ namespace GeZi
         {
             if (_vlc != null)
                 _vlc.Volume = (int)e.NewValue;
+            // 2026-12-26：拖动音量滑块时自动取消静音（大厂做法：YouTube / B站）。
+            if (_muted && e.NewValue > 0 && _vlc != null)
+            {
+                _muted = false;
+                _vlc.Muted = false;
+                WaveIcon.Visibility = Visibility.Visible;
+                MuteSlashIcon.Visibility = Visibility.Collapsed;
+            }
             UpdateVolumeText();
         }
 

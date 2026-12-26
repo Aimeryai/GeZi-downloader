@@ -2796,3 +2796,26 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 b3eeef52 与 bin 一致；截图核对：连接数弹窗横向滚轮（128/256/[512] 白底胶囊 + 两条竖线）、底部按钮紧凑；登录页当前状态左列 夸克/UC/阿里/迅雷、右列 移动/城通/天翼/PikPak、中间竖线；任务页底部栏单行含 160×28 折线图 + 三条横线日志图标）。
 
 **什么没验证**：横向滚轮拖动/吸附/音效（静态截图看不出，未录屏）；折线图有下载时的曲线（截图时无任务）；深色主题未截图；`ButtonRow` 高度 30 对其他弹窗的影响未逐个截图。
+
+---
+
+## 2026-12-26 UI 第十三轮：播放器控制栏改深色半透明 + 底部栏重排（分隔线/速度左/标准进度条/终端图标）+ 完成后车道归零
+
+**现象**：用户 5 条反馈：① 播放器蓝白配是否合适 + 静音时音量滑块拖到 0；② 全屏控制栏蓝色太丑 + 有些按钮看不清 + 再点视频应关闭控制栏；③ 下载完成后车道和数字应归零；④ 底部栏各功能没分割 + 速度位置 + 日志图标像展开栏 + 波浪进度条像自己画的。
+
+**根因 / 大厂做法**
+- ① 播放器控制栏是白底 + 蓝色进度条（`PrimaryBrush`），大厂（YouTube / B站 / VLC）是深色半透明底 + 白字 + 白色进度条；静音时 `OnMuteClick` 只设 `_vlc.Muted` 不改滑块（符合大厂「muted 与 volume 分离」），但拖动音量时不会自动取消静音。
+- ② 全屏控制栏 `SwapControlBarButtonStyles(true)` 只换按钮，`TimeText` / `VolumeText` / `DownloadPanel` 还是 `TextSecondaryBrush` 灰字，在黑色半透明底上看不清。
+- ③ `TaskItem.State` 变成 Completed 后诊断快照不再推送，`_laneShown` 停在最后一帧（如 189/512）。
+- ④ 底部栏各段没有分隔线；速度在最右（qBittorrent / 迅雷速度在左）；日志图标 `IconLogLines` 三条横线像汉堡菜单；`WavyProgressBar` 是自绘波浪，不像标准线性进度条。
+
+**改法**
+- `PlayerWindow.xaml`：`ControlBar` 背景 `#CC000000`；`PlayerSliderThumb/Filled` 白色、`PlayerSliderEmpty` `#33FFFFFF`；`PlayerButton` / `PlayerIconButton` 基于 `PlayerOverlayButton`（白字 + 半透明白 hover）；`TimeText` / `VolumeText` / `DownloadPanel` 文字 `#CCFFFFFF`；图标 `White`；`DownloadFill` 白色、轨道 `#33FFFFFF`。
+- `PlayerWindow.xaml.cs`：`OnVolumeChanged` 拖动音量时自动取消静音（大厂做法）。
+- `TaskItem.cs`：`State` 变成非 `Downloading` 时 `_laneShown = 0` + 通知 `LaneFilled` / `LaneText`。
+- `MainWindow.xaml`：底部栏加 4 条 1px 竖线分隔；速度移到状态文字右边（qBittorrent 式）；`WavyProgressBar` 换成 `ProgressBar` + `SlimProgressBar`（标准线性圆角进度条）；日志图标换成新增 `IconTerminal`（`>_`）。
+- `Icons.xaml`：新增 `IconTerminal`。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 d17dedac 与 bin 一致；截图核对：任务页底部栏「空闲 | 0 B/s | — | 进度条 | 0.0% | 折线图 | >_」带竖线分隔）。
+
+**什么没验证**：播放器控制栏深色半透明 + 白字（未打开播放器截图，需任务项）；全屏控制栏「再点视频关闭」（未实测）；静音/音量滑块联动（未实测）；下载完成后车道归零（未实测，需完成任务）；深色主题未截图。

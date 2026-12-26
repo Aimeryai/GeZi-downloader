@@ -142,6 +142,9 @@
     <!-- 日志：三条横线（Lucide align-left 简化，2026-12-26 用户：「日志图标换成更简约的图标」） -->
     <Geometry x:Key="IconLogLines">M4,6 H20 M4,12 H16 M4,18 H12</Geometry>
 
+    <!-- 终端 / 日志（Lucide terminal，2026-12-26 用户：「日志图标根本不像日志更像是功能展开栏」） -->
+    <Geometry x:Key="IconTerminal">M4,17 L10,11 L4,5 M12,19 H20</Geometry>
+
     <!-- 诊断（心电图 / 脉冲） -->
     <Geometry x:Key="IconDiagnostics">M4,12 H8 M12,4 V8 M12,16 V20 M12,12 m-1.2,0 a1.2,1.2 0 1 0 2.4,0 a1.2,1.2 0 1 0 -2.4,0 M8,12 H16</Geometry>
 

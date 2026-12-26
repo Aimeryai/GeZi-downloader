@@ -31,15 +31,8 @@
     </shell:WindowChrome.WindowChrome>
 
     <Window.Resources>
-        <Style x:Key="PlayerButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
-            <Setter Property="Focusable" Value="False"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Height" Value="34"/>
-            <Setter Property="MinWidth" Value="42"/>
-        </Style>
-
-        <!-- 全屏浮层里的按钮：底色是半透明黑，hover/按下只能用半透明白，
-             不能沿用 GhostButton 的 SurfaceAltBrush（近白实底，压在画面上像一块白板）。 -->
+        <!-- 2026-12-26（用户：「这种蓝白配是否合适」「这种蓝色也太丑了吧大厂都是怎么做的」「有些按钮我根本都看不清了」）：
+             播放器控制栏改成大厂（YouTube / B站 / VLC）的深色半透明底 + 白字 + 白色进度条。 -->
         <Style x:Key="PlayerOverlayButton" TargetType="Button">
             <Setter Property="Focusable" Value="False"/>
             <Setter Property="FontSize" Value="12"/>
@@ -75,11 +68,24 @@
             </Setter>
         </Style>
 
+        <Style x:Key="PlayerButton" TargetType="Button" BasedOn="{StaticResource PlayerOverlayButton}">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="MinWidth" Value="42"/>
+        </Style>
+
+        <Style x:Key="PlayerIconButton" TargetType="Button" BasedOn="{StaticResource PlayerOverlayButton}">
+            <Setter Property="Width" Value="34"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Padding" Value="0"/>
+        </Style>
+
         <Style x:Key="PlayerSliderThumb" TargetType="Thumb">
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Thumb">
-                        <Ellipse Width="12" Height="12" Fill="{DynamicResource PrimaryBrush}"/>
+                        <Ellipse Width="12" Height="12" Fill="White"/>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -90,7 +96,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="RepeatButton">
                         <Border Height="4" CornerRadius="2" VerticalAlignment="Center"
-                                Background="{DynamicResource PrimaryBrush}"/>
+                                Background="White"/>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -101,7 +107,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="RepeatButton">
                         <Border Height="4" CornerRadius="2" VerticalAlignment="Center"
-                                Background="{DynamicResource SurfaceSunkenBrush}"/>
+                                Background="#33FFFFFF"/>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -221,8 +227,8 @@
             </Popup>
 
             <!-- ============ 控制条 ============ -->
-            <Border x:Name="ControlBar" Grid.Row="3" Background="{DynamicResource SurfaceBrush}"
-                    BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="0,1,0,0"
+            <Border x:Name="ControlBar" Grid.Row="3" Background="#CC000000"
+                    BorderBrush="Transparent" BorderThickness="0"
                     Padding="20,12,20,14">
                 <Grid>
                     <Grid.RowDefinitions>
@@ -244,7 +250,7 @@
                         <TextBlock x:Name="TimeText" Grid.Column="1" Margin="12,0,0,0"
                                    VerticalAlignment="Center" FontSize="12"
                                    Text="00:00 / 00:00"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                   Foreground="#CCFFFFFF"/>
                     </Grid>
 
                     <Grid Grid.Row="1" Margin="0,8,0,0">
@@ -263,11 +269,11 @@
                         </Grid.ColumnDefinitions>
 
                         <Button x:Name="PlayPauseBtn" Grid.Column="0" Click="OnPlayPauseClick"
-                                Width="40" Height="34" Style="{StaticResource IconGhostButton}"
+                                Width="40" Height="34" Style="{StaticResource PlayerIconButton}"
                                 Focusable="False">
                             <Path x:Name="PlayPauseIcon" Data="{StaticResource IconPlay}"
                                   Stretch="Uniform" Width="15" Height="15"
-                                  Fill="{DynamicResource TextPrimaryBrush}"/>
+                                  Fill="White"/>
                         </Button>
 
                         <!-- 这个视频自己的下载进度（边下边看时才知道能播到哪）：替换掉原来的 -10s / +10s。
@@ -277,31 +283,31 @@
                                     Margin="10,0,0,0" Visibility="Collapsed">
                             <TextBlock Text="下载" FontSize="11" VerticalAlignment="Center"
                                        Margin="0,0,8,0"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                       Foreground="#CCFFFFFF"/>
                             <Grid Width="120" Height="6" VerticalAlignment="Center">
                                 <Border CornerRadius="3"
-                                        Background="{DynamicResource SurfaceSunkenBrush}"/>
+                                        Background="#33FFFFFF"/>
                                 <Border x:Name="DownloadFill" CornerRadius="3" Width="0"
                                         HorizontalAlignment="Left"
-                                        Background="{DynamicResource PrimaryBrush}"/>
+                                        Background="White"/>
                             </Grid>
                             <TextBlock x:Name="DownloadText" FontSize="11" VerticalAlignment="Center"
                                        Margin="8,0,0,0" Text="—"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                       Foreground="#CCFFFFFF"/>
                         </StackPanel>
 
                         <!-- 静音：喇叭 + 声波，静音时声波换成斜杠 -->
                         <Button x:Name="MuteBtn" Grid.Column="4" Click="OnMuteClick"
-                                Style="{StaticResource IconGhostButton}" Width="34" Height="34"
+                                Style="{StaticResource PlayerIconButton}" Width="34" Height="34"
                                 Margin="0,0,4,0" Focusable="False">
                             <Canvas Width="16" Height="16">
                                 <Path x:Name="SpeakerIcon" Data="M2,6 H5.5 L9,3 V13 L5.5,10 H2 Z"
-                                      Fill="{DynamicResource TextPrimaryBrush}"/>
+                                      Fill="White"/>
                                 <Path x:Name="WaveIcon" Data="M11,5.2 A3.8,3.8 0 0 1 11,10.8"
-                                      Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.3"
+                                      Stroke="White" StrokeThickness="1.3"
                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                 <Path x:Name="MuteSlashIcon" Data="M2.5,2.5 L13.5,13.5"
-                                      Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.6"
+                                      Stroke="White" StrokeThickness="1.6"
                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                       Visibility="Collapsed"/>
                             </Canvas>
@@ -313,7 +319,7 @@
 
                         <TextBlock x:Name="VolumeText" Grid.Column="6" Text="80%" Width="40" FontSize="11"
                                    TextAlignment="Right" VerticalAlignment="Center" Margin="8,0,14,0"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                   Foreground="#CCFFFFFF"/>
 
                         <Button x:Name="RateBtn" Grid.Column="7" Click="OnRateClick"
                                 Style="{StaticResource PlayerButton}" MinWidth="54"
@@ -329,7 +335,7 @@
                                 AutomationProperties.Name="用 VLC 打开"/>
 
                         <Button x:Name="FullScreenBtn" Grid.Column="10" Click="OnFullScreenClick"
-                                Style="{StaticResource IconGhostButton}" Width="34" Height="34"
+                                Style="{StaticResource PlayerIconButton}" Width="34" Height="34"
                                 Padding="0" Margin="8,0,0,0" Focusable="False" ToolTip="全屏"
                                 AutomationProperties.Name="全屏">
                             <Path x:Name="FullScreenIcon" Data="{StaticResource IconFullScreen}"
