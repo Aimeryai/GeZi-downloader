@@ -2845,3 +2845,24 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 5b7a489e 与 bin 一致；截图核对：连接数弹窗下拉框「512 条 · 默认」、下载页搜索框折叠成放大镜图标、任务页底部栏速度居中 + 波浪进度条）。
 
 **什么没验证**：关闭按钮按下不变红（未截按下态）；波浪进度条流动动画（静态截图看不出，未录屏）；搜索框点击展开/失焦收回（未实测点击）；播放器非全屏白底 + 全屏深色（未打开播放器截图）；全屏点击暂停/静音滑块归零（未实测）；深色主题未截图。
+
+---
+
+## 2026-12-26 UI 第十五轮：搜索按钮透明底 + 展开动画 + 连接数弹窗恢复横向滚轮并整体美化 + 播放器控制栏蓝色改黑色
+
+**现象**：用户 3 条反馈：① 搜索按钮打开没动画、且和其他按钮不一样有白色背景；② 播放器控制栏蓝色改黑色；③ 连接数弹窗要横向滚轮选择器（不是下拉框），且整个弹窗其他内容也要改好看。
+
+**根因 / 大厂做法**
+- ① `FileFilterHost` 用 `SurfaceSunkenBrush` 常驻底，与 `ToolButton`（透明底 + hover 浅灰）不一致；展开/收回没有动画。
+- ② 播放器控制栏进度条/滑块/下载进度条用 `PrimaryBrush`（蓝）。
+- ③ 上一轮把横向滚轮换成了下拉框，用户否决；大厂滚轮（iOS UIPickerView / Android NumberPicker）：上方标签 → 浅灰底滚轮（选中项居中放大 + 白底胶囊 + 两侧渐隐 + 吸附）→ 下方居中当前值 → 辅助说明。
+
+**改法**
+- `MainWindow.xaml`：`FileFilterHost` 背景改 `Transparent` + `IsMouseOver` 浅灰底（与 `ToolButton` 一致）。
+- `MainWindow.Tasks.cs`：`OnFileFilterHostClick` / `OnFileFilterLostFocus` 加宽度动画（32↔190，160/140ms，CubicEase EaseOut）。
+- `MainWindow.Settings.PerPan.cs`：恢复 `HorizontalWheelPicker`，外面包浅灰圆角容器（`SurfaceSunkenBrush` + `CornerRadius=12` + `Padding=4`）；说明 13→12px；标签行只留「连接数」；滚轮下方居中当前值（13px SemiBold）+ 辅助说明居中。
+- `PlayerWindow.xaml` + `PlayerWindow.xaml.cs`：`PlayerSliderThumb` / `PlayerSliderFilled` / `DownloadFill` 从 `PrimaryBrush` 改 `TextPrimaryBrush`（黑色）；`ApplyControlBarColors` 同步。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 c98f314d 与 bin 一致；截图核对：连接数弹窗浅灰底横向滚轮 + 居中「512 条 · 默认」；下载页搜索图标透明底）。
+
+**什么没验证**：搜索框展开/收回动画（静态截图看不出，未录屏）；播放器控制栏黑色进度条（未打开播放器截图）；深色主题未截图。

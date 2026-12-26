@@ -721,13 +721,23 @@
                                     </ScrollViewer>
                                 </Grid>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                    <!-- 搜索框（2026-12-26 用户：「搜索按钮刚开始只是一个搜索的图标，点击搜索的时候才会把后面的输入框也显示」）：
-                                         默认 32×32 只显示放大镜图标；点击展开成 190 宽输入框并聚焦；失焦且为空时收回图标。 -->
+                                    <!-- 搜索框（2026-12-26 用户：「搜索按钮刚开始只是一个搜索的图标，点击搜索的时候才会把后面的输入框也显示」「凭什么这个按钮和其他按钮不一样有个白色背景」）：
+                                         默认 32×32 只显示放大镜图标（透明底，与收藏/上级/刷新一致，hover 才出浅灰底）；
+                                         点击宽度动画展开成 190 宽输入框并聚焦；失焦且为空时动画收回图标。 -->
                                     <Border x:Name="FileFilterHost" CornerRadius="8"
-                                            Background="{DynamicResource SurfaceSunkenBrush}"
                                             Height="32" Width="32" Margin="0,0,8,0"
                                             MouseLeftButtonDown="OnFileFilterHostClick"
                                             Cursor="Hand">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="Transparent"/>
+                                                <Style.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource SurfaceSunkenBrush}"/>
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto"/>

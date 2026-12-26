@@ -509,7 +509,7 @@ namespace GeZi
             var hint = new TextBlock
             {
                 Text = hintText,
-                FontSize = 13,
+                FontSize = 12,
                 TextWrapping = TextWrapping.Wrap,
             };
             hint.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
@@ -522,11 +522,8 @@ namespace GeZi
 
             var form = new StackPanel { Margin = new Thickness(0, 20, 0, 0) };
 
-            // 否则「512」与「512 条（默认）」的信息就丢了。
-            var labelRow = new Grid();
-            labelRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            labelRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
+            // 2026-12-26（用户：「这个窗口的其他内容你也需要改我让它变好看」）：
+            // 按 iOS UIPickerView 的层次：上方标签「连接数」→ 浅灰底滚轮 → 下方居中当前值（粗体）→ 辅助说明。
             var label = new TextBlock
             {
                 Text = "连接数",
@@ -534,57 +531,57 @@ namespace GeZi
                 VerticalAlignment = VerticalAlignment.Center,
             };
             label.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
-            labelRow.Children.Add(label);
+            form.Children.Add(label);
 
             var valueText = new TextBlock
             {
-                FontSize = 12,
-                VerticalAlignment = VerticalAlignment.Center,
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 8, 0, 0),
             };
-            valueText.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
-            Grid.SetColumn(valueText, 1);
-            labelRow.Children.Add(valueText);
-
-            form.Children.Add(labelRow);
+            valueText.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
 
             int def = DefaultThreadsFor(kind);
             int initial = PresetIndexIn(presets, ThreadsFor(kind));
             if (initial < 0) initial = 0;
 
-            // 2026-12-26（用户：「这做的什么玩意啊太丑了不仅丑而且逻辑交互也不行，仔细思考一下那些大厂那些优秀项目到底是怎么做的」）：
-            // 改成大厂设置项的标准下拉框（qBittorrent / IDM / MDM 的「最大连接数」都是下拉或数字输入框），
-            // 与设置页「全局限速」同一套 AppComboBox 样式。
-            var combo = new ComboBox
+            // 2026-12-26（用户：「我是让你用那种大厂的横向滚轮选择器的做法不是让你改成另一个」）：
+            // 恢复横向滚轮选择器（iOS UIPickerView / Android NumberPicker 的横向版：选中项居中放大 + 白底胶囊 + 两侧渐隐 + 吸附）。
+            // 外面包一层浅灰圆角容器（像 iOS 滚轮的浅灰底），与弹窗白底区分开。
+            var labels = new List<string>(presets.Length);
+            foreach (int v in presets) labels.Add(v.ToString());
+
+            var wheelHost = new Border
             {
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(4),
                 Margin = new Thickness(0, 6, 0, 0),
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                Style = TryFindResource("AppComboBox") as Style,
-                ItemContainerStyle = TryFindResource("AppComboBoxItem") as Style,
             };
-            for (int i = 0; i < presets.Length; i++)
-            {
-                combo.Items.Add(new ComboBoxItem
-                {
-                    Content = presets[i] + " 条" + (presets[i] == def ? "  ·  默认" : ""),
-                });
-            }
-            combo.SelectedIndex = initial;
-            form.Children.Add(combo);
+            wheelHost.SetResourceReference(Border.BackgroundProperty, "SurfaceSunkenBrush");
+
+            var picker = new GeZi.Controls.HorizontalWheelPicker();
+            picker.SetItems(labels, initial);
+            wheelHost.Child = picker;
+            form.Children.Add(wheelHost);
 
             Action syncValueText = () =>
             {
-                int i = combo.SelectedIndex;
+                int i = picker.SelectedIndex;
                 if (i < 0 || i >= presets.Length) { valueText.Text = ""; return; }
                 valueText.Text = presets[i] + " 条" + (presets[i] == def ? "  ·  默认" : "");
             };
             syncValueText();
+
+            form.Children.Add(valueText);
 
             // 2026-12-05 用户要求：把那句话放成下拉框的辅助说明（helper text）。
             var boxTip = new TextBlock
             {
                 Text = "并非线程越多越快，大多时用默认即可",
                 FontSize = 11.5,
-                Margin = new Thickness(0, 8, 0, 0),
+                Margin = new Thickness(0, 6, 0, 0),
+                HorizontalAlignment = HorizontalAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
             };
             boxTip.SetResourceReference(TextBlock.ForegroundProperty, "TextTertiaryBrush");
@@ -594,12 +591,12 @@ namespace GeZi
             root.Children.Add(form);
 
             bool reverting = false;
-            combo.SelectionChanged += (s2, e2) =>
+            picker.SelectedIndexChanged += (s2, e2) =>
             {
                 syncValueText();
                 if (reverting) return;
-                if (combo.SelectedIndex < 0 || combo.SelectedIndex >= presets.Length) return;
-                int chosen = presets[combo.SelectedIndex];
+                if (picker.SelectedIndex < 0 || picker.SelectedIndex >= presets.Length) return;
+                int chosen = presets[picker.SelectedIndex];
                 int prev = ThreadsFor(kind);
 
                 // 夸克是按连接线性加速的（文件里写明），加连接基本只有收益；
@@ -622,7 +619,7 @@ namespace GeZi
                         {
                             // 回滚到调之前的值；回滚本身会再触发一次事件，用 reverting 挡掉。
                             reverting = true;
-                            combo.SelectedIndex = PresetIndexIn(presets, prev);
+                            picker.SelectedIndex = PresetIndexIn(presets, prev);
                             reverting = false;
                             syncValueText();
                             return;
@@ -658,7 +655,7 @@ namespace GeZi
             resetBtn.Click += (s2, e2) =>
             {
                 int di = PresetIndexIn(presets, DefaultThreadsFor(kind));
-                if (di >= 0 && di < presets.Length) combo.SelectedIndex = di;
+                if (di >= 0 && di < presets.Length) picker.SelectedIndex = di;
             };
 
             var btns = DialogChrome.ButtonRow(resetBtn, okBtn);
@@ -693,16 +690,16 @@ namespace GeZi
             // 2026-12-06（用户要求）：弹窗开着的时候，电脑的 ← / → 就能调档位 ——
             dlg.PreviewKeyDown += (s2, e2) =>
             {
-                int cur = combo.SelectedIndex;
+                int cur = picker.SelectedIndex;
                 if (cur < 0) return;
                 if (e2.Key == Key.Left && cur > 0)
                 {
-                    combo.SelectedIndex = cur - 1;
+                    picker.SelectedIndex = cur - 1;
                     e2.Handled = true;
                 }
                 else if (e2.Key == Key.Right && cur < presets.Length - 1)
                 {
-                    combo.SelectedIndex = cur + 1;
+                    picker.SelectedIndex = cur + 1;
                     e2.Handled = true;
                 }
             };

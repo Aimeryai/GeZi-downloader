@@ -87,7 +87,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Thumb">
-                        <Ellipse Width="12" Height="12" Fill="{DynamicResource PrimaryBrush}"/>
+                        <Ellipse Width="12" Height="12" Fill="{DynamicResource TextPrimaryBrush}"/>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -98,7 +98,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="RepeatButton">
                         <Border Height="4" CornerRadius="2" VerticalAlignment="Center"
-                                Background="{DynamicResource PrimaryBrush}"/>
+                                Background="{DynamicResource TextPrimaryBrush}"/>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -349,7 +349,7 @@
                                         Background="{DynamicResource SurfaceSunkenBrush}"/>
                                 <Border x:Name="DownloadFill" CornerRadius="3" Width="0"
                                         HorizontalAlignment="Left"
-                                        Background="{DynamicResource PrimaryBrush}"/>
+                                        Background="{DynamicResource TextPrimaryBrush}"/>
                             </Grid>
                             <TextBlock x:Name="DownloadText" FontSize="11" VerticalAlignment="Center"
                                        Margin="8,0,0,0" Text="—"

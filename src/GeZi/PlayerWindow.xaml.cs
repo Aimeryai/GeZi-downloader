@@ -1210,7 +1210,7 @@ namespace GeZi
                 if (WaveIcon != null) WaveIcon.Stroke = primary;
                 if (MuteSlashIcon != null) MuteSlashIcon.Stroke = primary;
                 if (DownloadFill != null)
-                    DownloadFill.Background = overlay ? Brushes.White : (Brush)FindResource("PrimaryBrush");
+                    DownloadFill.Background = overlay ? Brushes.White : (Brush)FindResource("TextPrimaryBrush");
             }
             catch
             {

@@ -120,15 +120,19 @@ namespace GeZi
             try { _filesView?.Refresh(); } catch { /* 筛选词已写入 _fileFilter，Refresh 只负责立即重排视图；失败时下一次集合变化或再次输入会按同一谓词重筛。 */ }
         }
 
-        /// <summary>2026-12-26（用户：「搜索按钮刚开始只是一个搜索的图标，点击搜索的时候才会把后面的输入框也显示」）：
-        /// 点击放大镜展开输入框并聚焦；失焦且为空时收回图标。</summary>
+        /// <summary>2026-12-26（用户：「搜索按钮刚开始只是一个搜索的图标，点击搜索的时候才会把后面的输入框也显示」「打开之后没有动画特别丑」）：
+        /// 点击放大镜宽度动画展开输入框并聚焦；失焦且为空时动画收回图标。</summary>
         private void OnFileFilterHostClick(object sender, MouseButtonEventArgs e)
         {
             try
             {
                 if (FileFilterHost == null) return;
-                FileFilterHost.Width = 190;
                 FileFilterBox.Visibility = Visibility.Visible;
+                var anim = new DoubleAnimation(32, 190, TimeSpan.FromMilliseconds(160))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                };
+                FileFilterHost.BeginAnimation(FrameworkElement.WidthProperty, anim);
                 FileFilterBox.Focus();
                 e.Handled = true;
             }
@@ -144,8 +148,24 @@ namespace GeZi
             {
                 if (FileFilterHost == null) return;
                 if (!string.IsNullOrEmpty(FileFilterBox.Text)) return;
-                FileFilterHost.Width = 32;
-                FileFilterBox.Visibility = Visibility.Collapsed;
+                var anim = new DoubleAnimation(FileFilterHost.ActualWidth, 32, TimeSpan.FromMilliseconds(140))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                };
+                anim.Completed += (s, a) =>
+                {
+                    try
+                    {
+                        FileFilterHost.BeginAnimation(FrameworkElement.WidthProperty, null);
+                        FileFilterHost.Width = 32;
+                        FileFilterBox.Visibility = Visibility.Collapsed;
+                    }
+                    catch
+                    {
+                        // 收回失败保持原样
+                    }
+                };
+                FileFilterHost.BeginAnimation(FrameworkElement.WidthProperty, anim);
             }
             catch
             {
