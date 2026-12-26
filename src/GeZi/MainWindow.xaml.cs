@@ -480,6 +480,36 @@ namespace GeZi
 
             // 侧栏与内容区初始对齐。
             UpdateAccountCard(null, 0, 0);
+            // 2026-12-26：天翼服务端轮换 Cookie（Set-Cookie）后写回配置与账号库，否则旧 Cookie 很快作废。
+            GeZi.Providers.Tianyi.TianyiClient.CookieUpdated = cookie =>
+            {
+                try
+                {
+                    if (_settings == null || string.IsNullOrEmpty(cookie))
+                        return;
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        try
+                        {
+                            if (string.Equals(_settings.TianyiCookie, cookie, StringComparison.Ordinal))
+                                return;
+                            _settings.TianyiCookie = cookie;
+                            SettingsStore.Save(_settings);
+                            AccountMirror.MirrorSecret(PanKind.Tianyi, PrimaryKeyOf(PanKind.Tianyi),
+                                GeZi.Core.Support.AccountIdentity.Fingerprint(cookie), cookie);
+                            LogDetail("天翼云盘 Cookie 已随服务端轮换更新并保存。");
+                        }
+                        catch (Exception ex)
+                        {
+                            LogDetail("天翼 Cookie 写回失败：" + ex.Message);
+                        }
+                    }));
+                }
+                catch
+                {
+                    // 回调只做落盘，失败不影响请求
+                }
+            };
             // 否则「有账号但没一个在用」。
             try { AccountStore.EnsurePrimaryFlags(); } catch { }
             // 2026-12-06：收敛阿里/迅雷重复档案；旧版实测 6 份。

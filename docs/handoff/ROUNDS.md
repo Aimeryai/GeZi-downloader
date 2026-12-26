@@ -3445,3 +3445,19 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成；重新打包 `artifacts/GeZi-v2.5.0-win-x64.zip`。
 
 **什么没验证**：PikPak 内嵌登录端到端（轮换令牌保存后应能建档显示已登录）；开系统代理时 PikPak 走代理、其他网盘直连的真机实测。
+
+---
+
+## 2026-12-26 第二十一轮补 26：天翼云盘 Cookie 随服务端 Set-Cookie 轮换写回
+
+**用户要求**：「第二个可以改」（天翼云盘总是过期的问题可以改）。
+
+**根因**：天翼服务端响应会通过 `Set-Cookie` 轮换 `COOKIE_LOGIN_USER` / `JSESSIONID`；`TianyiClient` 用 `UseCookies=false` 且不读 Set-Cookie，旧 Cookie 很快作废（日志实测登录后 13 分钟即 `InvalidSessionKey：凭据已作废`）。
+
+**改法**
+- `TianyiClient.cs`：新增静态回调 `CookieUpdated`；`_cookie` 改为可变；`RequestAsync` 收到响应后调 `AcceptSetCookies(resp)`——解析 `Set-Cookie`，只接受 `COOKIE_LOGIN_USER` / `LOGIN_USER` / `JSESSIONID`，排除 `max-age=0` 删除、排除非 `cloud.189.cn` / `189.cn` 域，合并进 `_cookie` 并触发回调。
+- `MainWindow.xaml.cs` 构造函数挂 `TianyiClient.CookieUpdated`：`Dispatcher.BeginInvoke` 回 UI 线程写回 `_settings.TianyiCookie` + `SettingsStore.Save` + `AccountMirror.MirrorSecret(PanKind.Tianyi, PrimaryKeyOf(PanKind.Tianyi), AccountIdentity.Fingerprint(cookie), cookie)`，日志「天翼云盘 Cookie 已随服务端轮换更新并保存。」。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致）；重新打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `0de388358a6449d9`）。
+
+**什么没验证**：天翼登录后真机观察日志出现「天翼云盘 Cookie 已随服务端轮换更新并保存。」且 Cookie 不再十几分钟失效；天翼是否还要求账号密码自动重登（wenxi 两者都做，本轮只做 Set-Cookie 写回）。

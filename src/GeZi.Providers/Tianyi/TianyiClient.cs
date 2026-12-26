@@ -22,9 +22,13 @@ namespace GeZi.Providers.Tianyi
             + "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
         private const string RootFolder = "-11";
 
+        /// <summary>2026-12-26：天翼服务端会在响应里轮换 COOKIE_LOGIN_USER/JSESSIONID（Set-Cookie），
+        /// 不写回旧 Cookie 很快 InvalidSessionKey（实测登录后 13 分钟就作废）。回调参数是合并后的新 Cookie 串。</summary>
+        public static Action<string> CookieUpdated;
+
         private readonly HttpClient _http;
         private readonly HttpClientHandler _handler;
-        private readonly string _cookie;
+        private string _cookie;
         private readonly bool _hasLogin;
         private readonly Dictionary<string, string> _shareCookies =
             new Dictionary<string, string>(StringComparer.Ordinal);
@@ -87,6 +91,7 @@ namespace GeZi.Providers.Tianyi
             req.Headers.TryAddWithoutValidation("Origin", "https://cloud.189.cn");
             req.Headers.TryAddWithoutValidation("Cookie", CookieHeader());
             HttpResponseMessage resp = await _http.SendAsync(req, cancel);
+            AcceptSetCookies(resp);
             int status = (int)resp.StatusCode;
             if (status == 401 || (status >= 300 && status < 400))
                 throw new QuarkApiException("天翼会话已过期（重定向/401）", "InvalidSessionKey", null, status);
@@ -106,6 +111,106 @@ namespace GeZi.Providers.Tianyi
                     ?? PanJson.AsString(PanJson.Get(obj, "message")) ?? ("错误码 " + code),
                     code, null, status);
             return obj;
+        }
+
+        /// <summary>2026-12-26：解析响应 Set-Cookie，把轮换后的 COOKIE_LOGIN_USER / LOGIN_USER / JSESSIONID 合并进当前 Cookie 并通知宿主落盘。</summary>
+        private void AcceptSetCookies(HttpResponseMessage resp)
+        {
+            try
+            {
+                if (resp == null)
+                    return;
+                IEnumerable<string> values;
+                if (!resp.Headers.TryGetValues("Set-Cookie", out values))
+                    return;
+                var updates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string header in values)
+                {
+                    if (string.IsNullOrEmpty(header))
+                        continue;
+                    string[] parts = header.Split(';');
+                    string pair = parts[0].Trim();
+                    int sep = pair.IndexOf('=');
+                    if (sep <= 0)
+                        continue;
+                    string name = pair.Substring(0, sep).Trim();
+                    string value = pair.Substring(sep + 1).Trim();
+                    if (name != "COOKIE_LOGIN_USER" && name != "LOGIN_USER" && name != "JSESSIONID")
+                        continue;
+                    if (string.IsNullOrEmpty(value))
+                        continue;
+                    bool deleted = false;
+                    string domain = null;
+                    foreach (string p in parts)
+                    {
+                        string t = p.Trim();
+                        if (t.StartsWith("max-age=0", StringComparison.OrdinalIgnoreCase))
+                        {
+                            deleted = true;
+                            break;
+                        }
+                        if (t.StartsWith("domain=", StringComparison.OrdinalIgnoreCase))
+                            domain = t.Substring(7).Trim().TrimStart('.').ToLowerInvariant();
+                    }
+                    if (deleted)
+                        continue;
+                    // 只接受 cloud.189.cn / 189.cn 域的 Cookie（SSO 等无关域不要提升进 API Cookie）。
+                    if (domain != null && domain != "cloud.189.cn" && domain != "189.cn")
+                        continue;
+                    updates[name] = value;
+                }
+                if (updates.Count == 0)
+                    return;
+
+                var pairs = new List<KeyValuePair<string, string>>();
+                var index = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                foreach (string seg in (_cookie ?? "").Split(';'))
+                {
+                    string t = seg.Trim();
+                    if (t.Length == 0)
+                        continue;
+                    int eq = t.IndexOf('=');
+                    if (eq <= 0)
+                        continue;
+                    string k = t.Substring(0, eq).Trim();
+                    string v = t.Substring(eq + 1).Trim();
+                    if (index.ContainsKey(k))
+                        continue;
+                    index[k] = pairs.Count;
+                    pairs.Add(new KeyValuePair<string, string>(k, v));
+                }
+                foreach (var kv in updates)
+                {
+                    int pos;
+                    if (index.TryGetValue(kv.Key, out pos))
+                        pairs[pos] = new KeyValuePair<string, string>(kv.Key, kv.Value);
+                    else
+                    {
+                        index[kv.Key] = pairs.Count;
+                        pairs.Add(kv);
+                    }
+                }
+                var sb = new StringBuilder();
+                foreach (var kv in pairs)
+                {
+                    if (sb.Length > 0)
+                        sb.Append("; ");
+                    sb.Append(kv.Key).Append('=').Append(kv.Value);
+                }
+                string merged = sb.ToString();
+                if (string.Equals(merged, _cookie, StringComparison.Ordinal))
+                    return;
+                _cookie = merged;
+                var cb = CookieUpdated;
+                if (cb != null)
+                {
+                    try { cb(merged); } catch { /* 落盘失败不影响本次请求 */ }
+                }
+            }
+            catch
+            {
+                // Set-Cookie 解析失败不影响主流程
+            }
         }
 
         private static bool IsShareInvalid(string code)
