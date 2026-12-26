@@ -3549,3 +3549,15 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `77fca27f46d2e5be`）。
 
 **什么没验证**：真机截图确认右列不再被裁（未再截图）。
+
+---
+
+## 2026-12-26 第二十一轮补 32：下载目录按钮宽度对齐上方磁盘缓存滑块行
+
+**用户要求**：「更改」「打开」按钮右边超出，往左缩一点和上方空间对齐，别缩了之后不好看。
+
+**改法**：上方磁盘缓存行 `StackPanel` 命名 `MemBufRow`；下载目录行 `Grid` 加 `HorizontalAlignment="Left"` + `Width="{Binding ActualWidth, ElementName=MemBufRow}"`，按钮右边缘与上方滑块右边缘对齐。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `3e8768583d251420`）。
+
+**什么没验证**：真机截图确认对齐效果（用户要求停止窗口操作，未再截图）。
