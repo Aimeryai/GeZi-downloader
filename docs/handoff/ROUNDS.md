@@ -3427,3 +3427,21 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成；重新打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 `4b8b896ef4662ce2…`）。
 
 **什么没验证**：软件内嵌登录窗口端到端（打开 PikPak 登录窗 → 网页已登录 → 自动抓取校验 → 软件显示已登录）；PikPak 下载/转存用网页令牌走 web 头是否全链路通过（刷新与 user/me 已实测通过）。
+
+---
+
+## 2026-12-26 第二十一轮补 25：PikPak 轮换令牌保存修复 + 按域名分代理（PikPak 始终走系统代理，其他网盘默认直连）
+
+**用户要求**：按网盘分代理；设置里「直连」默认打开，此功能对 PikPak 不生效（PikPak 始终走系统代理）。
+
+**改法**
+- `WebLoginWindow.Scripts.cs` `ValidateTokenAsync`：返回第 4 项 `newToken`——PikPak 校验成功后把 `p.CurrentRefreshToken`（轮换后的新 `ppw:` 打包串）交回；`PollTokenOnceAsync` 用新令牌调 `_onCaptured`（旧令牌已被服务端作废，旧版传旧令牌导致 `ApplyProviderLoginAsync` 二次校验必报 invalid_grant、不建档 → 「凭证已保存」且找不到账号）。
+- `MainWindow.LoginFlow.cs` `ApplyProviderLoginAsync` PikPak 分支：优先保存 `ppClient.CurrentRefreshToken`（校验轮换后的最新令牌）。
+- `NetworkOptions.cs`：新增 `RouteProxy`（按目标域名路由）——`IsPikPakHost`（`*.mypikpak.com` / `*.pikpak.com`）始终走 Windows 系统代理，不受「跟随 Windows 系统代理」开关影响；其他域名跟随开关（默认关 = 直连）。`ApplyTo(HttpClientHandler)` / `ApplyTo(HttpWebRequest)` / `ApplyGlobal` 全部改用 `RouteProxy`，API 层与下载引擎统一生效。
+- 设置页文案：「跟随 Windows 系统代理（PikPak 始终走系统代理，不受此开关影响）」；关闭日志同步说明。
+
+**实测**：`IsPikPakHost` 反射验证——mypikpak.com 三个域名 True，夸克/UC/阿里/天翼/115 域名 False。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成；重新打包 `artifacts/GeZi-v2.5.0-win-x64.zip`。
+
+**什么没验证**：PikPak 内嵌登录端到端（轮换令牌保存后应能建档显示已登录）；开系统代理时 PikPak 走代理、其他网盘直连的真机实测。

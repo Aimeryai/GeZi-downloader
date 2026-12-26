@@ -99,7 +99,7 @@ namespace GeZi
                 NetworkOptions.UseSystemProxy = on;
                 Log(on
                     ? "已开启「跟随系统代理」：之后新建的连接会走 Windows 系统代理（重新开始下载 / 重新登录后生效）。"
-                    : "已关闭「跟随系统代理」：之后的连接一律直连。");
+                    : "已关闭「跟随系统代理」：之后新建的连接一律直连（PikPak 始终走系统代理，不受此开关影响）。");
             }
             catch (Exception ex)
             {

@@ -161,7 +161,7 @@ namespace GeZi
             {
                 SetStatus("正在验证…", "TextPrimaryBrush");
 
-                var (ok, nick, error) = await ValidateTokenAsync(token);
+                var (ok, nick, error, newToken) = await ValidateTokenAsync(token);
                 if (ok)
                 {
                     _finished = true;
@@ -170,7 +170,8 @@ namespace GeZi
                     SetStatus("登录成功：" + nick, "SuccessBrush");
                     _log?.Invoke("[登录] " + PanUrlParser.DisplayNameOf(_kind) + " 登录成功: " + nick);
 
-                    _onCaptured?.Invoke(token);
+                    // 2026-12-26：校验过程轮换了令牌（PikPak）→ 交回新令牌，旧令牌已作废。
+                    _onCaptured?.Invoke(string.IsNullOrEmpty(newToken) ? token : newToken);
                     Close();
                     return;
                 }
@@ -603,8 +604,8 @@ namespace GeZi
             return sb.ToString();
         }
 
-        /// <summary>校验阿里 / 迅雷的令牌（真实网络请求）。</summary>
-        private async Task<(bool ok, string nick, string error)> ValidateTokenAsync(string token)
+        /// <summary>校验阿里 / 迅雷 / PikPak 的令牌（真实网络请求）。newToken 非空时表示校验过程轮换了令牌，调用方须保存新令牌。</summary>
+        private async Task<(bool ok, string nick, string error, string newToken)> ValidateTokenAsync(string token)
         {
             try
             {
@@ -622,17 +623,21 @@ namespace GeZi
                     {
                         var (ok, nick) = await a.ValidateAsync().ConfigureAwait(true);
                         return (ok, ok ? nick : "",
-                            ok ? "" : (shortLived ? "access_token 无效或已过期" : "refresh_token 无效或已过期"));
+                            ok ? "" : (shortLived ? "access_token 无效或已过期" : "refresh_token 无效或已过期"),
+                            null);
                     }
                 }
 
                 if (_kind == PanKind.PikPak)
                 {
                     // 2026-12-26：网页令牌打包串 ppw:<rt>|<dev>|<sub>|<cap>，PikPakClient 构造内部解析（网页 client_id + 网页设备号）。
+                    // 2026-12-26：PikPak 刷新会轮换 refresh_token（旧令牌立即作废）——校验成功后必须把轮换后的新令牌交回调用方，
+                    // 否则后续二次校验/保存用旧令牌必报 invalid_grant（用户反馈「登录成功 2 秒后凭据已作废」）。
                     using (var p = new PikPakClient(token, null))
                     {
                         var (ok, nick) = await p.ValidateAsync().ConfigureAwait(true);
-                        return (ok, ok ? nick : "", ok ? "" : "refresh_token 无效或已过期");
+                        string rotated = ok ? p.CurrentRefreshToken : null;
+                        return (ok, ok ? nick : "", ok ? "" : "refresh_token 无效或已过期", rotated);
                     }
                 }
 
@@ -649,16 +654,16 @@ namespace GeZi
                 {
                     var (ok, nick) = await x.ValidateAsync().ConfigureAwait(true);
                     if (ok)
-                        return (true, nick, "");
+                        return (true, nick, "", null);
                     string why = string.IsNullOrEmpty(x.LastError)
                         ? "pan_token 无效或已过期"
                         : "pan_token 无效：" + x.LastError;
-                    return (false, "", why);
+                    return (false, "", why, null);
                 }
             }
             catch (Exception ex)
             {
-                return (false, "", ex.Message);
+                return (false, "", ex.Message, null);
             }
         }
 

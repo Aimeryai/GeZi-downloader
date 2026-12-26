@@ -934,12 +934,16 @@ namespace GeZi
                         break;
                     case PanKind.PikPak:
                         // PikPak 统一存 pprt: 前缀串（网页登录是 ppw: 打包串，保留原样）；设备指纹随登录落盘。
-                        _settings.PikPakRefreshToken =
-                            (credential ?? "").StartsWith("pprt:", StringComparison.Ordinal)
-                            || (credential ?? "").StartsWith("ppw:", StringComparison.Ordinal)
-                                ? credential
-                                : "pprt:" + (credential ?? "");
+                        // 2026-12-26：校验会轮换 refresh_token——优先保存 provider 手里的最新令牌，旧令牌已作废。
                         var ppClient = provider as PikPakClient;
+                        string ppCred = ppClient != null && !string.IsNullOrEmpty(ppClient.CurrentRefreshToken)
+                            ? ppClient.CurrentRefreshToken
+                            : (credential ?? "");
+                        _settings.PikPakRefreshToken =
+                            ppCred.StartsWith("pprt:", StringComparison.Ordinal)
+                            || ppCred.StartsWith("ppw:", StringComparison.Ordinal)
+                                ? ppCred
+                                : "pprt:" + ppCred;
                         if (ppClient != null && !string.IsNullOrEmpty(ppClient.DeviceId))
                             _settings.PikPakDeviceId = ppClient.DeviceId;
                         break;
