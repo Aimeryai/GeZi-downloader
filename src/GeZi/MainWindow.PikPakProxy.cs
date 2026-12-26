@@ -21,6 +21,7 @@ namespace GeZi
         private void AttachPikPakNetworkDiagnostics()
         {
             PikPakClient.NetworkFailed = msg => { _ = DiagnosePikPakNetworkAsync(msg); };
+            PikPakClient.Diag = msg => LogDetail("[PikPak] " + msg);
         }
 
         /// <summary>打开 PikPak 登录入口时主动检测代理规则，检测到被直连就提示切全局模式。</summary>

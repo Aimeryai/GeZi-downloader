@@ -49,6 +49,8 @@ namespace GeZi.Providers.Tianyi
                 MaxConnectionsPerServer = 16,
             };
             NetworkOptions.ApplyTo(_handler);
+            // 2026-12-26：登录窗口禁 IPv6 走 IPv4，API 也必须走 IPv4，否则天翼 check ip error（登录 IP 与请求 IP 不一致）。
+            NetworkOptions.ForceIPv4For("cloud.189.cn");
             _http = new HttpClient(_handler) { Timeout = TimeSpan.FromSeconds(60) };
         }
 

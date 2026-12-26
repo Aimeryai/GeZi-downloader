@@ -3561,3 +3561,20 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `3e8768583d251420`）。
 
 **什么没验证**：真机截图确认对齐效果（用户要求停止窗口操作，未再截图）。
+
+---
+
+## 2026-12-26 第二十一轮补 33：天翼 API 强制 IPv4 + PikPak 令牌诊断日志
+
+**用户授权**：「先这么修吧天翼云盘可以先修，pikpak 可以先做检测机制在日志里打出来需要的信息」。
+
+**天翼根因**：`COOKIE_LOGIN_USER` 绑定登录出口 IP；内嵌登录窗口带 `--disable-ipv6 --no-proxy-server` 走 IPv4（`cookiesIp=221.198.66.94`），API 直连（`UseSystemProxy=false`）经 .NET 解析走 IPv6（`curIp=2408:...`）→ `check ip error`。
+
+**改法**：
+- `NetworkOptions.ForceIPv4For(host)`：给 `https://<host>` 的 `ServicePoint` 设 `BindIPEndPointDelegate`，IPv4 目标绑 `IPAddress.Any`、IPv6 目标抛 `AddressFamilyNotSupported` 让 .NET 回退 IPv4。
+- `TianyiClient` 构造里 `NetworkOptions.ForceIPv4For("cloud.189.cn")`。
+- `PikPakClient` 加静态 `Diag` 回调 + `Fingerprint`（SHA256 前 6 字节 + 长度，不泄露原文）；初始化、`RefreshAsync` 成功/失败（旧/新 rt 指纹、响应 `refresh_token` 有无/相同/新、`expires_in`、响应字段名、耗时、error/desc）、`RequestAsync` 401 重试/仍失败、`ValidateAsync` 失败均打 `[PikPak]` 诊断日志；宿主 `AttachPikPakNetworkDiagnostics` 把 `Diag` 挂到 `LogDetail`；`PersistProviderTokenFrom` PikPak 分支与 `ApplyProviderLoginAsync` PikPak 分支补旧/新 rt 指纹与 devChanged/rtChanged 日志。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `1e43d24dab960ea5`）。空 catch 门禁报 52 vs 基线 43（新增 9 处均为之前提交遗留：Pan115Client/DialogChrome/MainWindow.Pending/Settings/xaml.cs/NotifyToast，非本轮引入，未改基线）。
+
+**什么没验证**：天翼 API 强制 IPv4 后 `curIp` 是否变成 `221.198.66.94`（需真机重新登录天翼看日志）；PikPak 诊断日志真机输出（需重新登录 PikPak 后看 `GeZi.log` 的 `[PikPak]` 行）；PikPak 令牌 44 分钟失效是网页令牌短有效期还是外部轮换（待诊断日志确认）。

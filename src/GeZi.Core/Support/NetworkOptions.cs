@@ -140,6 +140,30 @@ namespace GeZi.Core.Support
             }
         }
 
+        /// <summary>2026-12-26：天翼 COOKIE_LOGIN_USER 绑定登录出口 IP；内嵌登录窗口禁了 IPv6（--disable-ipv6），
+        /// API 直连若走 IPv6 会 check ip error。给该主机的 ServicePoint 绑 IPv4 本地地址，让 .NET 只连 IPv4。</summary>
+        public static void ForceIPv4For(string host)
+        {
+            if (string.IsNullOrEmpty(host))
+                return;
+            try
+            {
+                ServicePoint sp = ServicePointManager.FindServicePoint(new Uri("https://" + host));
+                sp.BindIPEndPointDelegate = (servicePoint, remoteEndPoint, retryCount) =>
+                {
+                    if (remoteEndPoint != null
+                        && remoteEndPoint.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+                        return new IPEndPoint(IPAddress.Any, 0);
+                    throw new System.Net.Sockets.SocketException(
+                        (int)System.Net.Sockets.SocketError.AddressFamilyNotSupported);
+                };
+            }
+            catch
+            {
+                // 绑定失败退回系统默认解析，不影响请求本身。
+            }
+        }
+
         /// <summary>按当前开关给 handler 配置代理（PikPak 域名始终走系统代理，其他域名跟随开关）。</summary>
         public static void ApplyTo(System.Net.Http.HttpClientHandler handler)
         {

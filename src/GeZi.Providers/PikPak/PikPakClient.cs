@@ -69,6 +69,45 @@ namespace GeZi.Providers.PikPak
         /// <summary>2026-12-26：PikPak 请求网络异常（超时/连接失败）时回调，宿主据此探测并提示「代理规则把 mypikpak 走了直连」。</summary>
         public static Action<string> NetworkFailed;
 
+        /// <summary>2026-12-26：PikPak 令牌诊断日志（刷新响应是否返回新 refresh_token、指纹、耗时、错误码），宿主挂到 LogDetail。</summary>
+        public static Action<string> Diag;
+
+        private static void NotifyDiag(string msg)
+        {
+            try
+            {
+                var cb = Diag;
+                if (cb != null)
+                    cb(msg);
+            }
+            catch
+            {
+                // 诊断回调失败不影响请求本身
+            }
+        }
+
+        /// <summary>令牌指纹：SHA256 前 6 字节 hex + 长度（不泄露令牌原文，便于比对轮换前后是否同一令牌）。</summary>
+        public static string Fingerprint(string token)
+        {
+            if (string.IsNullOrEmpty(token))
+                return "<空>";
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            {
+                byte[] h = sha.ComputeHash(Encoding.UTF8.GetBytes(token));
+                var sb = new StringBuilder(16);
+                for (int i = 0; i < 6; i++)
+                    sb.Append(h[i].ToString("x2"));
+                return sb.ToString() + "(" + token.Length + ")";
+            }
+        }
+
+        private static string ShortId(string id)
+        {
+            if (string.IsNullOrEmpty(id))
+                return "<空>";
+            return id.Substring(0, Math.Min(8, id.Length)) + "…(" + id.Length + ")";
+        }
+
         private static DateTime _lastNetworkFailedNotifyUtc = DateTime.MinValue;
 
         private static void NotifyNetworkFailed(Exception ex)
@@ -190,6 +229,11 @@ namespace GeZi.Providers.PikPak
             };
             NetworkOptions.ApplyTo(_handler);
             _http = new HttpClient(_handler) { Timeout = TimeSpan.FromSeconds(60) };
+            NotifyDiag("初始化：类型=" + (_webClient ? "ppw(网页)" : "pprt/裸")
+                + " rt=" + Fingerprint(_refreshToken)
+                + " dev=" + ShortId(_deviceId)
+                + " sub=" + (_sub ?? "")
+                + " capLen=" + (_captchaToken ?? "").Length);
         }
 
         public PanKind Kind { get { return PanKind.PikPak; } }
@@ -256,6 +300,8 @@ namespace GeZi.Providers.PikPak
                     return;
                 if (string.IsNullOrEmpty(_refreshToken))
                     throw new QuarkApiException("PikPak 未登录", "401");
+                string oldRt = _refreshToken;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
                 var req = new HttpRequestMessage(HttpMethod.Post, UserBase + "/v1/auth/token");
                 var tokenBody = new Dictionary<string, object>
                 {
@@ -272,9 +318,18 @@ namespace GeZi.Providers.PikPak
                 object obj = PanJson.Deserialize(text);
                 string at = PanJson.AsString(PanJson.Get(obj, "access_token"));
                 if (!resp.IsSuccessStatusCode || string.IsNullOrEmpty(at))
+                {
+                    string errCode = PanJson.AsString(PanJson.Get(obj, "error")) ?? "";
+                    string errDesc = PanJson.AsString(PanJson.Get(obj, "error_description")) ?? "";
+                    NotifyDiag("刷新失败：HTTP=" + (int)resp.StatusCode
+                        + " 耗时=" + sw.ElapsedMilliseconds + "ms"
+                        + " rt=" + Fingerprint(oldRt)
+                        + " client=" + (_webClient ? "web" : "android")
+                        + " error=" + errCode + " desc=" + errDesc);
                     throw new QuarkApiException(
-                        PanJson.AsString(PanJson.Get(obj, "error_description")) ?? "PikPak 续期失败",
-                        PanJson.AsString(PanJson.Get(obj, "error")) ?? "401", null, (int)resp.StatusCode);
+                        errDesc != "" ? errDesc : "PikPak 续期失败",
+                        errCode != "" ? errCode : "401", null, (int)resp.StatusCode);
+                }
                 _accessToken = at;
                 // 续期响应可能轮换 refresh_token：跟上，否则下次续期用旧串必败。
                 string rotated = PanJson.AsString(PanJson.Get(obj, "refresh_token"));
@@ -285,6 +340,18 @@ namespace GeZi.Providers.PikPak
                 _accessExpiresAt = DateTime.UtcNow.AddSeconds(Math.Max(60, exp - 60));
                 _userId = PanJson.AsString(PanJson.Get(obj, "sub"))
                           ?? PanJson.AsString(PanJson.Get(obj, "user_id")) ?? _userId;
+                var respDict = PanJson.AsDict(obj);
+                string respKeys = respDict != null ? string.Join(",", respDict.Keys) : "?";
+                string rotatedState = string.IsNullOrEmpty(rotated) ? "无"
+                    : (string.Equals(rotated, oldRt, StringComparison.Ordinal) ? "相同" : "新");
+                NotifyDiag("刷新成功：HTTP=" + (int)resp.StatusCode
+                    + " 耗时=" + sw.ElapsedMilliseconds + "ms"
+                    + " 旧rt=" + Fingerprint(oldRt)
+                    + " 响应refresh_token=" + rotatedState
+                    + " 新rt=" + Fingerprint(_refreshToken)
+                    + " expires_in=" + exp
+                    + " sub=" + _userId
+                    + " 响应字段=" + respKeys);
             }
             finally
             {
@@ -363,10 +430,14 @@ namespace GeZi.Providers.PikPak
             {
                 if (allowRetry)
                 {
+                    NotifyDiag("请求返回 HTTP=" + status + " error=" + err + "，清 access_token 重试一次：" + url);
                     _accessToken = "";
                     _accessExpiresAt = DateTime.MinValue;
                     return await RequestAsync(method, url, body, captchaAction, cancel, false);
                 }
+                NotifyDiag("请求仍失败：HTTP=" + status + " error=" + err
+                    + " desc=" + (PanJson.AsString(PanJson.Get(obj, "error_description")) ?? "")
+                    + " rt=" + Fingerprint(_refreshToken) + " url=" + url);
                 throw new QuarkApiException("PikPak 登录态失效", "401", null, status);
             }
             if (err == "captcha_required" || err == "captcha_invalid" || err == "captcha_token_invalid")
@@ -755,6 +826,7 @@ namespace GeZi.Providers.PikPak
             {
                 _loginState = PanLoginClassifier.FromPikPakException(ex);
                 _lastError = _loginState.Reason;
+                NotifyDiag("校验失败：" + ex.Message + " rt=" + Fingerprint(_refreshToken));
                 return (false, "");
             }
         }

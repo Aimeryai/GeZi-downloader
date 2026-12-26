@@ -949,6 +949,9 @@ namespace GeZi
                         // 2026-12-26：校验会轮换 refresh_token——账号库必须存轮换后的最新令牌，
                         // 否则重启/切号读账号库旧令牌必报 invalid_grant（用户反馈「开了全局也无法登录」）。
                         credentialForArchive = _settings.PikPakRefreshToken;
+                        LogDetail("[PikPak] 登录保存：旧rt=" + PikPakClient.Fingerprint(credential ?? "")
+                            + " 新rt=" + PikPakClient.Fingerprint(_settings.PikPakRefreshToken)
+                            + " dev=" + (_settings.PikPakDeviceId ?? ""));
                         break;
                 }
                 _settings.ActivePanKind = (int)kind;

@@ -157,6 +157,7 @@ namespace GeZi
                         && !rt.StartsWith("pprt:", StringComparison.Ordinal)
                         && !rt.StartsWith("ppw:", StringComparison.Ordinal))
                         rt = "pprt:" + rt;
+                    string prevRt = _settings.PikPakRefreshToken ?? "";
                     bool devChanged = !string.IsNullOrEmpty(dev) && dev != _settings.PikPakDeviceId;
                     bool rtChanged = !string.IsNullOrEmpty(rt) && rt != _settings.PikPakRefreshToken;
                     if (devChanged || rtChanged)
@@ -165,6 +166,9 @@ namespace GeZi
                         if (rtChanged) _settings.PikPakRefreshToken = rt;
                         SettingsStore.Save(_settings);
                         LogDetail("PikPak 凭证已更新（设备指纹/refresh_token），已保存。");
+                        LogDetail("[PikPak] 保存凭证：旧rt=" + PikPakClient.Fingerprint(prevRt)
+                            + " 新rt=" + PikPakClient.Fingerprint(rt)
+                            + " devChanged=" + devChanged + " rtChanged=" + rtChanged);
                     }
                     // 2026-12-26：轮换后的令牌必须同步账号库——PanCredentialFor 账号库优先，
                     // 只写配置不写账号库会导致重启/切号读到旧令牌 → invalid_grant。
