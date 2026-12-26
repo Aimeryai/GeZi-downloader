@@ -185,7 +185,7 @@ namespace GeZi
         /// <summary>从配置组装八家通用的凭证集合（本文件私有，勿跨文件调用 Tasks.cs 的同构逻辑）。</summary>
         private PanCredential BuildCredential(PanKind kind)
         {
-            return new PanCredential
+            var cred = new PanCredential
             {
                 QuarkCookie = _settings.Cookie ?? "",
                 UcCookie = _settings.UcCookie ?? "",
@@ -206,6 +206,60 @@ namespace GeZi
                 PikPakRefreshToken = _settings.PikPakRefreshToken ?? "",
                 PikPakDeviceId = _settings.PikPakDeviceId ?? "",
             };
+            // 2026-12-26：账号库优先（与 PanCredentialFor 一致）——凭证只在账号库、配置字段为空时，
+            // 旧版建出未登录 provider，启动校验直接跳过（阿里显示「凭证已保存」）。
+            string secret = PanCredentialFor(kind) ?? "";
+            if (string.IsNullOrEmpty(secret))
+                return cred;
+            switch (kind)
+            {
+                case PanKind.Quark:
+                    cred.QuarkCookie = secret;
+                    break;
+                case PanKind.Uc:
+                    cred.UcCookie = secret;
+                    break;
+                case PanKind.Aliyun:
+                    if (secret.StartsWith("at:", StringComparison.Ordinal))
+                    {
+                        cred.AccessToken = secret.Substring(3);
+                        cred.RefreshToken = "";
+                    }
+                    else
+                    {
+                        cred.RefreshToken = secret.StartsWith("rt:", StringComparison.Ordinal)
+                            ? secret.Substring(3)
+                            : secret;
+                    }
+                    break;
+                case PanKind.Xunlei:
+                    {
+                        string at, rt, sub, dev, cap;
+                        if (XunleiProtocol.TryParseRecord(secret, out at, out rt, out sub, out dev, out cap))
+                        {
+                            if (!string.IsNullOrEmpty(at))
+                                cred.PanToken = at;
+                        }
+                        else if (!secret.StartsWith("xlrt:", StringComparison.Ordinal))
+                        {
+                            cred.PanToken = secret;
+                        }
+                    }
+                    break;
+                case PanKind.C139:
+                    cred.C139Cookie = secret;
+                    break;
+                case PanKind.Pan115:
+                    cred.Pan115Cookie = secret;
+                    break;
+                case PanKind.Tianyi:
+                    cred.TianyiCookie = secret;
+                    break;
+                case PanKind.PikPak:
+                    cred.PikPakRefreshToken = secret;
+                    break;
+            }
+            return cred;
         }
 
         /// <summary>验证当前输入框里的 UC Cookie 是否真的有效（调 account/info）。</summary>

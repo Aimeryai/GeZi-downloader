@@ -371,6 +371,9 @@ namespace GeZi
                     return;
 
                 PanKind kind = _panAccount.ActiveKind;
+                // 客户端必须属于当前激活网盘，否则续期写错家。
+                if (c.Kind != kind)
+                    return;
                 // 只写本家字段；混存则UC Cookie登夸克。
                 if (kind == PanKind.Uc)
                     _settings.UcCookie = cookie;
@@ -393,7 +396,26 @@ namespace GeZi
 
                 if (!string.IsNullOrEmpty(acctKey))
                 {
-                    AccountStore.Save(acctKey, _settings.Who, cookie, (int)kind);
+                    // 2026-12-26：昵称必须取本家自己的——旧版用全局 _settings.Who，
+                    // 登录阿里后 Who=阿里云盘，夸克 Cookie 续期落盘会把夸克档案昵称覆盖成「阿里云盘」（账号互相污染）。
+                    string nick = "";
+                    string ownNick;
+                    if (_panAccount.PanNick.TryGetValue(kind, out ownNick) && !string.IsNullOrEmpty(ownNick))
+                        nick = ownNick;
+                    if (string.IsNullOrEmpty(nick))
+                    {
+                        try
+                        {
+                            var primary = AccountStore.GetPrimary((int)kind);
+                            if (primary != null)
+                                nick = primary.Nick ?? "";
+                        }
+                        catch
+                        {
+                            // 读不到档案昵称就传空串：AccountStore.Save 保留原昵称，绝不拿别家昵称覆盖。
+                        }
+                    }
+                    AccountStore.Save(acctKey, nick, cookie, (int)kind);
                 }
                 else
                 {

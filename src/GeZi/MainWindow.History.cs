@@ -333,18 +333,22 @@ namespace GeZi
                 case PanKind.Quark:
                     {
                         // 匿名可探：Cookie 空也造一个（QuarkSession 不会因为 Cookie 空而报错）。
-                        string cookie = _settings.Cookie ?? "";
+                        string cookie = PanCredentialFor(PanKind.Quark) ?? "";
                         return new QuarkProviderAdapter(new QuarkClient(cookie, PanKind.Quark), ownsClient: true);
                     }
                 case PanKind.Uc:
                     {
-                        string cookie = _settings.UcCookie ?? "";
+                        string cookie = PanCredentialFor(PanKind.Uc) ?? "";
                         return new QuarkProviderAdapter(new QuarkClient(cookie, PanKind.Uc), ownsClient: true);
                     }
                 case PanKind.Aliyun:
                     {
-                        string at = _settings.AliyunAccessToken ?? "";
-                        string rt = _settings.AliyunRefreshToken ?? "";
+                        // 2026-12-26：账号库优先（凭证只在账号库时旧版拿空串返回 null，历史探测跳过）。
+                        string raw = PanCredentialFor(PanKind.Aliyun) ?? "";
+                        string at = raw.StartsWith("at:", StringComparison.Ordinal) ? raw.Substring(3) : "";
+                        string rt = raw.StartsWith("at:", StringComparison.Ordinal)
+                            ? ""
+                            : (raw.StartsWith("rt:", StringComparison.Ordinal) ? raw.Substring(3) : raw);
                         if (string.IsNullOrWhiteSpace(at) && string.IsNullOrWhiteSpace(rt)) return null;
                         return string.IsNullOrWhiteSpace(at)
                             ? new AliyunClient(rt, null, null, null,
@@ -354,7 +358,14 @@ namespace GeZi
                     }
                 case PanKind.Xunlei:
                     {
-                        string token = _settings.XunleiPanToken ?? "";
+                        // 2026-12-26：账号库优先；打包记录（xlrec:）取其中的 access_token。
+                        string raw = PanCredentialFor(PanKind.Xunlei) ?? "";
+                        string token = raw;
+                        string recAt, recRt, recSub, recDev, recCap;
+                        if (XunleiProtocol.TryParseRecord(raw, out recAt, out recRt, out recSub, out recDev, out recCap))
+                            token = recAt ?? "";
+                        else if (raw.StartsWith("xlrt:", StringComparison.Ordinal))
+                            token = "";
                         if (string.IsNullOrWhiteSpace(token)) return null;
                         return AttachXunleiCaptcha(
                             new XunleiClient(token, _settings.XunleiCaptchaToken, null,

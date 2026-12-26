@@ -60,8 +60,8 @@ namespace GeZi
             }
 
             // 从没登录过就不该偷偷去登：首次登录必须用户主动（否则等于替用户登录）。
-            if (string.IsNullOrWhiteSpace(_settings.AliyunRefreshToken)
-                && string.IsNullOrWhiteSpace(_settings.AliyunAccessToken))
+            // 2026-12-26：账号库优先（凭证只在账号库时旧版判成没登录过，自动续期不触发）。
+            if (string.IsNullOrWhiteSpace(PanCredentialFor(PanKind.Aliyun)))
             {
                 if (manual)
                     ShowIslandNotice("没有可续期的阿里云盘凭证，请点「登录账号」重新登录");
@@ -121,11 +121,16 @@ namespace GeZi
             try
             {
                 // 2026-12-20：先走纯 HTTP —— refresh_token 直接换 access_token。
-                if (!string.IsNullOrEmpty(_settings.AliyunRefreshToken))
+                // 2026-12-26：账号库优先（凭证只在账号库、配置字段为空时旧版跳过静默续期）。
+                string aliyunCred = PanCredentialFor(PanKind.Aliyun) ?? "";
+                string aliyunRt = aliyunCred.StartsWith("at:", StringComparison.Ordinal)
+                    ? ""
+                    : (aliyunCred.StartsWith("rt:", StringComparison.Ordinal) ? aliyunCred.Substring(3) : aliyunCred);
+                if (!string.IsNullOrEmpty(aliyunRt))
                 {
                     try
                     {
-                        using (var probe = new GeZi.Providers.Aliyun.AliyunClient(_settings.AliyunRefreshToken, null, null, null,
+                        using (var probe = new GeZi.Providers.Aliyun.AliyunClient(aliyunRt, null, null, null,
                             _settings.AliyunDeviceId, _settings.AliyunDevicePrivateKey))
                         {
                             if (await probe.TrySilentRefreshAsync().ConfigureAwait(true)
@@ -133,7 +138,7 @@ namespace GeZi
                             {
                                 // refresh_token 单次有效会轮换：必须把新的存下来，否则下一次就作废。
                                 string renewed = string.IsNullOrEmpty(probe.RefreshToken)
-                                    ? _settings.AliyunRefreshToken
+                                    ? aliyunRt
                                     : probe.RefreshToken;
                                 _settings.AliyunRefreshToken = renewed;
                                 try { SettingsStore.Save(_settings); } catch { /* 下面 ApplyProviderLoginAsync 落地时还会再存一次；这里失败不影响本次续期 */ }

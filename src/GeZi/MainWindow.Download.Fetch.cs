@@ -307,10 +307,8 @@ namespace GeZi
                     return await NoSaveGetItemsAsync(files, ct);
                 }
 
-                // ⚠️按分享家取Cookie。
-                string shareCookie = _share.Kind == PanKind.Uc
-                    ? _settings.UcCookie
-                    : _settings.Cookie;
+                // ⚠️按分享家取Cookie；2026-12-26 账号库优先（凭证只在账号库时旧版判成未登录，跳过转存）。
+                string shareCookie = PanCredentialFor(_share.Kind);
                 bool loggedIn = !string.IsNullOrEmpty(shareCookie);
                 if (loggedIn)
                 {

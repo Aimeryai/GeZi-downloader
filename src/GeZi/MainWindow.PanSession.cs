@@ -187,7 +187,10 @@ namespace GeZi
                 case PanKind.PikPak:
                     return _settings.PikPakRefreshToken ?? "";
                 default:
-                    return _panAccount.Client != null && !string.IsNullOrEmpty(_panAccount.Client.CookieStr)
+                    // 2026-12-26：只认本家客户端（夸克/UC 同用 QuarkClient，激活的是 UC 时不能把 UC Cookie 当夸克用）。
+                    return _panAccount.Client != null
+                        && _panAccount.Client.Kind == kind
+                        && !string.IsNullOrEmpty(_panAccount.Client.CookieStr)
                         ? _panAccount.Client.CookieStr
                         : (_settings.Cookie ?? "");
             }
@@ -247,9 +250,9 @@ namespace GeZi
                     if (c != null && !string.IsNullOrEmpty(c.CookieStr))
                         return c.CookieStr;
 
-                    return kind == PanKind.Uc
-                        ? (string.IsNullOrEmpty(_settings.UcCookie) ? null : _settings.UcCookie)
-                        : (_settings.Cookie ?? null);
+                    // 2026-12-26：账号库优先（凭证只在账号库时旧版返回 null，引擎拿不到 Cookie）。
+                    string fallback = PanCredentialFor(kind);
+                    return string.IsNullOrEmpty(fallback) ? null : fallback;
                 }
 
                 // 阿里/迅雷走 token，勿给 Cookie。
@@ -284,6 +287,17 @@ namespace GeZi
 
         private bool HasPanCredential(PanKind kind)
         {
+            // 2026-12-26：账号库优先（与 PanCredentialFor 一致）——凭证只在账号库、配置字段为空时，
+            // 旧版这里返回 false 导致启动校验跳过、账号卡显示「凭证已保存」而不是「已登录」。
+            try
+            {
+                if (!string.IsNullOrEmpty(AccountMirror.PrimarySecret(kind)))
+                    return true;
+            }
+            catch
+            {
+                // 账号库不可用时回落配置字段。
+            }
             switch (kind)
             {
                 case PanKind.Uc:
@@ -579,7 +593,8 @@ namespace GeZi
                     string nick = "";
                     if (LinkRoutePolicy.ChannelOf(kind) == LinkChannel.QuarkLike)
                     {
-                        string cookie = kind == PanKind.Quark ? _settings.Cookie : _settings.UcCookie;
+                        // 2026-12-26：账号库优先（凭证只在账号库、配置字段为空时旧版拿空串校验必败）。
+                        string cookie = PanCredentialFor(kind);
                         // 🚨勿using：实例留作预热（PrewarmQuarkClient）。
                         var c = new QuarkClient(cookie ?? "", kind);
                         try
@@ -652,33 +667,8 @@ namespace GeZi
                                 && !string.IsNullOrEmpty(nick)
                                 && !string.Equals(nick, FallbackNick, StringComparison.Ordinal))
                             {
-                                // 按家取「明文凭证」写回昵称；新四家读 Settings 新字段。
-                                string plain;
-                                switch (kind)
-                                {
-                                    case PanKind.Uc:
-                                        plain = _settings.UcCookie;
-                                        break;
-                                    case PanKind.Aliyun:
-                                        plain = !string.IsNullOrEmpty(_settings.AliyunRefreshToken)
-                                            ? _settings.AliyunRefreshToken : _settings.AliyunAccessToken;
-                                        break;
-                                    case PanKind.Xunlei:
-                                        plain = _settings.XunleiPanToken;
-                                        break;
-                                    case PanKind.C139:
-                                        plain = _settings.C139Cookie;
-                                        break;
-                                    case PanKind.Pan115:
-                                        plain = _settings.Pan115Cookie;
-                                        break;
-                                    case PanKind.Tianyi:
-                                        plain = _settings.TianyiCookie;
-                                        break;
-                                    default:
-                                        plain = _settings.PikPakRefreshToken;
-                                        break;
-                                }
+                                // 2026-12-26：账号库优先（与校验用的凭证一致，配置字段为空时也能写回昵称）。
+                                string plain = PanCredentialFor(kind);
                                 AccountStore.UpdateNickByCookie((int)kind, plain, nick);
                             }
                         }

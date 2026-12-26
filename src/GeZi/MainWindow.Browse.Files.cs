@@ -308,10 +308,8 @@ namespace GeZi
             }
             if (_panAccount.Client == null || _panAccount.Client.Kind != parseKind)
             {
-                // 非本家则单建本家客户端；UC用UcCookie、夸克用Cookie，勿混。
-                string shareCookie = parseKind == PanKind.Uc
-                    ? (_settings.UcCookie ?? "")
-                    : (_settings.Cookie ?? "");
+                // 非本家则单建本家客户端；UC用UcCookie、夸克用Cookie，勿混；2026-12-26 账号库优先。
+                string shareCookie = PanCredentialFor(parseKind);
                 _share.Client = new QuarkClient(shareCookie, parseKind);
             }
 
@@ -688,21 +686,8 @@ namespace GeZi
                 string cred = "";
                 if (IsLoggedInAny && _settings != null)
                 {
-                    switch (_panAccount.ActiveKind)
-                    {
-                        case PanKind.Uc: cred = _settings.UcCookie ?? ""; break;
-                        case PanKind.Aliyun:
-                            cred = !string.IsNullOrEmpty(_settings.AliyunRefreshToken)
-                                ? _settings.AliyunRefreshToken
-                                : (_settings.AliyunAccessToken ?? "");
-                            break;
-                        case PanKind.Xunlei: cred = _settings.XunleiPanToken ?? ""; break;
-                        case PanKind.C139: cred = _settings.C139Cookie ?? ""; break;
-                        case PanKind.Pan115: cred = _settings.Pan115Cookie ?? ""; break;
-                        case PanKind.Tianyi: cred = _settings.TianyiCookie ?? ""; break;
-                        case PanKind.PikPak: cred = _settings.PikPakRefreshToken ?? ""; break;
-                        default: cred = _settings.Cookie ?? ""; break;
-                    }
+                    // 2026-12-26：账号库优先（与 PanCredentialFor 一致，凭证只在账号库时指纹不能为空）。
+                    cred = PanCredentialFor(_panAccount.ActiveKind) ?? "";
                 }
 
                 // FNV-1a 32位：不可逆。

@@ -339,12 +339,14 @@ namespace GeZi
             }
 
             // 硬拿它建夸克客户端只会制造一个必然失败的请求。
-            if (!string.IsNullOrEmpty(_settings.Cookie) && OwnIsQuarkLike)
+            // 2026-12-26：账号库优先（凭证只在账号库、配置字段为空时旧版拿空串建客户端必败）。
+            string savedCookie = OwnIsQuarkLike ? PanCredentialFor(_panAccount.ActiveKind) : "";
+            if (!string.IsNullOrEmpty(savedCookie))
             {
                 try
                 {
                     LogDetail("自动登录尚未完成，已直接用保存的登录态开始续传。");
-                    return new QuarkClient(_settings.Cookie, _panAccount.ActiveKind);
+                    return new QuarkClient(savedCookie, _panAccount.ActiveKind);
                 }
                 catch (Exception ex)
                 {
@@ -365,10 +367,10 @@ namespace GeZi
 
             try
             {
-                if (kind == PanKind.Uc && !string.IsNullOrEmpty(_settings.UcCookie))
-                    return new QuarkClient(_settings.UcCookie, PanKind.Uc);
-                if (kind == PanKind.Quark && !string.IsNullOrEmpty(_settings.Cookie))
-                    return new QuarkClient(_settings.Cookie, PanKind.Quark);
+                // 2026-12-26：账号库优先（凭证只在账号库、配置字段为空时旧版返回 null，同一账号无法续传）。
+                string cookie = PanCredentialFor(kind);
+                if (!string.IsNullOrEmpty(cookie))
+                    return new QuarkClient(cookie, kind);
             }
             catch (Exception ex)
             {
@@ -429,7 +431,8 @@ namespace GeZi
             var live = TryGetLiveQuarkClient(kind);
             if (live != null) return live;
 
-            string cookie = kind == PanKind.Uc ? _settings.UcCookie : _settings.Cookie;
+            // 2026-12-26：账号库优先（凭证只在账号库、配置字段为空时旧版返回 null，同一账号无法续传）。
+            string cookie = PanCredentialFor(kind);
             if (string.IsNullOrWhiteSpace(cookie))
                 return null;
 
@@ -478,13 +481,19 @@ namespace GeZi
         {
             try
             {
-                // 优先当前账号那家（夸克/UC 各存各的 Cookie，不能混用）。
-                if (_panAccount.ActiveKind == PanKind.Uc && !string.IsNullOrEmpty(_settings.UcCookie))
-                    return new QuarkClient(_settings.UcCookie, PanKind.Uc);
-                if (!string.IsNullOrEmpty(_settings.Cookie))
-                    return new QuarkClient(_settings.Cookie, PanKind.Quark);
-                if (!string.IsNullOrEmpty(_settings.UcCookie))
-                    return new QuarkClient(_settings.UcCookie, PanKind.Uc);
+                // 优先当前账号那家（夸克/UC 各存各的 Cookie，不能混用）；2026-12-26 账号库优先。
+                if (_panAccount.ActiveKind == PanKind.Uc || _panAccount.ActiveKind == PanKind.Quark)
+                {
+                    string own = PanCredentialFor(_panAccount.ActiveKind);
+                    if (!string.IsNullOrEmpty(own))
+                        return new QuarkClient(own, _panAccount.ActiveKind);
+                }
+                string quark = PanCredentialFor(PanKind.Quark);
+                if (!string.IsNullOrEmpty(quark))
+                    return new QuarkClient(quark, PanKind.Quark);
+                string uc = PanCredentialFor(PanKind.Uc);
+                if (!string.IsNullOrEmpty(uc))
+                    return new QuarkClient(uc, PanKind.Uc);
             }
             catch (Exception ex)
             {
@@ -1526,9 +1535,9 @@ namespace GeZi
                 return quarkClient.CookieStr;
             }
 
-            // 兜底：配置快照（可能已过期，但总比空着强）。
+            // 兜底：账号库优先，其次配置快照（可能已过期，但总比空着强）。
             if (_settings == null) return "";
-            return kind == PanKind.Uc ? (_settings.UcCookie ?? "") : (_settings.Cookie ?? "");
+            return PanCredentialFor(kind);
         }
 
         /// <summary>算出「现在这一家网盘、当前登录的这个账号」的指纹。</summary>

@@ -3266,3 +3266,32 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 abf79641 与 bin 一致）。
 
 **什么没验证**：115 转存端到端（Cookie 已按用户要求删除，需用户重新登录后实测）；115 转存后清理临时文件夹；115 容量不足降级免转存（`IsCapacityMessageText` 匹配 115 的「空间不足」文案）。
+
+---
+
+## 2026-12-26 第二十一轮补 17：账号互相污染修复（UC/阿里显示「凭证已保存」、夸克档案昵称被写成「阿里云盘」、同一账号无法续传）
+
+**用户反馈**：登录页 UC/阿里显示「凭证已保存」而不是「已登录」；夸克昵称变成「阿里云盘」；之前还出现过同一个账号无法续传。要求账号问题重中之重，不能再出现账号之间互相污染。
+
+**根因（不是删 115 登录数据导致，115 只清了 `Pan115Cookie` 与 115 账号库记录）**
+
+| # | 现象 | 位置 | 根因 | 影响 | 严重度 | 改法 |
+|---|------|------|------|------|--------|------|
+| 1 | UC/阿里显示「凭证已保存」 | `MainWindow.PanSession.cs` `HasPanCredential` | 只看 `_settings` 字段，不看账号库；UC/阿里凭证只在账号库、配置字段为空 | 启动校验直接跳过，`PanLive=false` | 高 | 开头加 `AccountMirror.PrimarySecret(kind)` 检查 |
+| 2 | 同上（校验用空凭证） | `MainWindow.PanSession.cs` `ValidateOnePanAsync` | QuarkLike 分支用 `_settings.Cookie`/`_settings.UcCookie`，不是 `PanCredentialFor` | 账号库凭证被跳过 | 高 | 改用 `PanCredentialFor(kind)` |
+| 3 | 阿里校验建出未登录 provider | `MainWindow.Account.cs` `BuildCredential` | 直接读 `_settings` 字段，账号库 `at:`/`rt:` 凭证读不到 | 阿里校验跳过/走续期 | 高 | 按 kind 用 `PanCredentialFor(kind)` 覆盖对应字段（解析 `at:`/`rt:`/`xlrec:`） |
+| 4 | 夸克档案昵称被写成「阿里云盘」 | `MainWindow.LoginFlow.cs` `_cachedCookieChangedHandler` | 用全局 `_settings.Who` 作昵称；登录阿里后 Who=阿里云盘，夸克 Cookie 续期落盘把夸克档案昵称覆盖成阿里云盘 | 账号互相污染 | 高 | 昵称取本家 `PanNick` / 档案昵称，不用 `_settings.Who`；并校验 `c.Kind == kind` |
+| 5 | 同一账号无法续传 | `MainWindow.Pending.Resume.cs` `EnsureLiveQuarkClientAsync` / `TryBuildQuarkClientFor` / `TryBuildQuarkClientFromSettings` / `PendingDownloadCookie` | 直接读 `_settings.UcCookie`/`_settings.Cookie`，账号库凭证时为空 → 返回 null | 续传失败 | 高 | 全部改用 `PanCredentialFor(kind)` |
+| 6 | 夸克/UC 串号风险 | `MainWindow.PanSession.cs` `PanCredentialFor` default 分支 | 不检查 `_panAccount.Client.Kind`，激活 UC 时把 UC Cookie 当夸克用 | 账号互相污染 | 高 | 加 `Kind == kind` 检查 |
+| 7 | 分享默认转存判断用错凭证 | `Download.Fetch.cs` `shareCookie`、`Browse.Files.cs` `shareCookie` | 直接读 `_settings`，账号库凭证时判成未登录 → 跳过转存 | 行为不一致 | 中 | 改用 `PanCredentialFor` |
+| 8 | 目录缓存指纹/历史探测/阿里续期读空凭证 | `Browse.Files.cs` `DirCacheAccountTag`、`History.cs` `BuildProbeProvider`、`AliyunRenew.cs` | 直接读 `_settings` | 缓存串台/探测跳过/续期不触发 | 中 | 改用 `PanCredentialFor` |
+| 9 | 夸克档案昵称已是「阿里云盘」 | 账号库 kind=0 记录 | 历史污染残留 | 夸克卡片显示阿里云盘 | 高 | 用 `AccountStore.Save("雨过晴", "雨过晴", cookie, 0)` 修复（账号库与 XML 均已改回「雨过晴」） |
+
+**天翼「登录已过期」**：日志 16:10:49 明确 `InvalidSessionKey：凭据已作废`，天翼 Cookie 本身过期，不是本次改动导致，需用户重新登录天翼。
+
+**验收（实测）**
+- 编译 Rebuild 0 警告 0 错误；自检 `SELFTEST_OK`；部署 md5 `79ee3a49` 与 bin 一致。
+- 启动截图（`acctfix_login_20261226.png`）：夸克「已登录 雨过晴」、UC「已登录 岁季命籽」、阿里「已登录 阿里云盘」、迅雷「已登录 迅雷用户」、移动「已登录」；天翼「凭证已保存 / 登录已过期」；115「未登录」、PikPak「未登录」。
+- 日志不再出现「夸克网盘 昵称与账号档案不一致」。
+
+**什么没验证**：天翼重新登录后的状态；115 重新登录后的转存端到端；UC/阿里 续传真机实测；阿里 `at:` 短期令牌过期后的自动续期；迅雷续期在账号库 `xlrec:` 场景（配置字段有值，未触发）。
