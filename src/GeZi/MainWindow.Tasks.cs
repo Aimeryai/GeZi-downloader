@@ -127,6 +127,14 @@ namespace GeZi
             try
             {
                 if (FileFilterHost == null) return;
+                // 2026-12-26 第二十轮（用户：「搜索框展开的时候再点击搜索图标会导致动画重复播放逻辑不对」）：
+                // 已展开时再点图标只聚焦输入框，不重播展开动画。
+                if (FileFilterBox.Visibility == Visibility.Visible)
+                {
+                    FileFilterBox.Focus();
+                    e.Handled = true;
+                    return;
+                }
                 FileFilterBox.Visibility = Visibility.Visible;
                 var anim = new DoubleAnimation(32, 190, TimeSpan.FromMilliseconds(160))
                 {

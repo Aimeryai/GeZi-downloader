@@ -2951,3 +2951,21 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 3a1e4769 与 bin 一致；截图核对：选机械盘确定后播放器卡片立刻出现「机械硬盘无法支持边下边看」遮罩、同时下载任务数变 1；恢复自动检测后遮罩消失、回 3；枚举窗口确认「确认磁盘类型」弹窗出现）。
 
 **什么没验证**：确认框点「取消」后留在磁盘类型弹窗的交互（未点取消实测）；深色主题未截图。
+
+---
+
+## 2026-12-26 UI 第二十轮：搜索框展开后再点图标不重播动画 + 移除「已存在文件跳过」保护
+
+**现象**：用户 2 条反馈：① 搜索框展开时再点搜索图标，展开动画重复播放；② 「容量下载保护」（下载目录已有同名文件就拒绝重新下载）太激烈，用户想下两遍时被拦。
+
+**根因**
+- ① `OnFileFilterHostClick` 每次都 `DoubleAnimation(32, 190)`，宽度已是 190 时从 32 重新播 → 先缩回再展开。
+- ② `ResolveEnqueueDest` 里 `IsCompleteLocalFile && !IsPathBusy` 返回 null（跳过入队）。
+
+**改法**
+- `MainWindow.Tasks.cs`：`OnFileFilterHostClick` 开头判断 `FileFilterBox.Visibility == Visible` → 只 `Focus()` 并 return，不重播动画。
+- `MainWindow.Download.Fetch.cs`：`ResolveEnqueueDest` 删掉「完整→跳过」分支，允许重复下载（走 `PathUtil.UniquePath` 另存 `(1)/(2)…`）；断点复用逻辑保留。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 14ea9df9 与 bin 一致）。
+
+**什么没验证**：搜索框展开后再点图标的动画观感（静态截图看不出，未录屏）；重复下载同名文件另存 `(1)` 的真实下载流程（未实测）。
