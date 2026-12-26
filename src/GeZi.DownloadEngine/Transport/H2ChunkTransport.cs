@@ -456,6 +456,18 @@ namespace GeZi.DownloadEngine.Transport
         private static Conn Create()
         {
             var handler = new WinHttpHandler();
+            // 2026-12-26：跟随系统代理开关对 h2 通道也要生效。
+            // 原来 WinHttpHandler 默认走 WinHTTP 自动代理，不受 NetworkOptions.UseSystemProxy 控制。
+            try
+            {
+                handler.WindowsProxyUsePolicy = NetworkOptions.UseSystemProxy
+                    ? WindowsProxyUsePolicy.UseWinInetProxy
+                    : WindowsProxyUsePolicy.DoNotUseProxy;
+            }
+            catch
+            {
+                // 代理策略设置失败时保持默认，不影响下载
+            }
             // 不解压：量的是原始载荷，与 h1 通道行为一致。
             handler.AutomaticDecompression = DecompressionMethods.None;
             handler.SendTimeout = TimeSpan.FromSeconds(30);

@@ -63,10 +63,13 @@ namespace GeZi
         private int _loadToken;
 
         /// <summary>
-        /// 2026-12-26（用户：「我想要日志内容一行一行出来」）：
-        /// 打开日志窗口时把行放进队列，用 16ms 定时器逐行追加（每帧最多 LinesPerTick 行），
-        /// 像终端那样一行一行往下滚；不再一次性把 800 行塞进 TextBox。
+        /// 2026-12-26（用户：「日志为什么直接是从头显示到尾这多慢呀，播放动画的只是刚刚好用户看到的这一部分就好了」）：
+        /// 只对当前视口内的最后 ~20 行做逐行出现动画，其余行一次性显示（瞬间），
+        /// 不再从头到尾慢慢播 1.5 秒。做法同 iOS willDisplayCell / Web IntersectionObserver：
+        /// 动画只给「用户真正看得到的那一屏」。
         /// </summary>
+        private const int VisibleTailLines = 20;
+
         public void SetText(string text)
         {
             try
@@ -76,18 +79,24 @@ namespace GeZi
                 _fullText = text;
                 _loadToken++;
                 _pendingLines.Clear();
-                LogBox.Text = "";
 
+                var lines = new List<string>();
                 int start = 0;
                 for (int i = 0; i < text.Length; i++)
                 {
                     if (text[i] == '\n')
                     {
-                        _pendingLines.Enqueue(text.Substring(start, i - start + 1));
+                        lines.Add(text.Substring(start, i - start + 1));
                         start = i + 1;
                     }
                 }
-                if (start < text.Length) _pendingLines.Enqueue(text.Substring(start));
+                if (start < text.Length) lines.Add(text.Substring(start));
+
+                int prefixCount = Math.Max(0, lines.Count - VisibleTailLines);
+                var prefix = new StringBuilder();
+                for (int i = 0; i < prefixCount; i++) prefix.Append(lines[i]);
+                LogBox.Text = prefix.ToString();
+                for (int i = prefixCount; i < lines.Count; i++) _pendingLines.Enqueue(lines[i]);
 
                 StartLineTimer();
             }

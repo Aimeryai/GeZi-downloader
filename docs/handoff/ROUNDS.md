@@ -2753,3 +2753,25 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 57169fa8 与 bin 一致；截图核对：设置页左下角小贴士恢复 13 个点 + 当前项胶囊（第 7 个位置拉宽））。
 
 **什么没验证**：小贴士切换动画（静态截图看不出，代码已恢复 220ms 淡入）；文件列表交错动画的「卡顿/折叠」是否彻底消失（静态截图无法验证，未录屏）；`StaggerInWhenVisible` 去掉 `Opacity=0` 后收藏夹/解析历史/下载历史弹窗场景未逐个截图；深色主题未截图。
+
+---
+
+## 2026-12-26 UI 第十一轮：日志只对可见屏做逐行动画 + 小贴士箭头缩小 + 当前状态 2 列 + 恢复速度折线 + 代理开关修 h2 通道
+
+**现象**：用户 5 条反馈：① 日志从头显示到尾太慢，只对用户看到的那一屏做动画；② 小贴士右下角箭头缩小；③ 当前状态改成左右各四个；④ 速度折线统计图没了；⑤ 全局限速 + 跟随系统代理这两个功能有效吗。
+
+**根因 / 大厂做法**
+- ① 上一轮 `SetText` 把全部行放进队列逐行追加（800 行约 1.5 秒），从头播到尾。大厂（iOS `willDisplayCell` / Android `RecyclerView` / Web `IntersectionObserver`）只对进入视口的行做动画。
+- ④ `4d08ade` 把底部栏改成通栏状态栏时删掉了 `BottomSpeedChart`（`SpeedSparkline` 类还在但没人引用）。大厂（qBittorrent 底部速度图 / 迅雷任务详情速度曲线 / IDM 进度窗口速度图）都在底部或详情放最近 60 秒速度曲线。
+- ⑤ 全局限速：`GlobalRateLimiter` 令牌桶 + `ThrottledStream`，四个传输通道都走它 → 有效；但 `SetRate` 只在 `BuildOptions`（任务启动）调用 → 改设置对正在下载的任务不立刻生效（日志写「对下一批任务生效」）。跟随系统代理：h1/HttpClient/Provider 都调 `NetworkOptions.ApplyTo` → 有效；`H2ChunkTransport` 用 `WinHttpHandler` 没设 `WindowsProxyUsePolicy`（默认走 WinHTTP 自动代理，不受开关控制）；`OpenSslChunkTransport`（UC 专用）不支持代理。
+
+**改法**
+- `LogWindow.xaml.cs`：`SetText` 只把最后 20 行（当前视口）放进队列逐行追加，前面所有行一次性 `LogBox.Text = prefix` 瞬间显示。
+- `MainWindow.xaml`：`TipNextIcon` 7×12 → 6×10、StrokeThickness 1.8 → 1.6。
+- `MainWindow.xaml` + `MainWindow.PanState.cs`：`PanStateList` 从 `StackPanel` 改成 `UniformGrid Columns="2"`；`isLast` 改为最后两格（`i >= kinds.Length - 2`）；`Padding` 右边 2 → 14 留列间距。
+- `MainWindow.xaml` + `MainWindow.BottomBar.cs` + `SpeedSparkline.cs`：底部栏改成两行（上行 46px 状态栏 + 下行 32px 速度折线 + 「最近 60 秒」+「峰值」）；`UpdateBottomBar` 每秒 `PushSample(speed)` + 峰值文字；`SpeedSparkline` 加 `Peak` 属性。
+- `H2ChunkTransport.cs`：`Create()` 里按 `NetworkOptions.UseSystemProxy` 设 `WindowsProxyUsePolicy`（`UseWinInetProxy` / `DoNotUseProxy`）。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 e0c98341 与 bin 一致；截图核对：设置页小贴士箭头缩小、登录页「当前状态」2 列 × 4 行（左列 夸克/阿里/移动/天翼，右列 UC/迅雷/城通/PikPak）、任务页底部栏两行（上行状态 + 下行速度折线 + 峰值 0 B/s））。
+
+**什么没验证**：日志窗口打开时「前段瞬间 + 最后 20 行逐行」的观感（静态截图看不出，未录屏）；速度折线在有下载时的曲线（截图时无任务，只有平线）；`H2ChunkTransport` 代理开关实际走代理/直连（未抓包验证）；`OpenSslChunkTransport`（UC 专用）仍不支持代理（未改）；全局限速改设置后对正在下载任务不立刻生效（设计如此，日志已注明「对下一批任务生效」）；深色主题未截图。

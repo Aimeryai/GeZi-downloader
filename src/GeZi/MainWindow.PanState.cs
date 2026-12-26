@@ -225,7 +225,7 @@ namespace GeZi
                 {
                     AccountProfile acc;
                     byPan.TryGetValue(kinds[i], out acc);
-                    PanStateList.Children.Add(BuildPanStateRow(kinds[i], acc, i == kinds.Length - 1));
+                    PanStateList.Children.Add(BuildPanStateRow(kinds[i], acc, i >= kinds.Length - 2));
                 }
             }
             catch
@@ -751,8 +751,8 @@ namespace GeZi
             }
         }
 
-        /// <summary>「当前状态」里的一行：网盘色点 + 名称 + 状态胶囊 + 副标题 + 「切换」。</summary>
-        /// <param name="isLast">是否最后一行；非末行留 8px 行距。</param>
+        /// <summary>「当前状态」里的一格：网盘色点 + 名称 + 状态胶囊 + 副标题 + 「切换」。</summary>
+        /// <param name="isLast">是否最后一行（2 列布局里最后两格）；非末行留 1px 底部分隔线。</param>
         private Border BuildPanStateRow(PanKind kind, AccountProfile acc, bool isLast)
         {
             bool active = IsLoggedInAny && _panAccount.ActiveKind == kind;
@@ -1005,7 +1005,7 @@ namespace GeZi
                 BorderBrush = (Brush)(TryFindResource("BorderBrushSoft")
                     ?? new SolidColorBrush(Color.FromRgb(0xEE, 0xEE, 0xF0))),
                 BorderThickness = new Thickness(0, 0, 0, isLast ? 0 : 1),
-                Padding = new Thickness(2, 9, 2, 9),
+                Padding = new Thickness(2, 9, 14, 9),
                 Child = grid,
             };
         }

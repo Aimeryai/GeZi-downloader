@@ -71,6 +71,20 @@ namespace GeZi
             InvalidateVisual();
         }
 
+        /// <summary>最近 60 秒内的峰值（字节/秒）。</summary>
+        public double Peak
+        {
+            get
+            {
+                double max = 0;
+                for (int i = 0; i < _count; i++)
+                {
+                    if (_samples[i] > max) max = _samples[i];
+                }
+                return max;
+            }
+        }
+
         protected override Size MeasureOverride(Size availableSize)
         {
             double w = double.IsInfinity(availableSize.Width) ? 0 : availableSize.Width;
