@@ -3251,3 +3251,18 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 83de5f77 与 bin 一致）。
 
 **什么没验证**：用户重新登录 115 后的端到端下载（当前保存的 Cookie 已 990001 失效，需用户重新网页登录）；`c` 参数在会员/非会员账号上的取值差异（当前账号实测 c=2）；天翼免转存（wenxi 做法）未实现。
+
+---
+
+## 2026-12-26 第二十一轮补 16：115 实现转存（默认先转存、容量不足降级免转存）+ 删除 115 登录数据
+
+**用户要求**：拥有免转存下载的网盘解析别人分享时默认先转存再下载，没空间再用免转存；115 可以转存后再下载（别人已实现）；删除当前 115 登录数据重新登录；列出八家网盘续期标准。
+
+**改法**
+- `Pan115Client` 实现 `IPanShareSaver.SaveShareAsync`：根目录建 `GeZi临时转存_xxx` 文件夹 → `POST webapi.115.com/share/receive`（share_code/receive_code/file_id/cid）→ 轮询列临时目录按名字匹配转存后的 fid+pickcode → `GetOwnDownloadLinksAsync` 取链；`StoredId=临时文件夹`、`StoredFileId=转存后 fid`；失败时删临时文件夹。`CleanupStoredAsync` 改为 `DeleteFilesAsync`（任务结束删临时文件夹）。
+- `CapabilitiesOf(Pan115).Note` 更新为「分享默认先转存再取链，容量不足降级免转存直链」。
+- 删除 115 登录数据：`AccountStore.Remove(5, "130*****517")` 成功（`accounts/pan115/130517.xml` 已删、账号库记录已删）；`GeZi.config.xml` 的 `Pan115Cookie` 清空；删除 `%LOCALAPPDATA%\GeZi\webview2\profile-pan115`。备份：`GeZi.config.xml.bak-before-115-reset`、`accounts.db.bak-before-115-reset`、`~/.capy/work/pan115_account_backup.xml`。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 abf79641 与 bin 一致）。
+
+**什么没验证**：115 转存端到端（Cookie 已按用户要求删除，需用户重新登录后实测）；115 转存后清理临时文件夹；115 容量不足降级免转存（`IsCapacityMessageText` 匹配 115 的「空间不足」文案）。

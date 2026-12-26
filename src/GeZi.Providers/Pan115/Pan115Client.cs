@@ -15,7 +15,7 @@ using GeZi.Providers.Shared;
 namespace GeZi.Providers.Pan115
 {
     /// <summary>115 网盘客户端：网页 Cookie 登录；分享走 share/snap + app/share/downurl 免转存直链；自有盘走电脑端加密 downurl。</summary>
-    public sealed class Pan115Client : IPanProvider, IPanLoginStateSource
+    public sealed class Pan115Client : IPanProvider, IPanLoginStateSource, IPanShareSaver
     {
         /// <summary>诊断日志钩子，由主程序挂到落盘日志（Detail 级）。</summary>
         public static Action<string> Log;
@@ -458,10 +458,105 @@ namespace GeZi.Providers.Pan115
             return result;
         }
 
-        public Task CleanupStoredAsync(IList<string> storedIds, CancellationToken cancel = default)
+        public async Task CleanupStoredAsync(IList<string> storedIds, CancellationToken cancel = default)
         {
-            // 115 分享直链免转存，不产生中转副本。
-            return Task.FromResult(0);
+            if (storedIds == null || storedIds.Count == 0) return;
+            await DeleteFilesAsync(storedIds, cancel).ConfigureAwait(false);
+        }
+
+        private async Task<string> CreateFolderAsync(string pid, string name, CancellationToken cancel)
+        {
+            string form = "pid=" + Uri.EscapeDataString(string.IsNullOrEmpty(pid) ? "0" : pid)
+                + "&cname=" + Uri.EscapeDataString(name ?? "");
+            var post = await PostFormAsync(ApiBase + "/files/add", form, cancel).ConfigureAwait(false);
+            string cid = PanJson.AsString(PanJson.Get(post.json, "cid"))
+                ?? PanJson.AsString(PanJson.GetPath(post.json, "data", "cid")) ?? "";
+            if (string.IsNullOrEmpty(cid))
+                throw new QuarkApiException("115 创建临时文件夹失败", "empty");
+            return cid;
+        }
+
+        /// <summary>转存分享到自己的临时文件夹再取链（默认路线；容量不足由上层降级免转存直链）。</summary>
+        public async Task<IReadOnlyList<DownloadLink>> SaveShareAsync(
+            PanShareRef shareRef, IList<PanFileEntry> files, CancellationToken cancel = default)
+        {
+            var result = new List<DownloadLink>();
+            if (files == null || files.Count == 0) return result;
+            string shareCode = shareRef.ShareId ?? "";
+            string receiveCode = shareRef.Passcode ?? "";
+            var ids = new List<string>();
+            foreach (var f in files)
+                if (f != null && !f.IsDir && !string.IsNullOrEmpty(f.Fid)) ids.Add(f.Fid);
+            if (ids.Count == 0) return result;
+
+            string tempName = "GeZi临时转存_" + Guid.NewGuid().ToString("N").Substring(0, 8);
+            string tempId = await CreateFolderAsync("0", tempName, cancel).ConfigureAwait(false);
+            try
+            {
+                string form = "share_code=" + Uri.EscapeDataString(shareCode)
+                    + "&receive_code=" + Uri.EscapeDataString(receiveCode)
+                    + "&file_id=" + Uri.EscapeDataString(string.Join(",", ids))
+                    + "&cid=" + Uri.EscapeDataString(tempId);
+                await PostFormAsync(ApiBase + "/share/receive", form, cancel).ConfigureAwait(false);
+
+                // 转存不返回新文件 id：列临时目录按名字匹配（重试等落盘）。
+                var saved = new Dictionary<string, QuarkFileEntry>(StringComparer.Ordinal);
+                for (int round = 0; round < 10; round++)
+                {
+                    if (round > 0) await Task.Delay(500, cancel).ConfigureAwait(false);
+                    var entries = await ListOwnDirAsync(tempId, cancel).ConfigureAwait(false);
+                    foreach (var e in entries)
+                    {
+                        if (e.IsDir) continue;
+                        string nm = e.Name ?? "";
+                        if (!saved.ContainsKey(nm)) saved[nm] = e;
+                    }
+                    bool all = true;
+                    foreach (var f in files)
+                    {
+                        if (f == null || f.IsDir) continue;
+                        if (!saved.ContainsKey(f.Name ?? "")) { all = false; break; }
+                    }
+                    if (all) break;
+                }
+
+                var targets = new List<PanFileEntry>();
+                var bySavedFid = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var f in files)
+                {
+                    if (f == null || f.IsDir) continue;
+                    QuarkFileEntry e;
+                    if (!saved.TryGetValue(f.Name ?? "", out e))
+                        throw new QuarkApiException("115 转存未确认文件「" + f.Name + "」", "partial");
+                    targets.Add(new PanFileEntry
+                    {
+                        Fid = e.Fid,
+                        Token = e.Token,
+                        Name = e.Name,
+                        Size = e.Size > 0 ? e.Size : f.Size,
+                    });
+                    bySavedFid[e.Fid] = f.Fid;
+                }
+                var links = await GetOwnDownloadLinksAsync(targets, cancel).ConfigureAwait(false);
+                foreach (var l in links)
+                {
+                    string origFid;
+                    if (bySavedFid.TryGetValue(l.Fid ?? "", out origFid))
+                    {
+                        l.StoredFileId = l.Fid;
+                        l.Fid = origFid;
+                    }
+                    l.StoredId = tempId;
+                    result.Add(l);
+                }
+                return result;
+            }
+            catch
+            {
+                try { await DeleteFilesAsync(new List<string> { tempId }, CancellationToken.None).ConfigureAwait(false); }
+                catch { /* 转存失败时清理临时目录；清理失败不盖住原始错误。 */ }
+                throw;
+            }
         }
 
         public async Task DeleteFilesAsync(IList<string> fileIds, CancellationToken cancel = default)

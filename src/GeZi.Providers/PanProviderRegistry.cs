@@ -196,7 +196,7 @@ namespace GeZi.Providers
                         SupportsPasscode = true,
                         SupportsSubFolder = true,
                         RequiresLogin = true,
-                        Note = "网页 Cookie 登录（UID/CID/SEID）；分享走 share/snap + share/downurl 免转存直链；自有盘走电脑端加密 downurl。",
+                        Note = "网页 Cookie 登录（UID/CID/SEID）；分享默认先转存到临时文件夹再取链，容量不足时降级免转存直链（proapi app/share/downurl）；自有盘走电脑端加密 downurl。",
                     };
                 case PanKind.Tianyi:
                     return new PanCapabilities
