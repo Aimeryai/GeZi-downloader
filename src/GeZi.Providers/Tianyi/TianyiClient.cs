@@ -106,10 +106,15 @@ namespace GeZi.Providers.Tianyi
             if (PanJson.Get(obj, "success") is bool sb && !sb)
                 ok = false;
             if (!ok)
-                throw new QuarkApiException(
-                    PanJson.AsString(PanJson.Get(obj, "res_message"))
-                    ?? PanJson.AsString(PanJson.Get(obj, "message")) ?? ("错误码 " + code),
-                    code, null, status);
+            {
+                string msg = PanJson.AsString(PanJson.Get(obj, "res_message"))
+                             ?? PanJson.AsString(PanJson.Get(obj, "errorMsg"))
+                             ?? PanJson.AsString(PanJson.Get(obj, "message")) ?? ("错误码 " + code);
+                // 2026-12-26：天翼 COOKIE_LOGIN_USER 绑定登录出口 IP；登录与请求 IP 不一致会返回 check ip error。
+                if (msg.IndexOf("check ip error", StringComparison.OrdinalIgnoreCase) >= 0)
+                    msg = "天翼登录 IP 与当前请求 IP 不一致（" + msg + "），请重新登录（登录与请求需走同一网络出口）";
+                throw new QuarkApiException(msg, code, null, status);
+            }
             return obj;
         }
 

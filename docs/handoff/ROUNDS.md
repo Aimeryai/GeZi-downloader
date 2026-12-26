@@ -3485,3 +3485,24 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致）；重新打包 `artifacts/GeZi-v2.5.0-win-x64.zip`。
 
 **什么没验证**：`GetProxyExitCountryAsync` 在 .NET Framework 下（本机 TLS 不可用，未实测）；非 Clash 系代理软件（v2rayN 等）走「出口 CN」分支的提示；`NetworkFailed` 触发路径（本机 TLS 不可用，未实测请求失败时诊断）；软弹窗 `NotifyToast` 是否同时弹出（截图只看到灵动岛）。
+
+---
+
+## 2026-12-26 第二十一轮补 28：天翼登录 IP 不一致（IPv6 vs IPv4）修复 + PikPak 轮换令牌同步账号库
+
+**用户反馈**：天翼云盘又显示过期；PikPak 开了全局也显示无法登录。用户要求先思考再动手，确认后「开始修复吧」。
+
+**实测根因**
+- 天翼：用账号库 Cookie 请求 `getUserInfoForPortal` 返回 `{"errorCode":"InvalidSessionKey","errorMsg":"check ip error - curIp=221.198.66.94, cookiesIp=2408:8210:6c05:8df0:498d:eded:79f6:3183"}`——WebView2 登录走 IPv6、.NET API 走 IPv4，天翼 `COOKIE_LOGIN_USER` 绑定登录出口 IP。上一轮 Set-Cookie 写回没解决 IP 不一致。
+- PikPak：账号库与配置里的 `ppw:` 令牌相同且实测刷新返回 `400 invalid_grant: invalid refresh token`。`ApplyProviderLoginAsync` 的 `AccountStore.Save` 存的是登录时旧令牌（`ValidateAsync` 轮换后的新令牌没进账号库）；`PersistProviderTokenFrom` PikPak 分支没有 `AccountMirror.MirrorSecret`（阿里/迅雷都有）；重启后 `PanCredentialFor` 账号库优先读旧令牌 → `invalid_grant`。另 `ppw:` 串段位不一致：脚本生成 4 段 `rt|dev|sub|cap`，`PikPakClient` 把第 3 段 sub 当 captcha_token，`CurrentRefreshToken` 返回 3 段丢 sub。
+
+**改法**
+- `WebLoginWindow.cs`：天翼登录窗口 `CoreWebView2Environment.CreateAsync` 传 `CoreWebView2EnvironmentOptions("--disable-ipv6 --no-proxy-server")`，让登录走 IPv4 直连，与 `TianyiClient` 请求出口一致。
+- `TianyiClient.cs`：错误消息读 `errorMsg`；`check ip error` 给出明确提示「天翼登录 IP 与当前请求 IP 不一致（…），请重新登录（登录与请求需走同一网络出口）」。
+- `MainWindow.LoginFlow.cs` `ApplyProviderLoginAsync` PikPak 分支：`credentialForArchive = _settings.PikPakRefreshToken`（轮换后的最新令牌进账号库）。
+- `MainWindow.Account.cs` `PersistProviderTokenFrom` PikPak 分支：补 `AccountMirror.MirrorSecret(PanKind.PikPak, PrimaryKeyOf(PanKind.PikPak), Fingerprint(rt), rt)` 同步账号库。
+- `PikPakClient.cs`：加 `_sub` 字段；`ppw:` 统一 4 段 `rt|dev|sub|cap`，兼容旧 3 段（第 3 段 `ck0.` 开头当 cap，否则当 sub）；`CurrentRefreshToken` 返回 4 段；`ValidateAsync` 补 `_sub`。
+
+**实测**：反射验证 `PikPakClient` 解析——4 段原样返回；旧 3 段 `rt|dev|sub` 解析为 sub 返回 4 段；旧 3 段 `rt|dev|ck0.xxx` 解析为 cap 返回 4 段。Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `dab766d7fa10feb2`）。
+
+**什么没验证**：天翼重新内嵌登录后 `cookiesIp` 是否变成 IPv4、是否不再过期（旧 Cookie 已作废，需重新登录）；PikPak 重新登录后重启是否不再 `invalid_grant`（旧令牌已作废，需重新登录）；`--disable-ipv6 --no-proxy-server` 在 WebView2 下实际生效（本机未真机登录验证）；`check ip error` 提示文案（本机 .NET TLS 不可用，未实测）。

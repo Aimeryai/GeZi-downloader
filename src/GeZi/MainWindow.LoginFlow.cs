@@ -946,6 +946,9 @@ namespace GeZi
                                 : "pprt:" + ppCred;
                         if (ppClient != null && !string.IsNullOrEmpty(ppClient.DeviceId))
                             _settings.PikPakDeviceId = ppClient.DeviceId;
+                        // 2026-12-26：校验会轮换 refresh_token——账号库必须存轮换后的最新令牌，
+                        // 否则重启/切号读账号库旧令牌必报 invalid_grant（用户反馈「开了全局也无法登录」）。
+                        credentialForArchive = _settings.PikPakRefreshToken;
                         break;
                 }
                 _settings.ActivePanKind = (int)kind;

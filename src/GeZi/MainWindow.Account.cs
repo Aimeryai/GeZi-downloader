@@ -166,6 +166,17 @@ namespace GeZi
                         SettingsStore.Save(_settings);
                         LogDetail("PikPak 凭证已更新（设备指纹/refresh_token），已保存。");
                     }
+                    // 2026-12-26：轮换后的令牌必须同步账号库——PanCredentialFor 账号库优先，
+                    // 只写配置不写账号库会导致重启/切号读到旧令牌 → invalid_grant。
+                    if (!string.IsNullOrEmpty(rt))
+                    {
+                        try
+                        {
+                            AccountMirror.MirrorSecret(PanKind.PikPak, PrimaryKeyOf(PanKind.PikPak),
+                                GeZi.Core.Support.AccountIdentity.Fingerprint(rt), rt);
+                        }
+                        catch { /* 账号库同步失败不影响本次刷新；下次轮换或登录会再写。 */ }
+                    }
                 }
             }
             catch

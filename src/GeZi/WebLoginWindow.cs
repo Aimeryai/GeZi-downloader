@@ -223,9 +223,16 @@ namespace GeZi
                 _dataFolder = WebView2Runtime.CreateIsolatedDataFolder(
                     string.IsNullOrEmpty(_profileKey) ? _kind.ToString() : _profileKey);
 
+                // 2026-12-26：天翼 COOKIE_LOGIN_USER 绑定登录出口 IP；WebView2 默认走 IPv6、API 走 IPv4 会 check ip error。
+                // 天翼登录窗口强制 IPv4 直连，与 TianyiClient 的请求出口保持一致。
+                CoreWebView2EnvironmentOptions envOptions = null;
+                if (_kind == PanKind.Tianyi)
+                    envOptions = new CoreWebView2EnvironmentOptions("--disable-ipv6 --no-proxy-server");
+
                 var env = await CoreWebView2Environment.CreateAsync(
                     browserExecutableFolder: null,
-                    userDataFolder: _dataFolder);
+                    userDataFolder: _dataFolder,
+                    options: envOptions);
 
                 await _web.EnsureCoreWebView2Async(env);
 

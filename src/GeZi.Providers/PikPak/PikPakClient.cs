@@ -140,23 +140,37 @@ namespace GeZi.Providers.PikPak
             new Dictionary<string, string>(StringComparer.Ordinal);
         private bool _disposed;
         private readonly bool _webClient;
+        private string _sub = "";
 
         public PikPakClient(string refreshToken, string deviceId)
         {
             string raw = refreshToken ?? "";
-            // 2026-12-26：网页登录令牌打包串 ppw:<refresh_token>|<device_id>|<captcha_token>。
+            // 2026-12-26：网页登录令牌打包串 ppw:<refresh_token>|<device_id>|<sub>|<captcha_token>（4 段）。
+            // 兼容旧 3 段：第 3 段以 ck0. 开头当 captcha_token，否则当 sub。
             if (raw.StartsWith("ppw:", StringComparison.Ordinal))
             {
                 _webClient = true;
                 string[] parts = raw.Substring(4).Split('|');
                 _refreshToken = parts.Length > 0 ? parts[0] : "";
                 string webDev = parts.Length > 1 ? parts[1] : "";
-                string webCap = parts.Length > 2 ? parts[2] : "";
+                string p2 = parts.Length > 2 ? parts[2] : "";
+                string p3 = parts.Length > 3 ? parts[3] : "";
                 _deviceId = !string.IsNullOrEmpty(webDev)
                     ? webDev
                     : (string.IsNullOrEmpty(deviceId) ? Guid.NewGuid().ToString("N") : deviceId);
-                if (!string.IsNullOrEmpty(webCap))
-                    _captchaToken = webCap;
+                if (!string.IsNullOrEmpty(p3))
+                {
+                    _sub = p2;
+                    _captchaToken = p3;
+                }
+                else if (p2.StartsWith("ck0.", StringComparison.Ordinal))
+                {
+                    _captchaToken = p2;
+                }
+                else
+                {
+                    _sub = p2;
+                }
             }
             else
             {
@@ -197,7 +211,8 @@ namespace GeZi.Providers.PikPak
             get
             {
                 return _webClient
-                    ? "ppw:" + _refreshToken + "|" + _deviceId + "|" + _captchaToken
+                    ? "ppw:" + _refreshToken + "|" + _deviceId + "|"
+                        + (!string.IsNullOrEmpty(_sub) ? _sub : _userId) + "|" + _captchaToken
                     : _refreshToken;
             }
         }
@@ -729,6 +744,8 @@ namespace GeZi.Providers.PikPak
                 if (!resp.IsSuccessStatusCode)
                     throw new QuarkApiException("PikPak 校验失败", "401", null, (int)resp.StatusCode);
                 _userId = PanJson.AsString(PanJson.Get(obj, "sub")) ?? _userId;
+                if (string.IsNullOrEmpty(_sub))
+                    _sub = _userId;
                 _nick = PanJson.AsString(PanJson.Get(obj, "name")) ?? _userId;
                 _loginState = PanLoginState.Ok(_nick);
                 _lastError = "";
