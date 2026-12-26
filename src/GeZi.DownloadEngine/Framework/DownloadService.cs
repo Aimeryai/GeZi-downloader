@@ -1021,6 +1021,9 @@ public partial class DownloadService : AbstractDownloadService
         chunkDownloader.DownloadProgressChanged += OnChunkDownloadProgressChanged;
 
         cancellationTokenSource.Token.ThrowIfCancellationRequested();
+        // 2026-12-26：暂停时建连前先等——原来只有 ReadStream 里等，暂停后 worker 还会 OpenAsync 建连（日志实锤「分片 X 已连接」）。
+        while (pause.IsPaused)
+            await Task.Delay(100, cancellationTokenSource.Token).ConfigureAwait(false);
         return await chunkDownloader.Download(request, pause, cancellationTokenSource.Token).ConfigureAwait(false);
     }
 
@@ -1044,6 +1047,9 @@ public partial class DownloadService : AbstractDownloadService
     {
         ChunkDownloader chunkDownloader = new ChunkDownloader(chunk, Options, Package.Storage, _logger, Options.Transport);
         chunkDownloader.DownloadProgressChanged += OnChunkDownloadProgressChanged;
+        // 2026-12-26：暂停时建连前先等（同 DownloadChunkNoSemaphore）。
+        while (pause.IsPaused)
+            await Task.Delay(100, cancellationTokenSource.Token).ConfigureAwait(false);
         await _parallelSemaphore.WaitAsync(cancellationTokenSource.Token).ConfigureAwait(false);
         try
         {

@@ -3645,3 +3645,17 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `31168a1d3b14279942c1a306ec30876b`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `796b139a7859c40c`）。
 
 **什么没验证**：真机续传几十条任务时的卡顿/内存峰值（未启动软件）；日志异步写盘后退出时 `Flush` 是否完整落盘（未实测）；`state.json` 后台合并写崩溃时丢最后 150ms 状态（设计取舍）。
+
+---
+
+## 2026-12-26 第二十四轮：暂停后不再建连（修「暂停还在消耗网络」）
+
+**用户反馈**：任务已暂停但还在写盘/消耗网络？查日志实锤：20:52:19 暂停「海贼王1110.mp4」后还有几十条「分片 X 已连接：HTTP 206」；写盘不会（`PauseWrites()` 闸门关闭 + 「暂停期间跳过周期保存」）。
+
+**根因**：`DownloadService.DownloadChunk` / `DownloadChunkNoSemaphore` 建连前没有检查暂停——只有 `ChunkDownloader.ReadStream` 读数据前才等；暂停时 worker 领片 → `_transport.OpenAsync` 建连 → 到 `ReadStream` 才停。
+
+**改法**：`DownloadService.cs` 两处（`DownloadChunkNoSemaphore` 1023 行附近、`DownloadChunk` 1047 行附近）在 `chunkDownloader.Download(...)` / `_parallelSemaphore.WaitAsync` 之前加 `while (pause.IsPaused) await Task.Delay(100, cancellationTokenSource.Token).ConfigureAwait(false);`（`Framework.PauseToken` 是 struct，用 `IsPaused` 轮询 + 可取消，避免 `WaitWhilePausedAsync` 不可取消卡住）。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `ece534ca6c7213afe35dd0d0eb3764e9`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `b60a8ae6fcf38407`）。
+
+**什么没验证**：真机暂停后是否还有「分片 X 已连接」日志（未启动软件）；暂停→取消路径是否正常退出（`Task.Delay` 可取消，未实测）。
