@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Windows;
+using System.Windows.Threading;
 
 namespace GeZi
 {
@@ -53,22 +54,18 @@ namespace GeZi
             }
         }
 
-        /// <summary>首次显示的行数（立即上屏，不卡）。</summary>
-        private const int InitialLines = 120;
+        /// <summary>每帧最多追加的行数（逐行输出，太快就失去「一行一行」的感觉）。</summary>
+        private const int LinesPerTick = 4;
 
-        /// <summary>每批补加载的更早行数。</summary>
-        private const int BatchLines = 120;
-
+        private readonly Queue<string> _pendingLines = new Queue<string>();
+        private DispatcherTimer _lineTimer;
         private string _fullText;
-        private List<string> _earlierLines;
-        private int _earlierCursor;
         private int _loadToken;
 
         /// <summary>
-        /// 2026-12-25（用户：「日志一次性全加载太卡，要分批加载」）：
-        /// 一次性把 800 行塞进 TextBox（非虚拟化）会卡住 UI 线程。
-        /// 现在先立即显示最后 InitialLines 行，再用 Dispatcher 分批把更早的行前置插入，
-        /// 每批之间让出消息循环，窗口打开瞬间就能看到最新日志。
+        /// 2026-12-26（用户：「我想要日志内容一行一行出来」）：
+        /// 打开日志窗口时把行放进队列，用 16ms 定时器逐行追加（每帧最多 LinesPerTick 行），
+        /// 像终端那样一行一行往下滚；不再一次性把 800 行塞进 TextBox。
         /// </summary>
         public void SetText(string text)
         {
@@ -78,35 +75,21 @@ namespace GeZi
                 if (string.Equals(_fullText, text, StringComparison.Ordinal)) return;
                 _fullText = text;
                 _loadToken++;
-                int token = _loadToken;
-                _earlierLines = null;
-                _earlierCursor = 0;
+                _pendingLines.Clear();
+                LogBox.Text = "";
 
-                var lines = new List<string>();
                 int start = 0;
                 for (int i = 0; i < text.Length; i++)
                 {
                     if (text[i] == '\n')
                     {
-                        lines.Add(text.Substring(start, i - start + 1));
+                        _pendingLines.Enqueue(text.Substring(start, i - start + 1));
                         start = i + 1;
                     }
                 }
-                if (start < text.Length) lines.Add(text.Substring(start));
+                if (start < text.Length) _pendingLines.Enqueue(text.Substring(start));
 
-                int first = Math.Min(lines.Count, InitialLines);
-                int from = lines.Count - first;
-                var sb = new StringBuilder();
-                for (int i = from; i < lines.Count; i++) sb.Append(lines[i]);
-                LogBox.Text = sb.ToString();
-                LogBox.ScrollToEnd();
-
-                if (from > 0)
-                {
-                    _earlierLines = lines;
-                    _earlierCursor = from;
-                    ScheduleEarlierBatch(token);
-                }
+                StartLineTimer();
             }
             catch
             {
@@ -114,40 +97,66 @@ namespace GeZi
             }
         }
 
-        private void ScheduleEarlierBatch(int token)
-        {
-            Dispatcher.BeginInvoke(new Action(() =>
-            {
-                try
-                {
-                    if (token != _loadToken || _earlierLines == null || _earlierCursor <= 0) return;
-                    int from = Math.Max(0, _earlierCursor - BatchLines);
-                    var sb = new StringBuilder();
-                    for (int i = from; i < _earlierCursor; i++) sb.Append(_earlierLines[i]);
-                    _earlierCursor = from;
-                    LogBox.Text = sb.ToString() + LogBox.Text;
-                    LogBox.ScrollToEnd();
-                    if (_earlierCursor > 0) ScheduleEarlierBatch(token);
-                    else _earlierLines = null;
-                }
-                catch
-                {
-                    // 分批加载失败时保留已显示部分
-                }
-            }), System.Windows.Threading.DispatcherPriority.Background);
-        }
-
         public void AppendText(string text)
         {
             try
             {
                 if (string.IsNullOrEmpty(text)) return;
-                LogBox.AppendText(text);
-                LogBox.ScrollToEnd();
+                int start = 0;
+                for (int i = 0; i < text.Length; i++)
+                {
+                    if (text[i] == '\n')
+                    {
+                        _pendingLines.Enqueue(text.Substring(start, i - start + 1));
+                        start = i + 1;
+                    }
+                }
+                if (start < text.Length) _pendingLines.Enqueue(text.Substring(start));
+                StartLineTimer();
             }
             catch
             {
                 // 增量写入失败时保留旧内容，主窗会在下次重建补上
+            }
+        }
+
+        private void StartLineTimer()
+        {
+            if (_pendingLines.Count == 0) return;
+            if (_lineTimer == null)
+            {
+                _lineTimer = new DispatcherTimer(DispatcherPriority.Background)
+                {
+                    Interval = TimeSpan.FromMilliseconds(16),
+                };
+                _lineTimer.Tick += (s, e) => PumpLines();
+            }
+            if (!_lineTimer.IsEnabled) _lineTimer.Start();
+        }
+
+        private void PumpLines()
+        {
+            try
+            {
+                if (_pendingLines.Count == 0)
+                {
+                    _lineTimer.Stop();
+                    return;
+                }
+                // 队列长时每帧多吐几行，总时长控制在 ~1.5 秒；队列短时一行一行。
+                int n = Math.Max(1, (int)Math.Ceiling(_pendingLines.Count / 90.0));
+                if (n > LinesPerTick * 4) n = LinesPerTick * 4;
+                var sb = new StringBuilder();
+                for (int i = 0; i < n && _pendingLines.Count > 0; i++)
+                    sb.Append(_pendingLines.Dequeue());
+                LogBox.AppendText(sb.ToString());
+                LogBox.ScrollToEnd();
+                if (_pendingLines.Count == 0) _lineTimer.Stop();
+            }
+            catch
+            {
+                // 追加失败时停止，保留已显示部分
+                try { _lineTimer.Stop(); } catch { }
             }
         }
 

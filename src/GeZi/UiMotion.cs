@@ -39,7 +39,7 @@ namespace GeZi
         /// 2026-12-25：直接调 StaggerIn 时，浮层/弹窗还没显示动画就播完了（用户：「根本就没有做」）。
         /// 这里在元素 IsVisible 变 true 时才启动动画；已经可见就立刻播。
         /// </summary>
-        public static void StaggerInWhenVisible(FrameworkElement el, int index, int stepMs = 24, int maxDelayMs = 240, double offsetY = 8)
+        public static void StaggerInWhenVisible(FrameworkElement el, int index, int stepMs = 30, int maxDelayMs = 200, double offsetY = 4)
         {
             if (el == null) return;
             if (!Enabled) return;
@@ -70,7 +70,7 @@ namespace GeZi
         /// 列表项交错浮现：淡入 + 从下方 8px 滑上来。
         /// index 决定延迟（每项 stepMs，封顶 maxDelayMs）。
         /// </summary>
-        public static void StaggerIn(UIElement el, int index, int stepMs = 24, int maxDelayMs = 240, double offsetY = 8)
+        public static void StaggerIn(UIElement el, int index, int stepMs = 30, int maxDelayMs = 200, double offsetY = 4)
         {
             if (el == null) return;
             if (!Enabled) return;
@@ -90,7 +90,7 @@ namespace GeZi
                 }
 
                 fe.Opacity = 0;
-                var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180))
+                var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160))
                 {
                     BeginTime = TimeSpan.FromMilliseconds(delay),
                     EasingFunction = EaseOut,
@@ -111,7 +111,7 @@ namespace GeZi
 
                 if (ownShift && shift != null)
                 {
-                    var move = new DoubleAnimation(offsetY, 0, TimeSpan.FromMilliseconds(200))
+                    var move = new DoubleAnimation(offsetY, 0, TimeSpan.FromMilliseconds(180))
                     {
                         BeginTime = TimeSpan.FromMilliseconds(delay),
                         EasingFunction = EaseOut,

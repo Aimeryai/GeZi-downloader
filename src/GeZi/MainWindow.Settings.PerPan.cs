@@ -548,19 +548,69 @@ namespace GeZi
             form.Children.Add(labelRow);
 
             int def = DefaultThreadsFor(kind);
-            var labels = new List<string>(presets.Length);
-            foreach (int v in presets) labels.Add(v.ToString());
+            int initial = PresetIndexIn(presets, ThreadsFor(kind));
+            if (initial < 0) initial = 0;
 
-            var picker = new GeZi.Controls.HorizontalWheelPicker { Margin = new Thickness(0, 6, 0, 0) };
-            picker.SetItems(labels, PresetIndexIn(presets, ThreadsFor(kind)));
-            form.Children.Add(picker);
+            // 2026-12-26（用户：「这张图的界面做的真的对吗」）：
+            // 横向滚轮只露出 3 个数字、两侧淡出 + 竖线，像老虎机；改成标准分段控件
+            // （Segmented Control：8 段等宽、白底滑块滑到选中项、一眼看到全部档位）。
+            var segHost = new Border
+            {
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(3),
+                Margin = new Thickness(0, 6, 0, 0),
+            };
+            segHost.SetResourceReference(Border.BackgroundProperty, "SurfaceSunkenBrush");
+
+            var segGrid = new Grid();
+            for (int i = 0; i < presets.Length; i++)
+                segGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            var segThumb = new Border
+            {
+                CornerRadius = new CornerRadius(6),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                IsHitTestVisible = false,
+            };
+            segThumb.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+            segGrid.Children.Add(segThumb);
+
+            var segStyle = TryFindResource("SegmentedRadio") as Style;
+            var radios = new List<RadioButton>(presets.Length);
+            for (int i = 0; i < presets.Length; i++)
+            {
+                var rb = new RadioButton
+                {
+                    Content = presets[i].ToString(),
+                    GroupName = "PerPanThreads_" + kind,
+                    Style = segStyle,
+                    Padding = new Thickness(0, 7, 0, 7),
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Stretch,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    FontSize = 12.5,
+                    FocusVisualStyle = null,
+                };
+                Grid.SetColumn(rb, i);
+                segGrid.Children.Add(rb);
+                radios.Add(rb);
+            }
+            SegmentedSlider.SetThumb(segGrid, segThumb);
+            SegmentedSlider.SetIsEnabled(segGrid, true);
+            segHost.Child = segGrid;
+            form.Children.Add(segHost);
 
             Action syncValueText = () =>
             {
-                int i = picker.SelectedIndex;
+                int i = -1;
+                for (int k = 0; k < radios.Count; k++)
+                    if (radios[k].IsChecked == true) { i = k; break; }
                 if (i < 0 || i >= presets.Length) { valueText.Text = ""; return; }
                 valueText.Text = presets[i] + " 条" + (presets[i] == def ? "  ·  默认" : "");
             };
+            radios[initial].IsChecked = true;
             syncValueText();
 
             // 2026-12-05 用户要求：把那句话放成下拉框的辅助说明（helper text）。
@@ -578,52 +628,56 @@ namespace GeZi
             root.Children.Add(form);
 
             bool reverting = false;
-            picker.SelectedIndexChanged += (s2, e2) =>
+            for (int i = 0; i < radios.Count; i++)
             {
-                syncValueText();
-                if (reverting) return;
-                if (picker.SelectedIndex < 0 || picker.SelectedIndex >= presets.Length) return;
-                int chosen = presets[picker.SelectedIndex];
-                int prev = ThreadsFor(kind);
-
-                // 夸克是按连接线性加速的（文件里写明），加连接基本只有收益；
-                if (chosen > def && kind != PanKind.Quark)
+                int idx = i;
+                radios[idx].Checked += (s2, e2) =>
                 {
-                    // 2026-12-22（用户）：文案改成正常弹窗话术 + 加「此后不再提示」，
-                    // 按网盘分别记住：勾过的网盘不再弹，其它网盘照常弹。
-                    bool skipped = _settings.ThreadRiskWarnSkipped != null
-                        && _settings.ThreadRiskWarnSkipped.Contains(kind.ToString());
-                    if (!skipped)
+                    syncValueText();
+                    if (reverting) return;
+                    int chosen = presets[idx];
+                    int prev = ThreadsFor(kind);
+
+                    // 夸克是按连接线性加速的（文件里写明），加连接基本只有收益；
+                    if (chosen > def && kind != PanKind.Quark)
                     {
-                        bool dontAsk;
-                        var warn = AppDialog.ShowWithDontAsk(dlg,
-                            "将「" + name + "」的单文件并发数从 " + def + " 调到 " + chosen + "。\n"
-                            + "并发过高时，网盘可能限速甚至临时封禁，建议保持默认值。",
-                            "确认调高并发数",
-                            "仍然调高", "保持默认",
-                            MessageBoxImage.Warning, out dontAsk);
-                        if (warn != MessageBoxResult.OK)
+                        // 2026-12-22（用户）：文案改成正常弹窗话术 + 加「此后不再提示」，
+                        // 按网盘分别记住：勾过的网盘不再弹，其它网盘照常弹。
+                        bool skipped = _settings.ThreadRiskWarnSkipped != null
+                            && _settings.ThreadRiskWarnSkipped.Contains(kind.ToString());
+                        if (!skipped)
                         {
-                            // 回滚到调之前的值；回滚本身会再触发一次事件，用 reverting 挡掉。
-                            reverting = true;
-                            picker.SelectedIndex = PresetIndexIn(presets, prev);
-                            reverting = false;
-                            syncValueText();
-                            return;
-                        }
-                        if (dontAsk)
-                        {
-                            if (_settings.ThreadRiskWarnSkipped == null)
-                                _settings.ThreadRiskWarnSkipped = new List<string>();
-                            if (!_settings.ThreadRiskWarnSkipped.Contains(kind.ToString()))
-                                _settings.ThreadRiskWarnSkipped.Add(kind.ToString());
-                            SettingsStore.Save(_settings);
+                            bool dontAsk;
+                            var warn = AppDialog.ShowWithDontAsk(dlg,
+                                "将「" + name + "」的单文件并发数从 " + def + " 调到 " + chosen + "。\n"
+                                + "并发过高时，网盘可能限速甚至临时封禁，建议保持默认值。",
+                                "确认调高并发数",
+                                "仍然调高", "保持默认",
+                                MessageBoxImage.Warning, out dontAsk);
+                            if (warn != MessageBoxResult.OK)
+                            {
+                                // 回滚到调之前的值；回滚本身会再触发一次事件，用 reverting 挡掉。
+                                reverting = true;
+                                int pi = PresetIndexIn(presets, prev);
+                                if (pi >= 0 && pi < radios.Count) radios[pi].IsChecked = true;
+                                reverting = false;
+                                syncValueText();
+                                return;
+                            }
+                            if (dontAsk)
+                            {
+                                if (_settings.ThreadRiskWarnSkipped == null)
+                                    _settings.ThreadRiskWarnSkipped = new List<string>();
+                                if (!_settings.ThreadRiskWarnSkipped.Contains(kind.ToString()))
+                                    _settings.ThreadRiskWarnSkipped.Add(kind.ToString());
+                                SettingsStore.Save(_settings);
+                            }
                         }
                     }
-                }
 
-                WritePerPanThreads(kind, chosen);
-            };
+                    WritePerPanThreads(kind, chosen);
+                };
+            }
 
             // 分隔线 + 右对齐按钮：完成是实心主按钮，恢复默认是文字按钮。
             var footer = new StackPanel { Margin = new Thickness(0, 22, 0, 0) };
@@ -640,7 +694,8 @@ namespace GeZi
 
             resetBtn.Click += (s2, e2) =>
             {
-                picker.SelectedIndex = PresetIndexIn(presets, DefaultThreadsFor(kind));
+                int di = PresetIndexIn(presets, DefaultThreadsFor(kind));
+                if (di >= 0 && di < radios.Count) radios[di].IsChecked = true;
             };
 
             var btns = DialogChrome.ButtonRow(resetBtn, okBtn);
@@ -675,7 +730,20 @@ namespace GeZi
             // 2026-12-06（用户要求）：弹窗开着的时候，电脑的 ← / → 就能调档位 ——
             dlg.PreviewKeyDown += (s2, e2) =>
             {
-                if (picker.HandleNavigationKey(e2.Key)) e2.Handled = true;
+                int cur = -1;
+                for (int k = 0; k < radios.Count; k++)
+                    if (radios[k].IsChecked == true) { cur = k; break; }
+                if (cur < 0) return;
+                if (e2.Key == Key.Left && cur > 0)
+                {
+                    radios[cur - 1].IsChecked = true;
+                    e2.Handled = true;
+                }
+                else if (e2.Key == Key.Right && cur < radios.Count - 1)
+                {
+                    radios[cur + 1].IsChecked = true;
+                    e2.Handled = true;
+                }
             };
 
             dlg.Content = root;

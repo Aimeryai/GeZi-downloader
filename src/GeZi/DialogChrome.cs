@@ -29,8 +29,9 @@ namespace GeZi
         /// <summary>DWMWA_WINDOW_CORNER_PREFERENCE</summary>
         private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
 
-        /// <summary>DWMWA_BORDER_COLOR —— Windows 11 窗口 1px 边框颜色；DWMWA_COLOR_NONE 去掉边框。</summary>
+        /// <summary>DWMWA_BORDER_COLOR —— Windows 11 窗口 1px 边框颜色；DWMWA_COLOR_DEFAULT 用系统默认色。</summary>
         private const int DWMWA_BORDER_COLOR = 34;
+        private const int DWMWA_COLOR_DEFAULT = unchecked((int)0xFFFFFFFF);
         private const int DWMWA_COLOR_NONE = unchecked((int)0xFFFFFFFE);
 
         /// <summary>DWMWA_USE_IMMERSIVE_DARK_MODE —— 让 **Windows 自己画的原生标题栏** 变深色。</summary>
@@ -83,11 +84,12 @@ namespace GeZi
                 int pref = 2;
                 DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));
 
-                // 2026-12-25（用户：「窗口四周有线段，截图后出现」）：
-                // 去掉 Windows 11 给每个窗口画的 1px 边框（DWMWA_BORDER_COLOR = NONE），
-                // 截图时窗口边缘不再多出一条线。
-                int none = DWMWA_COLOR_NONE;
-                DwmSetWindowAttribute(h, DWMWA_BORDER_COLOR, ref none, sizeof(int));
+                // 2026-12-26（用户：「窗口四个角边框缺失」）：
+                // 上一轮把 DWMWA_BORDER_COLOR 设成 NONE 去掉了 DWM 的 1px 边框，
+                // 而窗口内容 Border 是直角（被 DWM 圆角裁掉）→ 圆角处没有描边，看起来「缺一块」。
+                // 恢复 DWM 默认边框（沿圆角描一圈），圆角完整。
+                int def = DWMWA_COLOR_DEFAULT;
+                DwmSetWindowAttribute(h, DWMWA_BORDER_COLOR, ref def, sizeof(int));
             }
             catch
             {

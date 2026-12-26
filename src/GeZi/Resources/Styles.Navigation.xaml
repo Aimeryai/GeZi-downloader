@@ -109,25 +109,8 @@
                         <Trigger Property="IsSelected" Value="False">
                             <Setter TargetName="Bd" Property="Visibility" Value="Collapsed"/>
                         </Trigger>
-                        <!-- 切页淡入 + 轻微上移（大厂页面切换的轻量动效，不触发布局） -->
-                        <Trigger Property="IsSelected" Value="True">
-                            <Trigger.EnterActions>
-                                <BeginStoryboard>
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="Bd"
-                                                         Storyboard.TargetProperty="Opacity"
-                                                         From="0" To="1" Duration="0:0:0.16"/>
-                                        <DoubleAnimation Storyboard.TargetName="TabShift"
-                                                         Storyboard.TargetProperty="Y"
-                                                         From="6" To="0" Duration="0:0:0.18">
-                                            <DoubleAnimation.EasingFunction>
-                                                <CubicEase EasingMode="EaseOut"/>
-                                            </DoubleAnimation.EasingFunction>
-                                        </DoubleAnimation>
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </Trigger.EnterActions>
-                        </Trigger>
+                        <!-- 2026-12-26（用户：「点击这些按钮切换到其他页的时候那些页直接出来就行不需要逐渐出现的动画」）：
+                             去掉切页淡入 + 上移动画，切页直接显示。 -->
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>

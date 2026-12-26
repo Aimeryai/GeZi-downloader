@@ -38,24 +38,6 @@ namespace GeZi
         {
             if (TipHost == null || TipText == null) return;
 
-            if (TipDots != null)
-            {
-                // 进度点：13 条提示在轮换，当前那条用主色，其余淡下去。
-                // 没有它的话，人只看到一句话就关掉了，永远不知道后面还有内容。
-                TipDots.Children.Clear();
-                for (int i = 0; i < Tips.Length; i++)
-                {
-                    TipDots.Children.Add(new Border
-                    {
-                        Width = 4,
-                        Height = 4,
-                        CornerRadius = new CornerRadius(2),
-                        Margin = new Thickness(0, 0, 4, 0),
-                        VerticalAlignment = VerticalAlignment.Center,
-                    });
-                }
-            }
-
             if (Tips.Length > 0)
             {
                 _tipIndex = new Random().Next(Tips.Length);
@@ -148,55 +130,54 @@ namespace GeZi
             UpdateTipDots();
         }
 
-        /// <summary>进度点宽度过渡（4 ↔ 14，140ms）。</summary>
-        private static void AnimateDotWidth(Border dot, double to)
-        {
-            if (dot == null) return;
-            try
-            {
-                if (UiMotion.Enabled && Math.Abs(dot.Width - to) > 0.01)
-                {
-                    var anim = new DoubleAnimation(to, TimeSpan.FromMilliseconds(140))
-                    {
-                        EasingFunction = UiMotion.EaseOut,
-                    };
-                    dot.BeginAnimation(FrameworkElement.WidthProperty, anim);
-                }
-                else
-                {
-                    dot.BeginAnimation(FrameworkElement.WidthProperty, null);
-                    dot.Width = to;
-                }
-            }
-            catch
-            {
-                dot.Width = to;
-            }
-        }
-
-        /// <summary>刷新进度点：当前条拉成一段主色胶囊，其余是半透明小圆点。</summary>
+        /// <summary>刷新进度指示：「3 / 13」数字，切换时上滑淡出 → 更新 → 下滑淡入。</summary>
         private void UpdateTipDots()
         {
             if (TipDots == null) return;
-
-            for (int i = 0; i < TipDots.Children.Count; i++)
+            string next = (_tipIndex + 1) + " / " + Tips.Length;
+            if (TipDots.Text == next) return;
+            if (!UiMotion.Enabled)
             {
-                if (!(TipDots.Children[i] is Border dot)) continue;
-
-                if (i == _tipIndex)
+                TipDots.Text = next;
+                return;
+            }
+            try
+            {
+                var shift = TipDots.RenderTransform as TranslateTransform;
+                if (shift == null)
                 {
-                    // 一段 14×4 的胶囊，比「一串同样大小的圆点里有一个变蓝」克制得多，
-                    // 也让人一眼看出进度在一格格走。宽度用 140ms 过渡，不硬切。
-                    AnimateDotWidth(dot, 14);
-                    dot.Opacity = 1.0;
-                    dot.SetResourceReference(Border.BackgroundProperty, "TextPrimaryBrush");
+                    shift = new TranslateTransform(0, 0);
+                    TipDots.RenderTransform = shift;
                 }
-                else
+                var outFade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(80));
+                outFade.Completed += (s, e) =>
                 {
-                    AnimateDotWidth(dot, 4);
-                    dot.Opacity = 0.45;
-                    dot.SetResourceReference(Border.BackgroundProperty, "TextTertiaryBrush");
-                }
+                    try
+                    {
+                        TipDots.Text = next;
+                        TipDots.Opacity = 0;
+                        shift.Y = 4;
+                        var inFade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160))
+                        {
+                            EasingFunction = UiMotion.EaseOut,
+                        };
+                        var inMove = new DoubleAnimation(4, 0, TimeSpan.FromMilliseconds(180))
+                        {
+                            EasingFunction = UiMotion.EaseOut,
+                        };
+                        TipDots.BeginAnimation(OpacityProperty, inFade);
+                        shift.BeginAnimation(TranslateTransform.YProperty, inMove);
+                    }
+                    catch
+                    {
+                        // 动画失败时数字已更新，不影响阅读
+                    }
+                };
+                TipDots.BeginAnimation(OpacityProperty, outFade);
+            }
+            catch
+            {
+                TipDots.Text = next;
             }
         }
     }

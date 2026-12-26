@@ -169,15 +169,20 @@ namespace GeZi
             root.Children.Add(_web);
 
             // ---------- 底部按钮 ----------
+            // 2026-12-26（用户：「这里下方的俩按钮不好看」）：
+            // 原来底部栏是 AppBg 灰底 + 两个透明底灰字按钮（像文字链接）。
+            // 改成白底栏 + 两个描边按钮（SecondaryButton 样式：白底 + 1px 边框 + 圆角 8）。
             var bottom = new Border
             {
                 Padding = new Thickness(20, 8, 20, 8),
                 BorderThickness = new Thickness(0, 1, 0, 0),
             };
-            bottom.SetResourceReference(Border.BackgroundProperty, "AppBgBrush");
+            bottom.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
             bottom.SetResourceReference(Border.BorderBrushProperty, "BorderBrushSoft");
 
+            var outlineStyle = TryFindResource("SecondaryButton") as Style;
             _manualBtn = DialogChrome.SecondaryButton("导入 Cookie");
+            if (outlineStyle != null) _manualBtn.Style = outlineStyle;
             _manualBtn.ToolTip = "自动检测没反应时，从浏览器 DevTools 复制整串 Cookie 粘贴进来";
             _manualBtn.Click += (s, e) => ShowManualInput();
 
@@ -185,6 +190,7 @@ namespace GeZi
             // 根因：内嵌浏览器用的是**按网盘固定的 profile 目录**（profile-aliyun / -quark …），
 
             var closeBtn = DialogChrome.SecondaryButton("取消");
+            if (outlineStyle != null) closeBtn.Style = outlineStyle;
             closeBtn.IsCancel = true;
             closeBtn.Click += (s, e) => Close();
 
@@ -193,8 +199,8 @@ namespace GeZi
             // 压紧按钮条：去掉上方 16px 外边距、内边距 10→6、按钮 34→30 高（省 ~54px 给网页）。
             btnRow.Margin = new Thickness(0);
             btnRow.Padding = new Thickness(10, 6, 10, 6);
-            _manualBtn.Height = 30;
-            closeBtn.Height = 30;
+            _manualBtn.Height = 32;
+            closeBtn.Height = 32;
             bottom.Child = btnRow;
             Grid.SetRow(bottom, 2);
             root.Children.Add(bottom);

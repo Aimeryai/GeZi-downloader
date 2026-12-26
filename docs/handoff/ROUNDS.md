@@ -2707,3 +2707,29 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 d64a0d9a 与 bin 一致；截图核对：设置页两列底部都在 y=945 严格对齐、外观图标为调色板、日志窗口打开瞬间无黑屏且四角圆角完整、未完成任务窗口新样式（3 条测试数据：2 可续传 + 1 缺文件信息）勾选后「继续下载 (1)」可用、城通登录密码框与邮箱框文字左边距一致（16/17px）、迅雷登录窗口手机号框正常）。
 
 **什么没验证**：深色主题未截图；日志分批加载的流畅度（静态截图无法验证，未录屏）；迅雷验证码框初始禁用（IsEnabled=false）无法输入文字，只做了代码核对（AppTextBox 模板 Border 不绑 Padding）；其他窗口（关于/更新提示/小窗/播放器）的圆角与淡入未逐个截图；未完成任务窗口「丢弃/稍后再说/继续下载」实际点击流程未跑（只截了勾选态）。
+
+---
+
+## 2026-12-26 UI 第九轮：小贴士数字指示器 + 切页去动画 + 弹窗圆角边框 + 连接数分段控件 + 交错动画调参 + 登录窗底部按钮 + 日志逐行输出
+
+**现象**：用户 9 条反馈：① 小贴士进度点动画不好看；② 点侧栏切页时页面直接出来、不要逐渐出现；③ 弹窗四个角边框缺失、圆角不够圆（也别太圆）；④ 夸克网盘连接数窗口界面做得不对（要优雅高级）；⑤ 文件列表交错动画特别丑；⑥ 夸克网盘登录窗口底部两个按钮不好看；⑦ 日志内容要一行一行出来。
+
+**根因 / 大厂做法**
+- ① 13 个点 + 当前项拉宽（4↔14）是「各自变宽」；Baymard：超过 7-8 个点就是视觉噪音，应改数字指示器或进度条。
+- ③ 上一轮把 `DWMWA_BORDER_COLOR` 设成 NONE 去掉 DWM 1px 边框，而内容 Border 是直角（被 DWM 圆角裁掉）→ 圆角处没有描边，看起来「缺一块」。
+- ④ 横向滚轮只露出 3 个数字、两侧淡出 + 竖线，像老虎机；Fluent 2 / Material：离散档位用 Segmented Control（等宽分段 + 滑块）。
+- ⑤ 交错动画上移 8px + 24ms 间隔 + 180ms 淡入，在密集列表里显得「飘」；Material/Fluent：短偏移（≤20-30ms）、小位移、总时长封顶。
+- ⑦ 日志 `SetText` 一次性塞 800 行（上一轮改成分批前置插入，仍不是逐行）。
+
+**改法**
+- `MainWindow.xaml` + `MainWindow.Tips.cs`：`TipDots` 从 StackPanel 点阵改成 TextBlock 数字指示器「3 / 13」；切换时数字上滑淡出（80ms）→ 更新 → 下滑淡入（160/180ms）。
+- `Styles.Navigation.xaml`：`HeadlessTabItem` 去掉 `IsSelected=True` 的淡入 + 上移 Storyboard，切页直接显示。
+- `DialogChrome.cs`：`DWMWA_BORDER_COLOR` 从 NONE 改回 `DWMWA_COLOR_DEFAULT`（恢复 DWM 1px 边框，沿圆角描一圈）。
+- `MainWindow.Settings.PerPan.cs`：连接数弹窗的 `HorizontalWheelPicker` 换成 8 段等宽分段控件（`SegmentedRadio` + `SegmentedSlider` 白底滑块，点击/←→ 键/恢复默认都走 RadioButton）。
+- `UiMotion.cs`：交错动画参数 24ms→30ms 间隔、封顶 240→200ms、上移 8→4px、淡入 180→160ms、上移 200→180ms。
+- `WebLoginWindow.cs`：底部栏 AppBg→Surface 白底；「导入 Cookie」「取消」从 GhostButton（透明底灰字）换成 SecondaryButton（白底 + 1px 边框 + 圆角 8），高度 30→32。
+- `LogWindow.xaml.cs`：`SetText` / `AppendText` 把行放进 `Queue<string>`，16ms `DispatcherTimer` 逐行追加（每帧 1~16 行，队列长时自适应，总时长 ~1.5 秒），`ScrollToEnd` 跟随。
+
+**验收：自检绿**（Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 2a259486 与 bin 一致；截图核对：设置页小贴士显示「12 / 13」数字、连接数弹窗 6 段分段控件（标准档位 16~512）白底滑块选中 512、弹窗右上角圆角有完整边框线、WebLoginWindow 底部两个描边按钮、日志窗口打开 0.4s→1s→3s 三张截图内容逐步增加（逐行输出））。
+
+**什么没验证**：切页无动画（静态截图看不出，代码已去掉 Storyboard）；交错动画新参数观感（静态截图无法验证，未录屏）；小贴士数字切换动画（未截中间态）；深色主题未截图；圆角半径仍为 DWM 标准 8px（DWM 不支持更大圆角，未改 AllowsTransparency）；连接数弹窗点击切换/←→ 键/恢复默认未逐个点击验证。
