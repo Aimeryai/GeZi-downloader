@@ -63,6 +63,22 @@ namespace GeZi
         }
 
         /// <summary>把指定 provider 当前的令牌写回配置（校验用的临时 provider 也走这里，避免轮换后的 refresh_token 丢失）。</summary>
+        /// <summary>本网盘主账号的档案 key（写回账号库用；读不到退回全局当前账号 key）。</summary>
+        private string PrimaryKeyOf(PanKind kind)
+        {
+            try
+            {
+                var primary = AccountStore.GetPrimary((int)kind);
+                if (primary != null && !string.IsNullOrEmpty(primary.Key))
+                    return primary.Key;
+            }
+            catch
+            {
+                // 账号库不可用则退回 CurrentAccountKey
+            }
+            return _settings.CurrentAccountKey ?? "";
+        }
+
         private void PersistProviderTokenFrom(IPanProvider provider, PanKind kind)
         {
             if (provider == null)
@@ -85,10 +101,12 @@ namespace GeZi
                         _settings.AliyunAccessToken = "";   // 有了可续期凭证就不再留短期令牌
                         changed = true;
                         // 2026-12-22：轮换后的 refresh_token 必须同步写回账号库——否则重启/切号读账号库旧值会立刻失效。
+                        // 2026-12-26：账号库 key 必须用**本网盘主账号**（旧版用全局 CurrentAccountKey，激活别家时写到错账号上）。
                         try
                         {
                             string stored = "rt:" + cur;
-                            AccountMirror.MirrorSecret(PanKind.Aliyun, _settings.CurrentAccountKey,
+                            string key = PrimaryKeyOf(PanKind.Aliyun);
+                            AccountMirror.MirrorSecret(PanKind.Aliyun, key,
                                 GeZi.Core.Support.AccountIdentity.Fingerprint(stored, _settings.AliyunUserId),
                                 stored);
                         }
@@ -116,6 +134,14 @@ namespace GeZi
                     {
                         _settings.XunleiPanToken = cur;
                         SettingsStore.Save(_settings);
+                        // 2026-12-26：更新后的 pan_token 同步写账号库（否则重启/切号读账号库旧值 → 续期时好时坏）。
+                        try
+                        {
+                            AccountMirror.MirrorSecret(PanKind.Xunlei, PrimaryKeyOf(PanKind.Xunlei),
+                                GeZi.Core.Support.AccountIdentity.Fingerprint(cur, _settings.XunleiWebSub),
+                                cur);
+                        }
+                        catch { /* 账号库同步失败不影响本次刷新；下次轮换或登录会再写。 */ }
                         LogDetail("迅雷 pan_token 已更新，已保存。");
                     }
                 }

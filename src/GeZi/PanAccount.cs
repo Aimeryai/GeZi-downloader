@@ -59,5 +59,8 @@ namespace GeZi
         public bool PanLiveValidating { get; set; }
 
         public bool PanLiveDone { get; set; }
+
+        /// <summary>2026-12-26：校验进行中又收到校验请求 → 本轮结束后补跑一次（旧版直接丢弃，导致全部停在「凭证已保存」）。</summary>
+        public bool PanLiveRetryPending { get; set; }
     }
 }

@@ -515,17 +515,26 @@ namespace GeZi
             if (_settings == null)
                 return;
             if (_panAccount.PanLiveValidating)
+            {
+                // 2026-12-26：校验进行中又来请求 → 记一笔，本轮结束后补跑（旧版直接丢弃，界面就停在「凭证已保存」）。
+                _panAccount.PanLiveRetryPending = true;
                 return;
+            }
             _panAccount.PanLiveValidating = true;
             // 启动预热：状态卡转圈，告知还在验证。
             SetPanStateBusy(true);
             try
             {
                 // 2026-12-22：启动自动登录还在跑就先等它完成，避免和自动登录抢网络。
+                // 2026-12-26：最多等 15 秒——自动登录网络慢/挂起时旧版会无限等，界面所有网盘停在「凭证已保存」。
                 var startup = _panAccount.StartupLoginTask;
                 if (startup != null && !startup.IsCompleted)
                 {
-                    try { await startup.ConfigureAwait(true); } catch { /* 自动登录失败不影响后面的逐家校验 */ }
+                    try
+                    {
+                        await Task.WhenAny(startup, Task.Delay(15000)).ConfigureAwait(true);
+                    }
+                    catch { /* 自动登录失败不影响后面的逐家校验 */ }
                 }
 
                 var kinds = onlyKind.HasValue
@@ -580,6 +589,12 @@ namespace GeZi
             RefreshPanCards();
             // 八卡验毕=登录态定，此帧须重建，勿被节流。
             RefreshPanStateList(force: true);
+            // 2026-12-26：校验期间又来过请求 → 补跑一次（仅当本轮没有指定单家时）。
+            if (_panAccount.PanLiveRetryPending && !onlyKind.HasValue)
+            {
+                _panAccount.PanLiveRetryPending = false;
+                _ = Dispatcher.BeginInvoke(new Action(() => { var ignored = ValidatePanSessionsAsync(null); }));
+            }
         }
 
         /// <summary>验证**一家**网盘的登录态（由 并发调用）。</summary>

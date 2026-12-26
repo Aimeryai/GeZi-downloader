@@ -3376,3 +3376,22 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：编译 Rebuild 0 警告 0 错误；自检 `SELFTEST_OK`；部署 md5 与 bin 一致；`python tools/package_release.py --from-build --out artifacts --allow-health-warnings` 出包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 `fc810aa4d8e4…`，仓库体检空 catch 门禁为历史遗留 52 处、非本轮新增，故带 `--allow-health-warnings`）。
 
 **什么没验证**：真机点面包屑不再重叠（用户要求先打包，未复测）；其他网盘是否也触发过同一问题（代码共用，理论上同源）。
+
+---
+
+## 2026-12-26 第二十一轮补 22：账号续期时好时坏 + 启动全部显示「凭证已保存」根因修复
+
+**用户反馈**：日志里账号续期有时成功有时不成功；有时一打开所有账号都显示「凭证已保存」不登录，下次打开又都登上。
+
+**根因**
+
+| # | 现象 | 位置 | 根因 | 严重度 | 改法 |
+|---|------|------|------|--------|------|
+| 1 | 续期时好时坏（阿里 refresh_token 轮换） | `MainWindow.Account.cs` `PersistProviderTokenFrom` | 轮换后的新 rt 写账号库时用全局 `_settings.CurrentAccountKey`——激活别家网盘时那是别家的 key，写不进本网盘账号；重启读账号库旧值 → 失效 | 高 | 新增 `PrimaryKeyOf(kind)` 按本网盘主账号 key 写回 |
+| 2 | 续期时好时坏（迅雷 pan_token） | 同上迅雷分支 | 更新后的 pan_token 只写配置、没写账号库；重启读账号库旧值 | 高 | 同步 `AccountMirror.MirrorSecret` |
+| 3 | 一打开全部「凭证已保存」 | `MainWindow.PanSession.cs` `ValidatePanSessionsAsync` | 先 `await StartupLoginTask` 无超时——自动登录某家慢/挂起（天翼失效重试、阿里静默刷新、迅雷抓验证码）就一直等，全部网盘停在未校验 | 高 | 最多等 15 秒就继续逐家校验 |
+| 4 | 校验请求被丢弃 | 同上 `if (PanLiveValidating) return;` | 校验进行中又来一次校验请求（启动登录完成/状态刷新）直接丢弃 → 那批网盘永远没校验 | 高 | `PanLiveRetryPending` 记一笔，本轮结束后补跑 |
+
+**验收**：编译 Rebuild 0 警告 0 错误；自检 `SELFTEST_OK`；部署完成；重新打包 `artifacts/GeZi-v2.5.0-win-x64.zip`。
+
+**什么没验证**：真机多次重启观察全部显示已登录、阿里/迅雷续期轮换后重启仍有效（需用户使用验证）。
