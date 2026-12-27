@@ -334,7 +334,7 @@ namespace GeZi
         }
 
         /// <summary>下载历史的行容器样式：整行圆角底 + 悬停 / 选中反馈。</summary>
-        private Style BuildHistoryRowStyle(bool handCursor = true)
+        private Style BuildHistoryRowStyle(bool handCursor = true, bool selectable = true)
         {
             var style = new Style(typeof(ListBoxItem));
             style.Setters.Add(new Setter(ListBoxItem.PaddingProperty, new Thickness(0)));
@@ -368,9 +368,12 @@ namespace GeZi
             style.Triggers.Add(hover);
 
             // 选中排在悬停后面：鼠标停在已选行上时保持选中色，不会被 hover 抢掉。
-            var selected = new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true };
-            selected.Setters.Add(new Setter(ListBoxItem.BackgroundProperty, selectedBrush));
-            style.Triggers.Add(selected);
+            if (selectable)
+            {
+                var selected = new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true };
+                selected.Setters.Add(new Setter(ListBoxItem.BackgroundProperty, selectedBrush));
+                style.Triggers.Add(selected);
+            }
 
             return style;
         }

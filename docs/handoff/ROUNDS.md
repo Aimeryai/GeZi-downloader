@@ -3745,3 +3745,15 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `792e94b7a72435851e034bcf8f6b80a4`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `366f8f1977e58a2a`）。
 
 **什么没验证**：真机打开「获取直链」弹窗的观感（未启动软件）。
+
+---
+
+## 2026-12-27 第三十轮：「获取直链」列表去掉选中态
+
+**用户反馈**：不需要选中态——选中了也不会影响，还是会导出全部文件。
+
+**改法**：`MainWindow.History.Rows.cs` `BuildHistoryRowStyle(bool handCursor = true, bool selectable = true)` 加 `selectable` 参数，false 时不加 `IsSelected` 触发器；`ShowLinksDialog` 调用改 `BuildHistoryRowStyle(false, false)`（悬停保留，选中不变色）。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `710f10f0971199bc234020445ececa64`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `d30193a2b05b97f9`）。
+
+**什么没验证**：真机点列表行不再出现选中底色（未启动软件）。

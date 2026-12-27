@@ -622,7 +622,7 @@ namespace GeZi
             list.Padding = new Thickness(0);
             list.SelectionMode = SelectionMode.Single;
             list.IsSynchronizedWithCurrentItem = false;
-            list.ItemContainerStyle = BuildHistoryRowStyle(false);
+            list.ItemContainerStyle = BuildHistoryRowStyle(false, false);
             ScrollViewer.SetVerticalScrollBarVisibility(list, ScrollBarVisibility.Auto);
             ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
             // 列表封顶，配合 FitToContent 让 1 个文件时窗口不留大片空白。
