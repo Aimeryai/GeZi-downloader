@@ -39,6 +39,16 @@ namespace GeZi
         private static int _failStreak;
 
         /// <summary>取一次 captcha（并发安全）。</summary>
+        /// <summary>2026-12-27：手动续期时清掉进程内冷却/失败计数，避免「手动点续期也被 60 秒冷却挡住」。</summary>
+        public static void ResetCooldown()
+        {
+            lock (FetchLock)
+            {
+                _cooldownUntilUtc = DateTime.MinValue;
+                _failStreak = 0;
+            }
+        }
+
         public static async Task<(string captcha, string deviceId, string altDeviceId)> FetchAsync(string clientId)
         {
             Task<(string captcha, string deviceId, string altDeviceId)> shared;
@@ -160,7 +170,9 @@ namespace GeZi
 
                 DateTime deadline = DateTime.UtcNow.AddMilliseconds(WaitMs);
                 // 首次遇过期 captcha：清键并重载网页，逼其重签（实测每次打开都会写新 captcha_xxx）。
-                bool askedReload = false;
+                // 2026-12-27：重载后重新给足等待时间（最多重载 2 次）——旧版只重载一次且不续期 deadline，
+                // 首次 WebView2 冷启动/重载慢时 25 秒内等不到新 captcha 就超时，续期只能靠必败的 App 路线。
+                int reloadCount = 0;
                 while (DateTime.UtcNow < deadline)
                 {
                     await Task.Delay(700).ConfigureAwait(true);
@@ -187,11 +199,12 @@ namespace GeZi
                     {
                         // 2026-11-15 修：原直接 continue，永远拿到旧值，服务端回 captcha_invalid / "no client info found"。
                         // 今删过期键并重载网页，逼其重签（实测每次打开写新 captcha_xxx）。
-                        if (!askedReload)
+                        if (reloadCount < 2)
                         {
-                            askedReload = true;
+                            reloadCount++;
                             await RemoveStorageAsync(web, capKey).ConfigureAwait(true);
                             try { web.CoreWebView2.Reload(); } catch { /* 清掉过期键后让网页重载以重签；Reload 失败时下一轮仍读到空键，超时返回 null 交上层换路线 */ }
+                            deadline = DateTime.UtcNow.AddMilliseconds(WaitMs);
                         }
                         continue;
                     }
@@ -230,7 +243,7 @@ namespace GeZi
 
                 FileLog.Write(LogLevel.Detail,
                     "[迅雷] 网页路线超时：没读到未过期的 captcha，clientId=" + MaskDiag(clientId)
-                    + "；试过 " + captchaKeys.Length + " 个键，过期重载=" + (askedReload ? "是" : "否"));
+                    + "；试过 " + captchaKeys.Length + " 个键，过期重载=" + (reloadCount > 0 ? "是" : "否"));
                 return (null, null, null);
             }
             catch (Exception ex)

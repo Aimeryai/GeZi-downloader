@@ -370,7 +370,8 @@ namespace GeZi
                         return AttachXunleiCaptcha(
                             new XunleiClient(token, _settings.XunleiCaptchaToken, null,
                                 _settings.XunleiDeviceId,
-                                null, _settings.XunleiRefreshToken, _settings.XunleiWebRefreshToken));
+                                null, _settings.XunleiRefreshToken, _settings.XunleiWebRefreshToken,
+                                _settings.XunleiDeviceId));
                     }
                 case PanKind.C139:
                 case PanKind.Tianyi:

@@ -56,6 +56,8 @@ namespace GeZi.Providers.Xunlei
         /// <summary>最近一次校验失败的原因，供界面显示（成功时为空串）。</summary>
         private string _lastError = "";
         private string _deviceId;
+        /// <summary>2026-12-27：App 体系（安卓协议）设备号（32 位 hex）——App 路线 captcha_sign 必须用它，用网页设备号 wdi10.… 会 400 device not match。</summary>
+        private string _appDeviceId;
         /// <summary>请求里用的 client_id，从 pan_token 的 JWT aud 解析。</summary>
         private string _clientId = "";
         /// <summary>从 access_token(JWT) 解析出的用户 ID，captcha/init 的 meta 需要它。</summary>
@@ -71,7 +73,8 @@ namespace GeZi.Providers.Xunlei
         /// <param name="authBase">captcha 盾主机（默认官方地址）。</param>
         public XunleiClient(string panToken = null, string captchaToken = null, string apiBase = null,
             string deviceId = null, string authBase = null,
-            string refreshToken = null, string webRefreshToken = null)
+            string refreshToken = null, string webRefreshToken = null,
+            string appDeviceId = null)
         {
             _panToken = panToken ?? "";
             _captchaToken = captchaToken ?? "";
@@ -81,6 +84,7 @@ namespace GeZi.Providers.Xunlei
             _authBase = string.IsNullOrEmpty(authBase) ? XunleiConstants.AuthBase : authBase.TrimEnd('/');
             // 实测：缺 device_id 报 "device_id is empty"。
             _deviceId = deviceId ?? "";
+            _appDeviceId = appDeviceId ?? "";
 
             _handler = new HttpClientHandler
             {

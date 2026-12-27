@@ -3819,3 +3819,29 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `e75e3a55aba547766659baa5d23499a4`）；打包 `artifacts/GeZi-v2.0.0-win-x64.zip`（sha256 `775207bc8617f204a06eb9e41d2ab8b818e98f21301bd1acdf612cf97b2dcab4`）。
 
 **什么没验证**：真机启动右下角更新气泡（未启动软件）；夸克分享放入安装包后的端到端下载（分享当前为空）；弹窗进度/灵动岛进度/查看按钮真机观感（未实测）；「不再提示此版本」后新版本仍提示（逻辑未改，未实测）。
+
+---
+
+## 2026-12-27 第三十四轮：迅雷续期失败修复（网页验证码重载续时 + App 路线用安卓设备号 + 手动续期清冷却）
+
+**用户反馈**：打开软件显示迅雷过期，自动续期失败；退出重开再续期又成功。授权修复并问其他网盘有没有同类问题。
+
+**根因（日志 19:24:40~19:25:35）**：
+- 网页路线 `XunleiCaptchaFetcher` 读到过期 captcha → 删键 + `Reload()`，但 `askedReload` 只重载一次且不续 deadline → 25 秒内没等到新 captcha 超时（`过期重载=是`）。
+- 网页路线失败后走 App 路线 `InitCaptchaAsync`：用网页设备号 `wdi10.…` 算 App `captcha_sign` → 服务端 `HTTP 400 invalid captcha_sign`（`detail: device not match`）——App 路线要求 32 位 hex 安卓设备号 `XunleiDeviceId`。
+- `XunleiCaptchaFetcher` 失败冷却 60 秒是进程内静态，手动续期只清 10 分钟冷却不清它 → 19:25:14 手动续期也被挡。
+- 重启后新进程冷却清空 + 网页路线 2 秒取到未过期 captcha → 成功。
+
+**改法**：
+- `XunleiCaptchaFetcher.cs`：`reloadCount` 最多 2 次，每次 Reload 后 `deadline = UtcNow + WaitMs` 重新计时；新增 `ResetCooldown()`（清 `_cooldownUntilUtc`/`_failStreak`）。
+- `XunleiClient.cs`：构造加可选 `appDeviceId`，字段 `_appDeviceId`。
+- `XunleiClient.Http.cs` `InitCaptchaAsync`：`appDev = _appDeviceId ?? _deviceId`，`device_id`/`X-Device-Id`/`captcha_sign` 全用 `appDev`。
+- `MainWindow.XunleiRenew.cs`：`manual` 时调 `XunleiCaptchaFetcher.ResetCooldown()`；`probe` 传 `_settings.XunleiDeviceId`。
+- `MainWindow.LoginFlow.cs`（两处）、`MainWindow.History.cs`：`new XunleiClient(..., _settings.XunleiDeviceId)`。
+- `PanCredential` 加 `XunleiAppDeviceId`；`PanProviderRegistry` 传给 `XunleiClient`；`MainWindow.Account.cs` `BuildCredential` 填 `_settings.XunleiDeviceId`。
+
+**其他网盘排查**：只有阿里和迅雷有自动续期。阿里走 WebView2 内嵌登录抓令牌，无「网页设备号 vs App 设备号」问题，冷却在实例字段 + 落盘、手动续期已清；夸克/UC/移动/115/天翼/PikPak 无自动续期（Cookie 型或 refresh_token 型），无同类问题。PikPak 日志里的 `invalid_grant` 是 refresh_token 本身失效，不是同类问题。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `e25e9776f52124fbd4b780da17c57a7f`）；打包 `artifacts/GeZi-v2.0.0-win-x64.zip`（sha256 `615f3c209ab2b7f2793e75ae68f9fb0eb6446e0681ea93c966086ec487ff3789`）。
+
+**什么没验证**：真机迅雷过期后续期（未启动软件）；网页路线重载 2 次后能否取到新 captcha（未实测）；App 路线用安卓设备号是否不再 400（未实测）。

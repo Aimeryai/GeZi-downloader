@@ -365,19 +365,28 @@ namespace GeZi.Providers.Xunlei
             try
             {
                 _lastCaptchaError = "";
+                // 2026-12-27：App 路线（安卓协议）的 captcha_sign 必须用 32 位 hex 安卓设备号；
+                // 旧版用网页设备号 wdi10.… 算签名 → 服务端 400 invalid captcha_sign（detail: device not match）。
+                // 调用方传了 appDeviceId 就用它；没传时回退 _deviceId（兼容旧调用/测试）。
+                string appDev = !string.IsNullOrEmpty(_appDeviceId) ? _appDeviceId : _deviceId;
+                if (string.IsNullOrEmpty(appDev))
+                {
+                    _lastCaptchaError = "缺少 App 设备号（无法走 App 验证码路线）";
+                    return "";
+                }
                 string ts = XunleiProtocol.NowTimestamp();
                 var body = new Dictionary<string, object>
                 {
                     { "client_id", XunleiConstants.AppClientId },
                     { "action", action },
-                    { "device_id", _deviceId },
+                    { "device_id", appDev },
                     { "redirect_uri", "xlaccsdk01://xunlei.com/callback?state=harbor" },
                     { "meta", new Dictionary<string, object>
                         {
                             { "client_version", XunleiConstants.AppVersion },
                             { "package_name", XunleiConstants.AppPackageName },
                             { "timestamp", ts },
-                            { "captcha_sign", XunleiProtocol.CaptchaSign(_deviceId, ts) },
+                            { "captcha_sign", XunleiProtocol.CaptchaSign(appDev, ts) },
                             { "user_id", ResolveUserId() },
                         }
                     },
@@ -390,7 +399,7 @@ namespace GeZi.Providers.Xunlei
                     req.Headers.TryAddWithoutValidation("User-Agent", XunleiConstants.AppUa);
                     req.Headers.TryAddWithoutValidation("Accept", "application/json;charset=UTF-8");
                     req.Headers.TryAddWithoutValidation("X-Client-Id", XunleiConstants.AppClientId);
-                    req.Headers.TryAddWithoutValidation("X-Device-Id", _deviceId);
+                    req.Headers.TryAddWithoutValidation("X-Device-Id", appDev);
                     req.Headers.TryAddWithoutValidation("X-Client-Version", XunleiConstants.AppVersion);
                     req.Content = new StringContent(PanJson.Serialize(body),
                         System.Text.Encoding.UTF8, "application/json");

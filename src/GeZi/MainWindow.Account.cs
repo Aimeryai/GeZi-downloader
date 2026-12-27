@@ -245,6 +245,8 @@ namespace GeZi
                 DeviceId = !string.IsNullOrEmpty(_settings.XunleiWebDeviceId)
                     ? _settings.XunleiWebDeviceId
                     : (_settings.XunleiDeviceId ?? ""),
+                // 2026-12-27：App 路线 captcha_sign 必须用 32 位 hex 安卓设备号。
+                XunleiAppDeviceId = _settings.XunleiDeviceId ?? "",
                 C139Cookie = _settings.C139Cookie ?? "",
                 Pan115Cookie = _settings.Pan115Cookie ?? "",
                 TianyiCookie = _settings.TianyiCookie ?? "",

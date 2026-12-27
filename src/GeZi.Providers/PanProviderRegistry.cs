@@ -42,6 +42,9 @@ namespace GeZi.Providers
         /// <summary>迅雷云盘的设备标识（X-Device-Id）。</summary>
         public string DeviceId { get; set; } = "";
 
+        /// <summary>2026-12-27：迅雷 App 体系（安卓协议）设备号（32 位 hex）——App 路线 captcha_sign 用。</summary>
+        public string XunleiAppDeviceId { get; set; } = "";
+
         /// <summary>移动 139 网页 Cookie（含 authorization 或 auth_token+ORCHES-I-ACCOUNT-ENCRYPT）。</summary>
         public string C139Cookie { get; set; } = "";
 
@@ -102,7 +105,8 @@ namespace GeZi.Providers
                                             cred.AliyunDeviceId, cred.AliyunDevicePrivateKey);
 
                 case PanKind.Xunlei:
-                    return new XunleiClient(cred.PanToken, cred.CaptchaToken, null, cred.DeviceId);
+                    return new XunleiClient(cred.PanToken, cred.CaptchaToken, null, cred.DeviceId,
+                        null, null, null, cred.XunleiAppDeviceId);
 
                 case PanKind.Quark:
                     // 夸克复用已验证的 QuarkClient，用适配器接入统一接口（不重写网络逻辑）。

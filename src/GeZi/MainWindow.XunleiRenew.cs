@@ -67,6 +67,8 @@ namespace GeZi
                 // 手动续期必须立即生效：清掉自动续期留下的冷却标记，不再被冷却 / 防抖挡住。
                 _xunleiAutoRenewBlockedUntil = DateTime.MinValue;
                 try { _settings.XunleiRenewFailedTicks = 0; } catch { /* 清冷却标记失败只影响下次自动续期是否立刻重试，不影响本次续期。 */ }
+                // 2026-12-27：同时清掉网页验证码取用器的进程内冷却（旧版手动续期被 60 秒冷却挡住，点了也白点）。
+                try { XunleiCaptchaFetcher.ResetCooldown(); } catch { /* 清冷却失败只影响本次是否立刻重取验证码。 */ }
             }
             else
             {
@@ -166,7 +168,8 @@ namespace GeZi
                         ? _settings.XunleiWebDeviceId
                         : _settings.XunleiDeviceId;
                     var probe = AttachXunleiCaptcha(
-                        new XunleiClient(newToken, _settings.XunleiCaptchaToken, null, deviceId));
+                        new XunleiClient(newToken, _settings.XunleiCaptchaToken, null, deviceId,
+                            null, null, null, _settings.XunleiDeviceId));
 
                     var again = await probe.ValidateAsync().ConfigureAwait(true);
                     bool valid = again.Item1;

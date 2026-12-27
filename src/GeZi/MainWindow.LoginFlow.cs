@@ -714,7 +714,8 @@ namespace GeZi
                 {
                     provider = AttachXunleiCaptcha(
                         new XunleiClient(xunleiToken, xunleiCaptcha, null, xunleiDeviceId,
-                            null, _settings.XunleiRefreshToken, _settings.XunleiWebRefreshToken));
+                            null, _settings.XunleiRefreshToken, _settings.XunleiWebRefreshToken,
+                            _settings.XunleiDeviceId));
                 }
                 else
                 {
@@ -803,7 +804,8 @@ namespace GeZi
                                 try { provider.Dispose(); } catch { /* 换新令牌前先释放旧 provider；Dispose 失败不影响下面 new XunleiClient 接管，旧实例已不再被引用。 */ }
                                 provider = AttachXunleiCaptcha(
                                     new XunleiClient(renewed.AccessToken, _settings.XunleiCaptchaToken,
-                                        null, xunleiDeviceId));
+                                        null, xunleiDeviceId, null, null, null,
+                                        _settings.XunleiDeviceId));
                                 var again = await provider.ValidateAsync().ConfigureAwait(true);
                                 valid = again.Item1;
                                 nick = again.Item2;
