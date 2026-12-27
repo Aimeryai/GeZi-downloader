@@ -53,6 +53,10 @@ namespace GeZi.Providers.Shared
         private static readonly Regex Pan115Id =
             new Regex(@"^/s/([A-Za-z0-9]+)/?$", RegexOptions.Compiled);
 
+        // 2026-12-27：115 口令形式 https://115.com/{code}-{pwd}/（参考 YunX pan115CommandRegex）。
+        private static readonly Regex Pan115Command =
+            new Regex(@"^/(sw[A-Za-z0-9]{8,})-([A-Za-z0-9]{4,8})/?$", RegexOptions.Compiled);
+
         // ---- 分享 ID ----
         // 夸克/UC/阿里/迅雷都是 /s/{id}；id 允许字母数字下划线与短横。
         private static readonly Regex ShareId =
@@ -114,8 +118,20 @@ namespace GeZi.Providers.Shared
                     var cm = Pan115Id.Match(uri.AbsolutePath);
                     if (!cm.Success && uri.Fragment.Length > 1)
                         cm = Pan115Id.Match(uri.Fragment.TrimStart('#'));
-                    if (!cm.Success) return null;
-                    shareId = cm.Groups[1].Value;
+                    if (cm.Success)
+                    {
+                        shareId = cm.Groups[1].Value;
+                    }
+                    else
+                    {
+                        // 2026-12-27：115 口令形式 https://115.com/{code}-{pwd}/（参考 YunX）。
+                        var cc = Pan115Command.Match(uri.AbsolutePath);
+                        if (!cc.Success && uri.Fragment.Length > 1)
+                            cc = Pan115Command.Match(uri.Fragment.TrimStart('#'));
+                        if (!cc.Success) return null;
+                        shareId = cc.Groups[1].Value;
+                        prePasscode = cc.Groups[2].Value;
+                    }
                     break;
                 default:
                     var m = ShareId.Match(uri.AbsoluteUri);

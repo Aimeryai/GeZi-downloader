@@ -76,7 +76,7 @@ namespace GeZi.Providers.Shared
 
         /// <summary>夸克口令的固定形态：/~469d3M9zTu~:/（与 ShareUrlParser 的正则一致）。</summary>
         private static readonly Regex QuarkKoulingShape =
-            new Regex(@"^/~([A-Za-z0-9]{4,32})~:?/?$", RegexOptions.Compiled);
+            new Regex(@"^/?~([A-Za-z0-9_-]{4,128})~:?/?$", RegexOptions.Compiled);
 
         /// <summary>判断一段文本「像不像口令」。</summary>
         public static bool LooksLikeCommand(string text)
@@ -310,6 +310,9 @@ namespace GeZi.Providers.Shared
                         req.Content = new StringContent(payload, Encoding.UTF8, "application/json");
                         req.Headers.TryAddWithoutValidation("X-API-Key", StarSeaApiKey);
                         req.Headers.TryAddWithoutValidation("Accept", "application/json");
+                        // 2026-12-27：星海前面有 Cloudflare，空 UA 会被 1010 拦（实测 Python 默认 UA 403，浏览器 UA 200）。
+                        req.Headers.TryAddWithoutValidation("User-Agent",
+                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
                         using (var resp = await http.SendAsync(req, HttpCompletionOption.ResponseContentRead, cancel)
                                    .ConfigureAwait(false))
                         {

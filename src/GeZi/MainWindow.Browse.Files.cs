@@ -274,8 +274,8 @@ namespace GeZi
             var info = ShareUrlParser.Parse(url);
             if (info.IsKouling)
             {
-                // 口令/~469d3M9zTu~:/非链接，可解析。
-                Log("识别到夸克口令（/~" + info.Kouling + "~:/），正在换成分享链接…");
+                // 口令 /~469d3M9zTu~:/、~U_C…~ 非链接，可解析。
+                Log("识别到口令（" + info.Kouling + "），正在换成分享链接…");
                 await ParseShareCommandAsync(url).ConfigureAwait(true);
                 return;
             }

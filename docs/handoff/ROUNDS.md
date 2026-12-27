@@ -3681,3 +3681,24 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `298af7e23bf2acff3a3b195738703ee4`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `cc99dde07a224012`）。
 
 **什么没验证**：真机启动后立即点网盘、切换其他网盘是否不再长时间卡（未启动软件）；启动自动登录与用户手动切换并发时 `_panAccount.ActiveKind` 可能被自动登录覆盖（竞态未处理）；`RefreshCapacityAsync` 超时后后台任务完成不会自动再刷界面（等下次 5 分钟 tick）。
+
+---
+
+## 2026-12-27 第二十六轮：口令解析补 UC 字母数字形态 + 115 口令形式
+
+**用户要求**：只做 1 和 2（UC `~U_C…~` 字母数字口令、115 口令形式 `115.com/{code}-{pwd}/`），并确认「用户输入非链接的东西如果是口令确定能解析」。
+
+**改法**：
+- `ShareCommandResolver.cs`：`QuarkKoulingShape` 正则 `^/~([A-Za-z0-9]{4,32})~:?/?$` → `^/?~([A-Za-z0-9_-]{4,128})~:?/?$`（支持 `~U_Cfc773YARWW~` 和 `/~469d3M9zTu~:/`）；`ResolveStarSeaAsync` 请求加浏览器 `User-Agent`（星海前面 Cloudflare，空 UA 会被 1010 拦）。
+- `ShareUrlParser.cs`：`Kouling` 正则 `/~([A-Za-z0-9]{4,32})~:?/?` → `/?~([A-Za-z0-9_-]{4,128})~:?/?`（非链接 UC 字母数字口令也能被识别为口令）。
+- `PanUrlParser.cs`：新增 `Pan115Command` 正则 `^/(sw[A-Za-z0-9]{8,})-([A-Za-z0-9]{4,8})/?$`；`PanKind.Pan115` 分支在 `/s/{code}` 不匹配时按口令形式拆 `shareId` + `prePasscode`（参考 YunX `pan115CommandRegex`）。
+- `MainWindow.Browse.Files.cs`：口令日志从「识别到夸克口令（/~…~:/）」改为「识别到口令（…）」。
+
+**实测（Python 模拟 GeZi 正则 + 星海接口）**：
+- `~U_Cfc773YARWW~` → 星海返回 `success:true, platform:"uc", pwdId:"97baa502bb5a4"`（带浏览器 UA 200；Python 默认 UA 被 Cloudflare 403）。
+- `/~469d3M9zTu~:/`、`/~62003YrHLe~:/` → 正则匹配。
+- `/sws8lxs36jf-n307/` → `Pan115Command` 拆出 `sws8lxs36jf` + `n307`。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `3f68ab2834f1300c447f0bfcecc69e57`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `066b019d1ecabc9e`）。
+
+**什么没验证**：真机在 GeZi 里粘贴 `~U_C…~` 和 `https://115.com/{code}-{pwd}/` 的端到端解析（未启动软件）；115 口令形式需要已登录 115 才能列目录；星海对中文口令的解析（原有逻辑，未重测）。
