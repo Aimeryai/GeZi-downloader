@@ -505,9 +505,8 @@ namespace GeZi
             // 统一弹窗外观。
             win.ResizeMode = ResizeMode.NoResize;
             DialogChrome.StyleWindow(win, 560, 460);
-            // 2026-12-06：去灰包白。
-            win.SetResourceReference(Window.BackgroundProperty, "SurfaceBrush");
-            DialogChrome.SetWindowSurface(win, "SurfaceBrush", "SurfaceBrush");
+            // 2026-12-27：像「下载历史」一样用浅灰底 + 白卡片，文件行才浮得起来。
+            DialogChrome.SetWindowSurface(win, "DialogBgBrush", "BorderBrushStrong");
 
             var root = DialogChrome.DialogRoot();
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });   // 标题
@@ -617,47 +616,19 @@ namespace GeZi
             tabMotrix.Click += (s, e) => { chosen = LinkExporter.Format.MotrixGui; syncTabs(); };
             syncTabs();
 
-            // ItemsControl非ListBox：不抢焦点/不高亮。
-            var list = new ItemsControl
-            {
-                FontSize = 13,
-                Padding = new Thickness(4, 4, 4, 4),
-                Background = Brushes.Transparent,
-            };
-            // 列表项两级：
-            var pathBrush = TryFindResource("TextTertiaryBrush") as Brush;
-            var nameBrush = TryFindResource("TextPrimaryBrush") as Brush;
-            int seq = 0;
+            // 2026-12-27：像「下载历史」一样用白卡片行（文件类型图标 + 文件名 + 大小），不再是一行纯文本。
+            var list = DialogChrome.StyledList();
+            list.FontSize = 12;
+            list.Padding = new Thickness(0);
+            list.SelectionMode = SelectionMode.Single;
+            list.IsSynchronizedWithCurrentItem = false;
+            list.ItemContainerStyle = BuildHistoryRowStyle(false);
+            ScrollViewer.SetVerticalScrollBarVisibility(list, ScrollBarVisibility.Auto);
+            ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
+            // 列表封顶，配合 FitToContent 让 1 个文件时窗口不留大片空白。
+            list.MaxHeight = 280;
             foreach (var it in items)
-            {
-                seq++;
-                var row = new TextBlock
-                {
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                    Margin = new Thickness(0),
-                };
-                // 2026-12-06：加序号，便于对照导出文本。
-                var seqRun = new Run(seq.ToString() + ". ");
-                if (pathBrush != null) seqRun.Foreground = pathBrush;
-                row.Inlines.Add(seqRun);
-                if (!string.IsNullOrEmpty(it.RelDir) && pathBrush != null)
-                {
-                    row.Inlines.Add(new Run(it.RelDir + " \\ ") { Foreground = pathBrush });
-                }
-                var nm = new Run(it.Name);
-                if (nameBrush != null) nm.Foreground = nameBrush;
-                row.Inlines.Add(nm);
-                var rowCard = new Border
-                {
-                    Child = row,
-                    CornerRadius = new CornerRadius(8),
-                    Padding = new Thickness(12, 8, 12, 8),
-                    Margin = new Thickness(0, 0, 0, 4),
-                };
-                var cardBg = TryFindResource("SurfaceBrush") as Brush;
-                if (cardBg != null) rowCard.Background = cardBg;
-                list.Items.Add(rowCard);
-            }
+                list.Items.Add(BuildLinkRow(it));
             // 上为种类控件，下为文件卡。
             var contentArea = new Grid();
             contentArea.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -666,19 +637,8 @@ namespace GeZi
             Grid.SetRow(segHost, 0);
             contentArea.Children.Add(segHost);
 
-            // 2026-12-06：列表不套白卡；整窗一色，边框显脏。
-            var listScroller = new ScrollViewer
-            {
-                Content = list,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Focusable = false,
-                Background = Brushes.Transparent,
-                // 2026-12-27：列表封顶，配合 FitToContent 让 1 个文件时窗口不留大片空白。
-                MaxHeight = 280,
-            };
-            Grid.SetRow(listScroller, 1);
-            contentArea.Children.Add(listScroller);
+            Grid.SetRow(list, 1);
+            contentArea.Children.Add(list);
 
             Grid.SetRow(contentArea, 2);
             root.Children.Add(contentArea);
@@ -731,6 +691,69 @@ namespace GeZi
             close.Click += (s, e) => win.Close();
 
             win.ShowDialog();
+        }
+
+        /// <summary>「获取直链」列表的一行：文件类型图标 + 文件名 + 大小（与下载历史同款卡片）。</summary>
+        private Border BuildLinkRow(DownloadItem it)
+        {
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            var glyph = new System.Windows.Shapes.Path
+            {
+                Data = FileTypeIconConverter.GeometryFor(it.Name),
+                Stretch = Stretch.Uniform,
+                Width = 17,
+                Height = 17,
+                StrokeThickness = 1.7,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 12, 0),
+            };
+            glyph.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty,
+                FileTypeIconConverter.BrushKeyFor(it.Name));
+            Grid.SetColumn(glyph, 0);
+            grid.Children.Add(glyph);
+
+            var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            var nameText = new TextBlock
+            {
+                Text = string.IsNullOrEmpty(it.Name) ? "(未命名)" : it.Name,
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            };
+            nameText.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+            stack.Children.Add(nameText);
+
+            var subParts = new List<string>();
+            if (!string.IsNullOrEmpty(it.RelDir)) subParts.Add(it.RelDir);
+            if (it.Size > 0) subParts.Add(Util.FormatSize(it.Size));
+            if (subParts.Count > 0)
+            {
+                var subText = new TextBlock
+                {
+                    Text = string.Join("  ·  ", subParts),
+                    FontSize = 12,
+                    Margin = new Thickness(0, 2, 0, 0),
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                };
+                subText.SetResourceReference(TextBlock.ForegroundProperty, "TextTertiaryBrush");
+                stack.Children.Add(subText);
+            }
+
+            Grid.SetColumn(stack, 1);
+            grid.Children.Add(stack);
+
+            return new Border
+            {
+                Child = grid,
+                Padding = new Thickness(16, 10, 16, 11),
+                Background = Brushes.Transparent,
+            };
         }
 
         /// <summary>在「获取直链」对话框里按选定格式导出（**只写桌面文件**）。</summary>

@@ -3731,3 +3731,17 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `3fa3a0b98349421bcb294252c115592d`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `f23a08107a05308b`）。
 
 **什么没验证**：真机打开「获取直链」弹窗的观感（未启动软件）。
+
+---
+
+## 2026-12-27 第二十九轮：「获取直链」文件列表改成下载历史同款卡片
+
+**用户反馈**：显示的文件列表不能像下载历史那样吗（白卡片 + 文件类型图标 + 文件名 + 大小），偏偏做成纯文本。
+
+**改法**：
+- `MainWindow.Download.Dialog.cs` `ShowLinksDialog`：窗口底改 `DialogBgBrush` + `BorderBrushStrong`（同下载历史）；列表从 `ItemsControl` 纯文本改 `DialogChrome.StyledList()` + `BuildHistoryRowStyle(false)`（圆角白卡片 + 悬停/选中，不设手型光标）；每行 `BuildLinkRow(it)`：文件类型图标（`FileTypeIconConverter.GeometryFor`/`BrushKeyFor`）+ 文件名（SemiBold 13）+ 副标题（`RelDir · 大小`，`Util.FormatSize`）；去掉序号；`MaxHeight = 280` + `FitToContent` 保留。
+- `MainWindow.History.Rows.cs` `BuildHistoryRowStyle(bool handCursor = true)`：加参数，下载历史调用不变。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `792e94b7a72435851e034bcf8f6b80a4`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `366f8f1977e58a2a`）。
+
+**什么没验证**：真机打开「获取直链」弹窗的观感（未启动软件）。

@@ -334,7 +334,7 @@ namespace GeZi
         }
 
         /// <summary>下载历史的行容器样式：整行圆角底 + 悬停 / 选中反馈。</summary>
-        private Style BuildHistoryRowStyle()
+        private Style BuildHistoryRowStyle(bool handCursor = true)
         {
             var style = new Style(typeof(ListBoxItem));
             style.Setters.Add(new Setter(ListBoxItem.PaddingProperty, new Thickness(0)));
@@ -342,7 +342,8 @@ namespace GeZi
             style.Setters.Add(new Setter(ListBoxItem.BackgroundProperty, TryFindResource("SurfaceBrush") as Brush ?? Brushes.Transparent));
             style.Setters.Add(new Setter(ListBoxItem.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
             style.Setters.Add(new Setter(ListBoxItem.FocusVisualStyleProperty, null));
-            style.Setters.Add(new Setter(ListBoxItem.CursorProperty, System.Windows.Input.Cursors.Hand));
+            if (handCursor)
+                style.Setters.Add(new Setter(ListBoxItem.CursorProperty, System.Windows.Input.Cursors.Hand));
 
             var template = new ControlTemplate(typeof(ListBoxItem));
             var box = new FrameworkElementFactory(typeof(Border));
