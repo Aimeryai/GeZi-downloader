@@ -119,7 +119,7 @@ DOC_FILES = [
     "LICENSE",
     "THIRD-PARTY-NOTICES.md",
     "README.md",
-    "RELEASE-2.5.0.md",
+    "RELEASE-2.0.0.md",
 ]
 
 # ---------------------------------------------------------------------------

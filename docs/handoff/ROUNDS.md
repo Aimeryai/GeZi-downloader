@@ -3777,3 +3777,15 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `dabd1323875518458430b3e760ba627b`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `8f659b109e0db02b`）。
 
 **什么没验证**：真机点「确认下载」取消后灵动岛是否 2 秒淡出（未启动软件）；取链中弹提示后是否恢复取链进度（未实测）；长文案停留 3~6 秒观感（未实测）。
+
+---
+
+## 2026-12-27 第三十二轮：版本号降到 2.0.0（用户测试更新功能）
+
+**用户要求**：把软件版本降低为 2.0.0，测试更新功能是否正常。
+
+**改法**：5 个 csproj `<Version>` 2.5.0 → 2.0.0；`src/GeZi/packages.lock.json`、`tests/GeZi.SelfTest/packages.lock.json` 项目引用版本 `[2.5.0, )` → `[2.0.0, )`；`AboutWindow.xaml.cs` 回退值 → 2.0.0；`tools/package_release.py` 发布说明文件名 → `RELEASE-2.0.0.md`；`README.md`、`使用手册.md` 版本号 → 2.0.0；`RELEASE-2.5.0.md` 重命名为 `RELEASE-2.0.0.md` 并改版本号。
+
+**验收**：Rebuild 0 警告 0 错误；exe FileVersion 2.0.0.0；SELFTEST_OK；部署完成（md5 一致 `f1cb1956a76941c3bb814fa85073963d`）；打包 `artifacts/GeZi-v2.0.0-win-x64.zip`（sha256 `1460b36073b725573b4cf576149ba7a36ba49169d3c127458914d6e21cd6e42e`）。
+
+**什么没验证**：真机启动后「检查更新」是否提示有新版本（未启动软件）；GitHub Release 最新版本号是否 > 2.0.0（未查）。
