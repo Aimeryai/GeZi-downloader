@@ -3702,3 +3702,17 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `3f68ab2834f1300c447f0bfcecc69e57`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `066b019d1ecabc9e`）。
 
 **什么没验证**：真机在 GeZi 里粘贴 `~U_C…~` 和 `https://115.com/{code}-{pwd}/` 的端到端解析（未启动软件）；115 口令形式需要已登录 115 才能列目录；星海对中文口令的解析（原有逻辑，未重测）。
+
+---
+
+## 2026-12-27 第二十七轮：导出直链改为弹保存对话框（不再直接写桌面）
+
+**用户反馈**：导出直链直接默认导出到桌面了，应该像「导出 Cookie」一样让用户自己选保存位置。
+
+**根因**：`MainWindow.Download.Dialog.cs` `ExportLinksFromDialog` 直接 `Path.Combine(Environment.GetFolderPath(SpecialFolder.Desktop), "GeZi-直链导出-….txt")` 写文件，没有 `SaveFileDialog`。
+
+**改法**：`ExportLinksFromDialog` 改用 `Microsoft.Win32.SaveFileDialog`（Title「导出直链」、Filter `文本文件|*.txt`、默认文件名 `GeZi-直链导出-yyyyMMdd-HHmmss.txt`、`AddExtension`/`OverwritePrompt`、`InitialDirectory` 桌面）；用户取消直接 return；写失败弹「导出失败」并带目标位置。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `459e33c663908ccdbaf46695ef156fa6`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `4a1fdb9299d279ff`）。
+
+**什么没验证**：真机点「导出直链」是否弹出保存对话框、取消/保存两条路径（未启动软件）。

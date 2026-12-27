@@ -801,9 +801,20 @@ namespace GeZi
                 return;
             }
 
-            string outFile = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
-                "GeZi-直链导出-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".txt");
+            // 2026-12-27：像「导出 Cookie」一样让用户自己选保存位置，不再直接写桌面。
+            var dlg = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "导出直链",
+                Filter = "文本文件|*.txt",
+                FileName = "GeZi-直链导出-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".txt",
+                AddExtension = true,
+                OverwritePrompt = true,
+                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+            };
+            if (dlg.ShowDialog(owner) != true)
+                return;
+
+            string outFile = dlg.FileName;
             try
             {
                 File.WriteAllText(outFile, text, new UTF8Encoding(false));
@@ -811,7 +822,9 @@ namespace GeZi
             catch (Exception ex)
             {
                 Log("写导出文件失败：" + ex.Message);
-                outFile = null;
+                AppDialog.Show(owner, "导出失败：" + ex.Message + "\n\n目标位置：" + outFile,
+                    "导出直链", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
             }
 
             Log(string.Format("已导出 {0} 条直链（格式：{1}），跳过 {2} 条无链接项。",
