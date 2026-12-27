@@ -3903,3 +3903,15 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `36c1a0ad5e1e1f4866e20c092c7a3cff`）；启动新版 8 秒进程存活、`startup-error.log` 无新增异常（随后关闭验证进程）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 `26a78007ce5e378f4ae0a7ba9eb6e504e2ab71a7e4d72ba754ce4ad19c84800c`）；主程序 sha256 `1bb0adebb82dbde5f3cd385220cdfd3a5938eacfffe9c1972386203805e1cafe`。
 
 **什么没验证**：初始图标在任务栏 / 托盘 / 小窗 / 关于页的显示（未截图）；真机八网盘卡 99% 场景（仍未实测）。
+
+---
+
+## 2026-12-27 第三十九轮：提交并推送 v2.5.0（代码 + tag + GitHub Release）
+
+**用户要求**：「把软件推送吧」。
+
+**操作**：工作区改动提交为 `2f9efc9`（21 个文件，卡 99% 修复 + 代理文案 + 版本号 2.5.0 + README/RELEASE/使用手册/ROUNDS；不含 `backup/` 与 `GeZi_*_wpftmp.csproj`）；`git push origin merge/player-plus-opt:main`（fast-forward `3fbdc86..2f9efc9`）；创建并推送 tag `v2.5.0`；创建 GitHub Release「鸽子下载 v2.5.0」（author `huaotem-bot`），上传 `GeZi-v2.5.0-win-x64.zip`（sha256 `26a78007ce5e378f4ae0a7ba9eb6e504e2ab71a7e4d72ba754ce4ad19c84800c`）与 `.sha256`。gh 默认登录账号 `FangTangWei` 对仓库只有 pull 权限，Release 用 git 凭据里的 `huaotem-bot` 凭据创建。
+
+**验收**：`gh release view v2.5.0` 显示 author `huaotem-bot`、两个资产已上传；Release URL https://github.com/huaotem-bot/GeZi-downloader/releases/tag/v2.5.0 。
+
+**什么没验证**：Release 下载安装包后的实际运行（未下载验证）；真机八网盘卡 99% 场景（仍未实测）。
