@@ -3716,3 +3716,18 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `459e33c663908ccdbaf46695ef156fa6`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `4a1fdb9299d279ff`）。
 
 **什么没验证**：真机点「导出直链」是否弹出保存对话框、取消/保存两条路径（未启动软件）。
+
+---
+
+## 2026-12-27 第二十八轮：「获取直链」弹窗视觉优化（不加说明文字）
+
+**用户反馈**：这个页面需要优化优化；明确不要加格式说明/预览等文字（「不会用的看这些也没用，会用的也不需要看」）。
+
+**改法**（`MainWindow.Download.Dialog.cs` `ShowLinksDialog`）：
+- 去掉页签切换的假忙态：删除 `hintBusy`/`hintSpin`/`hintBusyText`/`switchSeq`/`switchTo` 的 `Task.Delay(MinBusyMs)` + 「正在切换到…」spinner，页签点击直接 `chosen = fmt; syncTabs();`。
+- 副标题精简：去掉「选中格式后点右下角导出」，只留「共 N 个文件 · 链接约 5 分钟内有效」。
+- 窗口高度按内容自适应：`listScroller.MaxHeight = 280` + `DialogChrome.FitToContent(win, root, 560)`——1 个文件时不留大片空白。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `3fa3a0b98349421bcb294252c115592d`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `f23a08107a05308b`）。
+
+**什么没验证**：真机打开「获取直链」弹窗的观感（未启动软件）。

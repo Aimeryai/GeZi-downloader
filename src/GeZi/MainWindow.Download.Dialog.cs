@@ -530,34 +530,13 @@ namespace GeZi
             if (hintFg != null) head.Foreground = hintFg;
             // 2026-12-06：原红字「后三者自带UA/Cookie」，
             head.Inlines.Add(new Run(string.Format("共 {0} 个文件", items.Count)) { FontWeight = FontWeights.SemiBold });
-            head.Inlines.Add(new Run(" · 选中格式后点右下角导出"));
             head.Inlines.Add(new Run(string.Format(" · 链接约 {0} 分钟内有效",
                 GeZi.Core.Support.LinkLifetime.ServerSeconds / 60)));
             // 2026-12-06：勿ToolTip（曾横跨半屏）；一句说不清就不说。
             if (noUrlCount > 0)
                 head.Inlines.Add(new Run(string.Format("（另有 {0} 条未取到链接，已略过）", noUrlCount)));
-
-            var hintBusyText = new TextBlock
-            {
-                FontSize = 12,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            var hintBusy = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Visibility = Visibility.Collapsed,
-                Margin = new Thickness(0, 0, 0, 12),
-            };
-            var hintSpin = MakeSpinner();
-            hintSpin.Stroke = (TryFindResource("PrimaryBrush") as Brush) ?? Brushes.SteelBlue;
-            hintBusy.Children.Add(hintSpin);
-            hintBusy.Children.Add(hintBusyText);
-
-            var hintHost = new Grid();
-            hintHost.Children.Add(head);
-            hintHost.Children.Add(hintBusy);
-            Grid.SetRow(hintHost, 1);
-            root.Children.Add(hintHost);
+            Grid.SetRow(head, 1);
+            root.Children.Add(head);
 
             // ===== 直链种类：分段+滑块 =====
             var segStyle = TryFindResource("SegmentedRadio") as Style;
@@ -631,28 +610,11 @@ namespace GeZi
                 tabMotrix.IsChecked = chosen == LinkExporter.Format.MotrixGui;
             };
 
-            // 否则只变色，疑未生效。
-            int switchSeq = 0;
-            Func<LinkExporter.Format, string, Task> switchTo = async (fmt, name) =>
-            {
-                chosen = fmt;
-                syncTabs();
-
-                int my = ++switchSeq;
-                hintBusyText.Text = "正在切换到 " + name + "…";
-                head.Visibility = Visibility.Collapsed;
-                hintBusy.Visibility = Visibility.Visible;
-
-                await Task.Delay(MinBusyMs);
-
-                if (my != switchSeq) return;   // 期间又切过 → 让最后一次来收尾
-                hintBusy.Visibility = Visibility.Collapsed;
-                head.Visibility = Visibility.Visible;
-            };
-            tabPlain.Click += (s, e) => { _ = switchTo(LinkExporter.Format.PlainUrls, "纯直链"); };
-            tabCurl.Click += (s, e) => { _ = switchTo(LinkExporter.Format.Curl, "curl 命令"); };
-            tabAria.Click += (s, e) => { _ = switchTo(LinkExporter.Format.Aria2, "aria2c 命令"); };
-            tabMotrix.Click += (s, e) => { _ = switchTo(LinkExporter.Format.MotrixGui, "Motrix 界面"); };
+            // 2026-12-27：页签切换是纯本地状态，直接切——不再闪「正在切换到…」假忙态。
+            tabPlain.Click += (s, e) => { chosen = LinkExporter.Format.PlainUrls; syncTabs(); };
+            tabCurl.Click += (s, e) => { chosen = LinkExporter.Format.Curl; syncTabs(); };
+            tabAria.Click += (s, e) => { chosen = LinkExporter.Format.Aria2; syncTabs(); };
+            tabMotrix.Click += (s, e) => { chosen = LinkExporter.Format.MotrixGui; syncTabs(); };
             syncTabs();
 
             // ItemsControl非ListBox：不抢焦点/不高亮。
@@ -712,6 +674,8 @@ namespace GeZi
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 Focusable = false,
                 Background = Brushes.Transparent,
+                // 2026-12-27：列表封顶，配合 FitToContent 让 1 个文件时窗口不留大片空白。
+                MaxHeight = 280,
             };
             Grid.SetRow(listScroller, 1);
             contentArea.Children.Add(listScroller);
@@ -752,6 +716,9 @@ namespace GeZi
             root.Children.Add(footer);
 
             win.Content = root;
+
+            // 2026-12-27：窗口高度按内容取高（1 个文件就是一个小弹窗，不留底部空白）。
+            DialogChrome.FitToContent(win, root, 560);
 
             // 导出仅此处读页签。
             copyAll.Click += (s, e) => ExportLinksFromDialog(win, items, chosen);
