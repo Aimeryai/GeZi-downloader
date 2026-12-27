@@ -32,7 +32,7 @@ namespace GeZi
 
             NewVersionText.Text = "发现新版本 v" + _release.Version;
             CurrentVersionText.Text = "当前版本 v" + (UpdateService.CurrentVersion != null
-                ? UpdateService.CurrentVersion.ToString() : "?");
+                ? UpdateService.CurrentVersion.ToString() : "?") + "  [请退出软件再更新]";
 
             // 徽章：有发布时间就显示日期，否则显示安装包大小，都没有显示版本标签
             if (_release.PublishedAt.HasValue)

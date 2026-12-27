@@ -3845,3 +3845,15 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `e25e9776f52124fbd4b780da17c57a7f`）；打包 `artifacts/GeZi-v2.0.0-win-x64.zip`（sha256 `615f3c209ab2b7f2793e75ae68f9fb0eb6446e0681ea93c966086ec487ff3789`）。
 
 **什么没验证**：真机迅雷过期后续期（未启动软件）；网页路线重载 2 次后能否取到新 captcha（未实测）；App 路线用安卓设备号是否不再 400（未实测）。
+
+---
+
+## 2026-12-27 第三十五轮：更新弹窗「当前版本」后加「[请退出软件再更新]」
+
+**用户要求**：在当前版本后面写上「[请退出软件再更新]」。
+
+**改法**：`UpdatePromptWindow.xaml.cs` `CurrentVersionText.Text` 末尾追加 `"  [请退出软件再更新]"`。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `2b4e2e11d6d9b58ea561d79d24ce5ac9`）；打包 `artifacts/GeZi-v2.0.0-win-x64.zip`（sha256 `762c99491e0f8d1b1803bbc586352f82c90b9ed7330ed0a8198f1bf5a029ac99`）。
+
+**什么没验证**：真机更新弹窗文字显示（未启动软件）。
