@@ -953,6 +953,12 @@ namespace GeZi
             finally
             {
                 SetBusy(false);
+                // 2026-12-27：统计阶段是持续文案——取消/无文件/异常返回时必须撤掉，否则灵动岛永远不淡出。
+                if (_islandStage != null && !_islandStageTransient)
+                {
+                    if (_islandJobs <= 0) HideIsland();
+                    else SetIslandStage(null);
+                }
             }
         }
 

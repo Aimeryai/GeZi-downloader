@@ -3757,3 +3757,23 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `710f10f0971199bc234020445ececa64`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `d30193a2b05b97f9`）。
 
 **什么没验证**：真机点列表行不再出现选中底色（未启动软件）。
+
+---
+
+## 2026-12-27 第三十一轮：灵动岛卡住修复 + 停留时间按文案长度
+
+**用户反馈**：点「确认下载」弹窗取消后灵动岛一直留着「正在统计文件…（已找到 441 个）」；问还有没有别的灵动岛会卡住、停留时间过短/过长。用户授权「所有的都要最好的体验」。
+
+**根因**：
+- `StartDownloadAsync` 调 `SetIslandStage`（持续阶段 `_islandStageTransient = false`），取消/无文件/异常 `return` 只走 `finally { SetBusy(false); }` 没清 `_islandStage`；`RestartIslandTimer` 的 Tick 看到「非空且非一次性」就重启定时器，永远不 `HideIsland()`。
+- `ShowIslandNotice` 设 `_islandStageTransient = true` 但没清 `_islandChainTotal`；取链中弹一次性提示后 Tick 因取链未完成重启定时器，`_islandStage` 还是那条提示 → 一直挂着。
+- `ClearIslandChainProgress` 的 `_islandJobs > 0` 分支只 `UpdateIslandText()` 没 `RestartIslandTimer()`，定时器已停时灵动岛一直显示「已加入下载队列：N 个文件」。
+- 所有 `ShowIslandNotice` 固定 2 秒，长文案读不完。
+
+**改法**：
+- `MainWindow.Island.cs`：新增 `IslandAutoCloseSecondsFor(text)`（≤10 字 2 秒，每多 10 字 +1 秒，上限 6 秒）；`RestartIslandTimer` 按当前 `IslandText.Text` 长度算 Interval；Tick 里 `_islandStageTransient` 时先清 `_islandStage` 再判断取链进度/隐藏；`ClearIslandChainProgress` 的 `_islandJobs > 0` 分支补 `RestartIslandTimer()`。
+- `MainWindow.Download.Fetch.cs` `StartDownloadAsync` 的 `finally`：`if (_islandStage != null && !_islandStageTransient) { if (_islandJobs <= 0) HideIsland(); else SetIslandStage(null); }`。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `dabd1323875518458430b3e760ba627b`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `8f659b109e0db02b`）。
+
+**什么没验证**：真机点「确认下载」取消后灵动岛是否 2 秒淡出（未启动软件）；取链中弹提示后是否恢复取链进度（未实测）；长文案停留 3~6 秒观感（未实测）。

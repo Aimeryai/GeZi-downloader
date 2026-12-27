@@ -8,8 +8,16 @@ namespace GeZi
     /// <summary>「灵动岛」——加完下载任务后的轻提示条。</summary>
     public partial class MainWindow
     {
-        /// <summary>灵动岛自动淡出的时长（秒）。</summary>
+        /// <summary>灵动岛自动淡出的最短时长（秒）。</summary>
         private const int IslandAutoCloseSeconds = 2;
+
+        /// <summary>2026-12-27：按文案长度算停留时间——短文案 2 秒，长文案按字数延长，最多 6 秒。</summary>
+        private static int IslandAutoCloseSecondsFor(string text)
+        {
+            int len = string.IsNullOrEmpty(text) ? 0 : text.Length;
+            if (len <= 10) return IslandAutoCloseSeconds;
+            return Math.Min(6, IslandAutoCloseSeconds + (len - 10) / 10);
+        }
 
         private int _islandJobs;
         private long _islandBytes;
@@ -111,20 +119,27 @@ namespace GeZi
         }
 
 
-        /// <summary>重启自动淡出计时（2 秒）。</summary>
+        /// <summary>重启自动淡出计时（短文案 2 秒，长文案按字数延长，最多 6 秒）。</summary>
         private void RestartIslandTimer()
         {
             StopIslandTimer();
             if (!_islandOpen) return;
+            string shown = IslandText != null ? (IslandText.Text ?? "") : (_islandStage ?? "");
             _islandTimer = new System.Windows.Threading.DispatcherTimer
             {
-                Interval = TimeSpan.FromSeconds(IslandAutoCloseSeconds)
+                Interval = TimeSpan.FromSeconds(IslandAutoCloseSecondsFor(shown))
             };
             _islandTimer.Tick += (s, e) =>
             {
                 StopIslandTimer();
                 if (_islandHover) return;   // 鼠标还在上面 → 不关
-                // 一次性通知（如「有任务正在进行…」）会被这里收起，符合预期。
+                // 2026-12-27：一次性通知到点就撤掉——否则取链进行中弹的提示会一直挂着（Tick 看到取链未完成就重启定时器，但 _islandStage 还是那条提示）。
+                if (_islandStageTransient)
+                {
+                    _islandStage = null;
+                    _islandStageTransient = false;
+                    UpdateIslandText();
+                }
                 // 有**持续**阶段文案（正在检查文件…）→ 别收起来，继续显示
                 if (!string.IsNullOrEmpty(_islandStage) && !_islandStageTransient)
                 {
@@ -212,6 +227,8 @@ namespace GeZi
                     // 收尾时把显示数字一次补齐，别停在半路
                     _islandShownQueued = 0;
                     UpdateIslandText();
+                    // 2026-12-27：定时器可能已停（上一次 Tick 已 StopIslandTimer）——不重启的话灵动岛会一直挂着。
+                    RestartIslandTimer();
                 }
             }
             catch
