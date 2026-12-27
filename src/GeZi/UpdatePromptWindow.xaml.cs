@@ -18,6 +18,7 @@ namespace GeZi
     public partial class UpdatePromptWindow : Window
     {
         private readonly GitHubRelease _release;
+        private string _downloadedPath;
 
         /// <summary>用户在详情窗里点了「忽略此版本」。</summary>
         public bool IgnoredByUser { get; private set; }
@@ -62,33 +63,52 @@ namespace GeZi
 
 
 
-            // 🚨 2026-11-15：Release 里没挂附件（或附件名没匹配上）时，
-            // 否则用户点了只会得到一句「打开失败」，比没有更糟。
-            bool hasAsset = !string.IsNullOrEmpty(_release.AssetUrl);
-            if (DownloadBtn != null)
-                DownloadBtn.Visibility = hasAsset ? Visibility.Visible : Visibility.Collapsed;
+            // 2026-12-27：「夸克下载」走夸克分享，不依赖 GitHub 附件是否存在——始终显示。
 
             Loaded += (s, e) =>
             {
                 DialogChrome.ApplyRoundedCorners(this);
                 DialogChrome.AnimateWindowIn(this);
             };
+
+            // 2026-12-27：如果更新包已经在下载（重复打开弹窗），直接显示进度。
+            var mw = MainWindowOf();
+            if (mw != null && mw.CurrentUpdateDownload != null
+                && (mw.CurrentUpdateDownload.Phase == "resolving"
+                    || mw.CurrentUpdateDownload.Phase == "downloading"
+                    || mw.CurrentUpdateDownload.Phase == "completed"))
+            {
+                ShowProgressUi();
+                mw.SubscribeUpdateDownload(OnUpdateState);
+            }
+
+            Closed += (s, e) =>
+            {
+                // 关闭弹窗后下载继续，进度改由灵动岛显示。
+                var owner = MainWindowOf();
+                if (owner != null) owner.UnsubscribeUpdateDownload(OnUpdateState);
+            };
         }
 
-        /// <summary>「直接下载」：打开安装包直链（GitHub 附件 URL）。</summary>
+        private MainWindow MainWindowOf()
+        {
+            return Owner as MainWindow ?? Application.Current.MainWindow as MainWindow;
+        }
+
+        /// <summary>「夸克下载」：解析夸克分享里最新版本的安装包并下载（不进任务列表）。</summary>
         private void OnDownloadClick(object sender, RoutedEventArgs e)
         {
-            string url = _release.AssetUrl;
-            if (string.IsNullOrEmpty(url))
+            var mw = MainWindowOf();
+            if (mw == null)
             {
                 OnOpenPageClick(sender, e);
                 return;
             }
-            OpenUrl(url);
-            try { Close(); } catch { /* 地址已交给浏览器；关提示窗失败只留一个空窗，用户可自己关 */ }
+            ShowProgressUi();
+            mw.StartUpdateDownload(_release, OnUpdateState);
         }
 
-        /// <summary>「前往下载」：打开 Release 详情页（浏览器下载安装包）。</summary>
+        /// <summary>「GitHub下载」：打开 Release 详情页（浏览器下载安装包）。</summary>
         private void OnOpenPageClick(object sender, RoutedEventArgs e)
         {
             string url = _release.HtmlUrl;
@@ -96,6 +116,106 @@ namespace GeZi
                 url = UpdateService.ReleasesPageUrl;
             OpenUrl(url);
             try { Close(); } catch { /* 同上：链接已打开，关闭失败不影响更新提示的其它入口 */ }
+        }
+
+        private void OnCancelDownloadClick(object sender, RoutedEventArgs e)
+        {
+            var mw = MainWindowOf();
+            if (mw != null) mw.CancelUpdateDownload();
+        }
+
+        private void OnOpenFileClick(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrEmpty(_downloadedPath)) return;
+            try
+            {
+                if (!ShellReveal.Reveal(_downloadedPath))
+                    AppDialog.Show(this, "打开文件失败，请手动到下载目录查看：\n\n" + _downloadedPath, "更新");
+            }
+            catch
+            {
+                AppDialog.Show(this, "打开文件失败，请手动到下载目录查看：\n\n" + _downloadedPath, "更新");
+            }
+        }
+
+        private void ShowProgressUi()
+        {
+            if (NotesPanel != null) NotesPanel.Visibility = Visibility.Collapsed;
+            if (ProgressCard != null) ProgressCard.Visibility = Visibility.Visible;
+            if (DownloadBtn != null) DownloadBtn.Visibility = Visibility.Collapsed;
+            if (OpenPageBtn != null) OpenPageBtn.Visibility = Visibility.Collapsed;
+            if (OpenFileBtn != null) OpenFileBtn.Visibility = Visibility.Collapsed;
+            if (CancelDownloadBtn != null) CancelDownloadBtn.Visibility = Visibility.Visible;
+        }
+
+        private void ShowNotesUi()
+        {
+            if (NotesPanel != null) NotesPanel.Visibility = Visibility.Visible;
+            if (ProgressCard != null) ProgressCard.Visibility = Visibility.Collapsed;
+            if (DownloadBtn != null) DownloadBtn.Visibility = Visibility.Visible;
+            if (OpenPageBtn != null) OpenPageBtn.Visibility = Visibility.Visible;
+            if (OpenFileBtn != null) OpenFileBtn.Visibility = Visibility.Collapsed;
+            if (CancelDownloadBtn != null) CancelDownloadBtn.Visibility = Visibility.Collapsed;
+        }
+
+        /// <summary>更新包下载状态回调（MainWindow 保证在 UI 线程）。</summary>
+        private void OnUpdateState(UpdateDownloadState s)
+        {
+            if (s == null) return;
+            if (s.Phase == "resolving")
+            {
+                ShowProgressUi();
+                ProgressTitle.Text = "正在查找最新版本…";
+                ProgressPercent.Text = "";
+                ProgressDetail.Text = "";
+                ProgressSpeed.Text = "";
+                ProgressBar.Value = 0;
+                return;
+            }
+            if (s.Phase == "downloading")
+            {
+                ShowProgressUi();
+                int pct = s.Total > 0 ? (int)(s.Done * 100 / s.Total) : 0;
+                if (pct < 0) pct = 0;
+                if (pct > 100) pct = 100;
+                ProgressTitle.Text = string.IsNullOrEmpty(s.FileName) ? "正在下载更新包…" : s.FileName;
+                ProgressPercent.Text = pct + "%";
+                ProgressBar.Value = pct;
+                ProgressDetail.Text = s.Total > 0
+                    ? Util.FormatSize(s.Done) + " / " + Util.FormatSize(s.Total)
+                    : Util.FormatSize(s.Done);
+                ProgressSpeed.Text = s.Speed > 0 ? Util.FormatSize((long)s.Speed) + "/s" : "";
+                return;
+            }
+            if (s.Phase == "completed")
+            {
+                _downloadedPath = s.Dest;
+                ShowProgressUi();
+                ProgressTitle.Text = "更新包已下载完成";
+                ProgressPercent.Text = "100%";
+                ProgressBar.Value = 100;
+                ProgressDetail.Text = string.IsNullOrEmpty(s.FileName) ? (s.Dest ?? "") : s.FileName;
+                ProgressSpeed.Text = "";
+                if (CancelDownloadBtn != null) CancelDownloadBtn.Visibility = Visibility.Collapsed;
+                if (OpenFileBtn != null) OpenFileBtn.Visibility = Visibility.Visible;
+                return;
+            }
+            if (s.Phase == "failed")
+            {
+                ShowProgressUi();
+                ProgressTitle.Text = "下载失败";
+                ProgressPercent.Text = "";
+                ProgressDetail.Text = s.Message ?? "";
+                ProgressSpeed.Text = "";
+                if (CancelDownloadBtn != null) CancelDownloadBtn.Visibility = Visibility.Collapsed;
+                if (DownloadBtn != null) DownloadBtn.Visibility = Visibility.Visible;
+                if (OpenPageBtn != null) OpenPageBtn.Visibility = Visibility.Visible;
+                return;
+            }
+            if (s.Phase == "cancelled")
+            {
+                ShowNotesUi();
+            }
         }
 
         /// <summary>用默认浏览器打开一个地址；失败就把地址摆出来让用户手动复制。</summary>

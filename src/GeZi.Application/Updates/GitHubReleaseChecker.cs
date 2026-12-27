@@ -65,12 +65,23 @@ namespace GeZi.Services
             {
                 // 取更新接口返回体失败就向上抛：由 UpdateService 判定为「检查失败、静默」，这里不做降级
                 using (ct.Register(() => { try { request.Abort(); } catch { } }))
-                using (var resp = (HttpWebResponse)await request.GetResponseAsync().ConfigureAwait(false))
-                using (var stream = resp.GetResponseStream())
                 {
-                    if (stream == null) return null;
-                    using (var reader = new System.IO.StreamReader(stream, System.Text.Encoding.UTF8))
-                        return await reader.ReadToEndAsync().ConfigureAwait(false);
+                    // 2026-12-27：HttpWebRequest.Timeout 对 GetResponseAsync 不生效（.NET Framework 已知行为），
+                    // 直连 GitHub 被丢包时会永远卡住——这里用 Task.WhenAny 加真超时。
+                    var getTask = request.GetResponseAsync();
+                    var done = await Task.WhenAny(getTask, Task.Delay(_timeout, ct)).ConfigureAwait(false);
+                    if (done != getTask)
+                    {
+                        try { request.Abort(); } catch { }
+                        return null;
+                    }
+                    using (var resp = (HttpWebResponse)await getTask.ConfigureAwait(false))
+                    using (var stream = resp.GetResponseStream())
+                    {
+                        if (stream == null) return null;
+                        using (var reader = new System.IO.StreamReader(stream, System.Text.Encoding.UTF8))
+                            return await reader.ReadToEndAsync().ConfigureAwait(false);
+                    }
                 }
             }
             catch

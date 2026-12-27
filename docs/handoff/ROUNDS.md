@@ -3789,3 +3789,33 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；exe FileVersion 2.0.0.0；SELFTEST_OK；部署完成（md5 一致 `f1cb1956a76941c3bb814fa85073963d`）；打包 `artifacts/GeZi-v2.0.0-win-x64.zip`（sha256 `1460b36073b725573b4cf576149ba7a36ba49169d3c127458914d6e21cd6e42e`）。
 
 **什么没验证**：真机启动后「检查更新」是否提示有新版本（未启动软件）；GitHub Release 最新版本号是否 > 2.0.0（未查）。
+
+---
+
+## 2026-12-27 第三十三轮：更新提示修复 + 更新弹窗「夸克下载 / GitHub下载」+ 更新包独立下载（弹窗进度 / 灵动岛进度 / 查看按钮）
+
+**用户反馈**：
+1. 版本降到 2.0.0 后打开软件没有右下角更新提示（之前有）。
+2. 更新弹窗「直接下载」改「夸克下载」（解析 `https://pan.quark.cn/s/8e1d86190e5c` 找最新版本下载，不进任务列表，弹窗内显示进度，关闭弹窗后进度走灵动岛，完成后灵动岛出现「查看」按钮）；「前往下载」改「GitHub下载」。
+3. 「不再提示此版本」只忽略该版本，新版本仍提示（现有 `IsIgnored`/`ComputeHasUpdate` 逻辑已满足，未改）。
+4. 用户补充：夸克分享里目前还没放最新版（实测分享根目录只有一个空文件夹「GeZi更新」）。
+
+**根因（更新提示不弹）**：
+- `GitHubReleaseChecker.GetStringAsync` 用 `HttpWebRequest.GetResponseAsync()`，`request.Timeout` 对异步不生效（.NET Framework 已知行为）→ 直连 GitHub 被丢包时永远卡住，启动检查不回调。
+- `UpdateService.Apply` 在 `found == null`（查询失败）时把 `UpdateLatestVersion` 清空并落盘 → 下次启动没有缓存可提示。
+- `NotifyCachedUpdateIfAny` 依赖 `UpdateService.HasUpdate`（Attach 时按配置算），配置被清空后就不弹。
+
+**改法**：
+- `GitHubReleaseChecker.GetStringAsync`：`Task.WhenAny(getTask, Task.Delay(_timeout, ct))` 真超时，超时 `request.Abort()` 返回 null。
+- `UpdateService.Apply`：`found == null` 时保留 `UpdateLatestVersion`，只有成功拿到 release 才更新；`onNewUpdate` 仅在 `Latest != null` 时回调。
+- `MainWindow.Browse.cs` `NotifyCachedUpdateIfAny`：直接按落盘版本比较（不依赖 `HasUpdate`），`IsIgnored(latest)` 只忽略该版本。
+- `MainWindow.UpdateDownload.cs`（新增）：`UpdateShareUrl`、`UpdateDownloadState`、`StartUpdateDownload`/`SubscribeUpdateDownload`/`UnsubscribeUpdateDownload`/`CancelUpdateDownload`；`RunUpdateDownloadAsync` 解析夸克分享（`GetStokenAsync` → `ShareDetailAsync` 递归 3 层）→ `PickLatestUpdatePackage` 按版本号数值取最大 zip → `GetShareDownloadAsync` 取链 → `DownloadScheduler(1)` 独立下载（`SkipPersist = true`，不进任务列表）→ 进度回调更新状态。
+- `MainWindow.Island.cs`：`ShowIslandUpdateProgress`（持续显示「正在下载更新 vX · 45% · 12.3 MB/s」）、`ShowIslandUpdateDone`（「更新包已下载完成」+「查看」按钮，20 秒后自动淡出）、`OnIslandActionClick`（`ShellReveal.Reveal` 定位文件）；`HideIsland` 清按钮。
+- `MainWindow.xaml`：灵动岛加 `IslandActionBtn`「查看」按钮（默认 Collapsed）。
+- `UpdatePromptWindow.xaml` / `.xaml.cs`：按钮改「GitHub下载」「夸克下载」；点「夸克下载」隐藏更新说明、显示进度卡片（文件名 + 百分比 + `SlimProgressBar` 主色进度条 + 已下/总大小 + 速度）；下载中显示「取消下载」；完成显示「打开文件」；失败显示原因并可重试；关闭弹窗取消订阅、下载继续走灵动岛；重复打开弹窗直接显示当前进度。
+
+**实测（Python 探测夸克分享）**：`sharepage/token` 200 拿到 stoken；`sharepage/detail` 根目录只有文件夹「GeZi更新」，子目录为空 → 当前点「夸克下载」会提示「分享里没有找到安装包」（等用户放入安装包后即可）。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `e75e3a55aba547766659baa5d23499a4`）；打包 `artifacts/GeZi-v2.0.0-win-x64.zip`（sha256 `775207bc8617f204a06eb9e41d2ab8b818e98f21301bd1acdf612cf97b2dcab4`）。
+
+**什么没验证**：真机启动右下角更新气泡（未启动软件）；夸克分享放入安装包后的端到端下载（分享当前为空）；弹窗进度/灵动岛进度/查看按钮真机观感（未实测）；「不再提示此版本」后新版本仍提示（逻辑未改，未实测）。

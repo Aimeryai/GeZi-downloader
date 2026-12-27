@@ -41,6 +41,10 @@ namespace GeZi
         private bool _islandHover;
         /// <summary>鼠标进出事件是否已挂过。</summary>
         private bool _islandHooked;
+        /// <summary>2026-12-27：灵动岛「查看」按钮要打开的文件路径（更新包下载完成时设置）。</summary>
+        private string _islandActionPath;
+        /// <summary>「查看」按钮出现的时刻（20 秒后自动淡出，免一直挂着）。</summary>
+        private DateTime _islandActionSetUtc;
 
 
         /// <summary>显示（或累加）灵动岛提示。</summary>
@@ -143,6 +147,13 @@ namespace GeZi
                 // 有**持续**阶段文案（正在检查文件…）→ 别收起来，继续显示
                 if (!string.IsNullOrEmpty(_islandStage) && !_islandStageTransient)
                 {
+                    // 2026-12-27：更新包下载完成带「查看」按钮——停留 20 秒后自动淡出，免一直挂着。
+                    if (!string.IsNullOrEmpty(_islandActionPath)
+                        && (DateTime.UtcNow - _islandActionSetUtc) > TimeSpan.FromSeconds(20))
+                    {
+                        HideIsland();
+                        return;
+                    }
                     RestartIslandTimer();
                     return;
                 }
@@ -291,6 +302,69 @@ namespace GeZi
         }
 
 
+        /// <summary>2026-12-27：更新包下载进度（持续显示，直到完成/失败/取消）。</summary>
+        private void ShowIslandUpdateProgress(UpdateDownloadState s)
+        {
+            if (Island == null || s == null) return;
+            try
+            {
+                int pct = 0;
+                if (s.Total > 0)
+                {
+                    pct = (int)(s.Done * 100 / s.Total);
+                    if (pct < 0) pct = 0;
+                    if (pct > 100) pct = 100;
+                }
+                string text = s.Phase == "resolving"
+                    ? "正在查找最新版本…"
+                    : "正在下载更新 v" + s.Version + " · " + pct + "%"
+                      + (s.Speed > 0 ? " · " + Util.FormatSize((long)s.Speed) + "/s" : "");
+                _islandStage = text;
+                _islandStageTransient = false;
+                _islandActionPath = null;
+                if (IslandActionBtn != null) IslandActionBtn.Visibility = Visibility.Collapsed;
+                UpdateIslandText();
+                EnsureIslandVisible();
+                RestartIslandTimer();
+            }
+            catch
+            {
+                // 灵动岛进度只是附加显示；失败不影响下载本身。
+            }
+        }
+
+        /// <summary>2026-12-27：更新包下载完成——显示「查看」按钮，点它定位文件。</summary>
+        private void ShowIslandUpdateDone(string path)
+        {
+            if (Island == null) return;
+            try
+            {
+                _islandStage = "更新包已下载完成";
+                _islandStageTransient = false;
+                _islandActionPath = path;
+                _islandActionSetUtc = DateTime.UtcNow;
+                if (IslandActionBtn != null) IslandActionBtn.Visibility = Visibility.Visible;
+                UpdateIslandText();
+                EnsureIslandVisible();
+                RestartIslandTimer();
+            }
+            catch
+            {
+                // 灵动岛提示只是附加显示；失败不影响已下载的文件。
+            }
+        }
+
+        private void OnIslandActionClick(object sender, RoutedEventArgs e)
+        {
+            string path = _islandActionPath;
+            if (!string.IsNullOrEmpty(path))
+            {
+                try { ShellReveal.Reveal(path); } catch { /* 定位失败不影响已下载的文件。 */ }
+            }
+            HideIsland();
+        }
+
+
         /// <summary>弹一条**一次性**轻提示（2 秒后自动淡出，鼠标悬停时暂停）。</summary>
         private void ShowIslandNotice(string notice)
         {
@@ -419,6 +493,8 @@ namespace GeZi
                 _islandStageTransient = false;
                 _islandTargetQueued = 0;
                 _islandShownQueued = 0;
+                _islandActionPath = null;
+                if (IslandActionBtn != null) IslandActionBtn.Visibility = Visibility.Collapsed;
                 StopIslandPump();
                 StopIslandTimer();
 

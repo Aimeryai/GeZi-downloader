@@ -398,6 +398,12 @@
                     <TextBlock x:Name="IslandText" Text="" FontSize="12" FontWeight="SemiBold" Margin="8,0,0,0"
                                VerticalAlignment="Center"
                                Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <!-- 2026-12-27：更新包下载完成时出现「查看」按钮（定位到下载的文件）。 -->
+                    <Button x:Name="IslandActionBtn" Content="查看" Visibility="Collapsed"
+                            Click="OnIslandActionClick"
+                            Style="{StaticResource GhostButton}"
+                            FontSize="11" Padding="8,2,8,3" Margin="8,0,0,0"
+                            VerticalAlignment="Center" Focusable="False"/>
                 </StackPanel>
                 </Border>
             </Grid>

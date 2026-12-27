@@ -803,10 +803,12 @@ namespace GeZi
         {
             try
             {
-                if (_settings == null || !UpdateService.HasUpdate) return;
+                if (_settings == null) return;
                 UpdateVersion latest;
                 if (!UpdateVersion.TryParse(_settings.UpdateLatestVersion, out latest) || latest == null) return;
                 if (UpdateService.CurrentVersion != null && latest.CompareTo(UpdateService.CurrentVersion) <= 0) return;
+                // 2026-12-27：不依赖 HasUpdate 状态——直接按落盘版本比较（忽略只针对该版本，新版本仍提示）。
+                if (UpdateService.IsIgnored(latest)) return;
                 NotifyUpdateToast(latest, 0);
             }
             catch

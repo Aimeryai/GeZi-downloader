@@ -164,15 +164,24 @@ namespace GeZi
             if (s == null) return;
 
             s.UpdateLastCheckTicks = DateTime.Now.Ticks;
-            Latest = (found != null && found.IsValid) ? found : null;
-            s.UpdateLatestVersion = Latest != null ? Latest.Version.ToString() : "";
+            if (found != null && found.IsValid)
+            {
+                Latest = found;
+                s.UpdateLatestVersion = Latest.Version.ToString();
+            }
+            else
+            {
+                // 2026-12-27：查询失败（断网/超时）时保留上次已知的最新版本——
+                // 旧版会把 UpdateLatestVersion 清空并落盘，下次启动就没缓存可提示了。
+                Latest = null;
+            }
             HasUpdate = ComputeHasUpdate(s.UpdateLatestVersion, s.UpdateIgnoredVersion, CurrentVersion);
 
             // 🚨 2026-11-15 修「启动检查找到新版本后从不落盘」：
             // ⚠️ 必须在 UI 线程调用（本类约定：改 AppSettings 的方法只走 UI 线程）。
             try { SettingsStore.Save(s); } catch { }
 
-            if (HasUpdate && onNewUpdate != null)
+            if (HasUpdate && onNewUpdate != null && Latest != null)
                 onNewUpdate(Latest);
         }
     }
