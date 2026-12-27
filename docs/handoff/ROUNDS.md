@@ -3857,3 +3857,49 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `2b4e2e11d6d9b58ea561d79d24ce5ac9`）；打包 `artifacts/GeZi-v2.0.0-win-x64.zip`（sha256 `762c99491e0f8d1b1803bbc586352f82c90b9ed7330ed0a8198f1bf5a029ac99`）。
 
 **什么没验证**：真机更新弹窗文字显示（未启动软件）。
+
+---
+
+## 2026-12-27 第三十六轮：卡 99% 收尾修复 + 代理文案 + 新图标
+
+**用户要求**：解决卡 99%（内容不对是服务端问题不处理）；「跟随 Windows 系统代理（PikPak 除外）」删掉「（PikPak 除外）」；软件图标全部换成新图（含小窗 / 托盘）。
+
+**改法**：
+- `Chunk.cs`：新增 `RequestZeroSpeedReconnect` / `TakeZeroSpeedReconnect`。
+- `ChunkDownloader.cs`：`ReadStream` 优先消费 0 B/s 强制换连接（绕开 `SuppressSlowReconnect` / `SpeedReconnectGovernor`，仍受 `MaxSpeedReconnects` 上限）。
+- `DownloadService.Chunking.cs`：`median <= 0` 不再直接 return；`skip` 时全员 0 B/s 对 0 B/s 片请求强制换连接（每轮最多 `PreemptMaxPerRound` 个）；收尾门槛自适应 `EndgameBytesFor = clamp(总长/100, 1MB, 256MB)`；① 分支加 `ShouldReconnect` 判据（剩余太小不换连接）。
+- `DownloadService.cs`：`CheckStall` 加自适应停滞中止（120~360 秒）、收尾阶段低速中止（预计剩余时间 > `MaxRemainingSecondsFor` 持续 `LowSpeedAbortSecondsFor`）、0 B/s 换链（每任务 1 次，`RequestReconnectUnfinished(true)`）；新增 `RequestReconnectUnfinished(bool force)` 重载。
+- `DownloadScheduler.cs`：失败文案加「（已自动重试 N 次，进度已保留）」。
+- `H2ChunkTransport.cs`：`Create(host)` 按 host 判断 PikPak 域名，PikPak 始终走系统代理（与 `NetworkOptions.RouteProxy` 一致）。
+- `SettingsPage.xaml`：删掉「（PikPak 除外）」。
+- 图标：`app-logo.png` / `app.ico` 换成新图（白底）；`TrayIcon.BuildTrayIcon` 用 `app.ico`；`RenderGlyph` 改为加载 `app-logo.png`（气泡通知）；`MiniWindow.xaml` 用 `app.ico`（小窗图标）。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `36c1a0ad5e1e1f4866e20c092c7a3cff`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 `26a78007ce5e378f4ae0a7ba9eb6e504e2ab71a7e4d72ba754ce4ad19c84800c`）。
+
+**什么没验证**：真机八网盘卡 99% 场景（未启动软件）；0 B/s 强制换连接 / 换链真机效果（未实测）；新图标在任务栏 / 托盘 / 小窗 / 关于页的显示（未启动软件）；PikPak H2 代理例外真机（未实测）。
+
+---
+
+## 2026-12-27 第三十七轮：修复新图标导致的启动崩溃（app.ico 改 BMP 帧）
+
+**用户反馈**：`GeZiRelease` 还是旧图标且打开报错。
+
+**根因**：`startup-error.log` 22:29:53 记录 `XamlParseException` → `FileFormatException: 图像解码器无法对此图像进行解码`（`0x88982F60`），发生在 `MainWindow..ctor` 加载 `Icon="/Resources/app.ico"` 时。上一轮用 Pillow 生成的 `app.ico` 全部是 PNG 压缩帧，.NET Framework 4.8 的 WPF `IconBitmapDecoder` 解不了 PNG 帧 ICO（`app-logo.png` 正常）。exe 内嵌图标本身已是新图（提取确认），「还是旧图标」是 Windows 图标缓存 + 崩溃后没成功启动。
+
+**改法**：用同一张 `app-logo.png`（白底新图）重新生成 `app.ico`，7 个尺寸（16/24/32/48/64/128/256）全部用 BMP 帧（`bitmap_format='bmp'`）；旧 PNG 帧 ico 备份在 `backup/app.ico.pngframes-20261227.bak`。随后按用户要求换成用户提供的 `favicon_multi.ico` 图案（裁剪内容缩放到 236x160 居中）并加圆角白底（256 尺寸圆角半径 48，四角透明），`app-logo.png` 与 `app.ico` 同步更新（ico 仍全 BMP 帧 32bpp）；旧圆角版备份在 `backup/app-logo.round-old-20261227.bak` / `backup/app.ico.round-old-20261227.bak`。之后用户又发来 `favicon_multi (1).ico`（单色深蓝版），同样裁剪内容缩放到 236x160 居中 + 圆角白底，`app-logo.png` 与 `app.ico` 同步更新；上一版备份在 `backup/app-logo.round-faded-20261227.bak` / `backup/app.ico.round-faded-20261227.bak`。
+
+**验收**：WPF `BitmapFrame.Create` / `ImageSourceConverter` 解码 `app.ico` 成功；Rebuild 0 警告 0 错误；SELFTEST_OK；部署 md5 一致 `3660ccd0d486b89b854809fce4c34020`；启动新版 8 秒进程存活、`startup-error.log` 无新增异常（随后关闭验证进程）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 `dde5a08fbee51c6a4900323153feb89c97ab1574e81524fbf887fdb824c6bcc4`）；主程序 sha256 `4734e03d169da113cad48073ee87b46c9cb2e44bca3200bf800e1692c9604532`。
+
+**什么没验证**：任务栏 / 托盘 / 小窗 / 关于页 / 气泡通知的新图标显示（未截图）；Windows 图标缓存刷新后的资源管理器显示（需用户重启 explorer 或刷新缓存）；真机八网盘卡 99% 场景（仍未实测）。
+
+---
+
+## 2026-12-27 第三十八轮：回退图标改动，改回初始图标
+
+**用户要求**：「回退图标改动，改回初始图标」。
+
+**改法**：`git checkout HEAD -- src/GeZi/Resources/app-logo.png src/GeZi/Resources/app.ico src/GeZi/TrayIcon.cs`，图标资源与托盘图标代码全部回到 HEAD 初始版本；`RELEASE-2.5.0.md` 删掉「应用图标换新」描述。其余改动（卡 99% 修复、代理文案等）保留。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `36c1a0ad5e1e1f4866e20c092c7a3cff`）；启动新版 8 秒进程存活、`startup-error.log` 无新增异常（随后关闭验证进程）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 `26a78007ce5e378f4ae0a7ba9eb6e504e2ab71a7e4d72ba754ce4ad19c84800c`）；主程序 sha256 `1bb0adebb82dbde5f3cd385220cdfd3a5938eacfffe9c1972386203805e1cafe`。
+
+**什么没验证**：初始图标在任务栏 / 托盘 / 小窗 / 关于页的显示（未截图）；真机八网盘卡 99% 场景（仍未实测）。

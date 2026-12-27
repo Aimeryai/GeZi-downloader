@@ -78,6 +78,54 @@ public partial class DownloadService : AbstractDownloadService
     private long _stallLastBytes = -1;
     private DateTime _stallLastAdvanceUtc = DateTime.UtcNow;
     private bool _stallAbortRequested;
+    private long _lowSpeedStartBytes = -1;
+    private DateTime _lowSpeedStartUtc = DateTime.UtcNow;
+    private int _zeroSpeedHealUsed;
+    private DateTime _zeroSpeedSinceUtc = DateTime.MinValue;
+
+    /// <summary>2026-12-27：停滞中止按文件大小自适应（120~360 秒）。</summary>
+    internal static int StallAbortSecondsFor(long totalFileSize)
+    {
+        if (totalFileSize <= 0) return StallAbortSeconds;
+        double gb = totalFileSize / (1024.0 * 1024.0 * 1024.0);
+        int v = (int)(120 + gb * 6);
+        if (v < 120) v = 120;
+        if (v > 360) v = 360;
+        return v;
+    }
+
+    /// <summary>2026-12-27：低速中止持续时长按文件大小自适应（60~180 秒）。</summary>
+    internal static int LowSpeedAbortSecondsFor(long totalFileSize)
+    {
+        if (totalFileSize <= 0) return 180;
+        double gb = totalFileSize / (1024.0 * 1024.0 * 1024.0);
+        int v = (int)(60 + gb * 30);
+        if (v < 60) v = 60;
+        if (v > 180) v = 180;
+        return v;
+    }
+
+    /// <summary>2026-12-27：0 B/s 换链等待按文件大小自适应（15~60 秒）。</summary>
+    internal static int ZeroSpeedHealSecondsFor(long totalFileSize)
+    {
+        if (totalFileSize <= 0) return 30;
+        double gb = totalFileSize / (1024.0 * 1024.0 * 1024.0);
+        int v = (int)(15 + gb * 15);
+        if (v < 15) v = 15;
+        if (v > 60) v = 60;
+        return v;
+    }
+
+    /// <summary>2026-12-27：低速中止的「预计剩余时间」上限按文件大小自适应（15 分钟~1 小时）。</summary>
+    internal static int MaxRemainingSecondsFor(long totalFileSize)
+    {
+        if (totalFileSize <= 0) return 3600;
+        double mb = totalFileSize / (1024.0 * 1024.0);
+        int v = (int)(mb * 30);
+        if (v < 900) v = 900;
+        if (v > 3600) v = 3600;
+        return v;
+    }
 
     /// <summary>把字节/秒格式化成「12.3 KB/s」这种人类可读形式。</summary>
     private static string FmtBps(double bps)
@@ -402,9 +450,15 @@ public partial class DownloadService : AbstractDownloadService
     /// <returns>打上重连标记的分片数。</returns>
     public int RequestReconnectUnfinished()
     {
+        return RequestReconnectUnfinished(false);
+    }
+
+    /// <summary>2026-12-27：force=true 时用强制重连（绕开限速期抑制与全局限速闸门），供 0 B/s 换链使用。</summary>
+    public int RequestReconnectUnfinished(bool force)
+    {
         int n = 0;
         Chunk[] chunks = Package != null ? Package.Chunks : null;
-        bool forced = Options.StorageMode == StorageMode.Sequential;
+        bool forced = force || Options.StorageMode == StorageMode.Sequential;
 
         // 2026-11-22：顺序写记「已刷盘/待写」一行，换链直见多少悬内存（断流期真实量）。
         if (chunks != null && Options.StorageMode == StorageMode.Sequential)
@@ -467,6 +521,8 @@ public partial class DownloadService : AbstractDownloadService
             if (IsPaused)
             {
                 _stallLastBytes = -1;
+                _lowSpeedStartBytes = -1;
+                _zeroSpeedSinceUtc = DateTime.MinValue;
                 return;
             }
 
@@ -479,6 +535,8 @@ public partial class DownloadService : AbstractDownloadService
             {
                 // 合并/写盘/校验：正常干活，无网络字节。
                 _stallLastBytes = -1;
+                _lowSpeedStartBytes = -1;
+                _zeroSpeedSinceUtc = DateTime.MinValue;
                 return;
             }
             if (package.TotalFileSize <= 0)
@@ -502,20 +560,105 @@ public partial class DownloadService : AbstractDownloadService
                 // 存储读长失败不影响判据：退回只用网络字节
             }
 
-            if (_stallLastBytes < 0 || done > _stallLastBytes)
+            long total = package.TotalFileSize;
+            long remaining = total - done;
+            if (remaining < 0) remaining = 0;
+
+            if (_stallLastBytes < 0)
             {
                 _stallLastBytes = done;
                 _stallLastAdvanceUtc = DateTime.UtcNow;
+                _lowSpeedStartBytes = -1;
+                _zeroSpeedSinceUtc = DateTime.MinValue;
                 return;
             }
 
-            if ((DateTime.UtcNow - _stallLastAdvanceUtc).TotalSeconds < StallAbortSeconds)
+            if (done > _stallLastBytes)
+            {
+                // 2026-12-27：低速中止 —— 只在收尾阶段启用，按「预计剩余时间」判，避免误杀正常慢速。
+                long endgameBytes = EndgameBytesFor(total);
+                if (remaining > 0 && remaining <= endgameBytes)
+                {
+                    double dt = Math.Max(0.001, (DateTime.UtcNow - _stallLastAdvanceUtc).TotalSeconds);
+                    double bps = (done - _stallLastBytes) / dt;
+                    int maxRemainSec = MaxRemainingSecondsFor(total);
+                    if (bps > 0 && remaining / bps > maxRemainSec)
+                    {
+                        if (_lowSpeedStartBytes < 0)
+                        {
+                            _lowSpeedStartBytes = done;
+                            _lowSpeedStartUtc = DateTime.UtcNow;
+                        }
+                        else if ((DateTime.UtcNow - _lowSpeedStartUtc).TotalSeconds >= LowSpeedAbortSecondsFor(total))
+                        {
+                            _stallAbortRequested = true;
+                            _logger?.LogError("低速中止：收尾阶段预计还要 "
+                                + ((long)(remaining / bps)) + " 秒（速度 " + bps.ToString("F0")
+                                + " B/s，已完成 " + done + "/" + total + " 字节），超过上限 "
+                                + maxRemainSec + " 秒。进度全部保留，接下来会重新取一张链再试。");
+                            try { _globalCancellationTokenSource.Cancel(); } catch { /* 取消失败不影响看门狗结论。 */ }
+                            return;
+                        }
+                    }
+                    else
+                    {
+                        _lowSpeedStartBytes = -1;
+                    }
+                }
+                else
+                {
+                    _lowSpeedStartBytes = -1;
+                }
+
+                _stallLastBytes = done;
+                _stallLastAdvanceUtc = DateTime.UtcNow;
+                _zeroSpeedSinceUtc = DateTime.MinValue;
+                return;
+            }
+
+            // 2026-12-27：done 没有增长（0 B/s）—— 先按文件大小等一会儿，再尝试换链一次（每任务仅一次）。
+            if (_zeroSpeedSinceUtc == DateTime.MinValue)
+                _zeroSpeedSinceUtc = DateTime.UtcNow;
+
+            int healSec = ZeroSpeedHealSecondsFor(total);
+            if ((DateTime.UtcNow - _zeroSpeedSinceUtc).TotalSeconds >= healSec
+                && Interlocked.CompareExchange(ref _zeroSpeedHealUsed, 1, 0) == 0)
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        string fresh = await Options.TryRefreshLinkAsync(CancellationToken.None).ConfigureAwait(false);
+                        Request first = _requestInstances != null ? _requestInstances.FirstOrDefault() : null;
+                        if (!string.IsNullOrEmpty(fresh) && first != null && first.Address != null
+                            && !string.Equals(fresh, first.Address.AbsoluteUri, StringComparison.Ordinal))
+                        {
+                            HotSwitchLink(fresh);
+                            int n = RequestReconnectUnfinished(true);
+                            _logger?.LogWarning("0 B/s 持续 " + healSec + " 秒：已换新直链并让 " + n
+                                + " 个未完成分片重连（每任务仅一次）。");
+                        }
+                        else
+                        {
+                            _logger?.LogWarning("0 B/s 持续 " + healSec
+                                + " 秒：重新取链没有拿到不同地址，继续等待停滞看门狗。");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.LogDebug("0 B/s 换链失败（不影响下载）：" + ex.Message);
+                    }
+                });
+            }
+
+            int stallSec = StallAbortSecondsFor(total);
+            if ((DateTime.UtcNow - _stallLastAdvanceUtc).TotalSeconds < stallSec)
             {
                 return;
             }
 
             _stallAbortRequested = true;
-            _logger?.LogError("停滞中止：" + StallAbortSeconds + " 秒没有任何字节落盘（已完成 "
+            _logger?.LogError("停滞中止：" + stallSec + " 秒没有任何字节落盘（已完成 "
                 + done + "/" + package.TotalFileSize + " 字节）。剩下的分片多半已经取不回来 —— "
                 + "直链过期，或 CDN 持续拒绝这几个区间。进度全部保留，接下来会重新取一张链再试。");
 

@@ -345,7 +345,7 @@ namespace GeZi.DownloadEngine.Transport
                         if (!old.Retired) continue;
                         // 在途请求还没跑完的先别动它，避免「已关闭 Safe handle」。
                         if (Volatile.Read(ref old.InFlight) > 0) continue;
-                        pool[i] = Create();
+                        pool[i] = Create(kv.Key);
                         old.Dispose();
                     }
 
@@ -446,21 +446,28 @@ namespace GeZi.DownloadEngine.Transport
                     // 128 路只建 3 条（省掉 5 次无谓握手），1024 路一次建满 12 条。
                     int initial = DesiredConnections();
                     for (int i = 0; i < initial; i++)
-                        pool.Add(Create());
+                        pool.Add(Create(host));
                     _pools[host] = pool;
                 }
                 return pool;
             }
         }
 
-        private static Conn Create()
+        private static Conn Create(string host)
         {
             var handler = new WinHttpHandler();
             // 2026-12-26：跟随系统代理开关对 h2 通道也要生效。
             // 原来 WinHttpHandler 默认走 WinHTTP 自动代理，不受 NetworkOptions.UseSystemProxy 控制。
+            // 2026-12-27：PikPak 域名始终走系统代理（与 NetworkOptions.RouteProxy 一致），不受开关影响。
             try
             {
-                handler.WindowsProxyUsePolicy = NetworkOptions.UseSystemProxy
+                bool pikPak = false;
+                if (!string.IsNullOrEmpty(host))
+                {
+                    try { pikPak = NetworkOptions.IsPikPakHost(new Uri("https://" + host)); }
+                    catch { /* host 不是合法 URI 时按非 PikPak 处理，走开关判断。 */ }
+                }
+                handler.WindowsProxyUsePolicy = (pikPak || NetworkOptions.UseSystemProxy)
                     ? WindowsProxyUsePolicy.UseWinInetProxy
                     : WindowsProxyUsePolicy.DoNotUseProxy;
             }
@@ -533,7 +540,7 @@ namespace GeZi.DownloadEngine.Transport
                     {
                         while (pool.Count < desired && pool.Count < MaxConnections)
                         {
-                            pool.Add(Create());
+                            pool.Add(Create(host));
                             grown = true;
                         }
                     }
@@ -547,7 +554,7 @@ namespace GeZi.DownloadEngine.Transport
                 if (pick == null)
                 {
                     // 全都被标记退役：重建一条顶上，别让下载卡死。
-                    lock (_gate) pick = ReviveOne(pool);
+                    lock (_gate) pick = ReviveOne(pool, host);
                     if (pick == null)
                     {
                         // 没有可复用的退役连接 —— 说明是「并发比池子大」，
@@ -588,7 +595,7 @@ namespace GeZi.DownloadEngine.Transport
             }
         }
 
-        private static Conn ReviveOne(List<Conn> pool)
+        private static Conn ReviveOne(List<Conn> pool, string host)
         {
             for (int i = 0; i < pool.Count; i++)
             {
@@ -596,7 +603,7 @@ namespace GeZi.DownloadEngine.Transport
                 if (!old.Retired) continue;
                 // 在途请求还没跑完的先别动它，避免又出现「已关闭 Safe handle」。
                 if (Volatile.Read(ref old.InFlight) > 0) continue;
-                Conn fresh = Create();
+                Conn fresh = Create(host);
                 pool[i] = fresh;
                 old.Dispose();
                 return fresh;
@@ -610,7 +617,7 @@ namespace GeZi.DownloadEngine.Transport
             lock (_gate)
             {
                 if (pool.Count >= MaxConnections) return false;
-                pool.Add(Create());
+                pool.Add(Create(host));
                 MaybeReportPool(host, pool, true);
                 return true;
             }

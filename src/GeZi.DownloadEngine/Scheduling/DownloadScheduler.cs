@@ -585,7 +585,8 @@ namespace GeZi.DownloadEngine
                     // 2026-11-14 任务级重试（用户：任何文件不可轻言失败）：网络抖动勿判死。
                     // 重试 3 次（3s/8s），IsRetryableFailure 判无意义即止；从 .geziresume 续传。
                     const int MaxAttempts = 3;
-                    for (int attempt = 1; ; attempt++)
+                    int attempt = 0;
+                    for (attempt = 1; ; attempt++)
                     {
                         res = await FusionDownloader.DownloadAsync(
                             job, leased, perFile, linked.Token, job.Pause,
@@ -638,7 +639,15 @@ namespace GeZi.DownloadEngine
                     else if (linked.IsCancellationRequested)
                         Report(progress, job, JobState.Cancelled, res.Message);
                     else
-                        Report(progress, job, JobState.Failed, res.Message);
+                    {
+                        // 2026-12-27：失败文案明确「已自动重试 N 次，进度已保留」。
+                        string failMsg = res.Message ?? "";
+                        if (attempt > 1 && failMsg.IndexOf("进度已保留", StringComparison.Ordinal) < 0)
+                        {
+                            failMsg += "（已自动重试 " + (attempt - 1) + " 次，进度已保留）";
+                        }
+                        Report(progress, job, JobState.Failed, failMsg);
+                    }
                 }
             }
             finally

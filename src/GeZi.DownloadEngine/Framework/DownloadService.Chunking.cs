@@ -282,7 +282,17 @@ public partial class DownloadService : AbstractDownloadService
         }
 
         // 2026-11-07 修「前快后慢」最后分叉：原 `if (speeds.Count < 2) return;`，收尾只剩 1 路时整轮抢占返回、无人被换 —— 而收尾恰最需抢占。现非收尾要 ≥2 样本；收尾允许 1 个，改**绝对下限**。
-        bool endgameNow = active.Count <= Options.PreemptEndgameInflight;
+        // 2026-12-27：收尾门槛按文件大小自适应（剩余 ≤ clamp(总长/100, 1MB, 256MB)），
+        // 不再固定「在飞 ≤ 3」——大文件最后几十 MB 也能享受收尾期 8 次换连接额度。
+        long totalRemain = 0;
+        foreach (var kv in active)
+        {
+            Chunk rc = kv.Value;
+            if (rc != null) totalRemain += RemainingOf(rc);
+        }
+        long endgameBytes = EndgameBytesFor(Package != null ? Package.TotalFileSize : 0);
+        bool endgameNow = active.Count <= Options.PreemptEndgameInflight
+            || (queue.Count == 0 && totalRemain <= endgameBytes);
         // 2026-11-08 第三次修正：关闭「收尾放缓慢重连」。原 EndgameNow 同步给 ChunkDownloader，重连 1000→5000ms；实测尾部靠「快速换连接+多路并行」，放慢反钉死末几片。关闭后 ReconnectCostMs=1000ms，由 ShouldReconnect 自判；endgameNow 仍用于「收尾允许 1 样本抢占」早退。回退：取消下面这行注释。
         // Options.EndgameNow = endgameNow;
 
@@ -296,8 +306,9 @@ public partial class DownloadService : AbstractDownloadService
         var speedValues = new List<double>(speeds.Count);
         foreach (var s in speeds) speedValues.Add(s.Value);
         double median = GeZi.Core.Support.SlowWatchdog.Median(speedValues);
-        if (median <= 0)
-            return;
+        // 2026-12-27：全员 0 B/s 不再直接 return —— 继续走整体限速判定与 0 B/s 强制换连接。
+        if (median < 0)
+            median = 0;
 
         // 中位数写进动态阈值供 ChunkDownloader 看门狗：判慢线=中位数×DynamicSlowRatio（默认 0.5）—— 全员 13.5KB/s→6.75KB/s 皆不慢，个别 4KB/s 才抓。
         Options.DynamicSlowThresholdBps = GeZi.Core.Support.SlowWatchdog.DynamicFloorFromMedian(
@@ -329,7 +340,7 @@ public partial class DownloadService : AbstractDownloadService
         double totalBpsNow = 0;
         foreach (var s0 in speeds) totalBpsNow += s0.Value;
         long panFloorBps = (long)GeZi.Core.Support.PanHealPolicy.FloorBpsFor(Options.PanKind);
-        if (speeds.Count >= 4 && totalBpsNow < panFloorBps)
+        if (speeds.Count >= 4 && totalBpsNow > 0 && totalBpsNow < panFloorBps)
         {
             _slowBelowFloorRounds++;
             if (_slowBelowFloorRounds >= 5)
@@ -406,8 +417,30 @@ public partial class DownloadService : AbstractDownloadService
             Options.SuppressSlowReconnect = _overallSlow.Active;
 
             // 2026-12-21：整体限速时降并发 + 暂停退役，并提示用户（不让他以为是 bug）。
-            if (_overallSlow.Active)
+            // 2026-12-27：全员 0 B/s 不降并发（0 B/s 是卡住，不是限速；降并发会减少换连接覆盖）。
+            if (_overallSlow.Active && totalBpsNow > 0)
                 EnterThrottleMode(totalBpsNow);
+
+            // 2026-12-27：全员 0 B/s 时不再直接 return —— 对 0 B/s 的片请求强制换连接
+            // （每轮最多 PreemptMaxPerRound 个，每片仍受 MaxSpeedReconnects 上限）。
+            if (totalBpsNow <= 0 && speeds.Count >= 2)
+            {
+                int zeroDone = 0;
+                foreach (var s in speeds)
+                {
+                    if (zeroDone >= Options.PreemptMaxPerRound)
+                        break;
+                    if (s.Value > 0)
+                        continue;
+                    Chunk zc;
+                    if (!active.TryGetValue(s.Key, out zc) || zc == null)
+                        continue;
+                    if (zc.SpeedReconnectCount >= Options.MaxSpeedReconnects)
+                        continue;
+                    zc.RequestZeroSpeedReconnect();
+                    zeroDone++;
+                }
+            }
             return;
         }
 
@@ -496,7 +529,10 @@ public partial class DownloadService : AbstractDownloadService
                 continue;
 
             // ① 优先换连接：片有额度就让它自己重连 —— worker 在 ReadStream 每轮开头读标志主动断流；用 >= 而非 >：达上限不再请求。
-            if (c.SpeedReconnectCount < Options.MaxSpeedReconnects)
+            // 2026-12-27：加 ShouldReconnect 判据 —— 剩余太小（1 秒能下完）不换连接，避免收尾期反而变慢。
+            if (c.SpeedReconnectCount < Options.MaxSpeedReconnects
+                && GeZi.Core.Support.SlowWatchdog.ShouldReconnect(
+                    s.Value, RemainingOf(c), GeZi.Core.Support.SlowWatchdog.ReconnectCostMs))
             {
                 c.RequestExternalReconnect();
                 done++;
@@ -688,6 +724,16 @@ public partial class DownloadService : AbstractDownloadService
 
             return produced > 0;
         }
+    }
+
+    /// <summary>2026-12-27：收尾门槛（剩余字节）按文件大小自适应：总长 1%，夹在 1MB~256MB。</summary>
+    internal static long EndgameBytesFor(long totalFileSize)
+    {
+        if (totalFileSize <= 0) return 1024L * 1024;
+        long v = totalFileSize / 100;
+        if (v < 1024L * 1024) v = 1024L * 1024;
+        if (v > 256L * 1024 * 1024) v = 256L * 1024 * 1024;
+        return v;
     }
 
     /// <summary>取一个分片「还没下到的字节数」（闭区间，正数才有意义）。</summary>

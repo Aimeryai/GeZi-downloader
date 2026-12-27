@@ -503,7 +503,7 @@
                                                 <TextBlock Grid.Column="0" Text="代理"
                                                            Style="{StaticResource SettingsRowLabel}"/>
                                                 <CheckBox x:Name="UseSystemProxyCheck" Grid.Column="1"
-                                                          Content="跟随 Windows 系统代理（PikPak 除外）"
+                                                          Content="跟随 Windows 系统代理"
                                                           Style="{StaticResource AppCheckBox}"
                                                           VerticalAlignment="Center"
                                                           Click="OnGuardedProxyChanged"

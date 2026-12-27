@@ -446,6 +446,21 @@ internal class ChunkDownloader
                     throw new SlowReconnectException("throttle pause", 0);
                 }
 
+                // 2026-12-27：0 B/s 强制换连接（绕开限速期抑制与全局限速闸门，仍受每片次数上限约束）。
+                if (Chunk.TakeZeroSpeedReconnect())
+                {
+                    if (Chunk.SpeedReconnectCount < _configuration.MaxSpeedReconnects)
+                    {
+                        Chunk.SpeedReconnectCount++;
+                        _logger?.LogWarning(
+                            $"分片 {Chunk.Id} 0 B/s 强制换连接（第 {Chunk.SpeedReconnectCount}/"
+                            + $"{_configuration.MaxSpeedReconnects} 次），已下 {Chunk.Position}/{Chunk.Length}");
+                        stream.Close();
+                        throw new SlowReconnectException(
+                            $"chunk {Chunk.Id} zero-speed reconnect", 0);
+                    }
+                }
+
                 // 2026-11-05：检查外部换连接请求，
                 // 否则被稳定限速的连接无限重连，带宽耗于握手。
                 bool forcedReconnect = Chunk.TakeForcedReconnect();

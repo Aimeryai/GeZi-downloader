@@ -57,6 +57,21 @@ public class Chunk
         return Interlocked.Exchange(ref _externalReconnectRequested, 0) != 0;
     }
 
+    /// <summary>2026-12-27：0 B/s 强制换连接标记（绕开限速期抑制与全局限速闸门，仍受每片换连接次数上限约束）。</summary>
+    private int _zeroSpeedReconnectRequested;
+
+    /// <summary>0 B/s 强制换连接：由抢占监控在全员 0 B/s 时置位。</summary>
+    public void RequestZeroSpeedReconnect()
+    {
+        Interlocked.Exchange(ref _zeroSpeedReconnectRequested, 1);
+    }
+
+    /// <summary>读取并清除 0 B/s 强制换连接标记。</summary>
+    public bool TakeZeroSpeedReconnect()
+    {
+        return Interlocked.Exchange(ref _zeroSpeedReconnectRequested, 0) != 0;
+    }
+
     /// <summary>「换链全断」专用的强制标记：**不受限速期抑制与全局限速闸门约束**。</summary>
     private int _forcedReconnectRequested;
 
