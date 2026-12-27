@@ -3659,3 +3659,25 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `ece534ca6c7213afe35dd0d0eb3764e9`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `b60a8ae6fcf38407`）。
 
 **什么没验证**：真机暂停后是否还有「分片 X 已连接」日志（未启动软件）；暂停→取消路径是否正常退出（`Task.Delay` 可取消，未实测）。
+
+---
+
+## 2026-12-27 第二十五轮：网盘切换不再卡死（锁超时 + 持锁期间不等网络 + 容量总超时）
+
+**用户反馈**：刚打开软件时账号还没登录好，随机打开一个网盘会不会卡死？卡死后切换其他网盘也跟着卡死？用户授权「给我修复我要最好的体验」。
+
+**根因**：
+- `OnDrivePanTabClick` 的 `await _panSwitchGate.WaitAsync()` 无超时——一个网盘切换卡住，其他网盘点击一直排队等锁。
+- `SwitchToPanAsync` 持锁期间 `await` 了 `ActivateCachedPanAsync`/`ActivateFromCredentialAsync`/`ApplyLoginAsync`/`ApplyProviderLoginAsync`，里面含 `LoadDirAsync`（最多 30 秒）+ `RefreshCapacityAsync`（八家并发 `Task.WhenAll`，最慢 60 秒）——最坏 90~140 秒。
+- `RefreshCapacityAsync` 的 `Task.WhenAll` 无总超时——一家挂起拖累全部。
+
+**改法**：
+- `MainWindow.xaml.cs`：新增 `PanSwitchWaitTimeout = 8 秒`。
+- `MainWindow.PanState.cs` `OnDrivePanTabClick`：`_panSwitchGate.WaitAsync(PanSwitchWaitTimeout)`；超时放弃本次点击、恢复按钮、灵动岛提示「上一个网盘还在切换中，请稍候再试」；`ok` 后锁外做 `ResetNav()` + `await LoadDirAsync("0")` + `_ = RefreshCapacityAsync()`。
+- `MainWindow.PanState.cs` `SwitchToPanAsync`：四处激活/登录调用传 `deferBrowse: true`（持锁期间只切指针）。
+- `MainWindow.PanState.cs` `ActivateFromCredentialAsync`、`MainWindow.LoginFlow.cs` `ActivateCachedPanAsync`/`ApplyLoginAsync`/`ApplyProviderLoginAsync`：新增 `bool deferBrowse = false` 参数；为 true 时跳过 `ResetNav()`/`LoadDirAsync`/`RefreshCapacityAsync`（登录页/账号切换/续期等原有调用默认 false，行为不变）。
+- `MainWindow.Account.cs` `RefreshCapacityAsync`：`await Task.WhenAll(tasks)` 改 `await Task.WhenAny(Task.WhenAll(tasks), Task.Delay(15000))`——总超时 15 秒，超时后仍用已有容量刷新界面。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK；部署完成（md5 一致 `298af7e23bf2acff3a3b195738703ee4`）；打包 `artifacts/GeZi-v2.5.0-win-x64.zip`（sha256 前缀 `cc99dde07a224012`）。
+
+**什么没验证**：真机启动后立即点网盘、切换其他网盘是否不再长时间卡（未启动软件）；启动自动登录与用户手动切换并发时 `_panAccount.ActiveKind` 可能被自动登录覆盖（竞态未处理）；`RefreshCapacityAsync` 超时后后台任务完成不会自动再刷界面（等下次 5 分钟 tick）。

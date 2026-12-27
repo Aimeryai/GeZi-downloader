@@ -167,6 +167,9 @@ namespace GeZi
         /// <summary>串行化网盘切换：同一时刻只允许一个切换在跑，避免两个切换互相改状态。</summary>
         private readonly SemaphoreSlim _panSwitchGate = new SemaphoreSlim(1, 1);
 
+        /// <summary>等待网盘切换锁的最长时间：上一个切换卡在网络时，不让其他网盘点击无限排队。</summary>
+        private static readonly TimeSpan PanSwitchWaitTimeout = TimeSpan.FromSeconds(8);
+
 
         /// <summary>下一次重建「我的网盘」切换条时，滑块要不要走滑动动画。</summary>
         private bool _panThumbAnimate;

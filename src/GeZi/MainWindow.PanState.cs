@@ -463,14 +463,27 @@ namespace GeZi
             }
 
             // 串行化：并仅一切换，免互改 ActiveKind。
+            // 2026-12-27：等待锁加超时——上一个网盘切换卡在网络时，不让其他网盘点击无限排队。
+            bool entered = false;
             try
             {
-                await _panSwitchGate.WaitAsync();
+                entered = await _panSwitchGate.WaitAsync(PanSwitchWaitTimeout);
             }
             catch (Exception ex)
             {
                 LogDetail("切换网盘排队失败：" + ex.Message);
                 RefreshDrivePanTabs();
+                return;
+            }
+            if (!entered)
+            {
+                // 上一个切换还在跑：放弃本次点击并提示，不排队干等。
+                if (btn != null)
+                    btn.IsEnabled = true;
+                if (seq == _panSwitchSeq)
+                    RefreshDrivePanTabs();
+                LogDetail("切换网盘等待超时（上一个切换仍在进行），已放弃本次点击");
+                ShowIslandNotice("上一个网盘还在切换中，请稍候再试");
                 return;
             }
 
@@ -506,6 +519,14 @@ namespace GeZi
                 // 🚨只写LastBrowsePanKind，勿碰ActivePanKind/Who/AvatarUrl。
                 RememberBrowsePan(kind);
 
+                // 2026-12-27：目录加载与容量刷新移到锁外——持锁期间只切指针，其他网盘点击不再排队等网络。
+                if (!ShareMode)
+                {
+                    ResetNav();
+                    await LoadDirAsync("0");
+                }
+                _ = RefreshCapacityAsync();
+
                 // 🚨2026-10-25：容量仅启动查一次。
                 if (PanTotalOf(kind) <= 0)
                 {
@@ -530,11 +551,12 @@ namespace GeZi
                 return true;
 
             // 🚨2026-10-25「切网盘又重登
-            if (await ActivateCachedPanAsync(kind))
+            // 2026-12-27：持锁期间只切指针，目录加载/容量刷新由调用方在锁外做（deferBrowse）。
+            if (await ActivateCachedPanAsync(kind, deferBrowse: true))
                 return IsLoggedInAny && _panAccount.ActiveKind == kind;
 
             // 校验改后台，失败才提示。
-            if (await ActivateFromCredentialAsync(kind))
+            if (await ActivateFromCredentialAsync(kind, deferBrowse: true))
                 return IsLoggedInAny && _panAccount.ActiveKind == kind;
 
             // ① 优先本家主账号档案
@@ -553,9 +575,9 @@ namespace GeZi
             if (acc != null)
             {
                 if (LinkRoutePolicy.IsProviderKind(kind))
-                    await ApplyProviderLoginAsync(kind, acc.Cookie);
+                    await ApplyProviderLoginAsync(kind, acc.Cookie, deferBrowse: true);
                 else
-                    await ApplyLoginAsync(acc.Cookie, kind);
+                    await ApplyLoginAsync(acc.Cookie, kind, deferBrowse: true);
                 if (IsLoggedInAny && _panAccount.ActiveKind == kind)
                     return true;
             }
@@ -597,9 +619,9 @@ namespace GeZi
                 return false;
 
             if (LinkRoutePolicy.IsProviderKind(kind))
-                await ApplyProviderLoginAsync(kind, cred);
+                await ApplyProviderLoginAsync(kind, cred, deferBrowse: true);
             else
-                await ApplyLoginAsync(cred, kind);
+                await ApplyLoginAsync(cred, kind, deferBrowse: true);
             return IsLoggedInAny && _panAccount.ActiveKind == kind;
         }
 
@@ -668,7 +690,8 @@ namespace GeZi
         }
 
         /// <summary>用**已保存的凭证**直接激活一家网盘，不发校验请求。</summary>
-        private async Task<bool> ActivateFromCredentialAsync(PanKind kind)
+        /// <param name="deferBrowse">true = 只切指针，目录加载交给调用方在锁外做。</param>
+        private async Task<bool> ActivateFromCredentialAsync(PanKind kind, bool deferBrowse = false)
         {
             string cred = PanCredentialFor(kind);
             if (string.IsNullOrWhiteSpace(cred))
@@ -718,7 +741,7 @@ namespace GeZi
                 LogDetail("已切换到 " + PanUrlParser.DisplayNameOf(kind) + "（凭证直接激活，不等校验）");
                 RememberBrowsePan(kind);
 
-                if (!ShareMode)
+                if (!ShareMode && !deferBrowse)
                 {
                     ResetNav();
                     await LoadDirAsync("0");

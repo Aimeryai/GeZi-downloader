@@ -258,7 +258,7 @@ namespace GeZi
         /// 只做「指针切换 + 界面同步 + 载目录」，**不做** ValidateAsync / ResolveAccountInfoAsync
         /// —— 那两步正是「切一次卡 5~6 秒」的全部来源。
         /// </remarks>
-        private async Task<bool> ActivateCachedPanAsync(PanKind kind)
+        private async Task<bool> ActivateCachedPanAsync(PanKind kind, bool deferBrowse = false)
         {
             QuarkClient qc;
             IPanProvider pp;
@@ -311,12 +311,13 @@ namespace GeZi
             // 记「最后浏览」，启动直达；只写LastBrowsePanKind。
             RememberBrowsePan(kind);
 
-            if (!ShareMode)
+            if (!ShareMode && !deferBrowse)
             {
                 ResetNav();
                 await LoadDirAsync("0");
             }
-            await RefreshCapacityAsync();
+            if (!deferBrowse)
+                await RefreshCapacityAsync();
             return true;
         }
 
@@ -447,7 +448,8 @@ namespace GeZi
         }
 
         /// <summary>校验并启用一个账号的凭证。</summary>
-        private async Task ApplyLoginAsync(string cookie, PanKind kind)
+        /// <param name="deferBrowse">true = 只切指针，目录加载/容量刷新交给调用方在锁外做。</param>
+        private async Task ApplyLoginAsync(string cookie, PanKind kind, bool deferBrowse = false)
         {
             // 2026-12-06卡顿打点（仅Detail）。
             var sw = Stopwatch.StartNew();
@@ -537,13 +539,14 @@ namespace GeZi
                     Log("登录成功: " + nick);
 
                     // 若在「我的网盘」：缓存已清而界面仍旧⇒立即载新账号根目录（本次bug）。
-                    if (!ShareMode)
+                    if (!ShareMode && !deferBrowse)
                     {
                         ResetNav();
                         await LoadDirAsync("0");
                     }
 
-                    await RefreshCapacityAsync();
+                    if (!deferBrowse)
+                        await RefreshCapacityAsync();
                     LogDetail("[耗时] quark.容量+目录 " + sw.ElapsedMilliseconds + "ms");
                 }
                 else
@@ -601,8 +604,9 @@ namespace GeZi
         /// <param name="kind">接受全部 provider 通道网盘（阿里 / 迅雷 / 139 / 115网盘 / 天翼 / PikPak）。</param>
         /// <param name="credential">阿里 = rt:&lt;refresh_token&gt; 或 at:&lt;access_token&gt;（可无前缀，按 refresh_token）； 迅雷 = pan_token；139 / 115网盘 / 天翼 =…</param>
         /// <param name="notifyFailure">失败时是否弹窗告知原因。</param>
+        /// <param name="deferBrowse">true = 只切指针，目录加载/容量刷新交给调用方在锁外做。</param>
         private async Task ApplyProviderLoginAsync(PanKind kind, string credential,
-            bool notifyFailure = false, string profileKey = null)
+            bool notifyFailure = false, string profileKey = null, bool deferBrowse = false)
         {
             // 2026-12-06启动分段计时（Detail）。
             var swLogin = Stopwatch.StartNew();
@@ -1046,13 +1050,14 @@ namespace GeZi
                         : "阿里设备会话未建立，网盘列表可能打不开");
                 }
 
-                if (!ShareMode)
+                if (!ShareMode && !deferBrowse)
                 {
                     ResetNav();
                     await LoadDirAsync("0");
                 }
 
-                await RefreshCapacityAsync();
+                if (!deferBrowse)
+                    await RefreshCapacityAsync();
                 LogDetail("[耗时] provider.容量+目录 " + swLogin.ElapsedMilliseconds + "ms");
             }
             catch (Exception ex)

@@ -874,7 +874,8 @@ namespace GeZi
                         continue;
                     tasks.Add(FillPanCapacityAsync(kind));
                 }
-                await Task.WhenAll(tasks);
+                // 2026-12-27：总超时——一家网盘接口挂起不拖累其他家，超时后仍用已有容量刷新界面。
+                await Task.WhenAny(Task.WhenAll(tasks), Task.Delay(15000));
 
                 // 登录页顶卡仅显当前账号容量。
                 PanKind activeKind = _panAccount.ActiveKind;
