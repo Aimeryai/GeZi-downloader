@@ -2,8 +2,10 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Net;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -18,6 +20,11 @@ namespace GeZi.Providers.Tianyi
     public sealed class TianyiClient : IPanProvider, IPanLoginStateSource, IPanShareSaver, IPanLegacyTempCleaner
     {
         private const string ApiBase = "https://cloud.189.cn/api/";
+        // 2026-12-28：家庭共享（家庭云）业务接口在 api.cloud.189.cn（无 /api/ 前缀），cloud.189.cn/api 会 400 AppNotExist。
+        private const string FamilyApiBase = "https://api.cloud.189.cn/";
+        private const string FamilyAppKey = "600100422";
+        // 家庭共享条目用复合 Fid 把家庭云上下文带进现有浏览/取链/换链/续传链路；fileId 为空表示家庭云根。
+        internal const string FamilyFidPrefix = "family:";
         private const string Ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
             + "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
         private const string RootFolder = "-11";
@@ -35,6 +42,9 @@ namespace GeZi.Providers.Tianyi
         private string _lastError = "";
         private PanLoginState _loginState = PanLoginState.Unknown("尚未校验");
         private bool _disposed;
+        private readonly SemaphoreSlim _familyGate = new SemaphoreSlim(1, 1);
+        private string _familyAccessToken = "";
+        private long _familyTokenExpireMs;
 
         public TianyiClient(string cookie)
         {
@@ -51,6 +61,7 @@ namespace GeZi.Providers.Tianyi
             NetworkOptions.ApplyTo(_handler);
             // 2026-12-26：登录窗口禁 IPv6 走 IPv4，API 也必须走 IPv4，否则天翼 check ip error（登录 IP 与请求 IP 不一致）。
             NetworkOptions.ForceIPv4For("cloud.189.cn");
+            NetworkOptions.ForceIPv4For("api.cloud.189.cn");
             _http = new HttpClient(_handler) { Timeout = TimeSpan.FromSeconds(60) };
         }
 
@@ -218,6 +229,302 @@ namespace GeZi.Providers.Tianyi
             {
                 // Set-Cookie 解析失败不影响主流程
             }
+        }
+
+        // ---------------- 家庭共享（家庭云） ----------------
+
+        internal static string ComposeFamilyFid(string familyId, string folderId)
+        {
+            return FamilyFidPrefix + (familyId ?? "") + ":" + (folderId ?? "");
+        }
+
+        internal static bool TryParseFamilyFid(string fid, out string familyId, out string folderId)
+        {
+            familyId = "";
+            folderId = "";
+            if (string.IsNullOrEmpty(fid) || !fid.StartsWith(FamilyFidPrefix, StringComparison.Ordinal))
+                return false;
+            string rest = fid.Substring(FamilyFidPrefix.Length);
+            int sep = rest.IndexOf(':');
+            if (sep <= 0)
+                return false;
+            familyId = rest.Substring(0, sep);
+            folderId = rest.Substring(sep + 1);
+            return true;
+        }
+
+        /// <summary>天翼 open 网关签名：k=v 字符串按字典序排序后 &amp; 连接，取 MD5 小写 hex。</summary>
+        internal static string FamilySignature(IDictionary<string, string> data)
+        {
+            var items = new List<string>(data.Count);
+            foreach (var kv in data)
+                items.Add(kv.Key + "=" + (kv.Value ?? ""));
+            items.Sort(StringComparer.Ordinal);
+            using (MD5 md5 = MD5.Create())
+            {
+                byte[] hash = md5.ComputeHash(Encoding.UTF8.GetBytes(string.Join("&", items)));
+                var sb = new StringBuilder(hash.Length * 2);
+                foreach (byte b in hash)
+                    sb.Append(b.ToString("x2", CultureInfo.InvariantCulture));
+                return sb.ToString();
+            }
+        }
+
+        private static long NowMs()
+        {
+            return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
+        }
+
+        private bool HasUsableFamilyToken()
+        {
+            return !string.IsNullOrEmpty(_familyAccessToken)
+                && (_familyTokenExpireMs <= 0 || NowMs() < _familyTokenExpireMs - 60000);
+        }
+
+        private async Task<string> EnsureFamilyTokenAsync(CancellationToken cancel)
+        {
+            if (HasUsableFamilyToken())
+                return _familyAccessToken;
+            await _familyGate.WaitAsync(cancel).ConfigureAwait(false);
+            try
+            {
+                if (HasUsableFamilyToken())
+                    return _familyAccessToken;
+                await FetchFamilyTokenCoreAsync(cancel).ConfigureAwait(false);
+                return _familyAccessToken;
+            }
+            finally
+            {
+                _familyGate.Release();
+            }
+        }
+
+        private void InvalidateFamilyToken(string used)
+        {
+            if (string.Equals(_familyAccessToken, used, StringComparison.Ordinal))
+            {
+                _familyAccessToken = "";
+                _familyTokenExpireMs = 0;
+            }
+        }
+
+        /// <summary>Cookie 会话 → sessionKey → H5 accessToken（家庭云接口只认 api.cloud.189.cn + AccessToken 签名）。</summary>
+        private async Task FetchFamilyTokenCoreAsync(CancellationToken cancel)
+        {
+            object brief = await RequestAsync("portal/v2/getUserBriefInfo", null, null, cancel).ConfigureAwait(false);
+            string sessionKey = PanJson.AsString(PanJson.Get(brief, "sessionKey")) ?? "";
+            if (string.IsNullOrEmpty(sessionKey))
+                throw new QuarkApiException("天翼未返回 sessionKey，无法访问家庭共享", "InvalidSessionKey");
+
+            string ms = NowMs().ToString(CultureInfo.InvariantCulture);
+            string sig = FamilySignature(new Dictionary<string, string>
+            {
+                { "AppKey", FamilyAppKey },
+                { "Timestamp", ms },
+                { "sessionKey", sessionKey },
+            });
+            string url = ApiBase + "open/oauth2/getAccessTokenBySsKey.action?sessionKey="
+                + Uri.EscapeDataString(sessionKey) + "&noCache=" + ms;
+            var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.TryAddWithoutValidation("User-Agent", Ua);
+            req.Headers.TryAddWithoutValidation("Accept", "application/json;charset=UTF-8");
+            req.Headers.TryAddWithoutValidation("Sign-Type", "1");
+            req.Headers.TryAddWithoutValidation("AppKey", FamilyAppKey);
+            req.Headers.TryAddWithoutValidation("Timestamp", ms);
+            req.Headers.TryAddWithoutValidation("Signature", sig);
+            req.Headers.TryAddWithoutValidation("X-Request-ID", Guid.NewGuid().ToString("N"));
+            req.Headers.TryAddWithoutValidation("Referer", "https://cloud.189.cn/web/");
+            req.Headers.TryAddWithoutValidation("Origin", "https://cloud.189.cn");
+            req.Headers.TryAddWithoutValidation("Cookie", CookieHeader());
+            HttpResponseMessage resp = await _http.SendAsync(req, cancel).ConfigureAwait(false);
+            AcceptSetCookies(resp);
+            int status = (int)resp.StatusCode;
+            if (status == 401 || (status >= 300 && status < 400))
+                throw new QuarkApiException("天翼会话已过期（重定向/401）", "InvalidSessionKey", null, status);
+            string text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            object obj = PanJson.Deserialize(text);
+            if (obj == null)
+                throw new QuarkApiException("天翼家庭共享授权响应不是 JSON", "InvalidSessionKey", null, status);
+            string code = PanJson.AsString(PanJson.Get(obj, "res_code"))
+                          ?? PanJson.AsString(PanJson.Get(obj, "errorCode"))
+                          ?? PanJson.AsString(PanJson.Get(obj, "code")) ?? "";
+            bool ok = code == "" || code == "0" || code == "Success" || code == "success";
+            if (PanJson.Get(obj, "success") is bool sb && !sb)
+                ok = false;
+            if (!ok)
+            {
+                string msg = PanJson.AsString(PanJson.Get(obj, "res_message"))
+                             ?? PanJson.AsString(PanJson.Get(obj, "errorMsg"))
+                             ?? PanJson.AsString(PanJson.Get(obj, "message")) ?? ("错误码 " + code);
+                throw new QuarkApiException(msg, code, null, status);
+            }
+            string token = PanJson.AsString(PanJson.Get(obj, "accessToken")) ?? "";
+            if (string.IsNullOrEmpty(token))
+                throw new QuarkApiException("天翼未返回家庭共享 accessToken", "InvalidSessionKey", null, status);
+            long expiresIn = PanJson.AsLong(PanJson.Get(obj, "expiresIn"));
+            if (expiresIn > 100000000000L)
+                _familyTokenExpireMs = expiresIn;        // 实测是绝对毫秒时间戳
+            else if (expiresIn > 0)
+                _familyTokenExpireMs = NowMs() + expiresIn;
+            else
+                _familyTokenExpireMs = 0;
+            _familyAccessToken = token;
+        }
+
+        /// <summary>家庭云业务请求：query 值原样参与签名与 URL；InvalidAccessToken 时清 token 重试一次。</summary>
+        private async Task<object> FamilyRequestAsync(string apiPath, IDictionary<string, string> query,
+            CancellationToken cancel)
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                string token = await EnsureFamilyTokenAsync(cancel).ConfigureAwait(false);
+                string ms = NowMs().ToString(CultureInfo.InvariantCulture);
+                var signed = new Dictionary<string, string>(StringComparer.Ordinal);
+                if (query != null)
+                    foreach (var kv in query)
+                        signed[kv.Key] = kv.Value ?? "";
+                signed["Timestamp"] = ms;
+                signed["AccessToken"] = token;
+                string sig = FamilySignature(signed);
+
+                string url = FamilyApiBase + apiPath;
+                if (query != null && query.Count > 0)
+                {
+                    var qs = new StringBuilder();
+                    foreach (var kv in query)
+                    {
+                        if (qs.Length > 0)
+                            qs.Append('&');
+                        qs.Append(Uri.EscapeDataString(kv.Key)).Append('=').Append(Uri.EscapeDataString(kv.Value ?? ""));
+                    }
+                    url += "?" + qs;
+                }
+                var req = new HttpRequestMessage(HttpMethod.Get, url);
+                req.Headers.TryAddWithoutValidation("User-Agent", Ua);
+                req.Headers.TryAddWithoutValidation("Accept", "application/json;charset=UTF-8");
+                req.Headers.TryAddWithoutValidation("Sign-Type", "1");
+                req.Headers.TryAddWithoutValidation("Signature", sig);
+                req.Headers.TryAddWithoutValidation("Timestamp", ms);
+                // 头名必须正好是 Accesstoken（不是 AccessToken），大小写错了网关不认。
+                req.Headers.TryAddWithoutValidation("Accesstoken", token);
+                req.Headers.TryAddWithoutValidation("X-Request-ID", Guid.NewGuid().ToString("N"));
+                req.Headers.TryAddWithoutValidation("Referer", "https://cloud.189.cn/web/main/");
+                req.Headers.TryAddWithoutValidation("Origin", "https://cloud.189.cn");
+                req.Headers.TryAddWithoutValidation("Cookie", CookieHeader());
+                HttpResponseMessage resp = await _http.SendAsync(req, cancel).ConfigureAwait(false);
+                AcceptSetCookies(resp);
+                int status = (int)resp.StatusCode;
+                if (status == 401 || (status >= 300 && status < 400))
+                {
+                    InvalidateFamilyToken(token);
+                    if (attempt == 0)
+                        continue;
+                    throw new QuarkApiException("天翼会话已过期（重定向/401）", "InvalidSessionKey", null, status);
+                }
+                string text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                object obj = PanJson.Deserialize(text);
+                if (obj == null)
+                    throw new QuarkApiException("天翼家庭共享响应不是 JSON", "InvalidResponse", null, status);
+                string code = PanJson.AsString(PanJson.Get(obj, "errorCode"))
+                              ?? PanJson.AsString(PanJson.Get(obj, "res_code"))
+                              ?? PanJson.AsString(PanJson.Get(obj, "code")) ?? "";
+                bool ok = code == "" || code == "0" || code == "Success" || code == "success";
+                if (PanJson.Get(obj, "success") is bool sb && !sb)
+                    ok = false;
+                if (!ok)
+                {
+                    if ((code == "InvalidAccessToken" || code == "AccessTokenExpired"
+                         || code == "InvalidToken" || code == "TokenExpired") && attempt == 0)
+                    {
+                        InvalidateFamilyToken(token);
+                        continue;
+                    }
+                    string msg = PanJson.AsString(PanJson.Get(obj, "errorMsg"))
+                                 ?? PanJson.AsString(PanJson.Get(obj, "res_message"))
+                                 ?? PanJson.AsString(PanJson.Get(obj, "message")) ?? ("错误码 " + code);
+                    throw new QuarkApiException("天翼家庭共享：" + msg, code, null, status);
+                }
+                return obj;
+            }
+        }
+
+        /// <summary>「我的网盘」根目录里的家庭共享虚拟入口（拿不到名单时不显示，不影响个人云浏览）。</summary>
+        private async Task<List<QuarkFileEntry>> ListFamilyRootEntriesAsync(CancellationToken cancel)
+        {
+            var result = new List<QuarkFileEntry>();
+            try
+            {
+                object res = await FamilyRequestAsync("open/family/manage/getFamilyList.action", null, cancel)
+                    .ConfigureAwait(false);
+                foreach (object f in PanJson.AsArray(PanJson.Get(res, "familyInfoResp")) ?? new object[0])
+                {
+                    string familyId = PanJson.AsString(PanJson.Get(f, "familyId")) ?? "";
+                    if (string.IsNullOrEmpty(familyId))
+                        continue;
+                    string remark = PanJson.AsString(PanJson.Get(f, "remarkName")) ?? "";
+                    result.Add(new QuarkFileEntry
+                    {
+                        Fid = ComposeFamilyFid(familyId, ""),
+                        Name = string.IsNullOrEmpty(remark) ? "家庭共享" : "家庭共享（" + remark + "）",
+                        Size = 0,
+                        IsDir = true,
+                        Token = familyId,
+                    });
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // 调用方主动取消才往外抛；HTTP 超时等吞掉，不能拖垮「我的网盘」浏览。
+                if (cancel.IsCancellationRequested)
+                    throw;
+            }
+            catch
+            {
+                // 家庭共享是附加入口：失败只是不显示，不影响个人云浏览。
+            }
+            return result;
+        }
+
+        private async Task<IReadOnlyList<QuarkFileEntry>> ListFamilyDirAsync(
+            string familyId, string folderId, CancellationToken cancel)
+        {
+            var list = new List<QuarkFileEntry>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (int page = 1; page <= 200; page++)
+            {
+                var q = new Dictionary<string, string>
+                {
+                    { "pageNum", page.ToString(CultureInfo.InvariantCulture) },
+                    { "pageSize", "60" },
+                    { "mediaType", "0" },
+                    { "orderBy", "3" },
+                    { "descending", "true" },
+                    { "folderId", folderId ?? "" },
+                    { "iconOption", "5" },
+                    { "familyId", familyId },
+                };
+                object res = await FamilyRequestAsync("open/family/file/listFiles.action", q, cancel)
+                    .ConfigureAwait(false);
+                object ao = PanJson.Get(res, "fileListAO") ?? res;
+                List<PanFileEntry> entries = MapEntries(
+                    PanJson.Get(ao, "folderList"), PanJson.Get(ao, "fileList"));
+                int added = 0;
+                foreach (var e in entries)
+                {
+                    string fid = ComposeFamilyFid(familyId, e.Fid);
+                    if (!seen.Add(fid))
+                        continue;
+                    list.Add(new QuarkFileEntry
+                    {
+                        Fid = fid, Name = e.Name, Size = e.Size, IsDir = e.IsDir, Token = e.Fid,
+                    });
+                    added++;
+                }
+                long count = PanJson.AsLong(PanJson.Get(ao, "count"));
+                if (added == 0 || (count > 0 && list.Count >= count) || list.Count >= 10000)
+                    break;
+            }
+            return list;
         }
 
         private static bool IsShareInvalid(string code)
@@ -495,9 +802,25 @@ namespace GeZi.Providers.Tianyi
             var links = new List<DownloadLink>();
             foreach (var f in files)
             {
-                object res = await RequestAsync("open/file/getFileDownloadUrl",
-                    "fileId=" + Uri.EscapeDataString(f.Fid) + "&dt=1", null, cancel);
-                string url = PanJson.AsString(PanJson.Get(res, "fileDownloadUrl")) ?? "";
+                string url;
+                string familyId, familyFileId;
+                if (TryParseFamilyFid(f.Fid, out familyId, out familyFileId))
+                {
+                    if (string.IsNullOrEmpty(familyFileId))
+                        throw new QuarkApiException("家庭共享目录不能直接取直链", "InvalidArgument");
+                    object fam = await FamilyRequestAsync("open/family/file/getFileDownloadUrl.action",
+                        new Dictionary<string, string>
+                        {
+                            { "fileId", familyFileId }, { "familyId", familyId },
+                        }, cancel).ConfigureAwait(false);
+                    url = PanJson.AsString(PanJson.Get(fam, "fileDownloadUrl")) ?? "";
+                }
+                else
+                {
+                    object res = await RequestAsync("open/file/getFileDownloadUrl",
+                        "fileId=" + Uri.EscapeDataString(f.Fid) + "&dt=1", null, cancel);
+                    url = PanJson.AsString(PanJson.Get(res, "fileDownloadUrl")) ?? "";
+                }
                 // 签名 URL 保字节：只还原 HTML 转义，不重建 query。
                 url = url.Replace("&amp;", "&");
                 if (url.StartsWith("http://download.cloud.189.cn", StringComparison.OrdinalIgnoreCase))
@@ -516,6 +839,13 @@ namespace GeZi.Providers.Tianyi
         {
             if (storedIds == null || storedIds.Count == 0)
                 return;
+            foreach (string id in storedIds)
+            {
+                string familyId, familyFileId;
+                if (TryParseFamilyFid(id, out familyId, out familyFileId))
+                    throw new QuarkApiException("家庭共享里的内容暂不支持在鸽子下载内删除，请到天翼云盘官方客户端操作",
+                        "FamilyDeleteUnsupported");
+            }
             var infos = new List<object>();
             foreach (string id in storedIds)
                 infos.Add(new Dictionary<string, object>
@@ -531,6 +861,13 @@ namespace GeZi.Providers.Tianyi
         {
             if (fileIds == null || fileIds.Count == 0)
                 return;
+            foreach (string id in fileIds)
+            {
+                string familyId, familyFileId;
+                if (TryParseFamilyFid(id, out familyId, out familyFileId))
+                    throw new QuarkApiException("家庭共享里的内容暂不支持在鸽子下载内删除，请到天翼云盘官方客户端操作",
+                        "FamilyDeleteUnsupported");
+            }
             var infos = new List<object>();
             foreach (string id in fileIds)
                 infos.Add(new Dictionary<string, object>
@@ -546,6 +883,9 @@ namespace GeZi.Providers.Tianyi
             string parentId, CancellationToken cancel = default)
         {
             PanLoginGuard.RequireLogin(Kind, IsLoggedIn, "浏览我的网盘");
+            string familyId, familyFolderId;
+            if (TryParseFamilyFid(parentId, out familyId, out familyFolderId))
+                return await ListFamilyDirAsync(familyId, familyFolderId, cancel).ConfigureAwait(false);
             var list = new List<QuarkFileEntry>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
             // 界面根目录传 "0"：天翼根目录 id 是 -11，不是 0。
@@ -572,6 +912,11 @@ namespace GeZi.Providers.Tianyi
                 long count = PanJson.AsLong(PanJson.Get(ao, "count"));
                 if (added == 0 || (count > 0 && list.Count >= count) || list.Count >= 10000)
                     break;
+            }
+            if (folderId == RootFolder)
+            {
+                List<QuarkFileEntry> families = await ListFamilyRootEntriesAsync(cancel).ConfigureAwait(false);
+                list.AddRange(families);
             }
             return list;
         }
@@ -693,6 +1038,7 @@ namespace GeZi.Providers.Tianyi
             _disposed = true;
             _http.Dispose();
             _handler.Dispose();
+            _familyGate.Dispose();
         }
     }
 }

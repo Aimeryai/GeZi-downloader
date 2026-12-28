@@ -3915,3 +3915,19 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **验收**：`gh release view v2.5.0` 显示 author `huaotem-bot`、两个资产已上传；Release URL https://github.com/huaotem-bot/GeZi-downloader/releases/tag/v2.5.0 。
 
 **什么没验证**：Release 下载安装包后的实际运行（未下载验证）；真机八网盘卡 99% 场景（仍未实测）。
+
+---
+
+## 2026-12-28 第四十轮：天翼云盘支持家庭共享（家庭云）
+
+**用户需求**：天翼云盘「我的网盘」看不到家庭共享空间，要求支持浏览并下载。
+
+**协议实测**（Python，用户账号只读探测）：cloud.189.cn/api 用 cookie → `portal/v2/getUserBriefInfo` 拿 sessionKey → `open/oauth2/getAccessTokenBySsKey`（AppKey 600100422 签名）拿 accessToken → 业务接口在 **api.cloud.189.cn**（无 /api/ 前缀）带 `Accesstoken` 头 + 全 query 参与签名：`open/family/manage/getFamilyList.action`、`open/family/file/listFiles.action`、`open/family/file/getFileDownloadUrl.action` 均 200；直链 http→https 后 Range 请求 302 到 OBS 预签名可下。`cloud.189.cn/api/open/family/...` 返回 400 AppNotExist（错误网关）。
+
+**改法**：只改 `src/GeZi.Providers/Tianyi/TianyiClient.cs`。新增 `family:<familyId>:<fileId>` 复合 Fid（fileId 为空=家庭云根）把上下文透传给现有浏览/取链/换链/续传链路（UI 零改动）；`ListOwnDirAsync` 遇 `family:` 前缀调家庭云 listFiles，个人云根目录（-11）末尾追加虚拟入口「家庭共享（备注名）」；`GetOwnDownloadLinksAsync` 遇 `family:` 前缀调家庭云 getFileDownloadUrl；`DeleteFilesAsync`/`CleanupStoredAsync` 遇 `family:` 抛 `FamilyDeleteUnsupported`（不发坏请求）；accessToken 按 expiresIn 缓存 + 信号量串行获取 + `InvalidAccessToken` 重试一次；构造器补 `ForceIPv4For("api.cloud.189.cn")`。`tests/GeZi.SelfTest/Program.cs` 新增 `tianyi_family` 9 条断言（前缀合成/解析、签名 MD5 固定向量）。
+
+**验收**：Rebuild 0 警告 0 错误；SELFTEST_OK（新增 9 条断言全过）。用编译产物 GeZi.Providers.dll 对真账号做只读冒烟（未落盘用户配置）：我的网盘根 12 项且出现家庭共享虚拟入口、家庭云根 5 项、取直链返回 `https://download.cloud.189.cn/family/downloadFile.action?...`、删除守卫 code=FamilyDeleteUnsupported。
+
+**什么没验证**：新版界面实际显示与点击（未部署未重启，用户机器上 D:\Download\GeZi 仍运行旧版 v2.5.0）；家庭云非空子目录与翻页在 C# 端（listFiles 带 folderId 参数仅 Python 实测过）；多家庭/无家庭账号；InvalidAccessToken 重试分支（线上 token 未过期触发不到）；删除守卫在界面上的提示文案；其余七家网盘未涉及。
+
+**下一步**：用户退出鸽子下载后用 `tools/deploy.py --dst D:\Download\GeZi` 部署，重启后在「我的网盘（天翼云盘）」核对：根目录出现「家庭共享（…）」→ 进入 → 下载 → 换链/续传。

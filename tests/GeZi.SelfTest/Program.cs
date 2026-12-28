@@ -87,6 +87,7 @@ namespace GeZi.SelfTest
                 Run("pan_url_parser", TestPanUrlParser);
                 Run("pan_providers", TestPanProviders);
                 Run("pan_entry_mapper", TestPanEntryMapper);
+                Run("tianyi_family", TestTianyiFamily);
                 Run("pan_contract_uc", TestUcContract);
                 Run("pan_contract_aliyun", TestAliyunContract);
                 Run("pan_contract_xunlei", TestXunleiContract);
@@ -393,6 +394,55 @@ namespace GeZi.SelfTest
             Check("parse.bare_139", bare139 != null && bare139.Kind == PanKind.C139);
             var barepp = PanUrlParser.Parse("mypikpak.com/s/AbCd1234");
             Check("parse.bare_pikpak", barepp != null && barepp.Kind == PanKind.PikPak);
+        }
+
+        /// <summary>天翼家庭共享（2026-12-28）：复合 Fid 约定与 open 网关签名（离线可证部分）。</summary>
+        private static void TestTianyiFamily()
+        {
+            Check("tianyi.family_prefix", GeZi.Providers.Tianyi.TianyiClient.FamilyFidPrefix == "family:");
+
+            string fid = GeZi.Providers.Tianyi.TianyiClient.ComposeFamilyFid("123", "456");
+            Check("tianyi.family_compose", fid == "family:123:456");
+            string famId, fileId;
+            Check("tianyi.family_parse",
+                GeZi.Providers.Tianyi.TianyiClient.TryParseFamilyFid(fid, out famId, out fileId)
+                  && famId == "123" && fileId == "456");
+
+            string rootFid = GeZi.Providers.Tianyi.TianyiClient.ComposeFamilyFid("123", "");
+            Check("tianyi.family_root", rootFid == "family:123:"
+                  && GeZi.Providers.Tianyi.TianyiClient.TryParseFamilyFid(rootFid, out famId, out fileId)
+                  && famId == "123" && fileId == "");
+
+            Check("tianyi.family_parse_reject_plain",
+                !GeZi.Providers.Tianyi.TianyiClient.TryParseFamilyFid("123456789", out famId, out fileId));
+            Check("tianyi.family_parse_reject_malformed",
+                !GeZi.Providers.Tianyi.TianyiClient.TryParseFamilyFid("family:", out famId, out fileId)
+                  && !GeZi.Providers.Tianyi.TianyiClient.TryParseFamilyFid("family:123", out famId, out fileId)
+                  && !GeZi.Providers.Tianyi.TianyiClient.TryParseFamilyFid("family::456", out famId, out fileId)
+                  && !GeZi.Providers.Tianyi.TianyiClient.TryParseFamilyFid(null, out famId, out fileId));
+
+            // 签名：k=v 排序后 & 连接取 MD5 小写 hex；期望值与 Python 探测脚本离线算好的一致。
+            string sigA = GeZi.Providers.Tianyi.TianyiClient.FamilySignature(new Dictionary<string, string>
+            {
+                { "AppKey", "600100422" }, { "Timestamp", "1700000000000" }, { "sessionKey", "sk-test-123" },
+            });
+            Check("tianyi.family_sign_appkey", sigA == "24e51989bdce10264790fd99d91b1f95", sigA);
+            string sigB = GeZi.Providers.Tianyi.TianyiClient.FamilySignature(new Dictionary<string, string>
+            {
+                { "AccessToken", "tok-abc" }, { "familyId", "123456" }, { "folderId", "" },
+                { "descending", "true" }, { "iconOption", "5" }, { "orderBy", "3" },
+                { "mediaType", "0" }, { "pageSize", "60" }, { "pageNum", "1" },
+                { "Timestamp", "1700000000000" },
+            });
+            Check("tianyi.family_sign_query", sigB == "3c42fe6fadcd807244b243e0695d2c10", sigB);
+            string sigC = GeZi.Providers.Tianyi.TianyiClient.FamilySignature(new Dictionary<string, string>
+            {
+                { "AccessToken", "tok-abd" }, { "familyId", "123456" }, { "folderId", "" },
+                { "descending", "true" }, { "iconOption", "5" }, { "orderBy", "3" },
+                { "mediaType", "0" }, { "pageSize", "60" }, { "pageNum", "1" },
+                { "Timestamp", "1700000000000" },
+            });
+            Check("tianyi.family_sign_sensitive", sigC != sigB && sigC.Length == 32 && sigC == sigC.ToLowerInvariant());
         }
 
         /// <summary>边下边看请求分类判据（2026-12-20 起播优化）：探测/索引 vs 数据流。</summary>
