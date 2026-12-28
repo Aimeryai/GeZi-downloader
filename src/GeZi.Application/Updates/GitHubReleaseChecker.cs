@@ -16,10 +16,10 @@ namespace GeZi.Services
     /// <summary>查 GitHub Releases 的「最新发布」（2026-10-18 新一代检查更新）。</summary>
     public sealed class GitHubReleaseChecker
     {
-        /// <summary>仓库归属（与 README 的开源地址一致）。</summary>
-        public const string RepoOwner = "huaotem-bot";
+        /// <summary>仓库归属（发布与更新检查指向的仓库）。</summary>
+        public const string RepoOwner = "Aimeryai";
 
-        /// <summary>仓库名（与 README 的开源地址一致）。</summary>
+        /// <summary>仓库名。</summary>
         public const string RepoName = "GeZi-downloader";
 
         /// <summary>最新发布接口（GitHub 固定语义：永远指向 latest release）。</summary>

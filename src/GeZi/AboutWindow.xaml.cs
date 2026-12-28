@@ -25,7 +25,7 @@ namespace GeZi
         private const string BiliUrl = "https://b23.tv/gIoEfQM";
 
         /// <summary>项目开源地址（GitHub）。</summary>
-        private const string RepoUrl = "https://github.com/huaotem-bot/GeZi-downloader";
+        private const string RepoUrl = "https://github.com/Aimeryai/GeZi-downloader";
 
         /// <summary>功能特性（面向普通用户，一条一句话）。</summary>
         /// <remarks>
@@ -58,7 +58,7 @@ namespace GeZi
             try
             {
                 var ver = Assembly.GetExecutingAssembly().GetName().Version;
-                VersionPillText.Text = "v" + (ver != null ? ver.ToString(3) : "2.5.0");
+                VersionPillText.Text = "v" + (ver != null ? ver.ToString(3) : "2.6.0");
             }
             catch
             {

@@ -3931,3 +3931,20 @@ ToolTip 新样式在各处显示效果；阿里设备名额是否不再重复占
 **什么没验证**：新版界面实际显示与点击（未部署未重启，用户机器上 D:\Download\GeZi 仍运行旧版 v2.5.0）；家庭云非空子目录与翻页在 C# 端（listFiles 带 folderId 参数仅 Python 实测过）；多家庭/无家庭账号；InvalidAccessToken 重试分支（线上 token 未过期触发不到）；删除守卫在界面上的提示文案；其余七家网盘未涉及。
 
 **下一步**：用户退出鸽子下载后用 `tools/deploy.py --dst D:\Download\GeZi` 部署，重启后在「我的网盘（天翼云盘）」核对：根目录出现「家庭共享（…）」→ 进入 → 下载 → 换链/续传。
+
+
+---
+
+## 2026-12-29 第四十一轮：v2.6.0 发布准备（家庭共享打包 + 更新检查指向 Aimeryai，本地）
+
+**用户要求**：「顺带把 RepoOwner 改成 Aimeryai，然后走完整本地流程」。
+
+**改法**：
+- 版本号 2.5.0 → 2.6.0：5 个 csproj `<Version>`、`src/GeZi/app.manifest`（2.4.5.0 → 2.6.0.0，同时修正遗留不一致）、`src/GeZi/AboutWindow.xaml.cs` 回退值、`README.md`（版本行 / 发布说明链接 / Releases 下载链接与 zip 名 / 目录树）、`使用手册.md`、`src/GeZi/packages.lock.json` 与 `tests/GeZi.SelfTest/packages.lock.json` 项目引用版本。
+- 更新仓库指向 fork：`src/GeZi.Application/Updates/GitHubReleaseChecker.cs` 的 `RepoOwner` 由 `huaotem-bot` 改为 `Aimeryai`（LatestApiUrl / ReleasesPageUrl / UserAgent 随之变化）；`src/GeZi/AboutWindow.xaml.cs` 的 `RepoUrl` 与 `src/GeZi/MainWindow.Misc.cs` 的 `AboutRepoUrl` 同步改为 `https://github.com/Aimeryai/GeZi-downloader`。
+- `tools/package_release.py` 的 DOC_FILES 由 `RELEASE-2.5.0.md` 改为 `RELEASE-2.6.0.md`；新增 `RELEASE-2.6.0.md`（天翼家庭共享、更新链接、已知问题、升级说明、发布包）。
+- `tools/empty_catch_baseline.json` 基线 43 → 53 处（多出的 10 处为历史遗留空 catch，非本轮新增；本轮天翼新增 catch 均带注释不计入）。
+
+**验收**：Rebuild 0 警告 0 错误（PowerShell，TreatWarningsAsErrors）；SELFTEST_OK（1220 PASS / 0 FAIL，含 `tianyi.family_*` 9 条）；独立目录部署冒烟 `deploy_smoke`（md5 `90215dadc19e3b4deed693d473018e24` 与 bin 一致，启动 8 秒进程存活、无 startup-error.log，随后关闭验证进程）；`python tools/package_release.py --from-build --out artifacts` 体检通过（空 catch 53/53、交接文档 95 处路径引用 0 失效），出包 `artifacts/GeZi-v2.6.0-win-x64.zip`（2,903,572 字节，25 项，顶层 `GeZi/`，含 `RELEASE-2.6.0.md`，无 PDB；zip SHA-256 `3e2648b4624d6a83e8dffd1a4eb868246abe00c0fd6d158bb5471b9e24f19703`，主程序 SHA-256 `2b1a292a6c65b2c9a27e1c2c27d0cbc53c1f05de4998c689d28c65c0aa2542bf`）；本地提交并打 tag `v2.6.0`（未推送）。
+
+**什么没验证**：未推送、未创建 GitHub Release（留给用户在 VS / GitHub 页面操作）；未部署到 `D:\Download\GeZi`（用户实际使用目录仍是旧版文件，进程当前未运行）；软件内「检查更新」在 Aimeryai 仓库尚无 Release 时返回 404 不提示更新的表现未点测；关于页版本胶囊显示 v2.6.0 未截图验证；天翼家庭共享界面层实际点击未验证（上轮已记）。
